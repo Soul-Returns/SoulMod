@@ -16,5 +16,11 @@ data class ChatMessage(
     val source: Source,
     val component: Component?,
 ) : Event {
+    /**
+     * The line as received, leading indentation kept ([raw] is trimmed). Matchers that depend on
+     * Hypixel's indent (the nucleus loot bundle's four-space reward lines) must read this, not [raw].
+     */
+    val text: String get() = component?.string ?: raw
+
     enum class Source { SERVER, PLAYER }
 }

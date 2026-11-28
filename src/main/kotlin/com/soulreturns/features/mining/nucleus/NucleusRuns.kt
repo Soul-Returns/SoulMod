@@ -175,7 +175,8 @@ object NucleusRuns {
     fun register() {
         TrackerSessions.resetOnFreshStart(handle) { withoutSession() }
         TrackerSessions.onStamp { flushTime() }
-        Events.subscribe<ChatMessage> { onChat(it.raw) }
+        // `text`, not the trimmed `raw`: a reward line is recognised by its four-space indent.
+        Events.subscribe<ChatMessage> { onChat(it.text) }
         Events.subscribe<AreaChanged> { onAreaChanged(it) }
         Events.subscribe<HypixelModApi.LocationChangeEvent> { onServer(it.serverName) }
         ClientTickEvents.END_CLIENT_TICK.register { onTick() }
