@@ -15,13 +15,7 @@ import java.util.Locale
 object MessageHandler {
     private val serverMessageHandlers = mutableListOf<(String) -> Unit>()
     private val playerMessageHandlers = mutableListOf<(String) -> Unit>()
-    private var lastProcessed: String? = null
-    private var lastProcessedAt: Long = 0L
     private var isRegistered = false
-
-    // Suppress only within-tick duplicates (CHAT and GAME firing for the same packet). A longer
-    // window would swallow legitimate back-to-back identical server lines, breaking per-event counters.
-    private const val DEDUP_WINDOW_MS = 50L
 
     /**
      * Subscribe to BOTH the normal and `*_CANCELED` channels.
@@ -29,31 +23,20 @@ object MessageHandler {
      * Other mods (SkyHanni, etc.) cancel chat by returning `false` from
      * `ClientReceiveMessageEvents.ALLOW_*`. Once cancelled, the regular `CHAT` / `GAME` events
      * never fire — but `CHAT_CANCELED` / `GAME_CANCELED` do. Subscribing to both means we see
-     * every message exactly once regardless of what else is installed. They're mutually exclusive
-     * per Fabric's dispatch order, so no double-processing.
+     * every message exactly once regardless of what else is installed. Fabric fires exactly one of
+     * `CHAT`/`CHAT_CANCELED` (or `GAME`/`GAME_CANCELED`) per received message, so nothing is
+     * deduplicated here: identical lines in a row are real (three equal books in one loot bundle).
      */
     fun register() {
         if (isRegistered) return
 
-        ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ ->
-            handleMessage(message.string, message)
-        }
-        ClientReceiveMessageEvents.CHAT_CANCELED.register { message, _, _, _, _ ->
-            handleMessage(message.string, message)
-        }
+        ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ -> receive(message) }
+        ClientReceiveMessageEvents.CHAT_CANCELED.register { message, _, _, _, _ -> receive(message) }
         ClientReceiveMessageEvents.GAME.register { message, overlay ->
-            if (overlay) {
-                Events.publish(ActionBarMessage(message.string))
-                return@register
-            }
-            handleMessage(message.string, message)
+            if (overlay) Events.publish(ActionBarMessage(message.string)) else receive(message)
         }
         ClientReceiveMessageEvents.GAME_CANCELED.register { message, overlay ->
-            if (overlay) {
-                Events.publish(ActionBarMessage(message.string))
-                return@register
-            }
-            handleMessage(message.string, message)
+            if (overlay) Events.publish(ActionBarMessage(message.string)) else receive(message)
         }
 
         isRegistered = true
@@ -67,6 +50,11 @@ object MessageHandler {
         playerMessageHandlers.add(handler)
     }
 
+    /** One received chat line (not the action bar), as Fabric hands it over. */
+    internal fun receive(message: Component) {
+        handleMessage(message.string, message)
+    }
+
     /** Bypass the event pipeline and process [message] directly — for testing. */
     fun simulateMessage(message: String) {
         handleMessage(message, null)
@@ -78,11 +66,6 @@ object MessageHandler {
     ) {
         try {
             val trimmed = raw.trim()
-
-            val now = System.currentTimeMillis()
-            if (lastProcessed == trimmed && now - lastProcessedAt < DEDUP_WINDOW_MS) return
-            lastProcessed = trimmed
-            lastProcessedAt = now
 
             val source =
                 if (MessageDetector.isPlayerMessage(trimmed)) {
