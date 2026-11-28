@@ -828,7 +828,7 @@ object ContestsPages {
 
     private fun voidPrompt(h: ContestsHost, v: ContestView, r: com.soulreturns.features.contests.model.Run, name: String) {
         val t = v.type
-        val initial = if (r.check.state == "flagged") "Flagged: ${Checks.reason(r.check.reason) ?: "Hypixel's counters don't show this ${t.unit.singular}"}" else ""
+        val initial = if (r.check.state == "flagged") "Flagged" + (Checks.reason(r.check.reason)?.let { ": $it" } ?: "") else ""
         h.prompt("Void ${t.unit.singular} ${r.n ?: ""} of $name?", "It stops counting (${ContestsFormat.signedMetric(t, r.value)}) and $name needs one more ${t.unit.singular} to reach ${v.goal}. Everyone sees that you voided it and why.", "Void ${t.unit.singular}", initial.take(120)) { reason ->
             h.act({ h.src.voidRun(v.c.id, r.runId, reason.take(120), it) }) { h.src.loadRuns(v.c.id, h.nav.player ?: "") }
         }

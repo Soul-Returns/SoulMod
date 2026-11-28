@@ -231,6 +231,7 @@ object Checks {
         "duplicate_loot" -> "Exactly the same loot as the previous run, within 10 minutes."
         "implausible_loot" -> "An item count or powder amount far above what one run gives."
         "implausible_value" -> "Worth more than 100M coins in one run."
+        "unreliable_price" -> "A price here may be wrong."
         else -> null
     }
 }

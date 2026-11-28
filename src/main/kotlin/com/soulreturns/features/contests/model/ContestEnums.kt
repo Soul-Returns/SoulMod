@@ -62,10 +62,13 @@ object CheckReasons {
     const val TOO_FAST = "too_fast"
     const val DUPLICATE_LOOT = "duplicate_loot"
     const val IMPLAUSIBLE_LOOT = "implausible_loot"
+    /** Retired by the server 2026-11-28 (any run over 100M); still stored on older runs. */
     const val IMPLAUSIBLE_VALUE = "implausible_value"
+    /** A line worth 10M+ priced without a day's market history of the server's own. */
+    const val UNRELIABLE_PRICE = "unreliable_price"
     val KNOWN = setOf(
         WAITING, API_OFF, API_ERROR, NO_BASELINE, PROFILE_NOT_FOUND,
-        NOT_IN_API, TOO_FAST, DUPLICATE_LOOT, IMPLAUSIBLE_LOOT, IMPLAUSIBLE_VALUE,
+        NOT_IN_API, TOO_FAST, DUPLICATE_LOOT, IMPLAUSIBLE_LOOT, IMPLAUSIBLE_VALUE, UNRELIABLE_PRICE,
     )
 }
 
