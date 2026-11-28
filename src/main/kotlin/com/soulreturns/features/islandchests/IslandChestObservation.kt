@@ -22,15 +22,16 @@ internal class IslandChestObservation {
     }
     @Volatile private var pending: Pending? = null
     private var open: Open? = null
-    private var selected: StoredChestItem? = null
+    /** The [groupKey] of the item being located: every copy of it in the open chest is marked, whichever generation it is. */
+    private var selected: String? = null
     val containerId: Int? get() = open?.container
     val activeBlocks: List<ChestPos> get() = open?.topology?.blocks.orEmpty()
 
     fun reset() { pending = null; open = null }
     fun close() { open = null }
     fun cancelPending() { pending = null }
-    fun select(item: StoredChestItem?) {
-        selected = item
+    fun select(groupKey: String?) {
+        selected = groupKey
         open?.let(::updateLocatingSlots)
     }
 
@@ -71,7 +72,7 @@ internal class IslandChestObservation {
         val slots = current.slots ?: return null
         if (slot !in slots.indices || slots[slot] == item) return null
         current.slots = slots.toMutableList().also { it[slot] = item }
-        current.locatingSlots?.set(slot, item != null && selected?.sameSearchIdentity(item) == true)
+        current.locatingSlots?.set(slot, item != null && item.groupKey() == selected)
         return snapshot(current, now, observerName)
     }
 
@@ -85,10 +86,10 @@ internal class IslandChestObservation {
     }
 
     private fun updateLocatingSlots(current: Open) {
-        val item = selected
+        val key = selected
         val slots = current.slots
-        current.locatingSlots = if (item == null || slots == null) null else
-            BooleanArray(slots.size) { index -> slots[index]?.let(item::sameSearchIdentity) == true }
+        current.locatingSlots = if (key == null || slots == null) null else
+            BooleanArray(slots.size) { index -> slots[index]?.let { it.groupKey() == key } == true }
     }
 
     private fun valid(context: ChestObservationContext?, container: Int): Open? {

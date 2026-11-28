@@ -205,17 +205,19 @@ class IslandChestSyncTest {
     }
 
     @Test
-    fun searchCountsLogicalChestsWithLongTotalsKeepsVariantsAndCachesQueries() {
+    fun searchCountsLogicalChestsWithLongTotalsKeepsDifferentNamesApartAndCachesQueries() {
         val first = chest().copy(slots = List(27) { item(Int.MAX_VALUE) })
         val second = chest(4).copy(slots = List(27) { if (it == 0) item(Int.MAX_VALUE) else null })
-        val variant = chest(8).copy(slots = List(27) { if (it == 0) item(lore = listOf("Different enchantment")) else null })
-        val data = listOf(first, second, variant)
+        // Same id and name, other lore: one entry. Another name is another item.
+        val sameName = chest(8).copy(slots = List(27) { if (it == 0) item(lore = listOf("Different enchantment")) else null })
+        val otherName = chest(12).copy(slots = List(27) { if (it == 0) item(lore = listOf("Different enchantment")).copy(displayNameRaw = "§fWeeping Vines") else null })
+        val data = listOf(first, second, sameName, otherName)
         val index = IslandChestSearchIndex()
         val all = index.search(data, "")
         assertEquals(2, all.size)
-        val plain = all.first { it.item.loreLines.isEmpty() }
-        assertEquals(28L * Int.MAX_VALUE, plain.count)
-        assertEquals(2, plain.matches.size)
+        val plain = all.first { it.item.displayNameRaw == "§fVines" }
+        assertEquals(28L * Int.MAX_VALUE + 64, plain.count)
+        assertEquals(3, plain.matches.size)
         assertEquals(27L * Int.MAX_VALUE, plain.matches.first().count)
         val query = index.search(data, "VINE")
         assertEquals(2, query.size)

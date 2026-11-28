@@ -1,0 +1,840 @@
+{
+ "source": "live capture 2026-11-28, Large Chest of the owner (slots 0-8) and the player inventory (54+); players/entities/soul removed, slots trimmed to the items the grouping tests use",
+ "slots": [
+  {
+   "slot": 0,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§9Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with armor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§9Jaded §r§7(§r§6Legendary§r§7):",
+     "§r§7Mining Speed: §r§6+45",
+     "§r§7Mining Fortune: §r§6+25",
+     "",
+     "§r§7Requires §r§aMining Skill Level XXX§r§7!",
+     "",
+     "§r§9§lRARE REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1776620386823L,uuid:\"844497ec-1f50-4f13-ab9d-6a0bbbc5d279\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "texture": "b91f111da5b7639fb4dc17deab0168de24a87007c372ba79d62cb5e710f7e2c2"
+    }
+   }
+  },
+  {
+   "slot": 1,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§9Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with armor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§9Jaded §r§7(§r§6Legendary§r§7):",
+     "§r§7Mining Speed: §r§6+45",
+     "§r§7Mining Fortune: §r§6+25",
+     "",
+     "§r§7Requires §r§aMining Skill Level XXX§r§7!",
+     "",
+     "§r§9§lRARE REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1776621080368L,uuid:\"60c17659-a75d-4157-98e8-09b47c094314\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "texture": "b91f111da5b7639fb4dc17deab0168de24a87007c372ba79d62cb5e710f7e2c2"
+    }
+   }
+  },
+  {
+   "slot": 2,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§9Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with armor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§9Jaded §r§7(§r§6Legendary§r§7):",
+     "§r§7Mining Speed: §r§6+45",
+     "§r§7Mining Fortune: §r§6+25",
+     "",
+     "§r§7Requires §r§aMining Skill Level XXX§r§7!",
+     "",
+     "§r§9§lRARE REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1777042515772L,uuid:\"7f77c92b-3c64-432d-86df-f7f144d4328e\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "texture": "b91f111da5b7639fb4dc17deab0168de24a87007c372ba79d62cb5e710f7e2c2"
+    }
+   }
+  },
+  {
+   "slot": 3,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§9Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with armor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§9Jaded §r§7(§r§6Legendary§r§7):",
+     "§r§7Mining Speed: §r§6+45",
+     "§r§7Mining Fortune: §r§6+25",
+     "",
+     "§r§7Requires §r§aMining Skill Level XXX§r§7!",
+     "",
+     "§r§9§lRARE REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1777041657396L,uuid:\"5930801d-620a-4b5e-94c0-3e98bc127e01\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "tooltip_style": "hypixel_skyblock:rare",
+     "texture": "b91f111da5b7639fb4dc17deab0168de24a87007c372ba79d62cb5e710f7e2c2"
+    }
+   }
+  },
+  {
+   "slot": 6,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§9Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Reforge Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with armor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§9Jaded §r§7(§r§6Legendary§r§7):",
+     "§r§7Mining Speed: §r§a+45",
+     "§r§7Mining Fortune: §r§a+25",
+     "",
+     "§r§7Requires §r§aMining Skill Level XXX§r§7!",
+     "",
+     "§r§9§lRARE REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1748092977371L,uuid:\"ce947ae1-b0d4-4e07-85aa-2db02e217c20\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "texture": "b91f111da5b7639fb4dc17deab0168de24a87007c372ba79d62cb5e710f7e2c2"
+    }
+   }
+  },
+  {
+   "slot": 7,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§9Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Reforge Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with armor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§9Jaded §r§7(§r§6Legendary§r§7):",
+     "§r§7Mining Speed: §r§a+45",
+     "§r§7Mining Fortune: §r§a+25",
+     "",
+     "§r§7Requires §r§aMining Skill Level XXX§r§7!",
+     "",
+     "§r§9§lRARE REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1748181330887L,uuid:\"05e17712-4596-4b76-8114-7fff172180a8\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "texture": "b91f111da5b7639fb4dc17deab0168de24a87007c372ba79d62cb5e710f7e2c2"
+    }
+   }
+  },
+  {
+   "slot": 8,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§9Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Reforge Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with armor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§9Jaded §r§7(§r§6Legendary§r§7):",
+     "§r§7Mining Speed: §r§a+45",
+     "§r§7Mining Fortune: §r§a+25",
+     "",
+     "§r§7Requires §r§aMining Skill Level XXX§r§7!",
+     "",
+     "§r§9§lRARE REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1748091693513L,uuid:\"b4202c30-6d27-4bd9-9649-c45f7ea302ef\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "texture": "b91f111da5b7639fb4dc17deab0168de24a87007c372ba79d62cb5e710f7e2c2"
+    }
+   }
+  },
+  {
+   "slot": 72,
+   "item": {
+    "id": "minecraft:paper",
+    "count": 1,
+    "name": "§r§5Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with §r§cArmor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§7Grants the following stats that scale",
+     "§r§7with the item's rarity:",
+     "§r §r§6 Mining Speed",
+     "§r §r§6 Mining Fortune",
+     "",
+     "§r§eRight-click to view rarity scaling!",
+     "",
+     "§r§5§lEPIC REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1795894212429L,uuid:\"c91e95f3-e3a0-4931-a50a-3c20e5a4da51\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "model": "hypixel_skyblock:item/reforge_stones/jaderald",
+     "tooltip_style": "hypixel_skyblock:epic"
+    }
+   }
+  },
+  {
+   "slot": 73,
+   "item": {
+    "id": "minecraft:paper",
+    "count": 1,
+    "name": "§r§5Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with §r§cArmor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§7Grants the following stats that scale",
+     "§r§7with the item's rarity:",
+     "§r §r§6 Mining Speed",
+     "§r §r§6 Mining Fortune",
+     "",
+     "§r§eRight-click to view rarity scaling!",
+     "",
+     "§r§5§lEPIC REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1795894212585L,uuid:\"5ffca526-b2aa-48e5-9962-def48b4496d5\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "model": "hypixel_skyblock:item/reforge_stones/jaderald",
+     "tooltip_style": "hypixel_skyblock:epic"
+    }
+   }
+  },
+  {
+   "slot": 74,
+   "item": {
+    "id": "minecraft:paper",
+    "count": 1,
+    "name": "§r§5Jaderald",
+    "lore": [
+     "§r§8Reforge Stone",
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§7Applies the §r§9Jaded §r§7reforge when",
+     "§r§7combined with §r§cArmor§r§7.",
+     "",
+     "§r§8§oExtremely rare stone, only found in",
+     "§r§8§othe Crystal Hollows.",
+     "",
+     "§r§7Grants the following stats that scale",
+     "§r§7with the item's rarity:",
+     "§r §r§6 Mining Speed",
+     "§r §r§6 Mining Fortune",
+     "",
+     "§r§eRight-click to view rarity scaling!",
+     "",
+     "§r§5§lEPIC REFORGE STONE"
+    ],
+    "custom_data": "{id:\"JADERALD\",timestamp:1795891981275L,uuid:\"976ad1ba-0645-4424-8307-8c2284caaf7f\"}",
+    "sb_id": "JADERALD",
+    "components": {
+     "model": "hypixel_skyblock:item/reforge_stones/jaderald",
+     "tooltip_style": "hypixel_skyblock:epic"
+    }
+   }
+  },
+  {
+   "slot": 54,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795892320021L,uuid:\"a0bb77c2-4bda-4e82-a185-34f87b996d7b\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 75,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795891168343L,uuid:\"a5509ba7-0395-4873-bde7-8e512d3f2228\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 76,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795890854009L,uuid:\"513445bd-4825-4f16-b32d-090d931202f7\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 77,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795892321758L,uuid:\"d5e841d3-017e-42a6-90fc-7e712863d2cc\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 78,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795891373268L,uuid:\"686849fa-2d0d-4703-931d-947cf7b64ff7\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 79,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795890548420L,uuid:\"fecf9e53-8d8c-49db-a92b-9f07a056f61f\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 83,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795890548375L,uuid:\"ea3bdf09-fda1-4ace-abfa-b94d67c1b1da\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 84,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795890547592L,uuid:\"e4628f84-2366-4e83-adfe-b7475200507a\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 85,
+   "item": {
+    "id": "minecraft:enchanted_book",
+    "count": 1,
+    "name": "§r§fEnchanted Book",
+    "lore": [
+     "§r§8Combinable in Anvil",
+     "",
+     "§r§9Lapidary I",
+     "§r§7Grants §r§6+10 Gemstone Fortune §r§7and",
+     "§r§6+20 Mining Speed §r§7while mining",
+     "§r§7Gemstones.",
+     "",
+     "§r§7Applicable on: §r§9Mining Tools",
+     "§r§7Apply Cost: §r§325 Exp Levels",
+     "",
+     "§r§f§lCOMMON"
+    ],
+    "custom_data": "{enchantments:{lapidary:1},id:\"ENCHANTED_BOOK\",timestamp:1795892518860L,uuid:\"ccfb1ac6-3f90-47f2-87b4-dfd7041bc5ac\"}",
+    "sb_id": "ENCHANTED_BOOK",
+    "components": {
+     "glint": true,
+     "tooltip_style": "hypixel_skyblock:common"
+    }
+   }
+  },
+  {
+   "slot": 60,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§5Recall Potion",
+    "lore": [
+     "§r§7A mystical and glowing elixir imbued",
+     "§r§7with special abilities from another",
+     "§r§7dimension.",
+     "",
+     "§r§6Ability: Ancient Recall §r§e§lRIGHT CLICK",
+     "§r§7When in the §r§5Crystal Hollows §r§7allows you to save",
+     "§r§7and §r§dwarp §r§7back to a §r§bsaved location§r§7.",
+     "",
+     "§r§5§lEPIC"
+    ],
+    "custom_data": "{id:\"RECALL_POTION\",timestamp:1795892321456L,uuid:\"2a23c233-0975-4caa-bea3-99e74d47cb41\"}",
+    "sb_id": "RECALL_POTION",
+    "components": {
+     "tooltip_style": "hypixel_skyblock:epic",
+     "texture": "1af8151deb39553292b9a69674832dda8001780ca98180a06eaf9b368930b5bb"
+    }
+   }
+  },
+  {
+   "slot": 63,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§5Recall Potion",
+    "lore": [
+     "§r§7A mystical and glowing elixir imbued",
+     "§r§7with special abilities from another",
+     "§r§7dimension.",
+     "",
+     "§r§6Ability: Ancient Recall §r§e§lRIGHT CLICK",
+     "§r§7When in the §r§5Crystal Hollows §r§7allows you to save",
+     "§r§7and §r§dwarp §r§7back to a §r§bsaved location§r§7.",
+     "",
+     "§r§5§lEPIC"
+    ],
+    "custom_data": "{id:\"RECALL_POTION\",timestamp:1795891168595L,uuid:\"b207aed1-f6c2-43f8-a299-2f9aef04da48\"}",
+    "sb_id": "RECALL_POTION",
+    "components": {
+     "tooltip_style": "hypixel_skyblock:epic",
+     "texture": "1af8151deb39553292b9a69674832dda8001780ca98180a06eaf9b368930b5bb"
+    }
+   }
+  },
+  {
+   "slot": 62,
+   "item": {
+    "id": "minecraft:player_head",
+    "count": 1,
+    "name": "§r§7[Lvl 1] §r§5Bal",
+    "lore": [
+     "§r§8Mining Pet",
+     "",
+     "§r§7Heat Resistance: §r§c+1.5",
+     "§r§7Mining Fortune: §r§6+1",
+     "",
+     "§r§6Furnace",
+     "§r§7Grants §r§5+0.02 Pristine §r§7while in the",
+     "§r§cMagma Fields§r§7.",
+     "",
+     "§r§6Dispersion",
+     "§r§7While in the §r§5Crystal Hollows§r§7, killing",
+     "§r§7mobs reduces your §r§c Heat §r§7by §r§c0.02§r§7.",
+     "",
+     "§r§7Progress to Level 2: §r§e0%",
+     "§r§f§l§m                         §r §r§e0§r§6/§r§e440",
+     "",
+     "§r§eRight-click to add this pet to your pet menu!",
+     "",
+     "§r§8Can be upgraded at Kat in The Hub!",
+     "§r§5§lEPIC PET"
+    ],
+    "custom_data": "{id:\"PET\",petInfo:'{\"type\":\"BAL\",\"active\":false,\"exp\":0.0,\"tier\":\"EPIC\",\"hideInfo\":false,\"candyUsed\":0,\"uuid\":\"e405ca34-eb07-4aa5-9cc4-d3513dec8e21\",\"hideRightClick\":false,\"noMove\":false,\"petSoulbound\":false}',timestamp:1795892604474L,uuid:\"e405ca34-eb07-4aa5-9cc4-d3513dec8e21\"}",
+    "sb_id": "PET",
+    "components": {
+     "tooltip_style": "hypixel_skyblock:epic",
+     "texture": "c469ba2047122e0a2de3c7437ad3dd5d31f1ac2d27abde9f8841e1d92a8c5b75"
+    }
+   }
+  },
+  {
+   "slot": 66,
+   "item": {
+    "id": "minecraft:paper",
+    "count": 13,
+    "name": "§r§5Divan Fragment",
+    "lore": [
+     "§r§7One of the greatest alloys naturally",
+     "§r§7found in the Crystal Hollows, named",
+     "§r§7after the first Dwarf to find them.",
+     "",
+     "§r§5§lEPIC"
+    ],
+    "custom_data": "{id:\"DIVAN_FRAGMENT\"}",
+    "sb_id": "DIVAN_FRAGMENT",
+    "components": {
+     "glint": true,
+     "model": "hypixel_skyblock:item/uncategorized/divan_fragment",
+     "tooltip_style": "hypixel_skyblock:epic"
+    }
+   }
+  },
+  {
+   "slot": 71,
+   "item": {
+    "id": "minecraft:paper",
+    "count": 4,
+    "name": "§r§9Gemstone Mixture",
+    "lore": [
+     "§r§7A collection of finely treated",
+     "§r§dGemstones §r§7held together by the",
+     "§r§7sturdiest of §r§asticky §r§7substances.",
+     "",
+     "§r§9§lRARE"
+    ],
+    "custom_data": "{id:\"GEMSTONE_MIXTURE\"}",
+    "sb_id": "GEMSTONE_MIXTURE",
+    "components": {
+     "glint": true,
+     "model": "hypixel_skyblock:item/uncategorized/gemstone_mixture",
+     "tooltip_style": "hypixel_skyblock:rare"
+    }
+   }
+  },
+  {
+   "slot": 87,
+   "item": {
+    "id": "minecraft:diamond_shovel",
+    "count": 1,
+    "name": "§r§5Heroic Aspect of the Void",
+    "lore": [
+     "§r§7Damage: §r§c+120",
+     "§r§7Strength: §r§c+132 §r§9(+32)",
+     "§r§7Attack Speed: §r§e+3% §r§9(+3%)",
+     "§r§7Intelligence: §r§b+90 §r§9(+80) §r§d(+10)",
+     "§r§7Gemstones: §r§9[§r§b§r§9]",
+     "",
+     "§r§d§lUltimate Wise V",
+     "§r§7Reduces the ability mana cost of this",
+     "§r§7item by §r§a50%§r§7.",
+     "§r§9Knockback II",
+     "§r§7Increases knockback by §r§a6§r§7 blocks.",
+     "",
+     "§r§6Ability: Instant Transmission §r§e§lRIGHT CLICK",
+     "§r§7Teleport §r§a12 blocks§r§7 ahead of you and",
+     "§r§7gain §r§a+50 §r§f Speed§r§7 for §r§a3 seconds§r§7.",
+     "§r§8Mana Cost: §r§b22",
+     "",
+     "§r§6Ability: Ether Transmission §r§e§lSNEAK RIGHT CLICK",
+     "§r§7Teleport to your targeted block up",
+     "§r§7to §r§a61 blocks §r§7away.",
+     "§r§8Soulflow Cost: §r§31",
+     "§r§8Mana Cost: §r§b87",
+     "",
+     "§r§8§l* §r§8Co-op Soulbound §r§8§l*",
+     "§r§5§lEPIC SWORD"
+    ],
+    "custom_data": "{donated_museum:1b,enchantments:{knockback:2,ultimate_wise:5},ethermerge:1b,gems:{SAPPHIRE_0:\"FINE\"},id:\"ASPECT_OF_THE_VOID\",modifier:\"heroic\",timestamp:1744544737073L,tuned_transmission:4,uuid:\"f998318a-f907-4949-a925-c78ac0e98ccc\"}",
+    "sb_id": "ASPECT_OF_THE_VOID",
+    "components": {
+     "glint": true,
+     "model": "hypixel_skyblock:item/slayer/enderman/aspect_of_the_void",
+     "tooltip_style": "hypixel_skyblock:epic"
+    }
+   }
+  },
+  {
+   "slot": 86,
+   "item": {
+    "id": "minecraft:diamond_pickaxe",
+    "count": 1,
+    "name": "§r§dLustrous Titanium Drill DR-X655",
+    "lore": [
+     "§r§8Breaking Power 9",
+     "",
+     "§r§7Damage: §r§c+75",
+     "§r§7Mining Speed: §r§6+2,910 §r§6[+500] §r§9[+50] §r§9(+60) §r§d(+100)",
+     "§r§7Pristine: §r§5+4.5 §r§d(+2)",
+     "§r§7Mining Fortune: §r§6+380 §r§9[+5] §r§9(+60) §r§d(+50)",
+     "§r§7Gemstone Fortune: §r§6+50",
+     "§r§7Magic Find: §r§b+20",
+     "§r§7Mining Wisdom: §r§3+10",
+     "§r§7Gemstones: §r§6[§r§6§r§6] §r§6[§r§a§r§6] §r§6[§r§e✦§r§6]",
+     "",
+     "§r§d§lFlowstate III, §r§9Compact X, §r§9Efficiency X",
+     "§r§9Experience III, §r§9Fortune IV, §r§9Lapidary V",
+     "§r§9Looting VI, §r§9Paleontologist V, §r§9Prismatic V",
+     "§r§9Smelting Touch I",
+     "",
+     "§r§aPerfectly-Cut Fuel Tank",
+     "§r§2100,000 Max Fuel Capacity",
+     "§r§a-10% Pickaxe Ability Cooldown",
+     "",
+     "§r§aAmber-Polished Drill Engine",
+     "§r§6+600 Mining Speed",
+     "§r§6+100 Mining Fortune",
+     "",
+     "§r§aBlue Cheese Goblin Omelette Part",
+     "§r§7Adds §r§a+1 Level §r§7to all of your unlocked §r§5Heart of",
+     "§r§5the Mountain §r§7perks.",
+     "",
+     "§r§7Fuel: §r§245,244§r§8/100k",
+     "",
+     "§r§6§l⦾ §r§6Ability: Pickobulus §r§e§lRIGHT CLICK",
+     "§r§7Throw your pickaxe to create an",
+     "§r§7explosion mining all ores in a §r§a3 §r§7block",
+     "§r§7radius.",
+     "§r§8Cooldown: §r§a32s",
+     "",
+     "§r§9Lustrous Bonus",
+     "§r§7Grants §r§e+25 Mining Spread §r§7while",
+     "§r§bMayor Cole's §r§6Mining Fiesta §r§7perk is",
+     "§r§7active.",
+     "",
+     "§r§8§l* §r§8Co-op Soulbound §r§8§l*",
+     "§r§d§l§ka§r §r§d§lMYTHIC DRILL §r§d§l§ka"
+    ],
+    "custom_data": "{compact_blocks:5472433,divan_powder_coating:1,donated_museum:1b,drill_fuel:45244,drill_part_engine:\"amber_polished_drill_engine\",drill_part_fuel_tank:\"perfectly_cut_fuel_tank\",drill_part_upgrade_module:\"goblin_omelette_blue_cheese\",enchantments:{compact:10,efficiency:10,experience:3,fortune:4,lapidary:5,looting_new:6,paleontologist:5,pristine:5,smelting_touch:1,ultimate_flowstate:3},engine:{donated_museum:1b,id:\"AMBER_POLISHED_DRILL_ENGINE\"},fuel_tank:{donated_museum:1b,id:\"PERFECTLY_CUT_FUEL_TANK\"},gems:{AMBER_0:{quality:\"PERFECT\",uuid:\"9a1271b5-fb78-4252-8cf7-104083e5c941\"},JADE_0:{quality:\"PERFECT\",uuid:\"3ba958ee-2b5f-4884-9fc6-742ff5e91260\"},MINING_0:{quality:\"PERFECT\",uuid:\"a85ff876-09be-474b-ac06-8c7fe42f51c2\"},MINING_0_gem:\"TOPAZ\",unlocked_slots:[\"JADE_0\",\"MINING_0\"]},id:\"TITANIUM_DRILL_4\",modifier:\"lustrous\",polarvoid:5,power_ability_scroll:\"AMBER_POWER_SCROLL\",rarity_upgrades:1,timestamp:1746733611745L,upgrade_module:{donated_museum:1b,id:\"GOBLIN_OMELETTE_BLUE_CHEESE\"},uuid:\"f1e85e87-0c85-48bb-968d-e6414683c886\"}",
+    "sb_id": "TITANIUM_DRILL_4",
+    "components": {
+     "glint": true,
+     "model": "hypixel_skyblock:item/uncategorized/titanium_drill_dr_x655",
+     "tooltip_style": "hypixel_skyblock:mythic"
+    }
+   }
+  },
+  {
+   "slot": 82,
+   "item": {
+    "id": "minecraft:bow",
+    "count": 1,
+    "name": "§r§5Precise Juju Shortbow §r§6✪✪✪✪✪",
+    "lore": [
+     "§r§7Gear Score: §r§d753 §r§8(1471)",
+     "§r§7Damage: §r§c+361 §r§e(+20) §r§8(+782.1)",
+     "§r§7Strength: §r§c+82 §r§e(+20) §r§9(+18) §r§8(+184.86)",
+     "§r§7Crit Chance: §r§9+35% §r§9(+11%) §r§8(+51.68%)",
+     "§r§7Crit Damage: §r§9+156% §r§9(+32%) §r§8(+343.65%)",
+     "§r§7Magic Find: §r§b+20 §r§8(+30.4)",
+     "§r§7Shot Cooldown: §r§a0.5s",
+     "",
+     "§r§d§lSoul Eater III, §r§9Cubism V, §r§9Dragon Tracer V",
+     "§r§9Flame II, §r§9Gravity V, §r§9Impaling III",
+     "§r§9Infinite Quiver X, §r§9Looting VI, §r§9Overload III",
+     "§r§9Piercing I, §r§9Power VI, §r§9Smoldering V",
+     "§r§9Snipe III, §r§9Toxophilite X",
+     "",
+     "§r§7Hits §r§c3 §r§7mobs on impact.",
+     "§r§7Can damage endermen.",
+     "",
+     "§r§5Shortbow: Instantly shoots!",
+     "",
+     "§r§9Precise Bonus",
+     "§r§7Deal §r§c+10%  Damage §r§7when hitting a",
+     "§r§7mob's head.",
+     "",
+     "§r§4❣ §r§cRequires §r§cCatacombs Skill 15 §r§cwhile in The Catacombs§r§c.",
+     "§r§8§l* §r§8Co-op Soulbound §r§8§l*",
+     "§r§5§lEPIC DUNGEON BOW"
+    ],
+    "custom_data": "{donated_museum:1b,dungeon_item:1b,enchantments:{aiming:5,cubism:5,dragon_hunter:5,flame:2,impaling:3,infinite_quiver:10,looting_new:6,overload:3,piercing:1,power:6,smoldering:5,snipe:3,toxophilite:10,ultimate_soul_eater:3},hot_potato_count:10,id:\"JUJU_SHORTBOW\",modifier:\"precise\",timestamp:1746629079444L,toxophilite_combat_xp:2.6587889321002774E7d,upgrade_level:5,uuid:\"ecbaa09d-a41a-4f95-ad42-a675d3fcefe2\"}",
+    "sb_id": "JUJU_SHORTBOW",
+    "components": {
+     "glint": true,
+     "model": "hypixel_skyblock:item/slayer/enderman/weapons/juju_shortbow",
+     "tooltip_style": "hypixel_skyblock:epic"
+    }
+   }
+  }
+ ]
+}

@@ -45,10 +45,25 @@ class SackSearchEntriesTest {
     @Test
     fun ambiguousChestVariantsKeepTheSackRowSeparate() {
         val chest = listOf(SearchEntry(Chest("A"), listOf(
-            StoredChestItem("minecraft:paper", "RAW_FISH", "§fRaw Fish", listOf("a"), 1),
-            StoredChestItem("minecraft:paper", "RAW_FISH", "§fRaw Fish", listOf("b"), 1),
+            StoredChestItem("minecraft:paper", "RAW_FISH", "§fBoiled Raw Fish", listOf("a"), 1),
+            StoredChestItem("minecraft:paper", "RAW_FISH", "§fFried Raw Fish", listOf("b"), 1),
         )))
         assertEquals(3, search(entries("RAW_FISH" to 5L), "raw fish", chest).size)
+        // The sack's own name is one of the chest names: that row takes the count.
+        val named = chest + SearchEntry(Chest("B"), listOf(StoredChestItem("minecraft:paper", "RAW_FISH", "§aRaw Fish", count = 1)))
+        assertEquals(3, search(entries("RAW_FISH" to 5L), "raw fish", named).size)
+        assertEquals(5L, search(entries("RAW_FISH" to 5L), "raw fish", named).single { it.name == "Raw Fish" }.total(listOf("sacks")))
+    }
+
+    @Test
+    fun loreOnlyVariantsOfOneNameAreOneRowTheSackJoins() {
+        val chest = listOf(SearchEntry(Chest("A"), listOf(
+            StoredChestItem("minecraft:paper", "RAW_FISH", "§fRaw Fish", listOf("a"), 1),
+            StoredChestItem("minecraft:player_head", "RAW_FISH", "§aRaw Fish", listOf("b"), 2),
+        )))
+        val row = search(entries("RAW_FISH" to 5L), "raw fish", chest).single()
+        assertEquals(3L, row.total(listOf("island")))
+        assertEquals(5L, row.total(listOf("sacks")))
     }
 
     @Test

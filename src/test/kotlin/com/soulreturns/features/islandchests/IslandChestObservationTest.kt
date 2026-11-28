@@ -103,10 +103,10 @@ class IslandChestObservationTest {
     }
 
     @Test
-    fun locatingUsesExactIdentityInPhysicalChestSlotsAndFollowsPredictedMoves() {
+    fun locatingMarksEveryGenerationOfTheItemInPhysicalChestSlotsAndFollowsPredictedMoves() {
         val model = IslandChestObservation()
         val selected = vine(64).copy(loreLines = listOf("§7Selected variant"))
-        model.select(selected)
+        model.select(selected.groupKey())
         open(model)
         assertNull(model.locatingSlots(context, 1))
         val full = contents(27,
@@ -115,11 +115,12 @@ class IslandChestObservationTest {
             2 to selected.copy(material = "minecraft:paper"),
             3 to selected.copy(skyblockId = "OTHER"),
             4 to selected.copy(displayNameRaw = "§fOther name"),
-            5 to selected.copy(loreLines = listOf("§7Other variant")),
+            5 to selected.copy(loreLines = listOf("§7Other variant"), displayNameRaw = "§5Vines", timestamp = 1_800_000_000_000),
+            6 to selected.copy(skyblockId = null),
             27 to selected,
         )
         assertNotNull(model.full(context, 1, full, 1200, "Observer"))
-        val expected = BooleanArray(27) { it == 0 || it == 1 }
+        val expected = BooleanArray(27) { it in setOf(0, 1, 2, 5) }
         assertContentEquals(expected, assertNotNull(model.locatingSlots(context, 1)))
         assertNull(model.locatingSlots(context, 2))
 
@@ -128,9 +129,9 @@ class IslandChestObservationTest {
         moved[1] = selected.copy(count = 32)
         moved[8] = selected.copy(count = 32)
         assertNotNull(model.menu(context, 1, moved, 1300, "Observer"))
-        assertContentEquals(BooleanArray(27) { it == 1 || it == 8 }, model.locatingSlots(context, 1))
-        model.select(selected.copy(loreLines = listOf("§7Other variant")))
-        assertContentEquals(BooleanArray(27) { it == 5 }, model.locatingSlots(context, 1))
+        assertContentEquals(BooleanArray(27) { it in setOf(1, 2, 5, 8) }, model.locatingSlots(context, 1))
+        model.select(selected.copy(skyblockId = "OTHER").groupKey())
+        assertContentEquals(BooleanArray(27) { it == 3 }, model.locatingSlots(context, 1))
         model.select(null)
         assertNull(model.locatingSlots(context, 1))
     }
@@ -138,7 +139,7 @@ class IslandChestObservationTest {
     @Test
     fun correctionsAndReopeningReplacePredictedSlotsWithoutReplayingOldCoordinates() {
         val model = IslandChestObservation()
-        model.select(vine(1))
+        model.select(vine(1).groupKey())
         open(model)
         assertNotNull(model.full(context, 1, contents(27, 0 to vine(64)), 1200, "Observer"))
         val predicted = contents(27, 4 to vine(64)).take(27)
@@ -170,8 +171,8 @@ class IslandChestObservationTest {
         val left = ChestPos(-10, 64, 10)
         val topology = ChestTopology("minecraft:chest", listOf(right, left))
         val model = IslandChestObservation()
-        val other = vine(7).copy(loreLines = listOf("Different variant"))
-        model.select(vine(1))
+        val other = vine(7).copy(displayNameRaw = "§fDifferent vines")
+        model.select(vine(1).groupKey())
         open(model, topology)
         val full = contents(54, 0 to vine(2), 27 to other)
         val initial = assertNotNull(model.full(context, 1, full, 1200, "Observer"))

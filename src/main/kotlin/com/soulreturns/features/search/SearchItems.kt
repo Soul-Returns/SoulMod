@@ -5,7 +5,6 @@ import com.soulreturns.features.inventorybuttons.InventoryButtonIcons
 import com.soulreturns.features.islandchests.StoredChestItem
 import com.soulreturns.features.islandchests.searchColor
 import com.soulreturns.features.islandchests.searchName
-import com.soulreturns.util.SkyblockItemUtils
 import com.soulreturns.util.toLegacyText
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.core.component.DataComponents
@@ -23,12 +22,19 @@ object SearchItems {
     fun em(size: Number) = size.toFloat() * MsdfFont.LEGACY_EM
     fun number(count: Long): String = numbers.format(count)
 
-    /** The searchable identity of a real stack (registry id, SkyBlock id, name, lore, look). */
+    /** The searchable identity of a real stack (registry id, SkyBlock id, name, lore, look, creation timestamp). */
     fun of(stack: ItemStack): StoredChestItem? {
         if (stack.isEmpty || stack.count <= 0) return null
-        return StoredChestItem(BuiltInRegistries.ITEM.getKey(stack.item).toString(), SkyblockItemUtils.getSkyblockId(stack),
+        val data = try {
+            stack.get(DataComponents.CUSTOM_DATA)?.copyTag()
+        } catch (_: Exception) {
+            // Corrupted / unexpected NBT: no id, no timestamp.
+            null
+        }
+        val timestamp = data?.getLong("timestamp")?.orElse(null)?.takeIf { it > 0 }
+        return StoredChestItem(BuiltInRegistries.ITEM.getKey(stack.item).toString(), data?.getStringOr("id", "")?.ifEmpty { null },
             stack.hoverName.toLegacyText(), stack.get(DataComponents.LORE)?.lines()?.map { it.toLegacyText() }.orEmpty(),
-            stack.count, InventoryButtonIcons.look(stack))
+            stack.count, InventoryButtonIcons.look(stack), timestamp)
     }
 
     fun name(item: StoredChestItem): String {

@@ -49,8 +49,8 @@ class IslandChestSearchIndexTest {
         val absent = StoredChestItem("minecraft:vine", count = 1)
         val emptyId = absent.copy(skyblockId = "")
         val emptyName = absent.copy(displayNameRaw = "")
-        assertNotEquals(absent.searchKey(), emptyId.searchKey())
-        assertNotEquals(absent.searchKey(), emptyName.searchKey())
+        assertNotEquals(absent.groupKey(), emptyId.groupKey())
+        assertNotEquals(absent.groupKey(), emptyName.groupKey())
         assertEquals(3, IslandChestSearchIndex().search(listOf(chest(0, absent, emptyId, emptyName)), "").size)
     }
 

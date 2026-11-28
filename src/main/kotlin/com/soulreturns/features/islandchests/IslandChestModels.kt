@@ -10,11 +10,17 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.Locale
 
 @Serializable
 data class ChestPos(val x: Int, val y: Int, val z: Int)
 
+/**
+ * One stack as the search remembers it. [timestamp] is the item's own `custom_data.timestamp` (when
+ * Hypixel made it), kept only on this client: it is not in the co-op wire payload and a downloaded
+ * snapshot gets it back from the local copy of the same variant ([IslandChestBucket.reconcile]).
+ */
 @Serializable
 data class StoredChestItem(
     val material: String,
@@ -23,6 +29,7 @@ data class StoredChestItem(
     val loreLines: List<String> = emptyList(),
     val count: Int,
     @Serializable(with = ChestItemLookSerializer::class) val look: ItemLook? = null,
+    val timestamp: Long? = null,
 )
 
 internal fun StoredChestItem.sameSearchIdentity(other: StoredChestItem): Boolean =
@@ -31,16 +38,20 @@ internal fun StoredChestItem.sameSearchIdentity(other: StoredChestItem): Boolean
 
 private val enchantmentNameLine = Regex("""[\p{L}\p{N}'’ -]+ (?:[IVXLCDM]+|[0-9]+)(?:, [\p{L}\p{N}'’ -]+ (?:[IVXLCDM]+|[0-9]+))*,?""")
 
-internal fun StoredChestItem.searchName(): String {
-    if (skyblockId == "ENCHANTED_BOOK" || material == "minecraft:enchanted_book") {
-        val enchantments = loreLines.mapNotNull { raw ->
-            val line = MessageDetector.stripColorCodes(raw).trim()
-            if (enchantmentNameLine.matches(line)) line.trimEnd(',') else null
-        }
-        if (enchantments.isNotEmpty()) return enchantments.joinToString(", ")
+internal fun StoredChestItem.isEnchantedBook(): Boolean = skyblockId == "ENCHANTED_BOOK" || material == "minecraft:enchanted_book"
+
+/** "Sugar Rush III, Corruption I": a book's enchantments and levels from its lore, null when no heading is readable. */
+internal fun StoredChestItem.enchantmentLabel(): String? {
+    if (!isEnchantedBook()) return null
+    val enchantments = loreLines.mapNotNull { raw ->
+        val line = stripColors(raw).trim()
+        if (enchantmentNameLine.matches(line)) line.trimEnd(',') else null
     }
-    return MessageDetector.stripColorCodes(displayNameRaw ?: skyblockId?.replace('_', ' ') ?: material.substringAfter(':').replace('_', ' '))
+    return enchantments.takeIf { it.isNotEmpty() }?.joinToString(", ")
 }
+
+internal fun StoredChestItem.searchName(): String =
+    enchantmentLabel() ?: stripColors(displayNameRaw ?: skyblockId?.replace('_', ' ') ?: material.substringAfter(':').replace('_', ' '))
 
 @Serializable
 data class StoredIslandChest(
@@ -95,12 +106,19 @@ internal fun chestBucketKey(account: String?, profile: String?): String? {
     return "$a/$p"
 }
 
-internal fun StoredChestItem.searchKey(): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    fun add(value: String?) {
+/**
+ * Lookup keys for the search. Both are hashes of length-prefixed fields, so an absent field never equals
+ * an empty one. [variantKey] is the exact appearance (material, id, raw name, raw lore): what a downloaded
+ * snapshot's item shares with the local copy it takes its icon from. [groupKey] is what the search counts
+ * as one item, see its own doc.
+ */
+internal class KeyDigest {
+    private val digest = MessageDigest.getInstance("SHA-256")
+
+    fun add(value: String?): KeyDigest {
         if (value == null) {
             repeat(4) { digest.update(0xFF.toByte()) }
-            return
+            return this
         }
         val bytes = value.toByteArray(Charsets.UTF_8)
         digest.update((bytes.size ushr 24).toByte())
@@ -108,12 +126,16 @@ internal fun StoredChestItem.searchKey(): String {
         digest.update((bytes.size ushr 8).toByte())
         digest.update(bytes.size.toByte())
         digest.update(bytes)
+        return this
     }
-    add(material)
-    add(skyblockId)
-    add(displayNameRaw)
-    loreLines.forEach(::add)
-    return java.util.HexFormat.of().formatHex(digest.digest())
+
+    fun hex(): String = HexFormat.of().formatHex(digest.digest())
+}
+
+internal fun StoredChestItem.variantKey(): String {
+    val key = KeyDigest().add(material).add(skyblockId).add(displayNameRaw)
+    loreLines.forEach { key.add(it) }
+    return key.hex()
 }
 
 /** Lowercase text queries match word by word; book lore is indexed so enchantments are searchable. */
@@ -137,15 +159,20 @@ internal class IslandChestSearchIndex {
         if (source !== chests) {
             source = chests
             class CountedChest(val chest: StoredIslandChest, var count: Long = 0)
-            val groups = LinkedHashMap<String, Pair<StoredChestItem, LinkedHashMap<String, CountedChest>>>()
+            class Group {
+                val newest = NewestVariant()
+                val chests = LinkedHashMap<String, CountedChest>()
+            }
+            val groups = LinkedHashMap<String, Group>()
             for (chest in chests) for (item in chest.slots) {
                 if (item == null || item.count <= 0) continue
-                val group = groups.getOrPut(item.searchKey()) { item to LinkedHashMap() }
-                group.second.getOrPut(chest.key) { CountedChest(chest) }.count += item.count.toLong()
+                val group = groups.getOrPut(item.groupKey()) { Group() }
+                group.newest.offer(item, chest.observedAt)
+                group.chests.getOrPut(chest.key) { CountedChest(chest) }.count += item.count.toLong()
             }
             rows = groups.map { (key, group) ->
-                val matches = group.second.values.map { ChestMatch(it.chest, it.count) }
-                ChestSearchResult(key, group.first, matches.sumOf { it.count }, matches)
+                val matches = group.chests.values.map { ChestMatch(it.chest, it.count) }
+                ChestSearchResult(key, group.newest.item!!, matches.sumOf { it.count }, matches)
             }.sortedWith(compareBy({ MessageDetector.stripColorCodes(it.item.displayNameRaw ?: it.item.skyblockId ?: it.item.material).lowercase(Locale.ROOT) }, { it.key }))
             searchTexts = rows.map { it.item.searchText() }
             lastQuery = null
@@ -198,8 +225,17 @@ internal data class IslandChestBucket(
 
     fun reconcile(revision: Long, chests: List<StoredIslandChest>): IslandChestBucket {
         if (revision < this.revision) return this
-        val looks = (shared + local.map { it.chest }).flatMap { it.slots.filterNotNull() }.associateBy { it.searchKey() }
-        val restored = chests.map { chest -> chest.copy(slots = chest.slots.map { item -> item?.copy(look = looks[item.searchKey()]?.look) }) }
+        // A downloaded item has neither icon nor timestamp: both come back from the local copy of its exact variant.
+        val known = HashMap<String, StoredChestItem>()
+        for (item in (shared + local.map { it.chest }).flatMap { it.slots.filterNotNull() }) {
+            known.merge(item.variantKey(), item) { old, new -> if ((new.timestamp ?: Long.MIN_VALUE) >= (old.timestamp ?: Long.MIN_VALUE)) new else old }
+        }
+        val restored = chests.map { chest ->
+            chest.copy(slots = chest.slots.map { item ->
+                val local = item?.let { known[it.variantKey()] }
+                item?.copy(look = local?.look, timestamp = local?.timestamp)
+            })
+        }
         return copy(revision = revision, snapshotRevision = revision, shared = restored, local = local.mapNotNull { observation ->
             val newer = restored.filter { overlaps(it, observation.chest) && it.revision > observation.baseRevision }
             if (newer.any { samePhysicalObservation(it, observation.chest) }) null

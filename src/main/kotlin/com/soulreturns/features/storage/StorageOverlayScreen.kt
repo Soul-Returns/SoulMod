@@ -9,7 +9,7 @@ import com.soulreturns.ui.SlotMark
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField
-import com.soulreturns.features.islandchests.searchKey
+import com.soulreturns.features.islandchests.groupKey
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.util.KeyCombo
@@ -286,7 +286,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         val mark = searchMark ?: return false
         if (stack.isEmpty) return false
         if (markKey !== mark) { markCache.clear(); markKey = mark }
-        return markCache.getOrPut(stack) { SearchItems.of(stack)?.searchKey() == mark.itemKey }
+        return markCache.getOrPut(stack) { SearchItems.of(stack)?.groupKey() == mark.itemKey }
     }
 
     private fun countMarked(mark: StorageOverlay.SearchMark): Int {

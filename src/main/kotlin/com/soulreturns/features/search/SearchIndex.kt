@@ -1,7 +1,8 @@
 package com.soulreturns.features.search
 
+import com.soulreturns.features.islandchests.NewestVariant
 import com.soulreturns.features.islandchests.StoredChestItem
-import com.soulreturns.features.islandchests.searchKey
+import com.soulreturns.features.islandchests.groupKey
 import com.soulreturns.features.islandchests.searchName
 import com.soulreturns.features.islandchests.searchText
 import java.util.Locale
@@ -15,8 +16,9 @@ class SearchRow(val key: String, val item: StoredChestItem, val name: String, in
 }
 
 /**
- * The merged list of the mock's `resultsIn`: items grouped by their exact search identity (name,
- * id, material, lore), rebuilt only when a source hands out a new entry list.
+ * The merged list of the mock's `resultsIn`: items grouped by [groupKey] (SkyBlock id + name without colors,
+ * so older and newer generations of one item are one row), rebuilt only when a source hands out a new entry
+ * list. A row shows the newest copy ([NewestVariant]); its hits keep every place holding any copy.
  */
 class SearchIndex {
     private var sourceIds: List<String> = emptyList()
@@ -47,7 +49,8 @@ class SearchIndex {
 
     companion object {
         private class Counted(val place: SearchPlace, var count: Long = 0, var stacks: Int = 0)
-        private class Group(val item: StoredChestItem) {
+        private class Group {
+            val newest = NewestVariant()
             val bySource = LinkedHashMap<String, LinkedHashMap<String, Counted>>()
         }
 
@@ -55,7 +58,8 @@ class SearchIndex {
             val groups = LinkedHashMap<String, Group>()
             val keysById = HashMap<String, MutableSet<String>>()
             fun add(source: String, entry: SearchEntry, item: StoredChestItem, key: String) {
-                val group = groups.getOrPut(key) { Group(item) }
+                val group = groups.getOrPut(key) { Group() }
+                group.newest.offer(item, entry.place.seenAt)
                 val counted = group.bySource.getOrPut(source) { LinkedHashMap() }.getOrPut(entry.place.key) { Counted(entry.place) }
                 counted.count += (entry.place as? IdKeyedPlace)?.count(item) ?: item.count.toLong()
                 counted.stacks++
@@ -64,7 +68,7 @@ class SearchIndex {
                 if (entry.place is IdKeyedPlace) continue
                 for (item in entry.items) {
                     if (item == null || item.count <= 0) continue
-                    val key = item.searchKey()
+                    val key = item.groupKey()
                     item.skyblockId?.let { keysById.getOrPut(it) { LinkedHashSet() } += key }
                     add(source, entry, item, key)
                 }
@@ -74,12 +78,12 @@ class SearchIndex {
                 if (entry.place !is IdKeyedPlace) continue
                 for (item in entry.items) {
                     if (item == null || item.count <= 0) continue
-                    val key = item.skyblockId?.let { keysById[it] }?.singleOrNull() ?: item.searchKey()
+                    val key = item.skyblockId?.let { keysById[it] }?.singleOrNull() ?: item.groupKey()
                     add(source, entry, item, key)
                 }
             }
             return groups.map { (key, group) ->
-                val item = group.item
+                val item = group.newest.item!!
                 SearchRow(key, item, item.searchName(), item.searchText(),
                     group.bySource.mapValues { (_, places) -> places.values.map { SearchHit(it.place, it.count, it.stacks) } })
             }.sortedWith(compareBy({ it.sortName }, { it.key }))

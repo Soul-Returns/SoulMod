@@ -159,7 +159,7 @@ object IslandChests {
     fun startLocating(itemKey: String) {
         val row = search("").firstOrNull { it.key == itemKey }
         locatingKey = row?.key
-        observation.select(row?.item)
+        observation.select(row?.key)
     }
     fun clearLocating() {
         locatingKey = null

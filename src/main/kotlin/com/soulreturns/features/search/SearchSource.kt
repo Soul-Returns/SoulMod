@@ -8,6 +8,9 @@ import com.soulreturns.features.islandchests.StoredChestItem
  */
 interface SearchPlace {
     val key: String
+
+    /** When the place's contents were last observed (epoch ms), 0 when unknown: breaks ties between look variants of one item. */
+    val seenAt: Long get() = 0L
 }
 
 /** Id-only counts cannot claim a lore variant; they join an existing row only when its id is unambiguous. */

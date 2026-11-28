@@ -22,6 +22,7 @@ internal object IslandChestSource : SearchSource {
 
     class Place(val chest: StoredIslandChest) : SearchPlace {
         override val key: String get() = chest.key
+        override val seenAt: Long get() = chest.observedAt
     }
 
     private var source: List<StoredIslandChest>? = null
