@@ -35,7 +35,8 @@ object CommissionsHud : MovableHud("commissions", "Commissions", "mining") {
         Commission("Upper Mines Titanium", CommissionParsing.DONE, true),
     )
 
-    override fun isEnabled(): Boolean = cfg.mining.commissions.hud && !Commissions.current().isNullOrEmpty()
+    override fun isEnabled(): Boolean = cfg.mining.commissions.hud && !Commissions.current().isNullOrEmpty() &&
+        Commissions.pigeonGateOpen(cfg.mining.commissions.hudOnlyWithPigeon)
 
     override fun configuredOn(): Boolean = cfg.mining.commissions.hud
 

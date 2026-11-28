@@ -1052,6 +1052,8 @@ data class CommissionsConfig(
     val highlightCompleted: Boolean = false,
     /** Commission list with progress, from the tab list (menu as fallback). */
     val hud: Boolean = false,
+    /** Draw the HUD only while a Royal Pigeon is in the inventory. */
+    val hudOnlyWithPigeon: Boolean = true,
     /** Default: left edge, vertically centered. */
     val hudTransform: HudTransform = HudTransform(hAnchor = HudAnchor.START, vAnchor = HudAnchor.CENTER, offsetX = 9.5f),
     val hudBackground: Boolean = true,

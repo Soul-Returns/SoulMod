@@ -539,7 +539,10 @@ object ConfigRegistry {
                     "commissionshud", "Commissions HUD", "Your commissions with their progress on screen", "mining", "dwarven", "list",
                     "One row per commission with its progress, DONE in green. Read from the tab list's Commissions widget; without that widget, from the last time you opened the Commissions menu, while you are where commissions are.",
                     master = toggle("Commissions HUD", null, { cfg.mining.commissions.hud }, { v -> commissions { copy(hud = v) } }, d.mining.commissions.hud),
-                    simple = listOf(position("the list")),
+                    simple = listOf(
+                        toggle("Only with a Royal Pigeon", "Shows the HUD only while a Royal Pigeon is in your inventory", { cfg.mining.commissions.hudOnlyWithPigeon }, { v -> commissions { copy(hudOnlyWithPigeon = v) } }, d.mining.commissions.hudOnlyWithPigeon),
+                        position("the list"),
+                    ),
                     advanced = background("the list", { cfg.mining.commissions.hudBackground }, { v -> commissions { copy(hudBackground = v) } }, d.mining.commissions.hudBackground,
                         { cfg.mining.commissions.hudBackgroundColor }, { v -> commissions { copy(hudBackgroundColor = v) } }, d.mining.commissions.hudBackgroundColor),
                     where = COMMISSION_AREAS, hud = true,

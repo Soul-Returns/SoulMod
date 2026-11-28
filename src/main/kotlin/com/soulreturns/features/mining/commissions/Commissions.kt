@@ -42,7 +42,7 @@ object Commissions {
     fun register() {
         if (registered) return
         registered = true
-        ClientTickEvents.END_CLIENT_TICK.register { scanMenu() }
+        ClientTickEvents.END_CLIENT_TICK.register { scanMenu(); scanPigeon() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*>) {
                 ScreenEvents.afterBackground(screen).register { _, g, _, _, _ -> highlight(screen, g) }
@@ -53,6 +53,24 @@ object Commissions {
                 menuRows = null
                 seenAreas.clear()
             }
+        }
+    }
+
+    private var hasPigeon = false
+    private var pigeonTick = 0
+
+    /** Pure HUD gate: the toggle off always passes; on, a Royal Pigeon must be in the inventory. */
+    fun pigeonGate(onlyWithPigeon: Boolean, pigeonInInventory: Boolean): Boolean = !onlyWithPigeon || pigeonInInventory
+
+    fun pigeonGateOpen(onlyWithPigeon: Boolean): Boolean = pigeonGate(onlyWithPigeon, hasPigeon)
+
+    /** Hotbar + main inventory scan, about once a second and only while the gate is on. */
+    private fun scanPigeon() {
+        if (!cfg.mining.commissions.hudOnlyWithPigeon) return
+        if (pigeonTick++ % 20 != 0) return
+        val inv = Minecraft.getInstance().player?.inventory
+        hasPigeon = inv != null && (0 until Inventory.INVENTORY_SIZE).any {
+            com.soulreturns.util.SkyblockItemUtils.getSkyblockId(inv.getItem(it)) == "ROYAL_PIGEON"
         }
     }
 
