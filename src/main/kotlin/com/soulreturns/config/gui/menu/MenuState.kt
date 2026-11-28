@@ -16,6 +16,11 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.5-beta.1" to
+                listOf(
+                    ReleaseNote("Pangolin waypoints: marks every Pangolin you see in Torrhus Canyon, with optional party share", listOf("f:pangolin")),
+                    ReleaseNote("Commissions HUD: Only with a Royal Pigeon shows the HUD while you carry one", listOf("f:commissionshud")),
+                ),
             "0.3.4" to
                 listOf(
                     ReleaseNote("Scoreboard: SkyBlock's sidebar as a Soul HUD with about 140 line types, your own text rows and per-activity setups", listOf("f:scoreboard")),
