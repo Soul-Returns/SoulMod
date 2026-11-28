@@ -1,5 +1,6 @@
 package com.soulreturns.features.scoreboard
 
+import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.ScoreboardConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.features.scoreboard.lines.HeaderLine
@@ -24,8 +25,8 @@ object Scoreboard {
     /** After a sidebar vanishes (server switch), "Keep lines while switching islands" holds the last lines this long. */
     private const val KEEP_MS = 10_000L
 
-    /** At most one "new line" chat note per minute; each line shape once per session. */
-    private const val NOTE_GAP_MS = 60_000L
+    /** Shapes kept in [ScoreboardConfig.notedLines]: the newest this many. */
+    private const val NOTED_MAX = 500
 
     private var cacheKey: Any? = null
     private var cacheConfig: ScoreboardConfig? = null
@@ -34,9 +35,7 @@ object Scoreboard {
     private var lastShown: List<BuiltLine> = emptyList()
     private var lastShownAt = 0L
 
-    private val noted = HashSet<String>()
-    private var lastNoteAt = 0L
-    private var notedVersion = -1
+    private val notes = NewLineNotes()
 
     fun register() {
         ScoreboardSources.register()
@@ -103,26 +102,20 @@ object Scoreboard {
         return ScoreboardBuilder.fold(built + raw.drop(if (s.title != null) 1 else 0))
     }
 
+    /** The "new line" chat note; the rule is [NewLineNotes]'s. Each tick (cheap: nothing to do while the sidebar is the same). */
     private fun noteNewLines() {
-        val version = ScoreboardSources.version
-        if (version == notedVersion) return
-        notedVersion = version
-        val c = cfg.scoreboard
         val s = ScoreboardSources.snapshot
-        if (!c.enabled || !s.onSkyblock || c.look.hypixelLinesOnly) return
+        if (!notes.wants(s)) return
+        val c = cfg.scoreboard
+        if (!c.enabled || !s.onSkyblock || !s.hypixel || c.look.hypixelLinesOnly) return notes.reset(s)
         val setup = ScoreboardActivities.setup(c, s)
-        val entry = setup.entries.firstOrNull { it.type == NewLinesLine.id && !it.hidden } ?: return
-        if ((entry.options[NewLinesLine.NOTE] as? JsonPrimitive)?.booleanOrNull == false) return
-        val now = System.currentTimeMillis()
-        if (now - lastNoteAt < NOTE_GAP_MS) return
-        for (line in NewLinesLine.unknown(s)) {
-            val shape = line.text.trim().replace(Regex("\\d+"), "#")
-            if (!noted.add(shape)) continue
-            lastNoteAt = now
-            Minecraft.getInstance().player?.sendSystemMessage(
-                Component.literal("§8[§6Soul§8] §7The scoreboard has a line Soul does not know yet, shown at the bottom: §r${line.legacy}"),
-            )
-            return
-        }
+        val entry = setup.entries.firstOrNull { it.type == NewLinesLine.id && !it.hidden } ?: return notes.reset(s)
+        if ((entry.options[NewLinesLine.NOTE] as? JsonPrimitive)?.booleanOrNull == false) return notes.reset(s)
+        val line = notes.next(s, System.currentTimeMillis(), c.notedLines) ?: return
+        val shape = NewLineNotes.shape(line)
+        ConfigManager.update { copy(scoreboard = scoreboard.copy(notedLines = (scoreboard.notedLines - shape + shape).takeLast(NOTED_MAX))) }
+        Minecraft.getInstance().player?.sendSystemMessage(
+            Component.literal("§8[§6Soul§8] §7The scoreboard has a line Soul does not know yet, shown at the bottom: §r${line.legacy}"),
+        )
     }
 }

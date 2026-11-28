@@ -29,6 +29,8 @@ object NewLinesLine : LineType(
     /** Indexes of the unclaimed, non-blank sidebar lines of [sources], top first (cached per snapshot). */
     fun unknownIndexes(sources: ScoreboardSnapshot): List<Int> {
         cache?.let { (s, lines) -> if (s === sources) return lines }
+        // Only Hypixel's SkyBlock sidebar has lines to learn; lobbies, limbo and other servers have none.
+        if (!sources.onSkyblock || !sources.hypixel) return emptyList()
         val claimed = ScoreboardCatalog.claimed(sources)
         val lines = sources.sidebar.indices.filter { i -> i !in claimed && sources.sidebar[i].text.isNotBlank() }
         cache = sources to lines

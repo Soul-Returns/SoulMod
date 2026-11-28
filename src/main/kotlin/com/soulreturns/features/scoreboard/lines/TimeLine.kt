@@ -33,7 +33,7 @@ object TimeLine : LineType(
 
     override val colors = LineColors.Text(0xAAAAAA)
 
-    override fun claims(sources: ScoreboardSnapshot): Collection<Int> = listOfNotNull(sources.fields.timeIndex.takeIf { it >= 0 })
+    override fun claims(sources: ScoreboardSnapshot): Collection<Int> = sources.fields.timeLines
 
     override fun lines(ctx: LineContext): List<String> {
         val line = ctx.sidebar(ctx.fields.timeIndex) ?: return emptyList()

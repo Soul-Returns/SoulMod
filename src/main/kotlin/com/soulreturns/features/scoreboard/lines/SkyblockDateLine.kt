@@ -23,7 +23,7 @@ object SkyblockDateLine : LineType(
 
     override val colors = LineColors.Text(0xFFFFFF)
 
-    override fun claims(sources: ScoreboardSnapshot): Collection<Int> = listOfNotNull(sources.fields.skyblockDateIndex.takeIf { it >= 0 })
+    override fun claims(sources: ScoreboardSnapshot): Collection<Int> = sources.fields.skyblockDateLines
 
     override fun lines(ctx: LineContext): List<String> {
         val line = ctx.sidebar(ctx.fields.skyblockDateIndex) ?: return emptyList()

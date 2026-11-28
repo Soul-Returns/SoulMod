@@ -33,6 +33,11 @@ data class ScoreboardConfig(
     val keepVanilla: Boolean = false,
     /** The one-time "Custom Scoreboard setup found" import offer was shown (accepted or not). */
     val importOffered: Boolean = false,
+    /**
+     * Shapes of "new lines from Hypixel" already told about in chat (digits as `#`), so each is said once
+     * per install. Newest last, capped by [com.soulreturns.features.scoreboard.Scoreboard].
+     */
+    val notedLines: List<String> = emptyList(),
     /** Move GUI transform of the Everywhere position. Default: 6 px from the right edge, vertically centered (the mock's spot). */
     val hud: HudTransform = HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.CENTER, offsetX = -6f),
 )

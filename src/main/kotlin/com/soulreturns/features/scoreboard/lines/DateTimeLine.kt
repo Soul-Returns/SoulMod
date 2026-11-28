@@ -38,8 +38,7 @@ object DateTimeLine : LineType(
             ),
         )
 
-    override fun claims(sources: ScoreboardSnapshot): Collection<Int> =
-        listOfNotNull(sources.fields.skyblockDateIndex.takeIf { it >= 0 }, sources.fields.timeIndex.takeIf { it >= 0 })
+    override fun claims(sources: ScoreboardSnapshot): Collection<Int> = sources.fields.skyblockDateLines + sources.fields.timeLines
 
     private val OVERRIDDEN = Regex("§[0-9a-f](?=§[0-9a-fz#])")
     private val LEAD = Regex("^((?:§(?:#[0-9a-fA-F]{6}|.))*) +")

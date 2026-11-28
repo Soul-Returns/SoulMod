@@ -1,5 +1,6 @@
 package com.soulreturns.features.scoreboard
 
+import com.soulreturns.api.HypixelNetwork
 import com.soulreturns.api.LocationApi
 import com.soulreturns.data.skyblock.ProfileType
 import com.soulreturns.data.skyblock.SidebarSnapshot
@@ -41,6 +42,8 @@ class TabWidget(val name: String, val lines: List<SourceLine>)
  */
 class ScoreboardSnapshot(
     val onSkyblock: Boolean = true,
+    /** Connected to a Hypixel network (production or Alpha); false on other servers (e.g. DungeonSim). */
+    val hypixel: Boolean = true,
     /** Sidebar title as Hypixel draws it (animated in events), or null without a sidebar. */
     val title: SourceLine? = null,
     /** Sidebar lines top first; empty without a sidebar. */
@@ -163,10 +166,11 @@ object ScoreboardSources {
         val area = SkyblockLocation.area
         val sub = SkyblockLocation.subLocation
         val on = SkyblockState.onSkyblock
+        val hypixel = HypixelNetwork.current != HypixelNetwork.NONE
         val profile = SkyblockProfileState.current
         val type = SkyblockState.profileType
         val tabSnap = TabWidgets.snapshot
-        if (!changed && old.area == area && old.subLocation == sub && old.onSkyblock == on && old.mode == LocationApi.mode &&
+        if (!changed && old.area == area && old.subLocation == sub && old.onSkyblock == on && old.hypixel == hypixel && old.mode == LocationApi.mode &&
             old.serverId == LocationApi.serverId && old.profile == profile && old.profileType == type && old.tab === tabSnap
         ) {
             return
@@ -174,6 +178,7 @@ object ScoreboardSources {
         snapshot =
             ScoreboardSnapshot(
                 onSkyblock = on,
+                hypixel = hypixel,
                 title = title,
                 sidebar = sidebar,
                 tabWidgets = widgets,

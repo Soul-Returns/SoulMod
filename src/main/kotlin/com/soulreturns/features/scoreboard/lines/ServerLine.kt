@@ -34,7 +34,7 @@ object ServerLine : LineType(
 
     override val colors = LineColors.DateServer
 
-    override fun claims(sources: ScoreboardSnapshot): Collection<Int> = listOfNotNull(sources.fields.dateIndex.takeIf { it >= 0 })
+    override fun claims(sources: ScoreboardSnapshot): Collection<Int> = sources.fields.dateLines
 
     override fun lines(ctx: LineContext): List<String> {
         val f = ctx.fields
