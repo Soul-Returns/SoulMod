@@ -305,4 +305,15 @@ class ScoreboardMoneyProgressTest {
         val ctx = LineContext(mines, ScoreboardEntry("custom"), OptionValues(kotlinx.serialization.json.JsonObject(emptyMap()), emptyList()), look, 0L)
         assertEquals("§fEarly Summer 11th §r§71:20am §b☽§r", ctx.expand("{datetime}"))
     }
+
+    @Test
+    fun gemsOnTheSidebarIsClaimedAndRead() {
+        val s = sidebarOnly("private-island-gems-2026-11-28")
+        assertTrue(com.soulreturns.features.scoreboard.lines.NewLinesLine.unknown(s).isEmpty())
+        assertEquals(setOf(8), ScoreboardCatalog.type("gems")!!.claims(s).toSet())
+        assertEquals(listOf("§fGems: §a5.2k"), build("gems", s))
+        assertEquals(listOf("§fGems: §a5,195"), build(opts("gems", "gemsShort" to false), s))
+        // the tab list's rounded 5.2k does not override the exact sidebar count
+        assertEquals(listOf("§fGems: §a5,195"), build(opts("gems", "gemsShort" to false), ScoreboardSnapshot(sidebar = s.sidebar, tab = TabSnapshot(gems = 5200))))
+    }
 }

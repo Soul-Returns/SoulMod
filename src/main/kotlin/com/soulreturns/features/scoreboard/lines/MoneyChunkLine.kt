@@ -41,7 +41,7 @@ object MoneyChunkLine : LineType(
             "purse" -> ctx.fields.purse?.let { "§6" + ctx.number(it) }
             "bank" -> BankLine.value(ctx)
             "bits" -> ctx.fields.bits?.let { "§b" + ctx.number(it) }
-            "gems" -> ctx.sources.tab.gems?.let { "§a" + ctx.number(it.toDouble()) }
+            "gems" -> GemsLine.amount(ctx)?.let { "§a" + ctx.number(it) }
             "motes" -> MotesLine.value(ctx)
             "copper" -> CopperLine.value(ctx)
             "sowdust" -> SowdustLine.value(ctx)

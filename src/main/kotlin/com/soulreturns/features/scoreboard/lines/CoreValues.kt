@@ -16,7 +16,7 @@ object CoreValues {
             ScoreboardValue("purse", "Money", "Purse", "§61,193,004,241") { c -> c.fields.purse?.let { "§6" + c.number(it) } },
             ScoreboardValue("bank", "Money", "Bank", "§62.1B") { c -> c.sources.tab.bank?.let { "§6" + it.text } },
             ScoreboardValue("bits", "Money", "Bits", "§b13,845") { c -> c.fields.bits?.let { "§b" + c.number(it) } },
-            ScoreboardValue("gems", "Money", "Gems", "§a1.2k") { c -> c.sources.tab.gems?.let { "§a" + c.number(it.toDouble()) } },
+            ScoreboardValue("gems", "Money", "Gems", "§a1.2k") { c -> GemsLine.amount(c)?.let { "§a" + c.number(it) } },
             ScoreboardValue("area", "Place", "Area", "§bDwarven Village") { c -> c.sources.subLocation?.let { "§b$it" } },
             ScoreboardValue("island", "Place", "Island", "§aDwarven Mines") { c -> c.sources.area?.let { "§a$it" } },
             ScoreboardValue("server", "Place", "Server id", "§8m14AC") { c -> (c.fields.serverId ?: c.sources.serverId)?.let { "§8$it" } },
