@@ -78,6 +78,7 @@ data class Member(
     val presence: Presence = Presence(),
 )
 
+/** One run line as the server valued it. [ignored]: untradeable by rule (0 coins), never "without a price"; absent before 2026-11-28. */
 @Serializable
 data class RunItem(
     val name: String = "",
@@ -85,6 +86,7 @@ data class RunItem(
     val count: Long = 0,
     val unitPrice: Long? = null,
     val value: Long = 0,
+    val ignored: Boolean = false,
 )
 
 @Serializable

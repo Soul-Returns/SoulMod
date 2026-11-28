@@ -569,8 +569,10 @@ class RunListNode(
     private fun paintLoot(c: KitCanvas, r: Row, x: Int, top: Int, bot: Int, w: Int, dim: (Int) -> Int) {
         val items = r.run?.items ?: r.q?.items?.map { com.soulreturns.features.contests.model.RunItem(it.name, it.id, it.count, null, 0) } ?: emptyList()
         val notable = t.notableUnitValue ?: Long.MAX_VALUE
-        val priced = items.filter { it.unitPrice != null }.sortedByDescending { it.value }.take(3)
-        val unpriced = if (r.run != null) items.filter { it.unitPrice == null } else emptyList()
+        val split = ContestsFormat.splitLoot(items)
+        val priced = split.priced.sortedByDescending { it.value }.take(3)
+        val unpriced = if (r.run != null) split.unpriced else emptyList()
+        val ignored = if (r.run != null) split.ignored else emptyList()
         val powder = r.run?.powder ?: r.q?.powder ?: emptyMap()
         val parts = ArrayList<Rich>()
         val shown = if (r.q != null) items.take(3) else priced
@@ -580,15 +582,18 @@ class RunListNode(
             parts += Rich.colored(it.name, dim(col))
             if (it.count > 1) parts += Rich.colored(" x${it.count}", Ct.T_55)
         }
-        val extraW = (if (unpriced.isNotEmpty()) c.width(ContestsFormat.noPrice(unpriced.size), S.CHIP, true) + 10 else 0) + (if (powder.values.any { it > 0 }) 14 else 0)
+        val chips = listOfNotNull(
+            unpriced.takeIf { it.isNotEmpty() }?.let { Triple(ContestsFormat.noPrice(it.size), "Count 0 coins, not hidden:", it) },
+            ignored.takeIf { it.isNotEmpty() }?.let { Triple(ContestsFormat.ignored(it.size), ContestsFormat.IGNORED_TIP, it) },
+        )
+        val extraW = chips.sumOf { c.width(it.first, S.CHIP, true) + 10 } + (if (powder.values.any { it > 0 }) 14 else 0)
         var ex = Rich.join(*parts.toTypedArray()).ellipsize(c, S.SMALL, w - extraW).draw(c, x, top, bot, S.SMALL, Ct.T_DD)
-        if (unpriced.isNotEmpty()) {
-            val np = ContestsFormat.noPrice(unpriced.size)
-            val nw = c.width(np, S.CHIP, true) + 6
+        for ((label, head, lines) in chips) {
+            val nw = c.width(label, S.CHIP, true) + 6
             ex += 4
             c.rect(ex, (top + bot) / 2 - 5, ex + nw, (top + bot) / 2 + 6, Ct.RULE, Corner.SMALL)
-            c.text(np, ex + 3, top, bot, Ct.T_99, S.CHIP, true)
-            c.tooltip(ex, top, ex + nw, bot, listOf("Count 0 coins, not hidden:") + unpriced.map { it.name + if (it.count > 1) " x${it.count}" else "" }, "np:${r.n}:${r.at}")
+            c.text(label, ex + 3, top, bot, Ct.T_99, S.CHIP, true)
+            c.tooltip(ex, top, ex + nw, bot, listOf(head) + lines.map { it.name + if (it.count > 1) " x${it.count}" else "" }, "$label:${r.n}:${r.at}")
             ex += nw
         }
         val pw = powder.filterValues { it > 0 }

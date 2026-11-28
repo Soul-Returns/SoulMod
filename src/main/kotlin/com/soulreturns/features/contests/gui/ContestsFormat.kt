@@ -1,6 +1,7 @@
 package com.soulreturns.features.contests.gui
 
 import com.soulreturns.features.contests.model.ContestTypeDescriptor
+import com.soulreturns.features.contests.model.RunItem
 import com.soulreturns.features.profileviewer.gui.kit.Format
 import java.time.Instant
 import java.time.ZoneId
@@ -68,6 +69,19 @@ object ContestsFormat {
     fun noPrice(n: Int): String = "$n item${if (n == 1) "" else "s"} without a price"
 
     const val NO_PRICE_TIP = "These drops have no price on Soul's server. They count 0 coins and are listed here, never hidden. Powder has no coin value and is not listed."
+
+    fun ignored(n: Int): String = "$n ignored"
+
+    const val IGNORED_TIP = "Can't be traded, so they count 0 coins (your loot tracker values them the same):"
+
+    /** A run's lines by how they count: priced, without a price, ignored by rule (untradeable). */
+    class LootSplit(val priced: List<RunItem>, val unpriced: List<RunItem>, val ignored: List<RunItem>)
+
+    fun splitLoot(items: List<RunItem>): LootSplit = LootSplit(
+        priced = items.filter { it.unitPrice != null && !it.ignored },
+        unpriced = items.filter { it.unitPrice == null && !it.ignored },
+        ignored = items.filter { it.ignored },
+    )
 
     /** A metric value in the descriptor's format (`coins`, `count`, `duration`; unknown formats as plain numbers). */
     fun metric(t: ContestTypeDescriptor, v: Long?): String {
