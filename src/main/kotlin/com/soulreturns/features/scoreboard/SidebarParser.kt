@@ -1,5 +1,7 @@
 package com.soulreturns.features.scoreboard
 
+import com.soulreturns.features.scoreboard.lines.PowderLine
+
 /**
  * The sidebar's fixed block, found by shape (every capture from 2026-11-15/16 has it, top first):
  *
@@ -59,6 +61,14 @@ class SidebarFields(
     val settled: Boolean
         get() = footerIndex >= 0 && (dateIndex >= 0 || skyblockDateIndex >= 0) &&
             dateLines.size <= 1 && skyblockDateLines.size <= 1 && timeLines.size <= 1
+
+    /** These fields with [from]'s purse. Its row is not on the sidebar, so [purseIndex] stays -1 and there is no gain. */
+    fun withPurseOf(from: SidebarFields) =
+        SidebarFields(
+            dateIndex, date, serverId, skyblockDateIndex, timeIndex, time, areaIndex,
+            -1, from.purseLabel, from.purse, null, bitsIndex, bits, bitsGain,
+            objectiveIndex, objectiveLines, footerIndex, dateLines, skyblockDateLines, timeLines,
+        )
 }
 
 object SidebarParser {
@@ -153,6 +163,13 @@ object SidebarParser {
             objective, objectiveLines, footer, dates, sbDates, times,
         )
     }
+
+    /**
+     * For a few seconds after a powder gain Hypixel replaces the Purse row with its powder line
+     * (`᠅ Gemstone: 245,807`). [now] then keeps the purse of [last], the latest fields that had a Purse row.
+     */
+    fun keepPurse(now: SidebarFields, last: SidebarFields?, lines: List<SourceLine>): SidebarFields =
+        if (now.purse == null && last?.purse != null && lines.any { PowderLine.isOwnLine(it.text) }) now.withPurseOf(last) else now
 
     /** `4,464,676` -> 4464676.0. */
     fun number(text: String): Double? = text.replace(",", "").toDoubleOrNull()

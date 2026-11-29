@@ -13,7 +13,9 @@ import java.util.Locale
 /**
  * `Powder` and one line per powder. Available powder is the tab list's `Powders` widget, total (available
  * plus spent in the tree) comes from your profile as Hypixel's API last reported it. "Hypixel's own powder
- * line" shows the `᠅ Mithril: 2,963,902` line the sidebar draws in the Crystal Hollows and Galatea instead.
+ * line" is the `᠅ Mithril: 2,963,902` line the sidebar draws for a few seconds after a powder gain (in
+ * place of the Purse row) and on Galatea: drawn when the widget is not in the tab list, and for a powder
+ * the widget does not list. With the widget its rows always stay, so a gain never drops the other powders.
  */
 object PowderLine : LineType(
     "powder", ScoreboardCatalog.PROGRESS, "Powder",
@@ -38,7 +40,9 @@ object PowderLine : LineType(
 
     override val colors = LineColors.HeadingLabels(0xFFFFFF, 0x00AA00)
 
-    fun ownIndexes(s: ScoreboardSnapshot): List<Int> = s.sidebar.indices.filter { OWN_LINE.matchEntire(s.sidebar[it].text.trim()) != null }
+    fun isOwnLine(text: String): Boolean = OWN_LINE.matchEntire(text.trim()) != null
+
+    fun ownIndexes(s: ScoreboardSnapshot): List<Int> = s.sidebar.indices.filter { isOwnLine(s.sidebar[it].text) }
 
     override fun claims(sources: ScoreboardSnapshot): Collection<Int> = ownIndexes(sources)
 
@@ -55,10 +59,10 @@ object PowderLine : LineType(
     }
 
     override fun lines(ctx: LineContext): List<String> {
-        val own = ownIndexes(ctx.sources)
-        if (ctx.options.bool(OWN) && own.isNotEmpty()) return listOf("Powder") + own.map { ctx.sources.sidebar[it].legacy }
-        val rows = rows(ctx.sources)
-        if (rows.isEmpty()) return emptyList()
+        val s = ctx.sources
+        val own = if (ctx.options.bool(OWN)) ownIndexes(s).map { s.sidebar[it] } else emptyList()
+        val rows = rows(s)
+        if (rows.isEmpty()) return if (own.isEmpty()) emptyList() else listOf("Powder") + own.map { it.legacy }
         val mode = ctx.options.string(SHOW)
         val member = Stat.member()
         val out = arrayListOf("Powder")
@@ -71,6 +75,10 @@ object PowderLine : LineType(
                     else -> ctx.number(r.available)
                 }
             out += " ${r.code}᠅ §f${r.name}: ${r.code}$value"
+        }
+        for (l in own) {
+            val name = OWN_LINE.matchEntire(l.text.trim())?.groupValues?.get(1)?.trim() ?: continue
+            if (rows.none { it.name.equals(name, ignoreCase = true) }) out += " ${l.legacy}"
         }
         return out
     }

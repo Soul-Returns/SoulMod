@@ -216,6 +216,26 @@ class ScoreboardMoneyProgressTest {
         assertEquals(" §d᠅ §fGemstone: §d13,076", build(opts("powder", "powderShow" to "total"), tab)[2])
     }
 
+    /** Glacite Tunnels 2026-11-29: for about 6 s after a powder gain Hypixel shows its powder line where the Purse row was. */
+    @Test
+    fun aPowderGainKeepsThePurseAndEveryPowderRow() {
+        val before = sidebarOnly("glacite-tunnels-purse-2026-11-29")
+        val swapped = sidebarOnly("glacite-tunnels-powder-swap-2026-11-29", tabLines)
+        assertEquals(null, swapped.fields.purse)
+        assertEquals(setOf(7), ScoreboardCatalog.type("powder")!!.claims(swapped).toSet())
+
+        val kept = SidebarParser.keepPurse(swapped.fields, before.fields, swapped.sidebar)
+        assertEquals(54_389_810.0, kept.purse)
+        assertEquals(-1, kept.purseIndex)
+        val s = ScoreboardSnapshot(sidebar = swapped.sidebar, tabWidgets = swapped.tabWidgets, sidebarFields = kept)
+        assertEquals(listOf("§fPurse: §654,389,810"), build("purse", s))
+        assertEquals(listOf("Powder", " §2᠅ §fMithril: §266,017", " §d᠅ §fGemstone: §d13,076", " §b᠅ §fGlacite: §b0"), build("powder", s))
+
+        // No powder line (a dungeon run drops the Purse row too): the purse is not made up.
+        val dungeon = SidebarParser.parse(before.sidebar.filterNot { it.text.startsWith("Purse") })
+        assertEquals(null, SidebarParser.keepPurse(dungeon, before.fields, before.sidebar.filterNot { it.text.startsWith("Purse") }).purse)
+    }
+
     @Test
     fun slayerQuestLevelAndArea() {
         // reference: SkyHanni ScoreboardElementSlayer config line, Custom Scoreboard slayer lines

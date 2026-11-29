@@ -67,9 +67,11 @@ class ScoreboardSnapshot(
     val profileType: ProfileType = ProfileType.UNKNOWN,
     /** Parsed tab widgets ([TabWidgets]). */
     val tab: TabSnapshot = TabSnapshot.EMPTY,
+    /** The fixed block when the builder already parsed it ([ScoreboardSources]); null = parsed from [sidebar]. */
+    sidebarFields: SidebarFields? = null,
 ) {
     /** The fixed block of the sidebar, parsed once per snapshot. */
-    val fields: SidebarFields by lazy { SidebarParser.parse(sidebar) }
+    val fields: SidebarFields by lazy { sidebarFields ?: SidebarParser.parse(sidebar) }
 
     /** The first widget named [name] (case-insensitive), or null. */
     fun widget(name: String): TabWidget? = tabWidgets.firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -117,6 +119,10 @@ object ScoreboardSources {
     private var footer: List<SourceLine> = emptyList()
     private var action: SourceLine? = null
     private var boss: List<SourceLine> = emptyList()
+    private var fields = SidebarFields()
+
+    /** The latest sidebar fields that had a Purse row ([SidebarParser.keepPurse]); forgotten on a profile change. */
+    private var pursed: SidebarFields? = null
 
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register(ClientTickEvents.EndTick { mc -> update(mc) })
@@ -124,11 +130,16 @@ object ScoreboardSources {
 
     private fun update(mc: Minecraft) {
         var changed = false
+        val profile = SkyblockProfileState.current
+        if (profile != snapshot.profile) pursed = null
         val sb = SkyblockSidebar.snapshot
         if (sb !== sidebarRef) {
             sidebarRef = sb
             title = sb.title.takeIf { sb.lines.isNotEmpty() || it.isNotEmpty() }?.let(SourceLine::of)
             sidebar = sb.lines.map(SourceLine::of)
+            val parsed = SidebarParser.parse(sidebar)
+            fields = SidebarParser.keepPurse(parsed, pursed, sidebar)
+            if (parsed.purse != null) pursed = parsed
             changed = true
         }
         val tab = TabWidgets.lastLines
@@ -167,7 +178,6 @@ object ScoreboardSources {
         val sub = SkyblockLocation.subLocation
         val on = SkyblockState.onSkyblock
         val hypixel = HypixelNetwork.current != HypixelNetwork.NONE
-        val profile = SkyblockProfileState.current
         val type = SkyblockState.profileType
         val tabSnap = TabWidgets.snapshot
         if (!changed && old.area == area && old.subLocation == sub && old.onSkyblock == on && old.hypixel == hypixel && old.mode == LocationApi.mode &&
@@ -193,6 +203,7 @@ object ScoreboardSources {
                 profile = profile,
                 profileType = type,
                 tab = tabSnap,
+                sidebarFields = fields,
             )
         version++
     }
