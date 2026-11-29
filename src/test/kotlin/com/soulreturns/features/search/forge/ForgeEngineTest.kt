@@ -157,7 +157,7 @@ class ForgeEngineTest {
     fun anOwnedCopyOfTheGoalNeverCoversIt() {
         // A borrowed DR-X655 in the inventory: the plan still forges one, inputs exactly as without it.
         val owned = have("mid")
-        val withCopy = ForgeEngine.expand(goal, book) { if (it == goal) 1L else owned(it) }
+        val withCopy = ForgeEngine.expand(goal, book, { if (it == goal) 1L else owned(it) })
         val without = ForgeEngine.expand(goal, book, owned)
         assertEquals(0, withCopy.use)
         assertEquals(1, withCopy.missing)
@@ -168,7 +168,7 @@ class ForgeEngineTest {
 
         // All inputs owned plus a copy of the goal: still "forge the final item".
         val ready = have("ready")
-        val root = ForgeEngine.expand(goal, book) { if (it == goal) 1L else ready(it) }
+        val root = ForgeEngine.expand(goal, book, { if (it == goal) 1L else ready(it) })
         assertEquals(StepState.READY, ForgeEngine.status(root).state)
         assertEquals(1, ForgeEngine.readyTimes(root))
     }
@@ -183,7 +183,7 @@ class ForgeEngineTest {
             else null
         }
         val owned = mapOf("GOAL" to 1L, "ORE" to 8L)
-        val root = ForgeEngine.expand("GOAL", synthetic) { owned[it] ?: 0L }
+        val root = ForgeEngine.expand("GOAL", synthetic, { owned[it] ?: 0L })
         assertEquals(0, root.use)
         assertEquals(1, root.times)
         val inner = root.children.first { it.id == "GOAL" }

@@ -49,7 +49,8 @@ internal class ForgeTab(private val canvas: ForgeCanvas, showInSearch: (SearchRo
         val free = if (slots.isEmpty()) ForgeEngine.SLOTS else slots.count { it is Forge.Idle }
         val index = RecipeCatalogClient.index
         val locks = ForgeStore.read().locked
-        val model = ForgeModel.of(Forge.goal(), index, locks, owned, qf.fraction, free)
+        val goal = Forge.goal()
+        val model = ForgeModel.of(goal, index, locks, owned, qf.fraction, free, Forge.marks(goal))
         return ForgeData(owned, qf, slots, free, index, locks, RecipeCatalogClient.state(), model, ForgeStore.book())
     }
 
@@ -200,22 +201,42 @@ internal class ForgeTab(private val canvas: ForgeCanvas, showInSearch: (SearchRo
     fun footerLeft() = "Owned = island chests, storage, sacks, inventory and the forge. Last seen, not live."
 
     fun footerKeys(): List<Pair<String, String>> {
+        if (s.markEdit != null) return listOf("Enter" to "Set ·", "Up/Down" to "Step ·", "Esc" to "Cancel")
         val esc = if (s.sel != null) "Back" else if (s.picking && Forge.goal() != null && data.model != null) "Back to goal" else "Close"
         return listOf("Ctrl+Tab" to "Search ·", "Esc" to esc)
     }
 
     // ---------------------------------------------------------------- input
 
-    /** Escape: clear the selection, else leave the picker for the goal; false = the screen closes. */
+    /** Escape: cancel a number being typed, clear the selection, else leave the picker for the goal; false = the screen closes. */
     fun escape(): Boolean {
+        if (s.markEdit != null) { MarkEditor.cancel(); return true }
         if (s.sel != null) { s.select(null); return true }
         if (s.picking && Forge.goal() != null && data.model != null) { s.picking = false; return true }
         return false
     }
 
+    /** Every click, before the regions: one outside the mark number being typed stores it. */
+    fun clicked(x: Int, y: Int) {
+        if (s.markEdit == null || s.markRect?.contains(x, y) == true) return
+        val model = data.model
+        if (model != null && !picking()) MarkEditor.commit(model) else MarkEditor.cancel()
+    }
+
     /** Mock `key()`: Enter previews the first recipe, `/` focuses the recipe search; true = consumed. */
     fun keyPressed(event: KeyEvent): Boolean {
         val key = event.key()
+        val editing = s.markEdit
+        if (editing != null) {
+            val model = data.model
+            if (model == null || picking()) { MarkEditor.cancel(); return false }
+            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) MarkEditor.commit(model)
+            else if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) {
+                val step = if (event.hasShiftDown()) 10 else 1
+                MarkEditor.step(model, editing, if (key == GLFW.GLFW_KEY_UP) step else -step)
+            } else s.markField.keyPressed(event, Minecraft.getInstance().keyboardHandler)
+            return true
+        }
         if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
             if (field.focused && picking()) picker.previewFirst()
             return true
@@ -225,10 +246,20 @@ internal class ForgeTab(private val canvas: ForgeCanvas, showInSearch: (SearchRo
         return false
     }
 
-    fun charTyped(event: CharacterEvent): Boolean = if (field.focused && picking()) field.charTyped(event) else false
+    /** Digits go to the mark number being typed (at most 9 of them), other text to the recipe search. */
+    fun charTyped(event: CharacterEvent): Boolean {
+        if (s.markEdit != null) {
+            val f = s.markField
+            val kept = f.text.length - Math.abs(f.cursor - f.anchor)
+            if (event.codepointAsString().all { it.isDigit() } && kept < 9) f.charTyped(event)
+            return true
+        }
+        return if (field.focused && picking()) field.charTyped(event) else false
+    }
 
     /** The mode switched to Forge: the recipe search takes the focus when it is on screen. */
     fun entered() {
+        MarkEditor.cancel()
         field.focused = picking()
     }
 }

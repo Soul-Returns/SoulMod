@@ -1,0 +1,97 @@
+{
+  "version": 2,
+  "quickForge": null,
+  "quickForgeLevel": null,
+  "quickForgeFrom": null,
+  "quickForgeAt": 0,
+  "slots": [
+    {
+      "slot": 1,
+      "state": "busy",
+      "outputId": "REFINED_TITANIUM",
+      "name": null,
+      "remainingBase": 0,
+      "readAt": 1795781402409,
+      "endsAt": 1795765946682,
+      "startedAt": 1795722746682,
+      "source": "api",
+      "approx": true
+    },
+    {
+      "slot": 2,
+      "state": "busy",
+      "outputId": "REFINED_TITANIUM",
+      "name": null,
+      "remainingBase": 0,
+      "readAt": 1795781402409,
+      "endsAt": 1795765948534,
+      "startedAt": 1795722748534,
+      "source": "api",
+      "approx": true
+    },
+    {
+      "slot": 3,
+      "state": "busy",
+      "outputId": "REFINED_TITANIUM",
+      "name": null,
+      "remainingBase": 0,
+      "readAt": 1795781402409,
+      "endsAt": 1795765950287,
+      "startedAt": 1795722750287,
+      "source": "api",
+      "approx": true
+    },
+    {
+      "slot": 4,
+      "state": "busy",
+      "outputId": "REFINED_TITANIUM",
+      "name": null,
+      "remainingBase": 0,
+      "readAt": 1795781402409,
+      "endsAt": 1795765952238,
+      "startedAt": 1795722752238,
+      "source": "api",
+      "approx": true
+    },
+    {
+      "slot": 5,
+      "state": "busy",
+      "outputId": "REFINED_TITANIUM",
+      "name": null,
+      "remainingBase": 0,
+      "readAt": 1795781402409,
+      "endsAt": 1795765954304,
+      "startedAt": 1795722754304,
+      "source": "api",
+      "approx": true
+    },
+    {
+      "slot": 6,
+      "state": "busy",
+      "outputId": "REFINED_TITANIUM",
+      "name": null,
+      "remainingBase": 0,
+      "readAt": 1795781402409,
+      "endsAt": 1795765956109,
+      "startedAt": 1795722756109,
+      "source": "api",
+      "approx": true
+    },
+    {
+      "slot": 7,
+      "state": "busy",
+      "outputId": "REFINED_TITANIUM",
+      "name": null,
+      "remainingBase": 0,
+      "readAt": 1795781402409,
+      "endsAt": 1795765957809,
+      "startedAt": 1795722757809,
+      "source": "api",
+      "approx": true
+    }
+  ],
+  "slotsAt": 1795781402409,
+  "locked": {},
+  "lockedAt": 0,
+  "goal": null
+}

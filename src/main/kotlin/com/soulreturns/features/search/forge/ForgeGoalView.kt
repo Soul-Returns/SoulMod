@@ -29,6 +29,7 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
 
     fun draw(g: GuiGraphicsExtractor, body: Rect, compactMode: Boolean) {
         m = d.model ?: return
+        s.markRect = null
         compact = compactMode
         val notice = noticeText()
         val layout = ForgeLayout.goal(body, notice != null, compact)
@@ -99,7 +100,7 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
                 val best = ui.bestDur(root.recipe.baseSeconds, 4)
                 statsRight = okStat(g, statsRight, bar, vis, "Ready to forge", "all $n inputs owned · ${ui.dur(root.recipe.baseSeconds)}" + (best?.let { " · $it at QF 20" } ?: ""))
             } else {
-                val leftMat = m.gather.count { it.missing > 0 }
+                val leftMat = m.gather.count { it.top.missing > 0 }
                 statsRight = stat(g, statsRight, bar, vis, "$leftMat", "of ${m.gather.size} materials missing", null) - 18
                 val timeValue = if (t.processes > 0) ForgeFormat.duration(t.bound, 2) else "–"
                 val label = "at least, on ${ForgeEngine.SLOTS} slots" + if (d.qf < ForgeEngine.QF_MAX && t.processes > 0) " · ${ForgeFormat.duration(b.bound, 2)} at QF 20" else ""
@@ -163,10 +164,26 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
         var vis = c.clip(g, headerRect)
         if (visible(vis)) {
             val mid = inner.y + ForgeLayout.PANE_HEADER
-            var x = c.tracked(g, "TREE", inner.x, inner.y, mid, 9, ForgeColors.DIM)
+            var x = c.tracked(g, "TREE", inner.x, inner.y, mid, 9, ForgeColors.DIM) + 8
             val forgeSteps = made.count { it.kind == StepKind.FORGE }
             val craftSteps = made.count { it.kind == StepKind.CRAFT }
-            c.text(g, "$forgeSteps forge + $craftSteps craft steps left", x + 8, inner.y, mid, ForgeColors.DIM, ui.em(10), false)
+            if (m.marks.isNotEmpty()) {
+                c.icon(g, "ct_edit", x, (inner.y + mid) / 2 - 4, 8, ForgeColors.MARK)
+                x += 11
+                val marked = "${m.marks.size} marked by you"
+                c.text(g, marked, x, inner.y, mid, ForgeColors.MARK, ui.em(10), false)
+                x += c.width(marked, ui.em(10))
+                // Trailing spaces have no width in the atlas: a separator is padded by hand.
+                val dot = { c.text(g, "·", x + 4, inner.y, mid, ForgeColors.DIM, ui.em(10), false); x += 8 + c.width("·", ui.em(10)) }
+                dot()
+                val clear = "Clear all"
+                val cw = c.width(clear, ui.em(10))
+                c.text(g, clear, x, inner.y, mid, ForgeColors.LINK, ui.em(10), false)
+                c.region(Rect(x, inner.y, x + cw, mid), vis) { MarkEditor.cancel(); Forge.clearMarks(m.goal) }
+                x += cw
+                dot()
+            }
+            c.text(g, "$forgeSteps forge + $craftSteps craft steps left", x, inner.y, mid, ForgeColors.DIM, ui.em(10), false)
             var tx = inner.right
             for ((label, action) in listOf("Collapse" to { s.allOpen = false; s.open.clear() }, "Expand all" to { s.allOpen = true; s.open.clear() })) {
                 val w = c.width(label, ui.em(10))
@@ -205,9 +222,11 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
     private fun treeRow(g: GuiGraphicsExtractor, n: ForgeNode, row: Rect, vis: IntArray) {
         val selected = s.sel == n.id
         val hover = c.hovered(row, vis)
+        val mark = m.marks[n.id] ?: 0L
         if (selected) {
             c.panel(g, row.x, row.y, row.right, row.bottom, ForgeColors.SEL_BG, ForgeColors.SEL_EDGE, SoulPanel.SMALL)
         } else if (hover) c.rrect(g, row.x, row.y, row.right, row.bottom, ForgeColors.ROW_HOVER, SoulRenderPipelines.ROUND_SMALL)
+        if (mark > 0 && n.depth > 0) markTint(g, row)
         c.region(row, vis) { s.select(n.id) }
         val cells = ForgeLayout.treeCells(row, n.depth)
         val step = m.byId[n.id]
@@ -222,21 +241,166 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
             c.region(cells.caret, vis) { s.open[n.key] = !open }
         } else c.rrect(g, cells.caret.x + 3, mid - 2, cells.caret.x + 7, mid + 2, 0xFF3A3A3A.toInt(), SoulRenderPipelines.ROUND_PILL)
         ui.itemIcon(g, n.id, cells.icon.x, cells.icon.y, 20)
+        val nameEnd = markControl(g, n, step, mark, row, cells.nameX, cells.nameRight, vis, hover) - 6
         val nameColor = if (covered) ForgeColors.withAlpha(ui.color(n.id), 0xB3) else ui.color(n.id)
-        c.text(g, c.fit(ui.name(n.id), cells.nameRight - cells.nameX, ui.em(12)), cells.nameX, row.y + 3, row.y + 17, nameColor, ui.em(12), false)
-        val kind = if (covered && n.kind != StepKind.BASE && n.kind != StepKind.COINS && n.depth > 0)
-            listOf(Run("", 0, chip = n.kind.name.lowercase()), Run("covered, nothing to make", ForgeColors.DIM))
-        else ui.kindRuns(n, step)
-        ui.runs(g, cells.nameX, row.y + 17, row.y + 29, cells.nameRight, kind, ui.em(9))
+        c.text(g, c.fit(ui.name(n.id), nameEnd - cells.nameX, ui.em(12)), cells.nameX, row.y + 3, row.y + 17, nameColor, ui.em(12), false)
+        val chip = listOf(Run("", 0, chip = n.kind.name.lowercase()))
+        val kind = if (mark > 0 && step != null && n.depth > 0) chip + markRuns(n, step, mark).let { full ->
+                if (ui.runsWidth(chip + full, ui.em(9)) <= cells.nameRight - cells.nameX) full else markRuns(n, step, mark, short = true) }
+            else if (covered && n.kind != StepKind.BASE && n.kind != StepKind.COINS && n.depth > 0) chip + Run("covered, nothing to make", ForgeColors.DIM)
+            else ui.kindRuns(n, step)
+        val textRight = cells.nameRight
+        val undoable = mark > 0 && step != null && step.need == 1L && n.depth > 0
+        val undo = " Undo"
+        val undoW = if (undoable) c.width(undo, ui.em(9)) else 0
+        // Undo outranks the "parts below" note when the line is short.
+        val line = if (undoable && kind.last().text == BELOW && ui.runsWidth(kind, ui.em(9)) + undoW > textRight - cells.nameX) kind.dropLast(1) else kind
+        val end = ui.runs(g, cells.nameX, row.y + 17, row.y + 29, textRight, line, ui.em(9))
+        if (undoable && end + undoW <= textRight) {
+            c.text(g, undo, end, row.y + 17, row.y + 29, ForgeColors.LINK, ui.em(9), false)
+            c.region(Rect(end + 3, row.y + 17, end + undoW, row.y + 29), vis) { MarkEditor.set(m, n.id, 0) }
+        }
         val col = cells.columns
         val need = ui.amt(n.need)
         c.text(g, need, col.need.right - c.width(need, ui.em(12)), row.y, row.bottom, ForgeColors.TEXT, ui.em(12), false)
-        val have = if (n.use > 0) ui.amt(n.use) else "0"
-        c.text(g, have, col.have.right - c.width(have, ui.em(12)), row.y + 4, row.y + 19, if (n.use > 0) ForgeColors.TEXT else ForgeColors.DIM, ui.em(12), false)
-        ui.sourceBar(g, col.have.x, row.y + 23, col.have.width, n.id, n.use, n.need)
+        haveCell(g, col.have.right, row.y + 4, row.y + 19, n.found, n.marked, 12, ForgeColors.TEXT)
+        ui.haveBar(g, Rect(col.have.x, row.y + 23, col.have.right, row.y + 26), n.id, n.found, n.marked, n.need)
         val haveRect = Rect(col.have.x, row.y + 2, col.have.right, row.bottom - 2)
-        if (c.hovered(haveRect, vis)) c.tip(haveRect, ui.breakdown(n.id, n.use, n.need))
+        if (c.hovered(haveRect, vis)) c.tip(haveRect, ui.breakdown(n.id, n.found, n.need, n.marked))
         ui.missingCell(g, col.miss.right, row.y, row.bottom, n, vis)
+    }
+
+    /** `.tr.marked`: teal fading out to the right by 60 % of the row, as slices of the row's rounded shape. */
+    private fun markTint(g: GuiGraphicsExtractor, row: Rect) {
+        val steps = 12
+        val span = row.width * 0.6f
+        for (i in 0 until steps) {
+            val x0 = row.x + (span * i / steps).toInt()
+            val x1 = row.x + (span * (i + 1) / steps).toInt()
+            val alpha = (0x1A * (steps - i - 0.5f) / steps).toInt()
+            if (x1 > x0 && alpha > 0) c.slice(g, row, SoulPanel.SMALL, Rect(x0, row.y, x1, row.bottom), ForgeColors.withAlpha(ForgeColors.MARK, alpha))
+        }
+    }
+
+    /**
+     * The kind line of a marked id (mock `subLine`): what is marked, how much of it counts, what is not needed now.
+     * [short] words it tighter for a narrow tree, keeping every number.
+     */
+    private fun markRuns(n: ForgeNode, step: ForgeStep, mark: Long, short: Boolean = false): List<Run> {
+        val idle = mark - step.marked
+        val rest = if (idle > 0) listOf(Run(" · ${ui.amt(idle)} not needed" + if (short) "" else " now", ForgeColors.DIM)) else emptyList()
+        if (step.need == 1L && step.found == 0L) {
+            val below = if (n.recipe != null) listOf(Run(BELOW, ForgeColors.DIM)) else emptyList()
+            return listOf(Run("marked done by you", ForgeColors.MARK, icon = "ct_edit")) + below
+        }
+        if (step.found > 0) return listOf(Run((if (short) "found " else "Soul found ") + "${ui.amt(step.found)} · ", ForgeColors.DIM),
+            Run("${ui.amt(step.marked)} of " + if (short) "${ui.amt(mark)} used" else "your ${ui.amt(mark)} marked used", ForgeColors.MARK, icon = "ct_edit")) + rest
+        return listOf(Run("${ui.amt(mark)} of ${ui.amt(step.need)} marked" + if (short) "" else " done by you", ForgeColors.MARK, icon = "ct_edit")) + rest
+    }
+
+    /** Have: Soul's own count, then the marked part as a teal `+N` with the pencil (mock `haveCell`); right-aligned at [right]. */
+    private fun haveCell(g: GuiGraphicsExtractor, right: Int, top: Int, bottom: Int, found: Long, marked: Long, size: Int, color: Int) {
+        val a = if (found > 0) ui.amt(found) else "0"
+        val b = if (marked > 0) " +${ui.amt(marked)}" else ""
+        val wa = c.width(a, ui.em(size))
+        val wb = if (marked > 0) c.width(b, ui.em(size)) + 10 else 0
+        val x = right - wa - wb
+        c.text(g, a, x, top, bottom, if (found > 0) color else ForgeColors.DIM, ui.em(size), false)
+        if (marked <= 0) return
+        c.text(g, b, x + wa, top, bottom, ForgeColors.MARK, ui.em(size), false)
+        c.icon(g, "ct_edit", right - 8, (top + bottom) / 2 - 4, 8, ForgeColors.MARK)
+    }
+
+    /**
+     * The mark control at the right of a tree row's name line (approved mock `forge-planner`, design A: `.ctl` in
+     * `.nm`, so the sub-line below keeps the full width), on hover and always while [mark] is set or being typed: a
+     * pill "I have this" / "Marked done" for an id the goal needs once, else "done [stepper] / N  all", N = the id's
+     * whole need in the goal (every row of the id shows the same counter). Its regions are registered after the
+     * row's, so a click here never also selects the row. On a tree too narrow to keep [MIN_NAME] px of the name
+     * ([left] = the name's x), the marked pill shows only its pencil and the stepper drops "done". Returns its left
+     * edge ([right] when nothing is drawn).
+     */
+    private fun markControl(g: GuiGraphicsExtractor, n: ForgeNode, step: ForgeStep?, mark: Long, row: Rect, left: Int, right: Int, vis: IntArray, hover: Boolean): Int {
+        if (step == null || n.depth == 0 || n.kind == StepKind.COINS) return right
+        val editing = s.markEdit == n.id
+        if (mark <= 0 && step.missing <= 0 && !editing) return right
+        if (!hover && mark <= 0 && !editing) return right
+        val mid = row.y + 10
+        val size = ui.em(9)
+        if (step.need == 1L) {
+            val marked = mark > 0
+            val full = if (marked) "Marked done" else "I have this"
+            val label = if (marked && right - left - (c.width(full, size) + 28) < MIN_NAME) "" else full
+            val w = if (label.isEmpty()) 24 else c.width(label, size) + 16 + 12
+            val r = Rect(right - w, mid - 7, right, mid + 7)
+            val over = c.hovered(r, vis)
+            if (marked) c.panel(g, r.x, r.y, r.right, r.bottom, ForgeColors.MARK_BG, ForgeColors.MARK_EDGE, SoulPanel.PILL)
+            else c.panel(g, r.x, r.y, r.right, r.bottom, if (over) ForgeColors.ROW_HOVER2 else 0, if (over) 0xFF555555.toInt() else 0xFF3A3A3A.toInt(), SoulPanel.PILL)
+            if (marked) c.icon(g, "ct_edit", r.x + 8, mid - 4, 8, ForgeColors.MARK)
+            else c.panel(g, r.x + 8, mid - 4, r.x + 16, mid + 4, 0, if (over) 0xFFDDDDDD.toInt() else 0xFF999999.toInt(), 1.5f)
+            c.text(g, label, r.x + 20, r.y, r.bottom, if (marked) ForgeColors.MARK else if (over) 0xFFDDDDDD.toInt() else 0xFFBBBBBB.toInt(), size, false)
+            c.region(r, vis) { MarkEditor.set(m, n.id, if (marked) 0 else 1) }
+            if (over) c.tip(r, if (marked) listOf("§fMarked done by you", "§7Counts as owned in this plan,", "§7with everything it is made from.", "§8Click to undo")
+                else listOf("§fMark as done", "§7You have it somewhere Soul", "§7can't see (on a drill, a friend's forge…)."))
+            return r.x
+        }
+        val total = step.need
+        val all = "all"
+        val allW = c.width(all, size)
+        val allRect = Rect(right - allW, mid - 7, right, mid + 7)
+        c.text(g, all, allRect.x, allRect.y, allRect.bottom, ForgeColors.LINK, size, false)
+        c.region(allRect, vis) { MarkEditor.set(m, n.id, total) }
+        val of = "/ ${ui.amt(total)}"
+        val ofW = c.width(of, size)
+        var x = allRect.x - 5 - ofW
+        c.text(g, of, x, mid - 7, mid + 7, ForgeColors.DIM, size, false)
+        val box = Rect(x - 4 - ForgeLayout.STEPPER_W, mid - 7, x - 4, mid + 7)
+        stepper(g, n.id, box, if (editing) null else mark, vis)
+        val done = "done"
+        val doneW = c.width(done, size)
+        if (box.x - 4 - doneW - left < MIN_NAME) return box.x
+        x = box.x - 4 - doneW
+        c.text(g, done, x, mid - 7, mid + 7, ForgeColors.MARK, size, false)
+        return x
+    }
+
+    /**
+     * The kit's `.s-step` (mock `stepper`): the number (click to type it), arrows on the right for one more / one
+     * less. [value] null = being typed ([ForgeSession.markField]); the wheel steps it only while typing, so scrolling
+     * the tree never changes a mark.
+     */
+    private fun stepper(g: GuiGraphicsExtractor, id: String, r: Rect, value: Long?, vis: IntArray) {
+        val over = c.hovered(r, vis)
+        val editing = value == null
+        c.panel(g, r.x, r.y, r.right, r.bottom, 0xE0242424.toInt(), if (editing) 0xFF3B82F6.toInt() else if (over) 0xFF444444.toInt() else 0xFF333333.toInt(), SoulPanel.SMALL)
+        val size = ui.em(10)
+        val numRight = r.right - 12
+        val text = value?.let { ForgeFormat.number(it) } ?: s.markField.text
+        val tw = c.width(text, size)
+        val tx = r.x + (numRight - r.x - tw) / 2 + 1
+        if (editing) {
+            val f = s.markField
+            if (f.anchor != f.cursor && text.isNotEmpty()) g.fill(tx - 1, r.y + 3, tx + tw + 1, r.bottom - 3, 0x663B82F6)
+            if ((System.currentTimeMillis() / 500) % 2 == 0L) {
+                val cx = tx + c.width(text.substring(0, f.cursor.coerceAtMost(text.length)), size)
+                g.fill(cx, r.y + 3, cx + 1, r.bottom - 3, ForgeColors.TEXT)
+            }
+            s.markRect = r
+            c.wheel(r, vis) { d -> MarkEditor.step(m, id, d) }
+        }
+        c.text(g, text, tx, r.y, r.bottom, ForgeColors.TEXT, size, false)
+        val ax = r.right - 7f
+        val half = r.height / 2
+        val upOver = c.hovered(Rect(r.right - 12, r.y, r.right, r.y + half), vis)
+        val downOver = c.hovered(Rect(r.right - 12, r.y + half, r.right, r.bottom), vis)
+        val arrow = { on: Boolean -> if (on) ForgeColors.TEXT else if (over) 0xFF888888.toInt() else 0xFF5C5C5C.toInt() }
+        c.polygon(g, floatArrayOf(ax - 2.5f, r.y + half - 2f, ax + 2.5f, r.y + half - 2f, ax, r.y + half - 5f), arrow(upOver))
+        c.polygon(g, floatArrayOf(ax - 2.5f, r.y + half + 2f, ax + 2.5f, r.y + half + 2f, ax, r.y + half + 5f), arrow(downOver))
+        if (!editing) c.region(Rect(r.x, r.y, numRight, r.bottom), vis) { MarkEditor.begin(m, id) }
+        c.region(Rect(numRight, r.y, r.right, r.y + half), vis) { MarkEditor.step(m, id, 1) }
+        c.region(Rect(numRight, r.y + half, r.right, r.bottom), vis) { MarkEditor.step(m, id, -1) }
+        if (over && !editing) c.tip(r, listOf("§fMark some as done", "§7For parts Soul can't see: on a drill,", "§7in a friend's forge, on another profile.",
+            "§7Click the number to type it, arrows step it.", "§8Counts as owned in this plan"))
     }
 
     // ---------------------------------------------------------------- right column
@@ -250,7 +414,7 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
         val segVis = c.clip(g, intersect(seg, view))
         if (visible(segVis)) {
             val now = m.plan.forge.size + m.plan.craft.size
-            val gather = m.gather.count { it.missing > 0 }
+            val gather = m.gather.count { it.top.missing > 0 }
             c.panel(g, seg.x, seg.y, seg.right, seg.bottom, 0xFF1D1D1D.toInt(), 0xFF333333.toInt(), SoulPanel.SMALL)
             val half = (seg.width - 8) / 2
             for ((i, tab) in listOf("now" to "Right now $now", "gather" to "Still to gather $gather").withIndex()) {
@@ -428,7 +592,7 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
                     c.text(g, strong, r.right - 9 - c.width(strong, ui.em(12)), r.y, r.bottom, ForgeColors.DIM, ui.em(12), false)
                     val textRight = r.right - 9 - c.width(strong, ui.em(12)) - 9
                     c.text(g, c.fit(ui.name(w.step.id), textRight - (r.x + 38), ui.em(12)), r.x + 38, r.y + 4, r.y + 23, ui.color(w.step.id), ui.em(12), false)
-                    val sub = if (w.locked) listOf(Run(w.step.recipe?.lock.orEmpty(), ForgeColors.MISS, lock = true))
+                    val sub = if (w.locked) listOf(Run(w.step.recipe?.lock.orEmpty(), ForgeColors.MISS, icon = "lock"))
                         else if (w.block != null) listOf(Run("needs ${ui.name(w.block.id)}", ForgeColors.SUB), Run(" · ${ui.amt(w.block.use)} of ${ui.amt(w.block.need)}", ForgeColors.DIM)) else emptyList()
                     ui.runs(g, r.x + 38, r.y + 25, r.y + 40, textRight, sub, ui.em(9))
                 }
@@ -446,90 +610,166 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
         c.text(g, strong, leftX - 9 - c.width(strong, ui.em(14)), r.y, r.bottom, if (active) ForgeColors.TEXT else ForgeColors.DIM, ui.em(14), false)
     }
 
-    /** Still to gather; returns its content height. */
+    /**
+     * Still to gather (approved mock `forge-planner`, design A); returns its content height. The top row of each
+     * material is the form the recipes consume, its bar says "N of M · P%" and the legend above the list says what
+     * the bar's colors mean; the lower forms it can be crafted from sit in its fold.
+     */
     private fun gatherPane(g: GuiGraphicsExtractor, x: Int, top: Int, right: Int, vis: IntArray): Int {
         val rows = m.gather
-        val missing = rows.count { it.missing > 0 }
-        var y = top + sectionHeader(g, x, right, top, true, "STILL TO GATHER", "$missing of ${rows.size} base materials")
+        val missing = rows.count { it.top.missing > 0 }
+        val headTop = top + 2
+        val ex = c.tracked(g, "STILL TO GATHER", x + 2, headTop, headTop + 15, 9, 0xFF999999.toInt())
+        c.text(g, c.fit("$missing of ${rows.size} materials missing", right - ex - 10, ui.em(10)), ex + 10, headTop, headTop + 15, ForgeColors.DIM, ui.em(10), false)
+        var y = top + ForgeLayout.SEC_FIRST
+        y = legend(g, x + 2, y, right - 2, rows)
         val probe = ForgeLayout.gatherCells(Rect(x, y, right, y + ForgeLayout.GATHER_ROW))
-        c.text(g, "Material", x + 4, y, y + ForgeLayout.COLS, ForgeColors.FAINT, ui.em(9), false)
+        c.text(g, "Material the forge uses", x + 4, y, y + ForgeLayout.COLS, ForgeColors.FAINT, ui.em(9), false)
         for ((label, r) in listOf("Need" to probe.columns.need, "Have" to probe.columns.have, "Missing" to probe.columns.miss)) {
             c.text(g, label, r.right - c.width(label, ui.em(9)), y, y + ForgeLayout.COLS, ForgeColors.FAINT, ui.em(9), false)
         }
-        y += ForgeLayout.COLS
-        for (a in rows) {
-            val forms = m.compacted[a.id].orEmpty()
-            val open = forms.isNotEmpty() && s.gatherOpen[a.id] ?: ForgeCompacted.defaultOpen(forms, d.owned::have)
+        g.fill(x, y + ForgeLayout.COLS - 1, right, y + ForgeLayout.COLS, 0xFF262626.toInt())
+        y += ForgeLayout.COLS + 2
+        for (row in rows) {
+            val a = row.top
+            val open = row.forms.isNotEmpty() && s.gatherOpen[a.id] ?: row.defaultOpen
             val r = Rect(x, y, right, y + ForgeLayout.GATHER_ROW)
             y += ForgeLayout.GATHER_PITCH
-            if (r.bottom > vis[1] && r.y < vis[3]) gatherRow(g, r, vis, a, false, forms, open)
+            if (r.bottom > vis[1] && r.y < vis[3]) gatherRow(g, r, vis, row, open)
             if (!open) continue
             val lineTop = y - 1
-            for (f in forms) {
+            val note = "Missing ${ui.amt(a.missing)} ${ui.name(a.id)}? Craft them from:"
+            c.text(g, c.fit(note, right - x - ForgeLayout.FORM_INDENT - 4, ui.em(9)), x + ForgeLayout.FORM_INDENT + 4, y, y + ForgeLayout.FOLD_NOTE, 0xFF888888.toInt(), ui.em(9), false)
+            y += ForgeLayout.FOLD_NOTE
+            for (f in row.forms) {
                 val fr = Rect(x, y, right, y + ForgeLayout.FORM_ROW)
                 y += ForgeLayout.FORM_PITCH
-                if (fr.bottom > vis[1] && fr.y < vis[3]) gatherRow(g, fr, vis, f, true, emptyList(), false)
+                if (fr.bottom > vis[1] && fr.y < vis[3]) formRow(g, fr, vis, f)
             }
-            g.fill(x + ForgeLayout.FORM_INDENT - 3, lineTop, x + ForgeLayout.FORM_INDENT - 2, y - ForgeLayout.FORM_PITCH + ForgeLayout.FORM_ROW - 8, 0xFF2E2E2E.toInt())
+            g.fill(x + ForgeLayout.FORM_INDENT - 3, lineTop, x + ForgeLayout.FORM_INDENT - 2, y - 4, 0xFF2E2E2E.toInt())
+            y += 4
         }
         return y - top
     }
 
     /**
-     * One Still to gather row. A base material with compacted [forms] toggles them on a click of the row; the
-     * icon keeps the row's old action (details). Form rows ([form]) are the same row smaller and dimmer, indented.
+     * The bar legend above the list (mock `legend`): "Bar = how much of the need you have, by where it is:" and a
+     * swatch per source (in the forge and coins only when a row uses them), then the striped "Marked by you".
+     * Wraps at [right]; returns the y below it.
      */
-    private fun gatherRow(g: GuiGraphicsExtractor, r: Rect, vis: IntArray, a: ForgeStep, form: Boolean, forms: List<ForgeStep>, open: Boolean) {
+    private fun legend(g: GuiGraphicsExtractor, x0: Int, top: Int, right: Int, rows: List<GatherRow>): Int {
+        val size = ui.em(9)
+        val line = ForgeLayout.LEGEND_LINE
+        val ids = rows.map { it.top.id }
+        val used = ids.flatMapTo(HashSet()) { id -> d.owned.bySource(id).map { it.source } }
+        val items = ArrayList<Pair<String, Int?>>()
+        for (id in listOf("sacks", "storage", "inventory", "island", "forge")) {
+            val src = ForgeOwned.source(id) ?: continue
+            if (id == "forge" && id !in used) continue
+            items += src.label to src.color
+        }
+        if (ForgeEngine.COINS in ids) items += "Purse and bank" to ForgeOwned.COIN_COLOR
+        items += "Marked by you" to null
+        var x = x0
+        var y = top
+        val intro = "Bar = how much of the need you have, by where it is:"
+        for (word in c.wrap(intro, right - x0, size)) {
+            if (x > x0) { x = x0; y += line }
+            c.text(g, word, x, y, y + line, 0xFF888888.toInt(), size, false)
+            x += c.width(word, size) + 8
+        }
+        for ((label, color) in items) {
+            val w = 13 + c.width(label, size)
+            if (x + w > right && x > x0) { x = x0; y += line }
+            val bar = Rect(x, y + line / 2 - 2, x + 10, y + line / 2 + 2)
+            if (color != null) c.rrect(g, bar.x, bar.y, bar.right, bar.bottom, color, SoulRenderPipelines.ROUND_PILL) else ui.hatch(g, bar, bar)
+            c.text(g, label, x + 13, y, y + line, 0xFF888888.toInt(), size, false)
+            x += w + 10
+        }
+        return y + line + 6
+    }
+
+    /**
+     * A material's top row: name (+ the fold toggle "make from N lower forms"), its bar with "N of M · P%" beneath,
+     * Need / Have / Missing. A row with lower forms folds them on a click; the icon keeps the old action (details).
+     */
+    private fun gatherRow(g: GuiGraphicsExtractor, r: Rect, vis: IntArray, row: GatherRow, open: Boolean) {
+        val a = row.top
         val selected = s.sel == a.id
         val hover = c.hovered(r, vis)
         if (selected) {
             c.panel(g, r.x, r.y, r.right, r.bottom, ForgeColors.SEL_BG, ForgeColors.SEL_EDGE, SoulPanel.SMALL)
         } else if (hover) c.rrect(g, r.x, r.y, r.right, r.bottom, ForgeColors.ROW_HOVER2, SoulRenderPipelines.ROUND_SMALL)
-        val foldable = forms.isNotEmpty()
+        val foldable = row.forms.isNotEmpty()
         if (foldable) c.region(r, vis) { s.gatherOpen[a.id] = !open } else c.region(r, vis) { s.select(a.id) }
-        val cells = ForgeLayout.gatherCells(r, if (form) ForgeLayout.FORM_INDENT else 0, form)
+        val cells = ForgeLayout.gatherCells(r)
         if (foldable) c.region(cells.icon, vis) { s.select(a.id) }
         ui.itemIcon(g, a.id, cells.icon.x, cells.icon.y, 20)
         if (foldable && c.hovered(cells.icon, vis)) c.tip(cells.icon, listOf("§fShow details"))
         val covered = a.missing == 0L
-        val size = if (form) 11 else 12
         val base = ui.color(a.id)
-        val nameColor = if (covered || form) ForgeColors.withAlpha(base, if (form && !covered) 0xCC else 0xB3) else base
+        val nameColor = if (covered) ForgeColors.withAlpha(base, 0xB3) else base
         val nameW = cells.nameRight - cells.nameX
-        val nameTop = if (form) r.y + 4 else r.y + 8
-        val shown = c.fit(ui.name(a.id), nameW, ui.em(size))
-        c.text(g, shown, cells.nameX, nameTop, nameTop + 15, nameColor, ui.em(size), false)
+        val nameTop = r.y + 5
+        val forms = row.forms.size
+        val notes = listOf("make from " + if (forms == 1) "a lower form" else "$forms lower forms", "from " + if (forms == 1) "a lower form" else "$forms lower forms", if (forms == 1) "1 form" else "$forms forms")
+        // A foldable row keeps room for the shortest note, so the fold says what it holds, unless that would cut the
+        // name below 120 px (then the name wins and the caret alone marks the fold).
+        val reserve = if (foldable) 19 + c.width(notes.last(), ui.em(9)) else 0
+        val shown = c.fit(ui.name(a.id), if (foldable) maxOf(nameW - reserve, minOf(nameW - 19, 120)) else nameW, ui.em(12))
+        c.text(g, shown, cells.nameX, nameTop, nameTop + 15, nameColor, ui.em(12), false)
         if (foldable) {
-            val cx = cells.nameX + c.width(shown, ui.em(size)) + 12f
+            val cx = cells.nameX + c.width(shown, ui.em(12)) + 12f
             val cy = nameTop + 7.5f
-            if (cx + 6 < cells.nameRight) {
-                if (open) c.polygon(g, floatArrayOf(cx - 4f, cy - 2.5f, cx + 4f, cy - 2.5f, cx, cy + 2.5f), 0xFF888888.toInt())
-                else c.polygon(g, floatArrayOf(cx - 2f, cy - 4f, cx + 3f, cy, cx - 2f, cy + 4f), 0xFF888888.toInt())
-                val room = cells.nameRight - (cx.toInt() + 9)
-                val n = forms.size
-                val note = listOf(if (n == 1) "1 compacted form" else "$n compacted forms", if (n == 1) "1 form" else "$n forms")
-                    .firstOrNull { c.width(it, ui.em(9)) <= room }.orEmpty()
-                c.text(g, note, cx.toInt() + 9, nameTop, nameTop + 15, ForgeColors.DIM, ui.em(9), false)
-            }
+            val color = if (hover) 0xFFCCCCCC.toInt() else 0xFF888888.toInt()
+            if (open) c.polygon(g, floatArrayOf(cx - 3f, cy - 2f, cx + 3f, cy - 2f, cx, cy + 2f), color)
+            else c.polygon(g, floatArrayOf(cx - 1.5f, cy - 3f, cx + 2.5f, cy, cx - 1.5f, cy + 3f), color)
+            val room = cells.nameRight - (cx.toInt() + 7)
+            val note = notes.firstOrNull { c.width(it, ui.em(9)) <= room }
+            if (note != null) c.text(g, note, cx.toInt() + 7, nameTop, nameTop + 15, color, ui.em(9), false)
         }
-        ui.sourceBar(g, cells.nameX, if (form) r.y + 23 else r.y + 28, nameW, a.id, a.use, a.need)
-        val numSize = if (form) 11 else 12
-        val dimOr = { on: Boolean, color: Int -> if (form && on) ForgeColors.SUB else color }
+        val owned = d.owned.have(a.id)
+        val pct = if (a.need <= 0) 100L else minOf(100L, (a.found + a.marked) * 100 / a.need)
+        val pc = "${ui.amt(owned + a.marked)} of ${ui.amt(a.need)} · $pct%"
+        val pcW = c.width(pc, ui.em(9))
+        val barW = minOf(ForgeLayout.GATHER_BAR_W, nameW - pcW - 6).coerceAtLeast(20)
+        val barTop = r.y + 26
+        ui.haveBar(g, Rect(cells.nameX, barTop, cells.nameX + barW, barTop + ForgeLayout.GATHER_BAR_H), a.id, a.found, a.marked, a.need)
+        c.text(g, c.fit(pc, cells.nameRight - (cells.nameX + barW + 6), ui.em(9)), cells.nameX + barW + 6, barTop - 5, barTop + ForgeLayout.GATHER_BAR_H + 5, 0xFF999999.toInt(), ui.em(9), false)
         val need = ui.amt(a.need)
-        c.text(g, need, cells.columns.need.right - c.width(need, ui.em(numSize)), r.y, r.bottom, dimOr(true, ForgeColors.TEXT), ui.em(numSize), false)
-        val have = if (a.use > 0) ui.amt(a.use) else "0"
-        c.text(g, have, cells.columns.have.right - c.width(have, ui.em(numSize)), r.y, r.bottom, if (a.use > 0) dimOr(true, ForgeColors.TEXT) else ForgeColors.DIM, ui.em(numSize), false)
+        c.text(g, need, cells.columns.need.right - c.width(need, ui.em(12)), r.y, r.bottom, ForgeColors.TEXT, ui.em(12), false)
+        haveCell(g, cells.columns.have.right, r.y, r.bottom, owned, a.marked, 12, ForgeColors.TEXT)
         val haveRect = Rect(cells.columns.have.x, r.y, cells.columns.have.right, r.bottom)
-        if (c.hovered(haveRect, vis)) c.tip(haveRect, ui.breakdown(a.id, a.use, a.need))
-        val iconY = r.y + r.height / 2 - 5
+        if (c.hovered(haveRect, vis)) c.tip(haveRect, ui.breakdown(a.id, a.found, a.need, a.marked))
         if (a.missing > 0) {
             val t = ui.amt(a.missing)
-            c.text(g, t, cells.columns.miss.right - c.width(t, ui.em(numSize)), r.y, r.bottom, ForgeColors.MISS, ui.em(numSize), false)
-        } else {
-            val w = c.width("Have it", ui.em(11))
-            c.icon(g, "check", cells.columns.miss.right - w - 13, iconY, 10, ForgeColors.OK)
-            c.text(g, "Have it", cells.columns.miss.right - w, r.y, r.bottom, ForgeColors.OK, ui.em(11), false)
-        }
+            c.text(g, t, cells.columns.miss.right - c.width(t, ui.em(12)), r.y, r.bottom, ForgeColors.MISS, ui.em(12), false)
+        } else ui.coveredCell(g, cells.columns.miss.right, r.y, r.bottom, a.marked > 0, 11)
+    }
+
+    /** A lower form in a fold (mock `.gr.form`): smaller and dimmer, "160 per <the form above>", the tree step's numbers. */
+    private fun formRow(g: GuiGraphicsExtractor, r: Rect, vis: IntArray, f: GatherForm) {
+        val a = f.step
+        val selected = s.sel == a.id
+        if (selected) {
+            c.panel(g, r.x + ForgeLayout.FORM_INDENT, r.y, r.right, r.bottom, ForgeColors.SEL_BG, ForgeColors.SEL_EDGE, SoulPanel.SMALL)
+        } else if (c.hovered(r, vis)) c.rrect(g, r.x + ForgeLayout.FORM_INDENT, r.y, r.right, r.bottom, ForgeColors.ROW_HOVER2, SoulRenderPipelines.ROUND_SMALL)
+        c.region(r, vis) { s.select(a.id) }
+        val cells = ForgeLayout.gatherCells(r, ForgeLayout.FORM_INDENT, true)
+        ForgeItems.icon(g, a.id, cells.icon.x + 2, cells.icon.y + 2, 16)
+        val covered = a.missing == 0L
+        c.text(g, c.fit(ui.name(a.id), cells.nameRight - cells.nameX, ui.em(11)), cells.nameX, r.y + 3, r.y + 17, ForgeColors.withAlpha(ui.color(a.id), if (covered) 0xB3 else 0xD9), ui.em(11), false)
+        val per = "${ui.num(f.per)} per ${ui.name(f.of)}"
+        c.text(g, c.fit(per, cells.nameRight - cells.nameX, ui.em(9)), cells.nameX, r.y + 17, r.y + 28, ForgeColors.DIM, ui.em(9), false)
+        val need = ui.amt(a.need)
+        c.text(g, need, cells.columns.need.right - c.width(need, ui.em(11)), r.y, r.bottom, ForgeColors.SUB, ui.em(11), false)
+        haveCell(g, cells.columns.have.right, r.y, r.bottom, d.owned.have(a.id), a.marked, 11, ForgeColors.SUB)
+        val haveRect = Rect(cells.columns.have.x, r.y, cells.columns.have.right, r.bottom)
+        if (c.hovered(haveRect, vis)) c.tip(haveRect, ui.breakdown(a.id, a.found, a.need, a.marked))
+        if (a.missing > 0) {
+            val t = ui.amt(a.missing)
+            c.text(g, t, cells.columns.miss.right - c.width(t, ui.em(11)), r.y, r.bottom, ForgeColors.MISS_SOFT, ui.em(11), false)
+        } else ui.coveredCell(g, cells.columns.miss.right, r.y, r.bottom, a.marked > 0, 10)
     }
 
     // ---------------------------------------------------------------- material details
@@ -707,3 +947,69 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
 
     private fun focusSearch() { ForgeTab.focusRequested = true }
 }
+
+/**
+ * The tree's "done" counter: sets, steps and types how many of an item the player marked as done for the goal
+ * ([Forge.setMark]). The cap is the id's whole need in the goal (its aggregate [ForgeStep.need]), the same for every
+ * row of that id; a stored mark above it (the need shrank later) stays until the player changes it.
+ */
+internal object MarkEditor {
+    private val s = ForgeSession
+
+    private fun cap(m: ForgeModel, id: String) = m.byId[id]?.need ?: 0L
+
+    private fun stored(m: ForgeModel, id: String) = m.marks[id] ?: 0L
+
+    private fun typed(): Long? = s.markField.text.filter { it.isDigit() }.take(12).toLongOrNull()
+
+    /** The counter's value: the number being typed, else the stored mark. */
+    fun value(m: ForgeModel, id: String): Long = (if (s.markEdit == id) typed() else null) ?: stored(m, id)
+
+    fun set(m: ForgeModel, id: String, count: Long) {
+        if (s.markEdit == id) cancel()
+        val next = count.coerceIn(0, cap(m, id))
+        if (next != stored(m, id)) Forge.setMark(m.goal, id, next)
+    }
+
+    /** One more ([delta] > 0) or less, within 0..cap; while typing the field follows. */
+    fun step(m: ForgeModel, id: String, delta: Int) {
+        val cur = value(m, id)
+        val n = cap(m, id)
+        val next = if (delta > 0) (if (cur >= n) cur else minOf(n, cur + delta)) else maxOf(0L, minOf(cur, n) + delta)
+        if (s.markEdit == id) select(next)
+        if (next != stored(m, id)) Forge.setMark(m.goal, id, next)
+    }
+
+    /** Focuses [id]'s number for typing, its text selected so typing replaces it (another typed number commits first). */
+    fun begin(m: ForgeModel, id: String) {
+        if (s.markEdit != null && s.markEdit != id) commit(m)
+        s.markEdit = id
+        s.markField.focused = true
+        select(value(m, id))
+    }
+
+    private fun select(v: Long) {
+        s.markField.set(v.toString())
+        s.markField.anchor = 0
+    }
+
+    /** Enter or a click elsewhere: stores the typed number (empty = 0, above the cap = the cap). */
+    fun commit(m: ForgeModel) {
+        val id = s.markEdit ?: return
+        val v = typed() ?: 0L
+        cancel()
+        if (v != stored(m, id)) set(m, id, v)
+    }
+
+    fun cancel() {
+        s.markEdit = null
+        s.markRect = null
+        s.markField.focused = false
+    }
+}
+
+/** The name room (px) a tree row keeps before its mark control drops words. */
+private const val MIN_NAME = 96
+
+/** The sub-line tail of a part marked done whose own parts are no longer counted. */
+private const val BELOW = " · parts below not counted"

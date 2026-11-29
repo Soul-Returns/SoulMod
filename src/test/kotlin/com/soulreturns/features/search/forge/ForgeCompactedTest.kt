@@ -10,9 +10,10 @@ import kotlinx.serialization.json.long
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Compacted forms for Still to gather, on the mock fixture (goal TITANIUM_DRILL_4). */
+/** Still to gather's rows (the form the recipes consume on top, lower forms in its fold) on the mock fixture (goal TITANIUM_DRILL_4). */
 class ForgeCompactedTest {
     private val fixture: JsonObject = Json.parseToJsonElement(javaClass.getResource("/forge/mock-recipes.json")!!.readText()).jsonObject
     private val json = Json { ignoreUnknownKeys = true }
@@ -22,69 +23,78 @@ class ForgeCompactedTest {
     private fun owned(scenario: String): Map<String, Long> =
         fixture["scenarios"]!!.jsonObject[scenario]!!.jsonObject.mapValues { it.value.jsonPrimitive.long }
 
-    private class Run(val agg: List<ForgeStep>, val forms: Map<String, List<ForgeStep>>) {
+    private class Run(val agg: List<ForgeStep>, val rows: List<GatherRow>) {
         val steps = agg.associateBy { it.id }
+        val byTop = rows.associateBy { it.top.id }
     }
 
     private fun run(have: Map<String, Long>): Run {
-        val agg = ForgeEngine.aggregate(ForgeEngine.expand("TITANIUM_DRILL_4", book) { have[it] ?: 0L })
-        return Run(agg, ForgeCompacted.formsByBase(agg, book))
+        val root = ForgeEngine.expand("TITANIUM_DRILL_4", book, { have[it] ?: 0L })
+        val agg = ForgeEngine.aggregate(root)
+        return Run(agg, ForgeCompacted.gatherRows(root, agg, book))
     }
 
     @Test
-    fun baseWithTwoCompactionLevelsListsBothClosestFirst() {
+    fun theConsumedFormIsTheRowAndItsLowerFormsAreItsFoldClosestFirst() {
         val r = run(emptyMap())
-        assertEquals(listOf("ENCHANTED_DIAMOND", "ENCHANTED_DIAMOND_BLOCK"), r.forms.getValue("DIAMOND").map { it.id })
-        assertEquals(listOf("ENCHANTED_GOLD", "ENCHANTED_GOLD_BLOCK"), r.forms.getValue("GOLD_INGOT").map { it.id })
+        val diamond = r.byTop.getValue("ENCHANTED_DIAMOND_BLOCK")
+        assertEquals(listOf("ENCHANTED_DIAMOND", "DIAMOND"), diamond.forms.map { it.step.id })
+        assertEquals(listOf("ENCHANTED_DIAMOND_BLOCK", "ENCHANTED_DIAMOND"), diamond.forms.map { it.of })
+        assertEquals(listOf("ENCHANTED_GOLD", "GOLD_INGOT"), r.byTop.getValue("ENCHANTED_GOLD_BLOCK").forms.map { it.step.id })
+        assertEquals(listOf("MITHRIL_ORE"), r.byTop.getValue("ENCHANTED_MITHRIL").forms.map { it.step.id })
+        assertEquals(listOf(160L), r.byTop.getValue("ENCHANTED_MITHRIL").forms.map { it.per })
+        // Lower forms are not rows of their own.
+        for (lower in listOf("DIAMOND", "ENCHANTED_DIAMOND", "GOLD_INGOT", "ENCHANTED_GOLD", "MITHRIL_ORE")) assertNull(r.byTop[lower], lower)
     }
 
     @Test
-    fun baseWithOneFormAndBaseWithNone() {
+    fun baseMaterialsWithoutFormsStayRowsAndEveryRawMaterialIsReachable() {
         val r = run(emptyMap())
-        assertEquals(listOf("ENCHANTED_MITHRIL"), r.forms.getValue("MITHRIL_ORE").map { it.id })
-        // A base material the tree never compacts gets no forms (and no entry).
-        val gatherIds = ForgeEngine.gather(r.agg).map { it.id }
-        val without = gatherIds.filter { it !in r.forms }
-        assertTrue(without.isNotEmpty(), "the fixture has bases without forms: $gatherIds")
-        assertTrue(r.forms.keys.all { it in gatherIds })
+        val plain = r.rows.filter { it.forms.isEmpty() }
+        assertTrue(plain.isNotEmpty())
+        assertTrue(plain.all { it.top.kind == StepKind.BASE || it.top.kind == StepKind.COINS })
+        // Every base material of the goal is a row or sits in a row's fold.
+        val reached = r.rows.flatMap { listOf(it.top.id) + it.forms.map { f -> f.step.id } }.toSet()
+        assertTrue(ForgeEngine.gather(r.agg).all { it.id in reached })
     }
 
     @Test
-    fun forgeProcessesAreNotForms() {
+    fun forgeProcessesAreNeverForms() {
         val r = run(emptyMap())
-        val all = r.forms.values.flatten()
-        assertTrue(all.all { it.kind == StepKind.CRAFT })
+        val all = r.rows.flatMap { it.forms }.map { it.step }
+        assertTrue(all.all { it.kind == StepKind.CRAFT || it.kind == StepKind.BASE })
         for (forge in listOf("REFINED_MITHRIL", "REFINED_TITANIUM", "REFINED_DIAMOND")) {
             assertEquals(StepKind.FORGE, r.steps.getValue(forge).kind)
             assertFalse(all.any { it.id == forge })
+            assertNull(r.byTop[forge])
         }
     }
 
     @Test
-    fun formNumbersAreTheTreeStepsNumbers() {
+    fun foldNumbersAreTheTreeStepsNumbers() {
         val r = run(owned("mid"))
-        val form = r.forms.getValue("MITHRIL_ORE").single()
-        val step = r.steps.getValue("ENCHANTED_MITHRIL")
-        assertTrue(form === step)
-        assertTrue(step.use > 0)
-        assertEquals(step.need - step.use, step.missing)
+        val row = r.byTop.getValue("ENCHANTED_MITHRIL")
+        val ench = row.top
+        assertTrue(ench === r.steps.getValue("ENCHANTED_MITHRIL"))
+        assertTrue(ench.use > 0)
+        assertEquals(ench.need - ench.use, ench.missing)
+        val ore = row.forms.single().step
+        // Owned Enchanted Mithril is spent first: only what is still missing of it is crafted from ore (160 each).
+        assertEquals(160 * ench.missing, ore.need)
+        assertTrue(ore.need < run(emptyMap()).steps.getValue("MITHRIL_ORE").need)
     }
 
     @Test
-    fun ownedCompactedStockReducesTheRawNeedAndShowsInBothRows() {
+    fun aRowOpensByDefaultWhileItIsMissingAndHasLowerForms() {
         val none = run(emptyMap())
-        val mid = run(owned("mid"))
-        val ench = mid.steps.getValue("ENCHANTED_MITHRIL")
-        val ore = mid.steps.getValue("MITHRIL_ORE")
-        // Owned Enchanted Mithril is spent first: only what is still missing of it is crafted from ore (160 each).
-        assertEquals(160 * ench.missing, ore.need)
-        assertTrue(ore.need < none.steps.getValue("MITHRIL_ORE").need)
-        assertEquals(ench.need - ench.use, ench.missing)
-        assertTrue(ench.need <= none.steps.getValue("ENCHANTED_MITHRIL").need) // owned upstream stock shrinks it too
-        assertEquals(owned("mid").getValue("ENCHANTED_MITHRIL").coerceAtMost(ench.need), ench.use)
-        // Default fold state follows what the player holds.
-        val have = owned("mid")
-        assertTrue(ForgeCompacted.defaultOpen(mid.forms.getValue("MITHRIL_ORE")) { have[it] ?: 0L })
-        assertFalse(ForgeCompacted.defaultOpen(none.forms.getValue("MITHRIL_ORE")) { 0L })
+        assertTrue(none.byTop.getValue("ENCHANTED_GOLD_BLOCK").defaultOpen)
+        assertFalse(none.rows.first { it.forms.isEmpty() }.defaultOpen)
+        // Owning every Enchanted Iron Block covers the row: the tree never expands it, so it has no forms and stays shut.
+        val covered = run(mapOf("ENCHANTED_IRON_BLOCK" to 1000L))
+        val iron = covered.byTop.getValue("ENCHANTED_IRON_BLOCK")
+        assertEquals(0L, iron.top.missing)
+        assertTrue(iron.forms.isEmpty())
+        assertFalse(iron.defaultOpen)
+        assertNull(covered.steps["IRON_INGOT"])
     }
 }

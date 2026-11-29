@@ -43,6 +43,12 @@ internal interface ForgeCanvas {
     fun bodyScrollbar(g: GuiGraphicsExtractor, st: SoulScreenBase.ScrollState, r: Rect)
     fun polygon(g: GuiGraphicsExtractor, points: FloatArray, color: Int)
     fun icon(g: GuiGraphicsExtractor, name: String, x: Int, y: Int, size: Int, color: Int)
+
+    /** The part [part] of the [radius]-rounded [card] (`SoulScreenBase.slice`): bar segments that follow the track's ends. */
+    fun slice(g: GuiGraphicsExtractor, card: Rect, radius: Float, part: Rect, color: Int)
+
+    /** The mouse wheel over [r] (cut to [clip]) calls [step] with +1 (up) or -1 instead of scrolling. */
+    fun wheel(r: Rect, clip: IntArray, step: (Int) -> Unit)
     fun textField(g: GuiGraphicsExtractor, r: Rect, field: com.soulreturns.ui.screen.SoulTextField, placeholder: String, clip: IntArray)
 
     /** The screen's `.s-btn`, right edge at [x1]; returns its width. */
@@ -83,8 +89,15 @@ internal object ForgeSession {
     var tab = "now"
     val open = HashMap<String, Boolean>()
 
-    /** Manual fold state of a base material's compacted forms in Still to gather (absent = the default). */
+    /** Manual fold state of a Still to gather row's lower forms (absent = the default). */
     val gatherOpen = HashMap<String, Boolean>()
+
+    /** The item whose "done" count is being typed (its tree stepper has the focus), else null. */
+    var markEdit: String? = null
+    val markField = com.soulreturns.ui.screen.SoulTextField()
+
+    /** Where [markField] was drawn last frame (a click outside it commits). */
+    var markRect: Rect? = null
     var allOpen = false
     val treeScroll = SoulScreenBase.ScrollState()
     val sideScroll = SoulScreenBase.ScrollState()
@@ -108,6 +121,8 @@ internal object ForgeSession {
         tab = "now"
         open.clear()
         gatherOpen.clear()
+        markEdit = null
+        markRect = null
         allOpen = false
         for (s in listOf(treeScroll, sideScroll, detailScroll, recipeScroll, previewScroll, railScroll, bodyScroll)) s.pos = 0f
     }
@@ -138,6 +153,13 @@ internal object ForgeColors {
     val SUB = 0xFFAAAAAA.toInt()
     val ICON_BG = 0xFF222222.toInt()
 
+    /** The player's marks (mock `.mk`): teal text, the "Marked done" pill and the striped bar segment. */
+    val MARK = 0xFF6FD3C9.toInt()
+    val MARK_BG = 0xFF17302D.toInt()
+    val MARK_EDGE = 0xFF2F6F69.toInt()
+    val MARK_STRIPE = 0xFF1F4A46.toInt()
+    val MISS_SOFT = 0xFFC98A82.toInt()
+
     /** `.k` chips: (text, background). */
     fun chip(kind: String): Pair<Int, Int> = if (kind == "forge") 0xFFF0A77A.toInt() to 0xFF3A2A20.toInt()
         else if (kind == "craft") 0xFF9DB4D1.toInt() to 0xFF232F3D.toInt()
@@ -147,8 +169,8 @@ internal object ForgeColors {
     fun withAlpha(color: Int, alpha: Int) = (color and 0xFFFFFF) or (alpha shl 24)
 }
 
-/** One piece of an inline line: text, a `.k` chip, or a lock glyph + text. */
-internal class Run(val text: String, val color: Int, val chip: String? = null, val lock: Boolean = false)
+/** One piece of an inline line: text, a `.k` chip, or an [icon] (`lock`, `ct_edit`) + text. */
+internal class Run(val text: String, val color: Int, val chip: String? = null, val icon: String? = null)
 
 /**
  * Drawing and text helpers shared by the Forge tab's parts: durations with the Quick Forge 20 best case, the
@@ -214,8 +236,8 @@ internal class ForgeUi(val c: ForgeCanvas) {
                 x += w + 5
                 continue
             }
-            if (run.lock) {
-                c.icon(g, "lock", x, mid - 5, 10, run.color)
+            if (run.icon != null) {
+                c.icon(g, run.icon, x, mid - 5, 10, run.color)
                 x += 14
             }
             val shown = c.fit(run.text, right - x, size)
@@ -227,32 +249,78 @@ internal class ForgeUi(val c: ForgeCanvas) {
     }
 
     fun runsWidth(runs: List<Run>, size: Float): Int = runs.sumOf { r ->
-        if (r.chip != null) chipWidth(r.chip.uppercase()).toInt() + 5 else (if (r.lock) 14 else 0) + c.width(r.text, size)
+        if (r.chip != null) chipWidth(r.chip.uppercase()).toInt() + 5 else (if (r.icon != null) 14 else 0) + c.width(r.text, size)
     }
 
     // ---------------------------------------------------------------- have: per-source bar and breakdown
 
-    private fun sourceColor(source: String): Int = if (source == "purse" || source == "bank") ForgeOwned.COIN_COLOR else ForgeOwned.source(source)?.color ?: ForgeColors.DIM
+    fun sourceColor(source: String): Int = if (source == "purse" || source == "bank") ForgeOwned.COIN_COLOR else ForgeOwned.source(source)?.color ?: ForgeColors.DIM
 
-    /** Mock `srcBar`: 3 px track, one segment per source sized by its share of what is used. */
-    fun sourceBar(g: GuiGraphicsExtractor, x: Int, y: Int, w: Int, id: String, use: Long, need: Long) {
-        c.rrect(g, x, y, x + w, y + 3, ForgeColors.BAR_TRACK, SoulRenderPipelines.ROUND_PILL)
+    /**
+     * Mock `srcBar` / `bar`: a pill track [bar], one segment per source sized by its share of what Soul [found], then
+     * the [marked] part striped teal (`.hatch`), each as a slice of the track so the ends follow its round caps.
+     */
+    fun haveBar(g: GuiGraphicsExtractor, bar: Rect, id: String, found: Long, marked: Long, need: Long) {
+        c.rrect(g, bar.x, bar.y, bar.right, bar.bottom, ForgeColors.BAR_TRACK, SoulRenderPipelines.ROUND_PILL)
+        if (need <= 0) return
+        val w = bar.width
         val parts = d.owned.bySource(id)
         val total = parts.sumOf { it.count }
-        if (total <= 0 || need <= 0) return
-        val share = minOf(1.0, use.toDouble() / need)
+        val share = minOf(1.0, found.toDouble() / need)
         var acc = 0.0
-        var left = x
-        for (p in parts) {
+        var left = bar.x
+        if (total > 0) for (p in parts) {
             acc += p.count.toDouble() / total * share
-            val right = x + Math.round(acc * w).toInt()
-            if (right > left) g.fill(left, y, right, y + 3, sourceColor(p.source))
+            val right = bar.x + Math.round(acc * w).toInt()
+            if (right > left) c.slice(g, bar, SoulPanel.PILL, Rect(left, bar.y, right, bar.bottom), sourceColor(p.source))
             left = right
+        }
+        if (marked <= 0) return
+        val right = bar.x + Math.round(minOf(1.0, (found + marked).toDouble() / need) * w).toInt()
+        if (right > left) hatch(g, bar, Rect(left, bar.y, right, bar.bottom))
+    }
+
+    /**
+     * The striped "marked by you" segment [seg] of the track [bar] (mock `.hatch`: 135° teal / dark teal stripes, 2 px
+     * each across the stripe): a dark slice, then one teal parallelogram per stripe, cut to the straight part of the
+     * track so no stripe pokes past its round ends. Stripes are anchored to the bar, so they never crawl.
+     */
+    fun hatch(g: GuiGraphicsExtractor, bar: Rect, seg: Rect) {
+        c.slice(g, bar, SoulPanel.PILL, seg, ForgeColors.MARK_STRIPE)
+        val h = bar.height.toFloat()
+        val x0 = maxOf(seg.x.toFloat(), bar.x + h / 2)
+        val x1 = minOf(seg.right.toFloat(), bar.right - h / 2)
+        if (x1 <= x0) return
+        val y0 = bar.y.toFloat()
+        val y1 = bar.bottom.toFloat()
+        var sx = bar.x + Math.floor(((x0 - h - bar.x) / STRIPE_PERIOD).toDouble()).toFloat() * STRIPE_PERIOD
+        while (sx < x1) {
+            val poly = clipX(floatArrayOf(sx + h, y0, sx + h + STRIPE_W, y0, sx + STRIPE_W, y1, sx, y1), x0, x1)
+            if (poly.size >= 6) c.polygon(g, poly, ForgeColors.MARK)
+            sx += STRIPE_PERIOD
         }
     }
 
-    /** Mock `tipFor`: breakdown lines (`§` codes) with places. */
-    fun breakdown(id: String, use: Long, need: Long): List<String> {
+    /** [poly] (x, y pairs) cut to the vertical band [x0]..[x1] (Sutherland–Hodgman on two edges). */
+    private fun clipX(poly: FloatArray, x0: Float, x1: Float): FloatArray {
+        fun cut(src: FloatArray, keep: (Float) -> Boolean, edge: Float): FloatArray {
+            val out = ArrayList<Float>()
+            val n = src.size / 2
+            for (i in 0 until n) {
+                val ax = src[i * 2]; val ay = src[i * 2 + 1]
+                val bx = src[(i + 1) % n * 2]; val by = src[(i + 1) % n * 2 + 1]
+                val aIn = keep(ax)
+                val bIn = keep(bx)
+                if (aIn) { out += ax; out += ay }
+                if (aIn != bIn) { out += edge; out += ay + (edge - ax) / (bx - ax) * (by - ay) }
+            }
+            return out.toFloatArray()
+        }
+        return cut(cut(poly, { it >= x0 }, x0), { it <= x1 }, x1)
+    }
+
+    /** Mock `tipFor`: breakdown lines (`§` codes) with places; [marked] adds the player's mark that is counted. */
+    fun breakdown(id: String, found: Long, need: Long, marked: Long = 0): List<String> {
         if (id == ForgeEngine.COINS) {
             val lines = ArrayList<String>()
             lines += "§fCoins"
@@ -264,6 +332,8 @@ internal class ForgeUi(val c: ForgeCanvas) {
         val lines = arrayListOf("§f${name(id)}")
         for (p in d.owned.bySource(id)) lines += "§7${ForgeOwned.source(p.source)?.label ?: p.source} §f${num(p.count)} §8· ${p.where}"
         if (lines.size == 1) lines += "§8None seen yet"
+        if (marked > 0) lines += "§7Marked by you §f${num(marked)} §8· counts as owned in this plan"
+        val use = found + marked
         lines += "§8Need ${num(need)}" + if (use < need) " · missing ${num(need - use)}" else ""
         if (!d.known("sacks")) lines += "§6Sacks unknown: may be more"
         return lines
@@ -310,7 +380,7 @@ internal class ForgeUi(val c: ForgeCanvas) {
         val rep = if (step != null && step.at > 1 && n.kind != StepKind.BASE && n.kind != StepKind.COINS) listOf(Run(" · ${amt(step.need)} in goal", ForgeColors.DIM)) else emptyList()
         val times = if (n.times > 1) listOf(Run(" · ×${num(n.times)}", ForgeColors.DIM)) else emptyList()
         if (n.kind == StepKind.FORGE && r != null) {
-            if (r.lock != null) return listOf(Run(r.lock, ForgeColors.MISS, lock = true))
+            if (r.lock != null) return listOf(Run(r.lock, ForgeColors.MISS, icon = "lock"))
             return listOf(Run("", 0, chip = "forge")) + durRuns(r.baseSeconds, 2, ForgeColors.SUB) + times + rep
         }
         if (n.kind == StepKind.CRAFT && r != null) {
@@ -326,21 +396,28 @@ internal class ForgeUi(val c: ForgeCanvas) {
     /**
      * Mock `missingCell` / `missCell`: Have it with a check, red amount, or the readiness forms (green Craft N /
      * Forge N, with a red "M short" under it when only part can be made). A ready craft's label is the green pill
-     * that opens the recipe in game. Right-aligned at [right], centered in [top]..[bottom].
+     * that opens the recipe in game. A place only the player's marks complete says Marked (pencil, teal) instead of
+     * Have it, never told apart by color alone. Right-aligned at [right], centered in [top]..[bottom].
      */
     fun missingCell(g: GuiGraphicsExtractor, right: Int, top: Int, bottom: Int, n: ForgeNode, clip: IntArray) {
+        if (n.missing == 0L && n.marked > 0) return coveredCell(g, right, top, bottom, true, 11)
         val st = ForgeEngine.status(n)
         stateCell(g, right, top, bottom, st, n.missing, n.kind, n.id, n.recipe, clip)
     }
 
+    /** `✓ Have it` (green) or, when the player's marks complete it ([marked]), `✎ Marked` (teal), right-aligned at [right]. */
+    fun coveredCell(g: GuiGraphicsExtractor, right: Int, top: Int, bottom: Int, marked: Boolean, size: Int) {
+        val mid = (top + bottom) / 2
+        val label = if (marked) "Marked" else "Have it"
+        val color = if (marked) ForgeColors.MARK else ForgeColors.OK
+        val w = c.width(label, em(size))
+        c.icon(g, if (marked) "ct_edit" else "check", right - w - 13, mid - 5, 10, color)
+        c.text(g, label, right - w, top, bottom, color, em(size), false)
+    }
+
     fun stateCell(g: GuiGraphicsExtractor, right: Int, top: Int, bottom: Int, st: StepStatus, missing: Long, kind: StepKind, id: String, recipe: ForgeRecipe?, clip: IntArray) {
         val mid = (top + bottom) / 2
-        if (st.state == StepState.COVERED) {
-            val w = c.width("Have it", em(11))
-            c.icon(g, "check", right - w - 13, mid - 5, 10, ForgeColors.OK)
-            c.text(g, "Have it", right - w, top, bottom, ForgeColors.OK, em(11), false)
-            return
-        }
+        if (st.state == StepState.COVERED) return coveredCell(g, right, top, bottom, false, 11)
         if (st.state == StepState.MISSING) {
             val t = amt(missing)
             c.text(g, t, right - c.width(t, em(12)), top, bottom, ForgeColors.MISS, em(12), false)
@@ -362,5 +439,11 @@ internal class ForgeUi(val c: ForgeCanvas) {
             val t = "${amt(st.short)} short"
             c.text(g, t, right - c.width(t, em(9)), mid + 6, mid + 17, ForgeColors.MISS, em(9), false)
         }
+    }
+
+    private companion object {
+        /** `.hatch` stripes: 2 px teal + 2 px dark across a 135° stripe = 2√2 / 4√2 Soul px along the bar. */
+        const val STRIPE_W = 2.83f
+        const val STRIPE_PERIOD = 5.66f
     }
 }

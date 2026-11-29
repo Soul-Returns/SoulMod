@@ -97,7 +97,7 @@ object Forge {
                 val inc = incoming.firstOrNull { it.slot == n }
                 if (inc == null) byNumber[n] else ForgeProcesses.merge(byNumber[n], inc)
             }
-            if (merged == slots) this else copy(version = 2, slots = merged, slotsAt = now)
+            if (merged == slots) this else copy(slots = merged, slotsAt = now)
         }
     }
 
@@ -134,7 +134,7 @@ object Forge {
         val qf = if (known.known) known.fraction else ForgeProcesses.percentOfLevel(apiLevel ?: 0) / 100
         val stored = ForgeStore.read().slots
         val merged = ForgeProcesses.mergeApi(stored, procs, loadedAt, qf) { index.forge[it]?.baseSeconds }
-        if (merged != stored) ForgeStore.update { copy(version = 2, slots = merged, slotsAt = loadedAt) }
+        if (merged != stored) ForgeStore.update { copy(slots = merged, slotsAt = loadedAt) }
     }
 
     private var lastApiSnapshot: SelfProfileSnapshot? = null
@@ -142,6 +142,15 @@ object Forge {
     fun goal(): String? = ForgeStore.read().goal
 
     fun setGoal(id: String) = ForgeStore.update { copy(goal = id) }
+
+    /** The player's "done" marks for [goal] (item id → count), empty when none. */
+    fun marks(goal: String?): Map<String, Long> = goal?.let { ForgeStore.read().marks[it] }.orEmpty()
+
+    /** Sets how many of [id] the player marked as done for [goal]; 0 clears the mark. */
+    fun setMark(goal: String, id: String, count: Long) = ForgeStore.update { withMark(goal, id, count) }
+
+    /** Clears every mark of [goal] (the tree's "Clear all"). */
+    fun clearMarks(goal: String) = ForgeStore.update { copy(marks = marks - goal) }
 
     fun lastMode(): String = ForgeStore.book().lastMode
 
@@ -175,26 +184,27 @@ class ForgeModel(
     /** At Quick Forge 20 (the best case shown when below 30 %). */
     val best: TimeLeft,
     val plan: ForgePlan,
-    val gather: List<ForgeStep>,
-    /** Base material id → its compacted forms the tree uses ([ForgeCompacted]). */
-    val compacted: Map<String, List<ForgeStep>>,
+    /** Still to gather: the forms the recipes consume, with their lower forms ([ForgeCompacted.gatherRows]). */
+    val gather: List<GatherRow>,
+    /** The player's "done" marks for this goal (item id → count, as set; [ForgeStep.marked] is the part used). */
+    val marks: Map<String, Long>,
 ) {
     companion object {
         private var key: List<Any?> = emptyList()
         private var cached: ForgeModel? = null
 
-        fun of(goal: String?, index: RecipeIndex, locks: Map<String, String>, owned: OwnedSnapshot, qf: Double, free: Int): ForgeModel? {
+        fun of(goal: String?, index: RecipeIndex, locks: Map<String, String>, owned: OwnedSnapshot, qf: Double, free: Int, marks: Map<String, Long>): ForgeModel? {
             if (goal == null || goal !in index.forge) return null
-            val k = listOf(goal, index, locks, owned, qf, free)
+            val k = listOf(goal, index, locks, owned, qf, free, marks)
             if (k == key) cached?.let { return it }
             val book = ForgeRecipes(index, locks)
-            val root = ForgeEngine.expand(goal, book, owned::have)
+            val root = ForgeEngine.expand(goal, book, owned::have) { marks[it] ?: 0L }
             val agg = ForgeEngine.aggregate(root)
-            val scratch = ForgeEngine.expand(goal, book) { 0L }
+            val scratch = ForgeEngine.expand(goal, book, { 0L })
             val total = ForgeEngine.timeLeft(scratch, ForgeEngine.aggregate(scratch), ForgeEngine.SLOTS, qf).processes
             val model = ForgeModel(goal, root, agg, agg.associateBy { it.id }, total,
                 ForgeEngine.timeLeft(root, agg, ForgeEngine.SLOTS, qf), ForgeEngine.timeLeft(root, agg, ForgeEngine.SLOTS, ForgeEngine.QF_MAX),
-                ForgeEngine.plan(root, agg, free, qf), ForgeEngine.gather(agg), ForgeCompacted.formsByBase(agg, book))
+                ForgeEngine.plan(root, agg, free, qf), ForgeCompacted.gatherRows(root, agg, book), marks)
             key = k
             cached = model
             return model

@@ -25,6 +25,15 @@ internal object ForgeLayout {
     const val FORM_ROW = 30
     const val FORM_PITCH = 31
     const val FORM_INDENT = 16
+
+    /** Still to gather (`mocks/forge-planner/`): the bar under a material (150 × 5), the fold's note line, a legend line. */
+    const val GATHER_BAR_W = 150
+    const val GATHER_BAR_H = 5
+    const val FOLD_NOTE = 16
+    const val LEGEND_LINE = 13
+
+    /** The tree's mark stepper (`stepper(…, { width: 40 })`). */
+    const val STEPPER_W = 40
     const val RAIL = 164
     const val PREVIEW = 340
 

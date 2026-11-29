@@ -36,12 +36,15 @@ data class ForgeSlotRead(
 
 /**
  * The `forge` stats namespace, one bucket per SkyBlock profile (rule://stats). [version] is this payload's
- * schema: bump it with a load-time step when a field changes meaning.
+ * schema: bump it with a load-time step in [migrated] when a field changes meaning.
  */
 @Serializable
 data class ForgeProfileData(
-    /** 2: busy slots store [ForgeSlotRead.endsAt] and its source (version 1 rows keep loading, see [ForgeProcesses]). */
-    val version: Int = 2,
+    /**
+     * 2: busy slots store [ForgeSlotRead.endsAt] and its source (version 1 rows keep loading, see [ForgeProcesses]).
+     * 3: [marks] (absent before, so older files load with none).
+     */
+    val version: Int = VERSION,
     /** Quick Forge percent (30.0 at level 20), null = never read on this profile. */
     val quickForge: Double? = null,
     val quickForgeLevel: Int? = null,
@@ -55,7 +58,25 @@ data class ForgeProfileData(
     val lockedAt: Long = 0,
     /** One goal per profile (approved mock). */
     val goal: String? = null,
-)
+    /**
+     * Goal id → item id → how many of that item the player marked as done for that goal (things Soul cannot see).
+     * Kept per goal while another goal is picked; only the player clears them. Never 0 (a cleared mark is removed).
+     */
+    val marks: Map<String, Map<String, Long>> = emptyMap(),
+) {
+    /** This payload at the current [VERSION]: 2 → 3 only adds [marks], which decode empty. */
+    fun migrated(): ForgeProfileData = if (version >= VERSION) this else copy(version = VERSION)
+
+    /** [goal]'s marks with [id] set to [count] (0 or less removes it). */
+    fun withMark(goal: String, id: String, count: Long): ForgeProfileData {
+        val forGoal = marks[goal].orEmpty().let { if (count > 0) it + (id to count) else it - id }
+        return copy(marks = if (forGoal.isEmpty()) marks - goal else marks + (goal to forGoal))
+    }
+
+    companion object {
+        const val VERSION = 3
+    }
+}
 
 @Serializable
 data class ForgeLook(val item: String, val skin: String = "", val model: String = "", val glint: Boolean = false) {
@@ -103,13 +124,19 @@ object ForgeStore {
         PersistentStats.namespace(BOOK_NAMESPACE, ForgeBookData.serializer(), { ForgeBookData() }) { "book" }
     }
 
-    /** This profile's data; empty while the profile is not known. */
-    fun read(): ForgeProfileData = if (SkyblockProfileState.current == null) ForgeProfileData() else profile.read()
+    /** This profile's data at [ForgeProfileData.VERSION] (an older bucket is migrated on its first read); empty while the profile is not known. */
+    fun read(): ForgeProfileData {
+        if (SkyblockProfileState.current == null) return ForgeProfileData()
+        val data = profile.read()
+        if (data.version >= ForgeProfileData.VERSION) return data
+        profile.update { migrated() }
+        return profile.read()
+    }
 
     /** Writes only with a known profile: nothing forge-related may land in another profile's bucket. */
     fun update(block: ForgeProfileData.() -> ForgeProfileData) {
         if (SkyblockProfileState.current == null) return
-        profile.update(block)
+        profile.update { migrated().block() }
     }
 
     fun book(): ForgeBookData = book.read()

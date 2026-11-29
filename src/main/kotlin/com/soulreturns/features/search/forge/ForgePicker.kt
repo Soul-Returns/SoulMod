@@ -244,7 +244,7 @@ internal class ForgePicker(private val ui: ForgeUi, private val field: SoulTextF
         val nx = row.x + 38
         c.text(g, c.fit(ui.name(id), right - nx, ui.em(12)), nx, row.y + 4, row.y + 21, if (lock != null) 0xFF8A8A8A.toInt() else ui.color(id), ui.em(12), false)
         val entry = d.index.forge[id]
-        val sub = if (lock != null) listOf(Run(lock.removePrefix("Requires "), ForgeColors.MISS, lock = true))
+        val sub = if (lock != null) listOf(Run(lock.removePrefix("Requires "), ForgeColors.MISS, icon = "lock"))
             else if (entry != null) listOf(Run("${ui.dur(entry.baseSeconds)} · ${entry.inputs.size + if (entry.coins > 0) 1 else 0} inputs", ForgeColors.SUB)) else emptyList()
         ui.runs(g, nx, row.y + 21, row.y + 35, right, sub, ui.em(9))
     }
@@ -273,10 +273,11 @@ internal class ForgePicker(private val ui: ForgeUi, private val field: SoulTextF
     }
 
     private fun previewModel(id: String): PreviewModel {
-        val key = listOf(id, d.index, d.locks, d.owned, d.qf)
+        val marks = Forge.marks(id)
+        val key = listOf(id, d.index, d.locks, d.owned, d.qf, marks)
         previewModel?.let { if (key == previewKey) return it }
         val book = ForgeRecipes(d.index, d.locks)
-        val tree = ForgeEngine.expand(id, book, d.owned::have)
+        val tree = ForgeEngine.expand(id, book, d.owned::have) { marks[it] ?: 0L }
         val agg = ForgeEngine.aggregate(tree)
         val model = PreviewModel(ForgeEngine.timeLeft(tree, agg, ForgeEngine.SLOTS, d.qf), ForgeEngine.timeLeft(tree, agg, ForgeEngine.SLOTS, ForgeEngine.QF_MAX),
             ForgeEngine.gather(agg).count { it.missing > 0 })

@@ -25,9 +25,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -73,6 +75,7 @@ class SearchEverywhereScreen(private val parent: Screen? = null) : SoulScreenBas
     override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
         regions.clear()
         scrollTargets.clear()
+        wheelSteps.clear()
         val scale = SoulUi.factor()
         val w = width / scale
         val h = height / scale
@@ -680,10 +683,25 @@ class SearchEverywhereScreen(private val parent: Screen? = null) : SoulScreenBas
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontalAmount: Double, verticalAmount: Double): Boolean {
         val scale = SoulUi.factor()
-        val target = scrollTargetAt((mouseX / scale).roundToInt(), (mouseY / scale).roundToInt()) ?: return false
+        val x = (mouseX / scale).roundToInt()
+        val y = (mouseY / scale).roundToInt()
+        wheelSteps.asReversed().firstOrNull { (r, _) -> x in r[0]..r[2] && y in r[1]..r[3] }?.let { (_, step) ->
+            if (verticalAmount != 0.0) step(if (verticalAmount > 0) 1 else -1)
+            return true
+        }
+        val target = scrollTargetAt(x, y) ?: return false
         target.state.scrollBy((-verticalAmount * 30).toFloat())
         return true
     }
+
+    /** A click goes to the Forge tab first (it commits a number being typed when the click lands elsewhere). */
+    override fun interceptClick(click: MouseButtonEvent): Boolean {
+        if (mode == MODE_FORGE) forge.clicked(lastMouseX, lastMouseY)
+        return false
+    }
+
+    /** Number steppers under the pointer this frame (rect x0, y0, x1, y1 → step by ±1); the wheel steps them before scrolling. */
+    private val wheelSteps = ArrayList<Pair<IntArray, (Int) -> Unit>>()
 
     // ---------------------------------------------------------------- Forge tab host
 
@@ -720,6 +738,15 @@ class SearchEverywhereScreen(private val parent: Screen? = null) : SoulScreenBas
             }
             override fun polygon(g: GuiGraphicsExtractor, points: FloatArray, color: Int) = s.fillPolygon(g, points, color)
             override fun icon(g: GuiGraphicsExtractor, name: String, x: Int, y: Int, size: Int, color: Int) = s.drawIcon(g, name, x, y, size, color)
+            override fun slice(g: GuiGraphicsExtractor, card: Rect, radius: Float, part: Rect, color: Int) =
+                s.slice(g, card.x, card.y, card.right, card.bottom, radius, part.x, part.y, part.right, part.bottom, color)
+            override fun wheel(r: Rect, clip: IntArray, step: (Int) -> Unit) {
+                val x0 = max(r.x, clip[0])
+                val y0 = max(r.y, clip[1])
+                val x1 = min(r.right, clip[2] - 1)
+                val y1 = min(r.bottom, clip[3] - 1)
+                if (x0 <= x1 && y0 <= y1) s.wheelSteps += intArrayOf(x0, y0, x1, y1) to step
+            }
             override fun textField(g: GuiGraphicsExtractor, r: Rect, field: SoulTextField, placeholder: String, clip: IntArray) =
                 s.drawTextField(g, r.x, r.y, r.right, r.bottom, field, placeholder, clip, inset = 38, background = 0xFF242424.toInt(), border = 0xFF3A3A3A.toInt())
             override fun button(g: GuiGraphicsExtractor, x1: Int, y: Int, h: Int, action: SectionAction, clip: IntArray, size: Int, pad: Int) = s.button(g, x1, y, h, action, clip, size, pad)

@@ -30,7 +30,10 @@ fun interface ForgeRecipeBook {
     fun recipeOf(id: String): ForgeRecipe?
 }
 
-/** Mock `expand` node. [make] = processes / crafts of the missing part that can be done now. */
+/**
+ * Mock `expand` node. [make] = processes / crafts of the missing part that can be done now. [use] is everything
+ * counted as owned here: Soul's own count first, then [marked] (the player's "done" marks, see [ForgeEngine.expand]).
+ */
 class ForgeNode(
     val id: String,
     val need: Long,
@@ -41,7 +44,10 @@ class ForgeNode(
     val key: String,
     val recipe: ForgeRecipe?,
     val kind: StepKind,
+    val marked: Long = 0,
 ) {
+    /** What Soul itself found for this place (owned stock, not marks). */
+    val found: Long get() = use - marked
     var times: Long = 0; internal set
     var make: Long = 0; internal set
     var children: List<ForgeNode> = emptyList(); internal set
@@ -51,12 +57,16 @@ class ForgeNode(
 class ForgeStep(val id: String, val kind: StepKind, val recipe: ForgeRecipe?) {
     var need = 0L; internal set
     var use = 0L; internal set
+    /** The part of [use] that comes from the player's marks. */
+    var marked = 0L; internal set
     var missing = 0L; internal set
     var times = 0L; internal set
     var ready = 0L; internal set
     var make = 0L; internal set
     var depth = 0; internal set
     var at = 0; internal set
+
+    val found: Long get() = use - marked
 }
 
 class TimeLeft(val serial: Long, val chain: Long, val processes: Long, val bound: Long)
@@ -110,17 +120,28 @@ object ForgeEngine {
     /**
      * The goal means "forge one more": the root takes nothing from owned stock (a held or borrowed copy of the
      * goal never covers it) and leaves that id's pool for deeper uses of the same id, which subtract as usual.
+     *
+     * [marked] is the player's "I have these" count per id for this goal (things Soul cannot see: on a drill, in a
+     * friend's forge). It is a second pool per id, handed out top to bottom like [have], and at every place only
+     * after Soul's own count: a place takes `min(found left, need)`, then `min(marks left, need - found)`. So a mark
+     * never counts twice with what Soul finds, and in total it fills at most the id's whole need in the goal minus
+     * what Soul found. A place the two cover fully is covered: no children, so its parts leave the plan.
      */
-    fun expand(goal: String, book: ForgeRecipeBook, have: (String) -> Long): ForgeNode {
+    fun expand(goal: String, book: ForgeRecipeBook, have: (String) -> Long, marked: (String) -> Long = { 0L }): ForgeNode {
         val pool = HashMap<String, Long>()
+        val marks = HashMap<String, Long>()
         fun left(id: String) = pool[id] ?: have(id)
+        fun marksLeft(id: String) = marks[id] ?: max(0L, marked(id))
         fun walk(id: String, need: Long, per: Long, depth: Int, path: List<String>, key: String): ForgeNode {
-            val use = if (depth == 0) 0L else min(left(id), need)
-            if (use > 0) pool[id] = left(id) - use
+            val found = if (depth == 0) 0L else min(left(id), need)
+            if (found > 0) pool[id] = left(id) - found
+            val mark = if (depth == 0) 0L else min(marksLeft(id), need - found)
+            if (mark > 0) marks[id] = marksLeft(id) - mark
+            val use = found + mark
             val missing = need - use
             val recipe = if (id in path) null else book.recipeOf(id)
             val kind = if (id == COINS) StepKind.COINS else recipe?.kind ?: StepKind.BASE
-            val node = ForgeNode(id, need, use, missing, per, depth, key, recipe, kind)
+            val node = ForgeNode(id, need, use, missing, per, depth, key, recipe, kind, mark)
             if (recipe != null && missing > 0) {
                 node.times = ceilDiv(missing, recipe.count)
                 val next = path + id
@@ -172,7 +193,7 @@ object ForgeEngine {
         val out = LinkedHashMap<String, ForgeStep>()
         for (n in nodes(root)) {
             val a = out.getOrPut(n.id) { ForgeStep(n.id, n.kind, n.recipe) }
-            a.need += n.need; a.use += n.use; a.missing += n.missing; a.times += n.times; a.ready += readyTimes(n); a.make += n.make
+            a.need += n.need; a.use += n.use; a.marked += n.marked; a.missing += n.missing; a.times += n.times; a.ready += readyTimes(n); a.make += n.make
             a.depth = max(a.depth, n.depth); a.at += 1
         }
         return out.values.sortedWith { a, b -> if (a.depth != b.depth) b.depth - a.depth else IdOrder.compare(a.id, b.id) }
@@ -228,16 +249,19 @@ object ForgeEngine {
         return ForgePlan(forge, slots, free.toInt(), craft, waiting)
     }
 
-    /** Base materials (and coins): missing first (largest missing first), then the covered ones. */
+    /** Still to gather's order: missing first (largest missing first), then the covered ones. */
+    val GATHER_ORDER = Comparator<ForgeStep> { a, b ->
+        val am = if (a.missing > 0) 1 else 0
+        val bm = if (b.missing > 0) 1 else 0
+        if (am != bm) bm - am
+        else if (a.missing != b.missing) b.missing.compareTo(a.missing)
+        else if (a.need != b.need) b.need.compareTo(a.need)
+        else IdOrder.compare(a.id, b.id)
+    }
+
+    /** Base materials (and coins) in [GATHER_ORDER]. */
     fun gather(agg: List<ForgeStep>): List<ForgeStep> =
-        agg.filter { it.kind == StepKind.BASE || it.kind == StepKind.COINS }.sortedWith { a, b ->
-            val am = if (a.missing > 0) 1 else 0
-            val bm = if (b.missing > 0) 1 else 0
-            if (am != bm) bm - am
-            else if (a.missing != b.missing) b.missing.compareTo(a.missing)
-            else if (a.need != b.need) b.need.compareTo(a.need)
-            else IdOrder.compare(a.id, b.id)
-        }
+        agg.filter { it.kind == StepKind.BASE || it.kind == StepKind.COINS }.sortedWith(GATHER_ORDER)
 
     private fun ceilDiv(a: Long, b: Long) = (a + b - 1) / b
 }
