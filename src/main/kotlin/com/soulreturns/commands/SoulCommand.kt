@@ -135,6 +135,7 @@ object SoulCommand {
                         },
                     )
                     // `/soul search` opens Search everywhere; `/soul chests` stays from its island-chest days.
+                    .then(com.soulreturns.features.cosmetics.CosmeticsCommands.node())
                     .then(ClientCommands.literal("search").executes { context -> context.source.client.execute { SearchEverywhere.open() }; 1 })
                     .then(ClientCommands.literal("chests").executes { context -> context.source.client.execute { SearchEverywhere.open() }; 1 })
                     .then(
@@ -216,10 +217,12 @@ object SoulCommand {
                                 DevOutput.line("  /soul dev dragons — dragon gates, catalogs, prices, counters and the last 20 loot stands")
                                 DevOutput.line("  /soul dev catalogs [refresh] — every backend catalog this client mirrors")
                                 DevOutput.line("  /soul dev prices [refresh] — the /prices catalog, both upstream halves and a few probes")
+                                DevOutput.line("  /soul dev cosmetics [put|clear|samples|refresh] — cosmetics status and the local (never sent) override")
                                 DevOutput.line("  /soul dev packets [start [all] [out] [filter…]|stop] — log every packet to logs/soul-packets/")
                                 DevOutput.line("  /soul dev sounds — sound library, replacer rules, recently heard sounds (subcommands listed there)")
                                 1
                             }
+                            .then(com.soulreturns.features.cosmetics.CosmeticsDev.node())
                             .then(
                                 ClientCommands.literal("packets")
                                     .executes {

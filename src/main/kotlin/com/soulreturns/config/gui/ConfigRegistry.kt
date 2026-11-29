@@ -1219,6 +1219,14 @@ object ConfigRegistry {
                     synonyms = listOf("grass", "flowers", "fps", "lag", "clutter"),
                 )
             },
+            card("cosmetics") {
+                FeatureCard(
+                    "cosmetics", "Show cosmetics", "Name effects, badges and companions other Soul users wear", "everyday", "view", "gem",
+                    "Asks the Soul backend what the players around you wear and draws it: a glint sweeping across a name, a badge before it, a companion floating beside the player. Yours shows to them too once you own one: /soul cosmetics. Off, nothing is requested and nothing is drawn. Never active on the Hypixel Alpha network.",
+                    master = toggle("Show cosmetics", null, { cfg.cosmetics.enabled }, { v -> ConfigManager.update { copy(cosmetics = cosmetics.copy(enabled = v)) } }, d.cosmetics.enabled),
+                    synonyms = listOf("badge", "glint", "name effect", "companion", "scatha", "skin", "wardrobe"),
+                )
+            },
             card("hidefire") {
                 FeatureCard(
                     "hidefire", "Hide fire", "No flames on your screen or on burning entities", "everyday", "view", "eyeoff",

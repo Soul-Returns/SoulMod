@@ -271,6 +271,9 @@ object Soul : ClientModInitializer {
         BackendNotificationCenter.register()
         // After SkyblockStateReader: presence pushes the area/sublocation/profile it publishes.
         PresenceService.register()
+        // After RealtimeClient (event handlers) and BackendNotificationCenter; the renderers read com.soulreturns.features.cosmetics.Cosmetics.
+        com.soulreturns.features.cosmetics.Cosmetics.register()
+        com.soulreturns.features.cosmetics.name.NameCosmetics.register()
         // Also after SkyblockStateReader: it fetches on the ProfileChanged that reader publishes.
         SkyblockSelfProfile.register()
         // Friends & Contests: after RealtimeClient (event handlers) and NucleusRuns (run capture source).

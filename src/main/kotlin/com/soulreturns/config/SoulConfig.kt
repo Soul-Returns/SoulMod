@@ -174,6 +174,8 @@ data class SoulConfig(
     val meow: AutoMeowConfig = AutoMeowConfig(),
     /** Waypoints on mobs you see, shared with the party (rule://waypoints). */
     val waypoints: WaypointsConfig = WaypointsConfig(),
+    /** Cosmetics other Soul users wear (rule://cosmetics). */
+    val cosmetics: CosmeticsConfig = CosmeticsConfig(),
     val dev: DevConfig = DevConfig(),
     /** The config menu's own state (pins, recently changed, seen NEW, layout); not a feature setting. */
     val menu: ConfigMenuState = ConfigMenuState(),
