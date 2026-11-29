@@ -86,7 +86,7 @@ internal object CosmeticsDev {
         val now = System.currentTimeMillis()
         fun ago(ms: Long) = if (ms == 0L) "never" else "${(now - ms) / 1000}s ago"
         DevOutput.line("§eGates")
-        DevOutput.line("  setting (cosmetics.enabled): ${cfg.cosmetics.enabled}   Alpha: ${HypixelNetwork.isAlpha}   network: ${HypixelNetwork.current}   network ready: ${CosmeticsSync.networkReady()}")
+        DevOutput.line("  setting (cosmetics.enabled): ${cfg.cosmetics.enabled}   Alpha: ${HypixelNetwork.isAlpha}   network: ${HypixelNetwork.current}   network ready: ${CosmeticsSync.networkReady()}   watch allowed here: ${CosmeticsSync.watchAllowed()}")
         DevOutput.line("  active (requests allowed): ${CosmeticsSync.active}   enabled(): ${Cosmetics.enabled()}   revision: ${Cosmetics.revision}")
         DevOutput.line("§eCatalog")
         val entries = store().catalogEntries()

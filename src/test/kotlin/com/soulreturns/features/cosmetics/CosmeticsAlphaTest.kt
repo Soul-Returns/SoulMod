@@ -33,3 +33,26 @@ class CosmeticsAlphaTest {
         assertEquals(null, Cosmetics.equipped(java.util.UUID(0x4000L, 1), "badge"))
     }
 }
+
+class WatchGateTest {
+    private fun allows(network: String, confirmed: Boolean = false, testBearer: Boolean = false, dev: Boolean = false) =
+        WatchGate.allows(network, confirmed, testBearer, dev)
+
+    @Test
+    fun `Hypixel needs the production footer`() {
+        assertTrue(allows(HypixelNetwork.PRODUCTION, confirmed = true))
+        assertFalse(allows(HypixelNetwork.PRODUCTION, confirmed = false))
+    }
+
+    @Test
+    fun `other servers name nobody, Alpha included`() {
+        assertFalse(allows(HypixelNetwork.NONE, confirmed = true))
+        assertFalse(allows(HypixelNetwork.ALPHA, confirmed = true))
+    }
+
+    @Test
+    fun `the test bearer and a development environment open it anywhere`() {
+        assertTrue(allows(HypixelNetwork.NONE, testBearer = true))
+        assertTrue(allows(HypixelNetwork.NONE, dev = true))
+    }
+}

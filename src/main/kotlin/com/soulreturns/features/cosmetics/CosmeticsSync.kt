@@ -3,6 +3,7 @@ package com.soulreturns.features.cosmetics
 import com.soulreturns.api.HypixelNetwork
 import com.soulreturns.core.events.Events
 import com.soulreturns.platform.concurrent.SoulScope
+import com.soulreturns.platform.http.BackendAuth
 import com.soulreturns.platform.http.BackendAuthenticated
 import com.soulreturns.platform.http.BackendResult
 import com.soulreturns.platform.realtime.RealtimeClient
@@ -13,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import java.util.ArrayDeque
 import java.util.UUID
@@ -124,6 +126,14 @@ internal object CosmeticsSync {
     internal fun networkReady(): Boolean =
         !HypixelNetwork.isAlpha && (HypixelNetwork.current != HypixelNetwork.PRODUCTION || HypixelNetwork.dataset != null)
 
+    /** Whether the players around may be sent to the backend (rule://cosmetics, "Gating"). */
+    internal fun watchAllowed(): Boolean = WatchGate.allows(
+        HypixelNetwork.current,
+        HypixelNetwork.dataset != null,
+        BackendAuth.testBearerActive(),
+        FabricLoader.getInstance().isDevelopmentEnvironment,
+    )
+
     internal fun selfUuid(): UUID? = try {
         Minecraft.getInstance().user?.profileId
     } catch (_: Throwable) {
@@ -149,7 +159,8 @@ internal object CosmeticsSync {
         if (tick % SCAN_TICKS == 0) {
             val known = KnownPlayers.collect(mc)
             store.setNames(known.nameIndex())
-            planner.setDesired(known.watchOrder())
+            // Off the allowed servers nobody nearby is named: the planner only clears what an earlier server left.
+            planner.setDesired(if (watchAllowed()) known.watchOrder() else emptyList())
             sendIfDue()
         }
         if (tick % SECOND_TICKS == 0) everySecond()

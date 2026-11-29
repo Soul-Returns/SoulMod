@@ -183,3 +183,13 @@ internal class LoadoutSync(private val store: CosmeticStore, private val clock: 
         freshAt.clear()
     }
 }
+
+/**
+ * Where the watch tracker may name nearby players to the backend: a Hypixel connection whose sidebar confirmed
+ * production, or the test setups (the agent test client's test bearer, a development environment). Anywhere
+ * else only the own state is used and nothing about the players around is sent.
+ */
+internal object WatchGate {
+    fun allows(network: String, datasetConfirmed: Boolean, testBearer: Boolean, developmentEnvironment: Boolean): Boolean =
+        (network == com.soulreturns.api.HypixelNetwork.PRODUCTION && datasetConfirmed) || testBearer || developmentEnvironment
+}
