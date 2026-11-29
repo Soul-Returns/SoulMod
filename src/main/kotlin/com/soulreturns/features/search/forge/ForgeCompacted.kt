@@ -6,12 +6,10 @@ class GatherForm(val step: ForgeStep, val per: Long, val of: String)
 /**
  * One Still to gather row: [top] is the form the goal's recipes consume (Enchanted Gold Block for a Golden Plate),
  * [forms] the lower forms it can be crafted from, closest to [top] first (Enchanted Gold, then Gold Ingot). Every
- * number is the tree step's own: owned lower forms count only in their own rows, never in [top]'s Have.
+ * number is the tree step's own: owned lower forms count only in their own rows, never in [top]'s Have. Its fold
+ * starts closed (owner 2026-11-29); the player's toggles live in `ForgeSession.gatherOpen` for the session.
  */
-class GatherRow(val top: ForgeStep, val forms: List<GatherForm>) {
-    /** Default fold state (approved mock `forge-planner`): open while [top] is missing and has lower forms. */
-    val defaultOpen: Boolean get() = top.missing > 0 && forms.isNotEmpty()
-}
+class GatherRow(val top: ForgeStep, val forms: List<GatherForm>)
 
 /**
  * Still to gather's rows. A compacted form is an item the goal's tree makes by a crafting step whose only

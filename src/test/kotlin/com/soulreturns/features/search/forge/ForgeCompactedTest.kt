@@ -85,16 +85,14 @@ class ForgeCompactedTest {
     }
 
     @Test
-    fun aRowOpensByDefaultWhileItIsMissingAndHasLowerForms() {
-        val none = run(emptyMap())
-        assertTrue(none.byTop.getValue("ENCHANTED_GOLD_BLOCK").defaultOpen)
-        assertFalse(none.rows.first { it.forms.isEmpty() }.defaultOpen)
-        // Owning every Enchanted Iron Block covers the row: the tree never expands it, so it has no forms and stays shut.
+    fun aCoveredRowIsNeverExpandedSoItHasNoFold() {
+        // Folds start closed (the view's `ForgeSession.gatherOpen` default); a missing row with forms can be opened.
+        assertTrue(run(emptyMap()).byTop.getValue("ENCHANTED_GOLD_BLOCK").forms.isNotEmpty())
+        // Owning every Enchanted Iron Block covers the row: the tree never expands it, so it has no forms to open.
         val covered = run(mapOf("ENCHANTED_IRON_BLOCK" to 1000L))
         val iron = covered.byTop.getValue("ENCHANTED_IRON_BLOCK")
         assertEquals(0L, iron.top.missing)
         assertTrue(iron.forms.isEmpty())
-        assertFalse(iron.defaultOpen)
         assertNull(covered.steps["IRON_INGOT"])
     }
 }

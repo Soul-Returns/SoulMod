@@ -93,7 +93,6 @@ class ForgeMarksTest {
         assertEquals(listOf(160L, 160L), gold.forms.map { it.per })
         assertEquals(listOf(640L, 121L, 519L), gold.forms[0].step.let { listOf(it.need, it.found, it.missing) })
         assertEquals(listOf(83_040L, 230L, 82_810L), gold.forms[1].step.let { listOf(it.need, it.found, it.missing) })
-        assertTrue(gold.defaultOpen)
         val sapphire = r.rows.getValue("FLAWLESS_SAPPHIRE_GEM")
         assertEquals(listOf("FINE_SAPPHIRE_GEM", "FLAWED_SAPPHIRE_GEM", "ROUGH_SAPPHIRE_GEM"), sapphire.forms.map { it.step.id })
         assertEquals(listOf(320L, 22_400L), sapphire.forms.take(2).map { it.step.need })
@@ -103,7 +102,6 @@ class ForgeMarksTest {
             val row = r.rows.getValue(id)
             assertEquals(need, row.top.need, id)
             assertEquals(0, row.top.missing, id)
-            assertFalse(row.defaultOpen, id)
         }
         assertTrue(r.rows.getValue("ENCHANTED_IRON_BLOCK").forms.isEmpty())
         // A material only crafted into a higher form is in that form's fold, not a row of its own.

@@ -632,7 +632,7 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
         y += ForgeLayout.COLS + 2
         for (row in rows) {
             val a = row.top
-            val open = row.forms.isNotEmpty() && s.gatherOpen[a.id] ?: row.defaultOpen
+            val open = row.forms.isNotEmpty() && s.gatherOpen[a.id] == true
             val r = Rect(x, y, right, y + ForgeLayout.GATHER_ROW)
             y += ForgeLayout.GATHER_PITCH
             if (r.bottom > vis[1] && r.y < vis[3]) gatherRow(g, r, vis, row, open)
