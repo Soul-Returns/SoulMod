@@ -1224,6 +1224,7 @@ object ConfigRegistry {
                     "cosmetics", "Show cosmetics", "Name effects, badges and companions other Soul users wear", "everyday", "view", "gem",
                     "Draws what other Soul users wear: a glint sweeping across a name, a badge before it, a companion floating beside the player. On Hypixel it sends the Soul backend the Minecraft uuids of the players around you to ask what they wear. Yours shows to them once you own one: /soul cosmetics. Off, nothing is requested and nothing is drawn. Never active on the Hypixel Alpha network.",
                     master = toggle("Show cosmetics", null, { cfg.cosmetics.enabled }, { v -> ConfigManager.update { copy(cosmetics = cosmetics.copy(enabled = v)) } }, d.cosmetics.enabled),
+                    simple = listOf(action("Your cosmetics", "Wear them on a live preview", "Open wardrobe", "openWardrobe")),
                     synonyms = listOf("badge", "glint", "name effect", "companion", "scatha", "skin", "wardrobe"),
                 )
             },

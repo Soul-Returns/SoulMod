@@ -21,6 +21,8 @@ data class Cosmetic(
     val description: String = "",
     val params: JsonObject = JsonObject(emptyMap()),
     val assets: Map<String, CosmeticAsset> = emptyMap(),
+    /** One short line on how to get it; null or blank = not obtainable (hand-granted): not listed to players who lack it. */
+    val unlock: String? = null,
 )
 
 /** Where a cosmetic goes. One equipped cosmetic per slot; an open set (strings). */

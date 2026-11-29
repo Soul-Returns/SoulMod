@@ -83,6 +83,9 @@ object HeadChainCompanion {
         pose.popPose()
     }
 
+    /** The parsed spec of [cosmetic] when it is this kind, else null (the wardrobe puts it on its own preview state). */
+    fun specOf(cosmetic: Cosmetic?): HeadChainSpec? = if (cosmetic?.kind == CosmeticKinds.HEAD_CHAIN) spec(cosmetic) else null
+
     private fun spec(cosmetic: Cosmetic): HeadChainSpec? {
         val rev = Cosmetics.revision
         if (rev != revision) {
@@ -101,7 +104,7 @@ object HeadChainCompanion {
         skins.lookup(profiles.getOrPut(hash) { profile(hash) }).getNow(null)?.orElse(null)?.renderType()
 
     // Same profile shape and id scheme as HeadSkins.profileJson, so the item icons and this share one download.
-    private fun profile(hash: String): ResolvableProfile {
+    internal fun profile(hash: String): ResolvableProfile {
         val value = Base64.getEncoder()
             .encodeToString("{\"textures\":{\"SKIN\":{\"url\":\"http://textures.minecraft.net/texture/$hash\"}}}".toByteArray())
         val id = UUID.nameUUIDFromBytes("soul-head:$hash".toByteArray())

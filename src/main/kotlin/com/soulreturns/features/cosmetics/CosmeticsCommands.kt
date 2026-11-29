@@ -17,15 +17,17 @@ import net.minecraft.network.chat.MutableComponent
 import net.minecraft.network.chat.Style
 
 /**
- * `/soul cosmetics`: what you own, grouped by slot, the equipped one marked; a click on a line equips (or
- * unequips) it. Not developer-gated. `equip <id>` and `unequip <slot>` are what those clicks run.
+ * `/soul cosmetics` opens the wardrobe ([com.soulreturns.features.cosmetics.wardrobe.WardrobeScreen]). `list`: what you own
+ * in chat, grouped by slot, the equipped one marked; a click on a line equips (or unequips) it. Not developer-gated.
+ * `equip <id>` and `unequip <slot>` are what those clicks run.
  */
 internal object CosmeticsCommands {
     private const val PREFIX = "§8[§6Soul§8]§r "
 
     fun node(): LiteralArgumentBuilder<FabricClientCommandSource> =
         ClientCommands.literal("cosmetics")
-            .executes { run { list() }; 1 }
+            .executes { com.soulreturns.features.cosmetics.wardrobe.WardrobeScreen.open(); 1 }
+            .then(ClientCommands.literal("list").executes { run { list() }; 1 })
             .then(
                 ClientCommands.literal("equip").then(
                     ClientCommands.argument("id", StringArgumentType.word())

@@ -54,6 +54,19 @@ class CosmeticCodecTest {
     }
 
     @Test
+    fun `unlock line is optional`() {
+        val parsed = CosmeticCodec.parseCatalog(
+            """{"version":1,"cosmetics":[
+              {"id":"glint_ruby","kind":"name_glint","slot":"name_effect","name":"Ruby Glint","unlock":"Find a Perfect Ruby Gemstone"},
+              {"id":"glint_ender","kind":"name_glint","slot":"name_effect","name":"Ender Glint","unlock":null},
+              {"id":"badge_dev","kind":"badge","slot":"badge","name":"Developer"}
+            ]}""",
+        )
+        assertEquals(listOf("Find a Perfect Ruby Gemstone", null, null), parsed.entries.map { it.unlock })
+        assertEquals(0, parsed.rejected)
+    }
+
+    @Test
     fun `me decodes with defaults`() {
         val me = CosmeticCodec.parseMe("""{"owned":["a","b"],"equipped":{"badge":"a"},"more":1}""")
         assertEquals(listOf("a", "b"), me.owned)

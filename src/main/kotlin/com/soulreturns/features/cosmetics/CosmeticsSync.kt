@@ -67,7 +67,9 @@ internal object CosmeticsSync {
         private set
     private val meBusy = AtomicBoolean()
     private var meFailures = 0
-    @Volatile private var meRetryAt = 0L
+    /** When the own state is fetched again after a failure (epoch ms). */
+    @Volatile var meRetryAt = 0L
+        private set
     private val meGeneration = AtomicLong()
 
     // ------------------------------------------------------------------ catalog state
@@ -334,6 +336,8 @@ internal object CosmeticsSync {
         val message = when {
             failure.status == BackendResult.Failure.NO_AUTH || failure.status == 401 -> "You are not signed in to the Soul backend."
             failure.status == 429 -> "Slow down a little, then try again."
+            failure.status == BackendResult.Failure.TRANSPORT || failure.status == BackendResult.Failure.TIMEOUT ->
+                "Could not reach the Soul backend. Try again in a moment."
             text.contains("not_owned") -> "You do not own that cosmetic."
             text.contains("wrong_slot") -> "That cosmetic does not go in this slot."
             text.contains("unknown_cosmetic") -> "The backend does not know that cosmetic."
