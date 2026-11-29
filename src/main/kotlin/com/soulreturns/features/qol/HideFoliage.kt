@@ -6,6 +6,8 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
 import com.soulreturns.core.events.Events
 import net.minecraft.client.Minecraft
+import com.soulreturns.data.skyblock.AreaChanged
+import com.soulreturns.data.skyblock.SkyblockLocation
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntitySelector
 import net.minecraft.world.entity.projectile.ProjectileUtil
@@ -51,6 +53,24 @@ object HideFoliage {
     private const val MAX_PICK_STEPS = 16
 
     private var lastGated = false
+    private var lastAreaActive = true
+
+    const val CRIMSON_ISLE = "Crimson Isle"
+    const val RIFT = "The Rift"
+
+    /** Pure area decision: on everywhere except the Crimson Isle / the Rift, which each have an opt-in toggle. */
+    @JvmStatic
+    fun activeInArea(enabled: Boolean, area: String?, inCrimson: Boolean, inRift: Boolean): Boolean {
+        if (!enabled) return false
+        return when (area) {
+            CRIMSON_ISLE -> inCrimson
+            RIFT -> inRift
+            else -> true
+        }
+    }
+
+    private fun areaActive(area: String? = SkyblockLocation.area): Boolean =
+        activeInArea(true, area, cfg.general.hideFoliageCrimsonIsle, cfg.general.hideFoliageRift)
 
     fun register() {
         // Re-mesh when crossing into/out of a gated location while the toggle is on. Reads the
@@ -62,6 +82,25 @@ object HideFoliage {
                 if (cfg.general.hideFoliage) Minecraft.getInstance().levelExtractor.allChanged()
             }
         }
+        Events.subscribe<AreaChanged> { event -> refreshArea(areaActive(event.current)) }
+    }
+
+    private fun refreshArea(active: Boolean) {
+        if (active == lastAreaActive) return
+        lastAreaActive = active
+        if (cfg.general.hideFoliage) Minecraft.getInstance().levelExtractor.allChanged()
+    }
+
+    /** Settings toggles for the two area exceptions; re-meshes when the current area is affected. */
+    fun setAreaToggle(crimson: Boolean?, rift: Boolean?) {
+        ConfigManager.update {
+            copy(general = general.copy(
+                hideFoliageCrimsonIsle = crimson ?: general.hideFoliageCrimsonIsle,
+                hideFoliageRift = rift ?: general.hideFoliageRift,
+            ))
+        }
+        lastAreaActive = areaActive()
+        Minecraft.getInstance().levelExtractor.allChanged()
     }
 
     /** The toggle is on AND we're not somewhere foliage matters (Garden / private island). */
@@ -69,6 +108,7 @@ object HideFoliage {
     fun isActive(): Boolean {
         if (!cfg.general.hideFoliage) return false
         if (LocationApi.inSkyblock && (LocationApi.mode == "dynamic" || LocationApi.mode == "garden")) return false
+        if (LocationApi.inSkyblock && !areaActive()) return false
         return true
     }
 

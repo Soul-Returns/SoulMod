@@ -1210,8 +1210,12 @@ object ConfigRegistry {
             card("foliage") {
                 FeatureCard(
                     "foliage", "Hide foliage", "Grass, ferns, flowers and bushes disappear", "everyday", "view", "leaf",
-                    "Invisible and silent; mobs in foliage stay hittable. Off on your Private Island and the Garden, crops are never touched.",
+                    "Invisible and silent; mobs in foliage stay hittable. Off on your Private Island and the Garden, crops are never touched. Off by default in the Crimson Isle and the Rift.",
                     master = toggle("Hide foliage", null, { cfg.general.hideFoliage }, { v -> HideFoliage.setEnabled(v) }, d.general.hideFoliage),
+                    simple = listOf(
+                        toggle("Hide in the Crimson Isle", "Also hide foliage there; its plants are part of the landscape", { cfg.general.hideFoliageCrimsonIsle }, { v -> HideFoliage.setAreaToggle(v, null) }, d.general.hideFoliageCrimsonIsle),
+                        toggle("Hide in the Rift", "Also hide foliage there; its plants are part of the landscape", { cfg.general.hideFoliageRift }, { v -> HideFoliage.setAreaToggle(null, v) }, d.general.hideFoliageRift),
+                    ),
                     synonyms = listOf("grass", "flowers", "fps", "lag", "clutter"),
                 )
             },

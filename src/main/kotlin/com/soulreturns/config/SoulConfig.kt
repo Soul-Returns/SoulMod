@@ -691,6 +691,10 @@ data class GeneralConfig(
      * auto-disabled on the private island and in the Garden.
      */
     val hideFoliage: Boolean = false,
+    /** Hide foliage also in the Crimson Isle (off by default). */
+    val hideFoliageCrimsonIsle: Boolean = false,
+    /** Hide foliage also in the Rift (off by default). */
+    val hideFoliageRift: Boolean = false,
     /** Skip the first-person fire overlay while burning (`ScreenEffectRendererMixin`); other overlays stay. */
     val hideFireOverlay: Boolean = false,
     /** Draw burning entities without flames (`EntityRenderDispatcherMixin`); burning itself is untouched. */
