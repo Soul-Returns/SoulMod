@@ -16,6 +16,10 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.5-beta.3" to
+                listOf(
+                    ReleaseNote("Show cosmetics: name glints, badges and companions other Soul users wear", listOf("f:cosmetics")),
+                ),
             "0.3.5-beta.2" to
                 listOf(
                     ReleaseNote("Forge planner: mark parts as done, and Still to gather leads with what the recipes take", listOf("f:searcheverywhere")),
