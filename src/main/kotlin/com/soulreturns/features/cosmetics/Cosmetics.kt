@@ -31,9 +31,10 @@ object Cosmetics {
     /** Same by exact player name, for text surfaces (chat, tab list) that carry no uuid: only players the client currently knows. */
     fun equippedByName(name: String, slot: String): Cosmetic? = if (enabled()) store.equippedByName(name, slot) else null
 
-    /** Local file of a downloaded, hash-verified asset; null until it is there (the first call starts the download). */
+    /** Local file of a downloaded, hash-verified asset within its kind's cap; null until it is there (the first call starts the download). */
     fun assetFile(cosmetic: Cosmetic, key: String): Path? {
         val asset = cosmetic.assets[key] ?: return null
+        if (asset.size > CosmeticCodec.maxAssetBytes(cosmetic.kind)) return null
         return assets.file(asset, allowDownload = enabled())
     }
 
@@ -43,5 +44,6 @@ object Cosmetics {
     fun register() {
         CosmeticsSync.register()
         CosmeticsDev.register()
+        com.soulreturns.features.cosmetics.cape.CapeCosmetic.register()
     }
 }

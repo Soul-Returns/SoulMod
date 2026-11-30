@@ -72,6 +72,13 @@ internal object CosmeticsDev {
             .then(ClientCommands.literal("samples").executes { samples(); 1 })
             .then(ClientCommands.literal("refresh").executes { refresh(); 1 })
             .then(
+                ClientCommands.literal("capelab").executes {
+                    com.soulreturns.features.cosmetics.cape.CapeLab.open = true
+                    com.soulreturns.features.cosmetics.wardrobe.WardrobeScreen.open(slot = CosmeticSlots.CAPE)
+                    1
+                },
+            )
+            .then(
                 ClientCommands.literal("resync")
                     .executes { resync(false); 1 }
                     .then(ClientCommands.literal("forget").executes { resync(true); 1 }),
@@ -110,6 +117,9 @@ internal object CosmeticsDev {
         val a = Cosmetics.assets.status()
         DevOutput.line("  ready ${a.ready}, downloading ${a.downloading}, cooling down ${a.coolingDown}, local override files ${a.local}")
         for ((sha, error) in a.failures) DevOutput.line("  §c${sha.take(12)}: $error")
+        DevOutput.line("§eCapes")
+        DevOutput.line("  ${com.soulreturns.features.cosmetics.cape.CapeCosmetic.wearers()}")
+        DevOutput.line("  ${com.soulreturns.features.cosmetics.cape.CapeCosmetic.costLine}")
         DevOutput.line("§eLocal overrides")
         val overrides = store().overrides()
         if (overrides.isEmpty()) DevOutput.line("  none") else for ((uuid, slots) in overrides) {
@@ -224,10 +234,19 @@ internal object CosmeticsDev {
                     DevOutput.line("§awrote  $name")
                 }
             }
-            val png = dir.resolve("badge_sample.png")
-            if (!Files.exists(png)) {
-                Files.write(png, samplePng())
-                DevOutput.line("§awrote  badge_sample.png")
+            val pngs = linkedMapOf(
+                "badge_sample.png" to { png(16, 16) { x, y -> badgePixel(x, y) } },
+                "cape_sample.png" to { capePng(scale = 1, frames = 1, ragged = false) },
+                "cape_hd_sample.png" to { capePng(scale = 2, frames = 1, ragged = false) },
+                "cape_anim_sample.png" to { capePng(scale = 1, frames = 6, ragged = false) },
+                "cape_ragged_sample.png" to { capePng(scale = 1, frames = 1, ragged = true) },
+            )
+            for ((name, bytes) in pngs) {
+                val png = dir.resolve(name)
+                if (!Files.exists(png)) {
+                    Files.write(png, bytes())
+                    DevOutput.line("§awrote  $name")
+                }
             }
             DevOutput.line("§7In: $dir")
             DevOutput.line("§7Then: /soul dev cosmetics put me glint_sample   (the file name without .json)")
@@ -241,23 +260,77 @@ internal object CosmeticsDev {
         "glint_molten_sample.json" to """{"id":"glint_molten_sample","kind":"name_glint","slot":"name_effect","name":"Sample Molten","description":"Dev sample","params":{"base":"#FF7A1A","highlight":"#FFF2B0","periodMs":2400,"pauseMs":600,"bandWidth":3.5},"assets":{}}""",
         "badge_sample.json" to """{"id":"badge_sample","kind":"badge","slot":"badge","name":"Sample Badge","description":"Dev sample","params":{"image":"image"},"assets":{"image":{"file":"badge_sample.png"}}}""",
         "companion_sample.json" to """{"id":"companion_sample","kind":"head_chain_companion","slot":"companion","name":"Sample Scatha","description":"Dev sample","params":{"head":"df03ad96092f3f789902436709cdf69de6b727c121b3c2daef9ffa1ccaed186c","body":"9624160eb99bdc651da38db99cd7c09f1da669ed82b9cbc2828746e650c765da","segments":6,"scale":0.25,"spacing":0.5,"offset":[0.75,1.35,-0.2],"wiggle":{"amplitude":0.4,"periodMs":1600,"phasePerSegment":0.6}},"assets":{}}""",
+        "cape_sample.json" to """{"id":"cape_sample","kind":"cape_texture","slot":"cape","name":"Sample Cape","description":"Dev sample","params":{"image":"image"},"assets":{"image":{"file":"cape_sample.png"}}}""",
+        "cape_hd_sample.json" to """{"id":"cape_hd_sample","kind":"cape_texture","slot":"cape","name":"Sample HD Cape","description":"Dev sample, 128x64","params":{"image":"image"},"assets":{"image":{"file":"cape_hd_sample.png"}}}""",
+        "cape_anim_sample.json" to """{"id":"cape_anim_sample","kind":"cape_texture","slot":"cape","name":"Sample Animated Cape","description":"Dev sample, 6 frames","params":{"image":"image","animation":{"frames":6,"frameMs":250,"blend":true}},"assets":{"image":{"file":"cape_anim_sample.png"}}}""",
+        "cape_ragged_sample.json" to """{"id":"cape_ragged_sample","kind":"cape_texture","slot":"cape","name":"Sample Ragged Cape","description":"Dev sample, cut-out hem","params":{"image":"image","cloth":{"weight":0.8}},"assets":{"image":{"file":"cape_ragged_sample.png"}}}""",
+        "cape_long_sample.json" to """{"id":"cape_long_sample","kind":"cape_texture","slot":"cape","name":"Sample Long Cape","description":"Dev sample, length 1.5","params":{"image":"image","cloth":{"length":1.5,"stiffness":0.3}},"assets":{"image":{"file":"cape_sample.png"}}}""",
+        "cape_stiff_sample.json" to """{"id":"cape_stiff_sample","kind":"cape_texture","slot":"cape","name":"Sample Stiff Cape","description":"Dev sample, stiffness 1","params":{"image":"image","cloth":{"stiffness":1.0,"weight":0.9}},"assets":{"image":{"file":"cape_sample.png"}}}""",
+        "cape_soft_sample.json" to """{"id":"cape_soft_sample","kind":"cape_texture","slot":"cape","name":"Sample Soft Cape","description":"Dev sample, stiffness 0","params":{"image":"image","cloth":{"stiffness":0.0,"weight":0.1,"wind":0.8}},"assets":{"image":{"file":"cape_sample.png"}}}""",
     )
 
-    /** A 16x16 RGBA PNG (a gold diamond on transparent), written by hand: the game's JRE need not ship ImageIO. */
-    private fun samplePng(): ByteArray {
-        val w = 16
-        val raw = ByteArray((w * 4 + 1) * w)
+    /** The badge sample: a gold diamond on transparent. */
+    private fun badgePixel(x: Int, y: Int): Int {
+        val d = kotlin.math.abs(x - 7.5) + kotlin.math.abs(y - 7.5)
+        return when {
+            d <= 5.0 -> 0xFFFFC83C.toInt()
+            d <= 7.0 -> 0xFFA06010.toInt()
+            else -> 0
+        }
+    }
+
+    /**
+     * A sample cape in vanilla's layout at [scale] (1 = 64x32), [frames] stacked (a light band runs down the back),
+     * [ragged] cuts its hem. Violet back with a gold rim and diamond and a white mark in the image's top-left (the
+     * wearer's left seen from behind), grey inside, violet elytra. Our own pattern, no third-party artwork.
+     */
+    private fun capePng(scale: Int, frames: Int, ragged: Boolean): ByteArray {
+        val w = 64 * scale
+        val fh = 32 * scale
+        return png(w, fh * frames) { px, py ->
+            val f = py / fh
+            val x = px / scale
+            val y = (py % fh) / scale
+            val fine = scale > 1 && (px + py) % 4 == 0
+            fun violet(t: Float): Int {
+                val r = (0x3B + (0x1A - 0x3B) * t).toInt()
+                val g = (0x1E + (0x0D - 0x1E) * t).toInt()
+                val b = (0x6B + (0x33 - 0x6B) * t).toInt()
+                return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            val gold = 0xFFE0B040.toInt()
+            val hem = ragged && y in 14..16 && (x * 7 + y * 3) % 5 < 2 + (y - 14)
+            when {
+                x in 1..10 && y in 1..16 -> when {
+                    hem -> 0
+                    x == 2 && y == 2 -> 0xFFFFFFFF.toInt()
+                    x == 1 || x == 10 || y == 1 || y == 16 -> gold
+                    kotlin.math.abs(x - 5.5) + kotlin.math.abs(y - 7.0) <= 2.6 -> gold
+                    frames > 1 && kotlin.math.abs(y - (2 + (f + 0.5f) / frames * 13f)) < 1f -> 0xFFC9A0FF.toInt()
+                    fine -> violet(y / 16f) or 0x00101010
+                    else -> violet(y / 16f)
+                }
+                x in 12..21 && y in 1..16 -> if (hem) 0 else if (x == 16 || x == 17) 0xFF6A5520.toInt() else 0xFF2A2A2A.toInt()
+                x in 22..45 && y < 22 -> when {
+                    x == 22 || y == 0 -> gold
+                    frames > 1 && kotlin.math.abs(y - (2 + (f + 0.5f) / frames * 18f)) < 1f -> 0xFFC9A0FF.toInt()
+                    else -> violet(y / 22f)
+                }
+                x <= 22 && y <= 17 -> if (hem) 0 else violet(0.5f)
+                else -> 0
+            }
+        }
+    }
+
+    /** A [w] x [h] RGBA PNG of [argb], written by hand: the game's JRE need not ship ImageIO. */
+    private fun png(w: Int, h: Int, argb: (Int, Int) -> Int): ByteArray {
+        val raw = ByteArray((w * 4 + 1) * h)
         var i = 0
-        for (y in 0 until w) {
+        for (y in 0 until h) {
             raw[i++] = 0
             for (x in 0 until w) {
-                val d = kotlin.math.abs(x - 7.5) + kotlin.math.abs(y - 7.5)
-                val (r, g, b, a) = when {
-                    d <= 5.0 -> listOf(0xFF, 0xC8, 0x3C, 0xFF)
-                    d <= 7.0 -> listOf(0xA0, 0x60, 0x10, 0xFF)
-                    else -> listOf(0, 0, 0, 0)
-                }
-                raw[i++] = r.toByte(); raw[i++] = g.toByte(); raw[i++] = b.toByte(); raw[i++] = a.toByte()
+                val c = argb(x, y)
+                raw[i++] = (c shr 16).toByte(); raw[i++] = (c shr 8).toByte(); raw[i++] = c.toByte(); raw[i++] = (c ushr 24).toByte()
             }
         }
         val deflater = Deflater()
@@ -276,7 +349,7 @@ internal object CosmeticsDev {
             val crc = CRC32().apply { update(body) }
             png.write(java.nio.ByteBuffer.allocate(4).putInt(crc.value.toInt()).array())
         }
-        chunk("IHDR", java.nio.ByteBuffer.allocate(13).putInt(w).putInt(w).put(8).put(6).put(0).put(0).put(0).array())
+        chunk("IHDR", java.nio.ByteBuffer.allocate(13).putInt(w).putInt(h).put(8).put(6).put(0).put(0).put(0).array())
         chunk("IDAT", out.toByteArray())
         chunk("IEND", ByteArray(0))
         return png.toByteArray()
@@ -327,7 +400,8 @@ internal object LocalCosmeticFiles {
             val image = file.parent.resolve(fileName).toAbsolutePath().normalize()
             if (!image.startsWith(gameDir.toAbsolutePath().normalize()) || !Files.isRegularFile(image)) return Failed("asset '$key': no file $fileName under the game directory")
             val bytes = Files.readAllBytes(image)
-            if (bytes.size > CosmeticCodec.MAX_ASSET_BYTES) return Failed("asset '$key': ${bytes.size} bytes, the limit is ${CosmeticCodec.MAX_ASSET_BYTES}")
+            val limit = CosmeticCodec.maxAssetBytes((root["kind"] as? JsonPrimitive)?.content ?: "")
+            if (bytes.size > limit) return Failed("asset '$key': ${bytes.size} bytes, the limit for this kind is $limit")
             val sha = CosmeticAssetCache.sha256(bytes)
             Cosmetics.assets.registerLocal(sha, image)
             resolved[key] = buildJsonObject {

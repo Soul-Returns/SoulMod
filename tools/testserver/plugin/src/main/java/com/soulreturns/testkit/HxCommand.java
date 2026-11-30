@@ -51,8 +51,9 @@ public final class HxCommand implements TabExecutor {
         {"mob damage <amount> [name]", "lower tracked mobs' nametag health (a melee hit takes 10%); 0 removes the mob"},
         {"mob <list|clear>", "list or remove the tracked mobs"},
         {"ticks <on|off>", "Hypixel's per-tick ClientboundPingPacket (the server tick clock); off = only vanilla set_time"},
-        {"npc add <name> [real|npc] [dx dz]", "fake player entity (v2 NPC uuid, or v4 with real) at an offset; unlisted in tab"},
+        {"npc add <name> [real|npc] [dx dz]", "fake player entity (v2 NPC uuid, or v4 with real) at an offset, all skin parts on; unlisted in tab"},
         {"npc walk <name> <radius>|remove <name|all>|list", "walk a fake player in a circle (0 stops) / remove / list"},
+        {"npc sneak <name> <on|off>|equip <name> <elytra|chest|none>|face <name> <yaw>", "fake player sneaks / wears an elytra, an iron chestplate or nothing / turns to a yaw"},
         {"md start <0-41>", "Metal Detector: Mines of Divan location, 4 keepers around a center, detector item; harp + TREASURE bar every 0.5 s while held (chest = offset #n)"},
         {"md start at <dx> <dy> <dz>", "Metal Detector: same, chest at any offset from the center (e.g. one missing from the mod's list)"},
         {"md found", "Metal Detector: the 'You found … with your Metal Detector!' chat line"},
@@ -338,7 +339,7 @@ public final class HxCommand implements TabExecutor {
                 sender.sendMessage("§a" + who + "per-tick ping " + (on ? "on" : "off"));
             }
             case "npc" -> {
-                String usage = "npc add <name> [real|npc] [dx dz] | walk <name> <radius> | remove <name|all> | list";
+                String usage = "npc add <name> [real|npc] [dx dz] | walk <name> <radius> | sneak <name> <on|off> | equip <name> <elytra|chest|none> | face <name> <yaw> | remove <name|all> | list";
                 need(rest, 1, usage);
                 switch (rest[0].toLowerCase(Locale.ROOT)) {
                     case "add" -> {
@@ -350,6 +351,21 @@ public final class HxCommand implements TabExecutor {
                     case "walk" -> {
                         need(rest, 3, usage);
                         sender.sendMessage("§a" + who + (plugin.devBridge().walk(rest[1], Double.parseDouble(rest[2])) ? "npc " + rest[1] + " walking r=" + rest[2] : "no npc " + rest[1]));
+                    }
+                    case "sneak" -> {
+                        need(rest, 3, usage);
+                        boolean on = rest[2].equalsIgnoreCase("on");
+                        sender.sendMessage("§a" + who + (plugin.devBridge().sneak(rest[1], on) ? "npc " + rest[1] + " sneaking " + (on ? "on" : "off") : "no npc " + rest[1]));
+                    }
+                    case "equip" -> {
+                        need(rest, 3, usage);
+                        String item = rest[2].toLowerCase(Locale.ROOT);
+                        if (!List.of("elytra", "chest", "none").contains(item)) throw new Problem(usage);
+                        sender.sendMessage("§a" + who + (plugin.devBridge().equip(rest[1], item) ? "npc " + rest[1] + " wears " + item : "no npc " + rest[1]));
+                    }
+                    case "face" -> {
+                        need(rest, 3, usage);
+                        sender.sendMessage("§a" + who + (plugin.devBridge().face(rest[1], Float.parseFloat(rest[2])) ? "npc " + rest[1] + " faces yaw " + rest[2] : "no npc " + rest[1]));
                     }
                     case "remove" -> {
                         need(rest, 2, usage);

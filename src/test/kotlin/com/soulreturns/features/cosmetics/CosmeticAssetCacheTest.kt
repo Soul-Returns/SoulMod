@@ -64,12 +64,12 @@ class CosmeticAssetCacheTest {
     }
 
     @Test
-    fun `admit rejects a wrong size and anything over 16 KiB`() {
+    fun `admit rejects a wrong size and anything over the largest kind's cap`() {
         val cache = cache { png }
         val short = Files.write(dir.resolve("short.tmp"), png.copyOf(100))
         assertFalse(cache.admit(short, asset, dir.resolve("x")))
 
-        val big = ByteArray(17 * 1024) { 1 }
+        val big = ByteArray((CosmeticCodec.MAX_ANY_ASSET_BYTES + 1).toInt()) { 1 }
         val bigAsset = CosmeticAsset(CosmeticAssetCache.sha256(big), big.size.toLong())
         val bigFile = Files.write(dir.resolve("big.tmp"), big)
         assertFalse(cache.admit(bigFile, bigAsset, dir.resolve("y")), "even a matching hash does not make an oversized file legal")
@@ -145,7 +145,7 @@ class CosmeticAssetCacheTest {
     fun `an invalid asset is never requested`() {
         val cache = cache { png }
         assertNull(cache.file(CosmeticAsset("zz", 10), true))
-        assertNull(cache.file(CosmeticAsset(asset.sha256, 20_000), true))
+        assertNull(cache.file(CosmeticAsset(asset.sha256, CosmeticCodec.MAX_ANY_ASSET_BYTES + 1), true))
         Thread.sleep(50)
         assertEquals(0, fetches.get())
     }

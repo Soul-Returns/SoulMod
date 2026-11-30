@@ -30,6 +30,11 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Util
 import org.lwjgl.glfw.GLFW
+import com.soulreturns.features.cosmetics.cape.CapeLab
+import com.soulreturns.features.cosmetics.cape.CapeSpec
+import com.soulreturns.features.cosmetics.cape.ClothKey
+import com.soulreturns.features.cosmetics.cape.ClothParams
+import com.soulreturns.platform.devaccess.DevAccess
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -51,9 +56,15 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
 
     companion object {
         /** Deferred like every `/soul` screen: the chat screen closing after the command would replace it. */
-        fun open(parent: Screen? = null) {
+        fun open(parent: Screen? = null, slot: String? = null) {
             val mc = Minecraft.getInstance()
-            mc.execute { mc.setScreenAndShow(WardrobeScreen(parent)) }
+            mc.execute {
+                val screen = WardrobeScreen(parent)
+                screen.slot = slot
+                screen.yaw = screen.defaultYawFor(slot)
+                screen.shownYaw = screen.yaw
+                mc.setScreenAndShow(screen)
+            }
         }
 
         private fun px(size: Float) = size * MsdfFont.LEGACY_EM
@@ -143,6 +154,18 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
     private var dragX = 0.0
     private var dragY = 0.0
 
+    /** The slot the rail showed last frame: the cape slot turns the default view round to the back. */
+    private var shownSlot: String? = null
+    private var framed = false
+
+    /** The Cape lab slider being dragged, and each slider's track this frame (Soul px). */
+    private var labDrag: ClothKey? = null
+    private val trackX0 = IntArray(ClothKey.entries.size)
+    private val trackX1 = IntArray(ClothKey.entries.size)
+    private var labBase = ClothParams()
+    private var labNote: String? = null
+    private var labNoteAt = 0L
+
     /** One frame's data, read fresh every frame so realtime changes show at once. */
     private class Frame(
         val show: Boolean,
@@ -168,8 +191,14 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
     override fun isPauseScreen(): Boolean = parent?.isPauseScreen ?: false
 
     override fun onClose() {
+        // The tuning stays on the own cape; the preview's motion ends with the screen.
+        CapeLab.open = false
+        CapeLab.start(CapeLab.Motion.IDLE)
         if (parent != null) minecraft?.setScreenAndShow(parent) else super.onClose()
     }
+
+    /** The Cape lab is shown: developer access, the Cape slot open, and the panel opened. */
+    private fun labShown(f: Frame): Boolean = CapeLab.open && f.slot == CosmeticSlots.CAPE && f.show && DevAccess.unlocked
 
     private fun frame(): Frame {
         val show = cfg.cosmetics.enabled
@@ -224,6 +253,11 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         region(x0, y0, x1, y1) {}
 
         val f = frame()
+        // The opening slot can resolve late (catalog still loading): turn to its view once it does.
+        val turnTo = framed && f.slot != shownSlot && !turning
+        framed = true
+        shownSlot = f.slot
+        if (turnTo) resetView()
         header(g, mx, my, x0, y0, x1)
         footer(g, mx, my, f, x0, y1 - FOOT_H, x1, y1)
 
@@ -256,7 +290,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         val closeSize = 20
         val closeX0 = x1 - 12 - closeSize
         val subX = x0 + 16 + titleW + 10
-        val subtitle = ellipsize("Wear name effects, badges and companions that every Soul user sees", closeX0 - 12 - subX, sub)
+        val subtitle = ellipsize("Wear name effects, badges, capes and companions that every Soul user sees", closeX0 - 12 - subX, sub)
         drawText(g, subtitle, subX, (baseline - sub * 7f / 8f).roundToInt(), Theme.TEXT_DIM, sub)
         val closeY0 = y0 + (HEAD_H - closeSize) / 2
         val hovered = mx in closeX0..closeX0 + closeSize && my in closeY0..closeY0 + closeSize
@@ -325,9 +359,12 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
             region(x0, y, x1, y + RAIL_ROW_H) {
                 if (slot != s) {
                     slot = s
+                    shownSlot = s
                     listScroll.pos = 0f
                     search.set("")
                     filter = WardrobeModel.FILTER_ALL
+                    // A cape is seen from behind, everything else from the front: turn to the slot's view.
+                    if (!turning) resetView()
                 }
             }
             y += RAIL_ROW_H + 3
@@ -438,9 +475,10 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         val gy0 = (y0 * sc).roundToInt()
         val gx1 = (x1 * sc).roundToInt()
         val gy1 = (y1 * sc).roundToInt()
+        val cape = f.look[CosmeticSlots.CAPE]
         WardrobeRender.figure(
             g, player, gx0 + 1, gy0 + 1, gx1 - 1, gy1 - 1, block * sc, feet * sc - gy0 - 1, shownYaw, shownTilt,
-            WardrobeRender.companion(f.look[CosmeticSlots.COMPANION]),
+            WardrobeRender.companion(f.look[CosmeticSlots.COMPANION]), cape,
         )
         // Press anywhere on the stage to turn the player; a double-click returns to the default view.
         region(x0, y0, x1, y1) {
@@ -452,10 +490,25 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
                 turned = true
             }
         }
-        if (!turned) {
+        val lab = labShown(f)
+        if (cape != null && !player.isModelPartShown(net.minecraft.world.entity.player.PlayerModelPart.CAPE)) {
+            // Vanilla's Skin Customization decides for everyone: no cape part, no cape (Soul's included).
+            SoulText.drawCentered(g, "Your Cape skin part is off: nobody sees a cape on you", (x0 + x1) / 2, y1 - 12, px(10f), 0xFFF0C0C0.toInt(), MsdfFonts.menuRegular, forceCustom = true)
+        } else if (!turned && !lab) {
             SoulText.drawCentered(g, "Drag to turn", (x0 + x1) / 2, y1 - 12, px(10f), 0x99FFFFFF.toInt(), MsdfFonts.menuRegular, forceCustom = true)
         }
-        if (abs(wrap(shownYaw - DEFAULT_YAW)) > 0.5f || abs(shownTilt - DEFAULT_TILT) > 0.5f) {
+        if (lab) {
+            // Motion for the preview's feet only: the cloth shows how it moves without leaving the screen.
+            var bx = x0 + 6
+            for (m in CapeLab.Motion.entries) {
+                bx = smallButton(g, mx, my, bx, y1 - 30, m.label, primary = CapeLab.motion == m, enabled = true) { CapeLab.start(m) } + 4
+            }
+        }
+        if (CapeLab.tuning != null && DevAccess.unlocked) {
+            val x = chip(g, x0 + 6, y0 + 16, "Local cape tuning active", accent = true) + 6
+            smallButton(g, mx, my, x, y0 + 16, "Reset", primary = false, enabled = true) { CapeLab.reset() }
+        }
+        if (abs(wrap(shownYaw - defaultYaw())) > 0.5f || abs(shownTilt - DEFAULT_TILT) > 0.5f) {
             val bx1 = x1 - 6
             val by0 = y0 + 6
             val hovered = mx in bx1 - 20..bx1 && my in by0..by0 + 20
@@ -497,10 +550,16 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         }
     }
 
+    /** The resting view of the open slot: capes from behind, everything else from the front. */
+    private fun defaultYaw(): Float = defaultYawFor(shownSlot)
+
+    private fun defaultYawFor(slot: String?): Float = if (slot == CosmeticSlots.CAPE) DEFAULT_YAW + 180f else DEFAULT_YAW
+
     /** Back to the default view, the short way round. */
     private fun resetView() {
         turning = false
-        yaw = ((yaw - DEFAULT_YAW) / 360f).roundToInt() * 360f + DEFAULT_YAW
+        val d = defaultYaw()
+        yaw = ((yaw - d) / 360f).roundToInt() * 360f + d
         tilt = DEFAULT_TILT
     }
 
@@ -582,6 +641,12 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
             textAlpha(g, WardrobeRender.badgeGlyph(font), cx - 4f * k, cy - 4f * k, k, alpha, shadow = false)
             return
         }
+        if (c.kind == CosmeticKinds.CAPE_TEXTURE) {
+            // The cape's back face, as everyone behind you sees it.
+            val ch = if (small) 24f else 34f
+            WardrobeRender.capeBack(g, c, cx - ch * 10f / 32f, cy - ch / 2f, ch, alpha)
+            return
+        }
         val spec = WardrobeRender.companion(c)
         if (spec != null) {
             val sizes = if (small) floatArrayOf(18f) else floatArrayOf(11f, 13f, 15f, 18f)
@@ -625,6 +690,17 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
             return
         }
         var y = y0
+        if (f.slot == CosmeticSlots.CAPE && DevAccess.unlocked) {
+            if (CapeLab.open) {
+                lab(g, mx, my, f, x0, y0, x1, y1)
+                return
+            }
+            // The developer's Cape lab, collapsed: the approved screen stays as it is otherwise.
+            val label = "Tune"
+            val bw = textWidth(label, px(11f)) + 24
+            smallButton(g, mx, my, x1 - bw, y + 10, label, primary = false, enabled = true) { CapeLab.open = true }
+            y += 28
+        }
         val slotId = f.slot
         val all = if (slotId == null) emptyList() else WardrobeModel.entries(f.catalog, slotId, f.owned)
         if (slotId != null && WardrobeModel.showTools(all.size)) {
@@ -886,10 +962,111 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         return super.mouseClicked(click, doubleClick)
     }
 
+    // ---------------------------------------------------------------- Cape lab (developer access)
+
+    /**
+     * The Cape lab (rule://cosmetics, "Capes"): one slider per cloth key on the previewed cape's catalog values; the
+     * result is [CapeLab.tuning], local to this client, on the preview and the own cape in the world.
+     */
+    private fun lab(g: GuiGraphicsExtractor, mx: Int, my: Int, f: Frame, x0: Int, y0: Int, x1: Int, y1: Int) {
+        val cape = f.look[CosmeticSlots.CAPE]
+        labBase = cape?.let { CapeSpec.parse(it.params)?.cloth } ?: ClothParams()
+        val cur = CapeLab.tuning ?: labBase
+        var y = y0
+        drawTextV(g, "Cape lab", x0 + 2, y, y + 20, Theme.TEXT, px(13f))
+        var bx = x0 + textWidth("Cape lab", px(13f)) + 14
+        bx = smallButton(g, mx, my, bx, y + 10, "Copy params", primary = false, enabled = true) {
+            val text = CapeLab.copyText(CapeLab.tuning ?: labBase)
+            minecraft?.keyboardHandler?.setClipboard(text)
+            note("Copied $text")
+        } + 6
+        bx = smallButton(g, mx, my, bx, y + 10, "Paste params", primary = false, enabled = true) {
+            val parsed = CapeLab.parse(minecraft?.keyboardHandler?.clipboard ?: "")
+            if (parsed == null) note("The clipboard holds no cloth params") else {
+                CapeLab.tuning = parsed
+                note("Pasted $parsed")
+            }
+        } + 6
+        smallButton(g, mx, my, bx, y + 10, "Close", primary = false, enabled = true) {
+            CapeLab.open = false
+            CapeLab.start(CapeLab.Motion.IDLE)
+        }
+        y += 26
+        val sub = if (cape == null) "No cape in the preview: pick one, or equip one" else
+            "${cape.name}: on your own cape, on this client only. Double-click a slider: catalog value."
+        drawTextV(g, sub, x0 + 2, y, y + 14, Theme.TEXT_DIM, px(10f))
+        y += 18
+        val note = labNote
+        if (note != null && Util.getMillis() - labNoteAt < 4000L) {
+            drawTextV(g, note, x0 + 2, y, y + 14, CHIP_ACC_TEXT, px(10f))
+        }
+        y += 18
+        val rowH = ((y1 - y) / ClothKey.entries.size).coerceIn(18, 26)
+        val size = px(11f)
+        val labelW = 92
+        val valueW = 44
+        for (k in ClothKey.entries) {
+            val cy = y + rowH / 2
+            drawTextV(g, k.label, x0 + 2, cy - 7, cy + 7, Theme.TEXT, size)
+            val tx0 = x0 + labelW
+            val tx1 = x1 - valueW
+            trackX0[k.ordinal] = tx0
+            trackX1[k.ordinal] = tx1
+            val v = cur[k]
+            val t = (v - k.min) / (k.max - k.min)
+            val kx = tx0 + ((tx1 - tx0) * t).roundToInt()
+            val hovered = mx in tx0 - 4..tx1 + 4 && my in cy - rowH / 2..cy + rowH / 2
+            g.fill(tx0, cy - 2, tx1, cy + 2, CHIP)
+            g.fill(tx0, cy - 2, kx, cy + 2, if (v != labBase[k]) Theme.ACCENT else Theme.ACCENT_DIM)
+            // The catalog's value, so a moved slider shows where it came from.
+            val bxk = tx0 + ((tx1 - tx0) * (labBase[k] - k.min) / (k.max - k.min)).roundToInt()
+            g.fill(bxk, cy - 5, bxk + 1, cy + 5, 0x99FFFFFF.toInt())
+            panel(g, kx - 4, cy - 6, kx + 4, cy + 6, if (hovered || labDrag == k) 0xFFFFFFFF.toInt() else 0xFFD0D0D0.toInt(), 0, SoulPanel.SMALL)
+            val text = String.format(java.util.Locale.ROOT, "%.2f", v)
+            drawTextV(g, text, x1 - textWidth(text, size), cy - 7, cy + 7, if (v != labBase[k]) Theme.TEXT else Theme.TEXT_DIM, size)
+            region(tx0 - 4, cy - rowH / 2, tx1 + 4, cy + rowH / 2) {
+                if (pressDouble) {
+                    setLab(k, labBase[k])
+                } else {
+                    labDrag = k
+                    dragLab(k, dragX)
+                }
+            }
+            if (hovered && labDrag == null) {
+                tooltip(tx0, cy - rowH / 2, tx1, cy + rowH / 2, listOf("§f${k.label} §7(${k.json})", "§7${k.hint}",
+                    String.format(java.util.Locale.ROOT, "§8%.2f to %.2f, catalog %.2f", k.min, k.max, labBase[k])), key = "lab:${k.json}")
+            }
+            y += rowH
+        }
+    }
+
+    private fun note(text: String) {
+        labNote = text
+        labNoteAt = Util.getMillis()
+    }
+
+    /** Sets [key] from the pointer's raw x (screen pixels), snapped to 0.01. */
+    private fun dragLab(key: ClothKey, rawX: Double) {
+        val x = rawX / SoulUi.factor()
+        val x0 = trackX0[key.ordinal]
+        val x1 = trackX1[key.ordinal]
+        if (x1 <= x0) return
+        val t = ((x - x0) / (x1 - x0)).toFloat().coerceIn(0f, 1f)
+        setLab(key, ((key.min + (key.max - key.min) * t) * 100f).roundToInt() / 100f)
+    }
+
+    private fun setLab(key: ClothKey, value: Float) {
+        CapeLab.tuning = (CapeLab.tuning ?: labBase).with(key, value)
+    }
+
     // Deltas from the pointer's own positions (the ones clicks use), so a drag turns by what the cursor visibly moved.
     // Like a grabbed object: dragging right moves the side facing the viewer to the right, dragging down shows more of
     // the top.
     override fun mouseDragged(click: net.minecraft.client.input.MouseButtonEvent, dx: Double, dy: Double): Boolean {
+        labDrag?.let {
+            dragLab(it, click.x())
+            return true
+        }
         if (!turning) return super.mouseDragged(click, dx, dy)
         val sc = SoulUi.factor()
         yaw -= ((click.x() - dragX) / sc).toFloat() * DEG_PER_PX
@@ -901,6 +1078,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
 
     override fun mouseReleased(click: net.minecraft.client.input.MouseButtonEvent): Boolean {
         turning = false
+        labDrag = null
         return super.mouseReleased(click)
     }
 

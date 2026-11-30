@@ -8,6 +8,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import com.mojang.datafixers.util.Pair;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundRotateHeadPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -86,6 +100,8 @@ final class DevBridgeSim {
         var entry = new ClientboundPlayerInfoUpdatePacket.Entry(npc.uuid, new GameProfile(npc.uuid, name), false, 0, GameType.SURVIVAL, null, false, 0, null);
         send(viewer, new ClientboundPlayerInfoUpdatePacket(EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER), List.of(entry)));
         send(viewer, new ClientboundAddEntityPacket(npc.id, npc.uuid, npc.cx, npc.cy, npc.cz, 0f, 0f, EntityTypes.PLAYER, 0, Vec3.ZERO, 0.0));
+        // All skin parts on (hat, jacket, sleeves, pants, cape), as a real player's client sends by default.
+        send(viewer, new ClientboundSetEntityDataPacket(npc.id, List.of(SynchedEntityData.DataValue.create(accessor(Avatar.class, "DATA_PLAYER_MODE_CUSTOMISATION"), (byte) 0x7F))));
         npcs.put(name.toLowerCase(), npc);
         return name + " (" + (real ? "v4 uuid" : "v2 NPC uuid") + ", entity " + npc.id + ") at " + Math.round(npc.cx) + " " + Math.round(npc.cy) + " " + Math.round(npc.cz);
     }
@@ -101,10 +117,61 @@ final class DevBridgeSim {
         npc.walk = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             double a = (t[0]++) * 0.05;
             double x = npc.cx + Math.cos(a) * npc.radius, z = npc.cz + Math.sin(a) * npc.radius;
-            float yaw = (float) Math.toDegrees(Math.atan2(-Math.cos(a), -Math.sin(a))) ;
+            float yaw = (float) Math.toDegrees(a); // facing the direction of travel (-sin a, cos a)
             send(npc.viewer, new ClientboundEntityPositionSyncPacket(npc.id, new PositionMoveRotation(new Vec3(x, npc.cy, z), Vec3.ZERO, yaw, 0f), true));
+            send(npc.viewer, headRotation(npc.id, yaw));
         }, 1L, 1L);
         return true;
+    }
+
+    /** Crouching: the shift flag (a discreet nametag) and the crouching pose, as the server sends for a sneaking player. */
+    boolean sneak(String name, boolean on) {
+        Npc npc = npcs.get(name.toLowerCase());
+        if (npc == null) return false;
+        send(npc.viewer, new ClientboundSetEntityDataPacket(npc.id, List.of(
+            SynchedEntityData.DataValue.create(accessor(Entity.class, "DATA_SHARED_FLAGS_ID"), (byte) (on ? 0x02 : 0)),
+            SynchedEntityData.DataValue.create(accessor(Entity.class, "DATA_POSE"), on ? Pose.CROUCHING : Pose.STANDING))));
+        return true;
+    }
+
+    /** The chest slot: an elytra, an iron chestplate or nothing. */
+    boolean equip(String name, String item) {
+        Npc npc = npcs.get(name.toLowerCase());
+        if (npc == null) return false;
+        ItemStack stack = switch (item) {
+            case "elytra" -> new ItemStack(Items.ELYTRA);
+            case "chest" -> new ItemStack(Items.IRON_CHESTPLATE);
+            default -> ItemStack.EMPTY;
+        };
+        send(npc.viewer, new ClientboundSetEquipmentPacket(npc.id, List.of(Pair.of(EquipmentSlot.CHEST, stack))));
+        return true;
+    }
+
+    /** Turns body and head to [yaw] (0 = south), standing where it is (a walking npc keeps walking). */
+    boolean face(String name, float yaw) {
+        Npc npc = npcs.get(name.toLowerCase());
+        if (npc == null) return false;
+        send(npc.viewer, new ClientboundEntityPositionSyncPacket(npc.id, new PositionMoveRotation(new Vec3(npc.cx, npc.cy, npc.cz), Vec3.ZERO, yaw, 0f), true));
+        send(npc.viewer, headRotation(npc.id, yaw));
+        return true;
+    }
+
+    private static ClientboundRotateHeadPacket headRotation(int id, float yaw) {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeVarInt(id);
+        buf.writeByte((byte) Math.floor(yaw * 256f / 360f));
+        return ClientboundRotateHeadPacket.STREAM_CODEC.decode(buf);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> EntityDataAccessor<T> accessor(Class<?> owner, String field) {
+        try {
+            var f = owner.getDeclaredField(field);
+            f.setAccessible(true);
+            return (EntityDataAccessor<T>) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("no " + owner.getSimpleName() + "." + field, e);
+        }
     }
 
     boolean remove(String name) {

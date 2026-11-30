@@ -23,8 +23,9 @@ class WardrobeModelTest {
     private val catalog = listOf(hat, ruby, scatha, molten, cape, dev, blank, glacite, ender, amber)
 
     @Test
-    fun `slots are the catalog's, known ones first in their order, others by name`() {
-        assertEquals(listOf("name_effect", "badge", "companion", "cape", "hat"), WardrobeModel.slots(catalog))
+    fun `slots are the catalog's, known ones first in their order (cape before companion), others by name`() {
+        assertEquals(listOf("name_effect", "badge", "cape", "companion", "hat"), WardrobeModel.slots(catalog))
+        assertEquals(listOf("badge", "cape"), WardrobeModel.slots(listOf(cape, dev)))
         assertEquals(listOf("badge"), WardrobeModel.slots(listOf(dev)))
         assertEquals(emptyList(), WardrobeModel.slots(emptyList()))
     }

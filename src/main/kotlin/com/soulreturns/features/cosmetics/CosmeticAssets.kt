@@ -14,8 +14,9 @@ import java.util.HexFormat
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The on-disk cache of cosmetic images, named by their sha256. Only data is ever fetched: at most 16 KiB,
- * size and hash checked against the catalog entry before a file counts, never executed.
+ * The on-disk cache of cosmetic images, named by their sha256. Only data is ever fetched: at most the largest per-kind
+ * cap ([CosmeticCodec.MAX_ANY_ASSET_BYTES]; the kind's own cap is checked against the catalog entry by
+ * [CosmeticCodec.parseEntry] and [Cosmetics.assetFile]), size and hash checked before a file counts, never executed.
  *
  * [file] never blocks: the first call for an asset starts a single download job and answers null until it
  * has finished and [onReady] bumped the revision. A failure cools the asset down for [FAILURE_COOLDOWN_MS]
@@ -26,7 +27,7 @@ internal class CosmeticAssetCache(
     private val clock: () -> Long = System::currentTimeMillis,
     private val onReady: () -> Unit,
     private val fetch: suspend (sha256: String, target: Path) -> BackendResult<BackendClient.Downloaded> = { sha, target ->
-        BackendClient.download("/cosmetics/assets/$sha", target, "cosmetics-asset", CosmeticCodec.MAX_ASSET_BYTES, timeoutMs = 30_000L)
+        BackendClient.download("/cosmetics/assets/$sha", target, "cosmetics-asset", CosmeticCodec.MAX_ANY_ASSET_BYTES, timeoutMs = 30_000L)
     },
 ) {
     private val logger = SoulLogger("Soul/Cosmetics")
@@ -115,11 +116,11 @@ internal class CosmeticAssetCache(
     companion object {
         const val FAILURE_COOLDOWN_MS = 60_000L
 
-        /** True when [path] is at most 16 KiB and exactly [asset]'s size and sha256. */
+        /** True when [path] is within the largest asset cap and exactly [asset]'s size and sha256. */
         fun verify(path: Path, asset: CosmeticAsset): Boolean {
             if (!CosmeticCodec.validAsset(asset)) return false
             val size = Files.size(path)
-            if (size != asset.size || size > CosmeticCodec.MAX_ASSET_BYTES) return false
+            if (size != asset.size || size > CosmeticCodec.MAX_ANY_ASSET_BYTES) return false
             val digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path))
             return HexFormat.of().formatHex(digest) == asset.sha256
         }

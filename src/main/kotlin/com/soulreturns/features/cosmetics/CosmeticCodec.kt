@@ -29,7 +29,16 @@ internal data class ParsedCatalog(val version: Long, val entries: List<Cosmetic>
 
 /** Decoding and validating the contract's JSON shapes. Pure, so tests cover it without a backend. */
 internal object CosmeticCodec {
+    /** Asset cap of every kind without its own (badges). */
     const val MAX_ASSET_BYTES = 16L * 1024
+
+    /** Capes: a full cape texture, or an animated strip of up to 32 frames. */
+    const val MAX_CAPE_ASSET_BYTES = 256L * 1024
+
+    /** The largest cap of any kind: the download and cache bound, the per-kind cap is checked against the catalog entry. */
+    const val MAX_ANY_ASSET_BYTES = MAX_CAPE_ASSET_BYTES
+
+    fun maxAssetBytes(kind: String): Long = if (kind == CosmeticKinds.CAPE_TEXTURE) MAX_CAPE_ASSET_BYTES else MAX_ASSET_BYTES
 
     val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
 
@@ -57,11 +66,12 @@ internal object CosmeticCodec {
             return null
         }
         if (!ID.matches(entry.id) || !SLOT.matches(entry.slot) || entry.kind.isBlank() || entry.kind.length > 64) return null
-        if (entry.assets.any { (key, asset) -> key.isBlank() || !validAsset(asset) }) return null
+        val max = maxAssetBytes(entry.kind)
+        if (entry.assets.any { (key, asset) -> key.isBlank() || !validAsset(asset, max) }) return null
         return entry
     }
 
-    fun validAsset(asset: CosmeticAsset): Boolean = SHA256.matches(asset.sha256) && asset.size in 1..MAX_ASSET_BYTES
+    fun validAsset(asset: CosmeticAsset, max: Long = MAX_ANY_ASSET_BYTES): Boolean = SHA256.matches(asset.sha256) && asset.size in 1..max
 
     /** A `{slot: id}` object; non-string values are dropped, a non-object is nothing. */
     fun parseLoadout(element: JsonElement?): Loadout {

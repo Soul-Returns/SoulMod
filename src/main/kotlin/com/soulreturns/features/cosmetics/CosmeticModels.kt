@@ -29,14 +29,16 @@ data class Cosmetic(
 object CosmeticSlots {
     const val NAME_EFFECT = "name_effect"
     const val BADGE = "badge"
+    const val CAPE = "cape"
     const val COMPANION = "companion"
 
-    /** The slots this build knows, in the order the player command lists them. */
-    val KNOWN = listOf(NAME_EFFECT, BADGE, COMPANION)
+    /** The slots this build knows, in the order the player command and the wardrobe rail list them. */
+    val KNOWN = listOf(NAME_EFFECT, BADGE, CAPE, COMPANION)
 
     fun label(slot: String): String = when (slot) {
         NAME_EFFECT -> "Name effect"
         BADGE -> "Badge"
+        CAPE -> "Cape"
         COMPANION -> "Companion"
         else -> slot.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
@@ -47,6 +49,7 @@ object CosmeticKinds {
     const val NAME_GLINT = "name_glint"
     const val BADGE = "badge"
     const val HEAD_CHAIN = "head_chain_companion"
+    const val CAPE_TEXTURE = "cape_texture"
 }
 
 /** `{slot: cosmeticId}` of one player; empty = wears nothing. */

@@ -1,6 +1,10 @@
 package com.soulreturns.features.cosmetics.wardrobe
 
 import com.soulreturns.features.cosmetics.Cosmetic
+import com.soulreturns.features.cosmetics.cape.CapeCosmetic
+import com.soulreturns.features.cosmetics.cape.CapeTextures
+import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.entity.state.AvatarRenderState
 import com.soulreturns.features.cosmetics.companion.HeadChainCompanion
 import com.soulreturns.features.cosmetics.companion.HeadChainSpec
 import com.soulreturns.features.cosmetics.name.BadgeFont
@@ -36,11 +40,12 @@ internal object WardrobeRender {
      * [entity] in the GUI box [x0]..[x1] × [y0]..[y1] (GUI px), [scale] GUI px per block, feet [feetY] GUI px below the
      * box top, standing still and turned [yaw] degrees from facing the viewer (a turntable: the body turns, the head
      * keeps looking straight ahead), seen [tilt] degrees from above. [companion] replaces whatever the world renderer
-     * would give it (null = none), so the preview shows the previewed loadout; it turns with the body.
+     * would give it (null = none), so the preview shows the previewed loadout; it turns with the body. [cape] likewise
+     * replaces the worn cape (null = what vanilla shows); its cloth swings as the turntable turns.
      */
     fun figure(
         g: GuiGraphicsExtractor, entity: LivingEntity, x0: Int, y0: Int, x1: Int, y1: Int,
-        scale: Float, feetY: Float, yaw: Float, tilt: Float, companion: HeadChainSpec?,
+        scale: Float, feetY: Float, yaw: Float, tilt: Float, companion: HeadChainSpec?, cape: Cosmetic?,
     ) {
         val renderer = Minecraft.getInstance().entityRenderDispatcher.getRenderer(entity)
         val state = renderer.createRenderState(entity, 1f)
@@ -51,6 +56,7 @@ internal object WardrobeRender {
         state.scoreText = null
         state.isInvisible = false
         state.setData(HeadChainCompanion.KEY, companion)
+        if (state is AvatarRenderState) CapeCosmetic.preview(state, cape)
         val rotation = Quaternionf().rotateZ(Math.PI.toFloat())
         val camera = Quaternionf().rotateX(-tilt * DEG)
         rotation.mul(camera)
@@ -63,8 +69,35 @@ internal object WardrobeRender {
             state.boundingBoxHeight /= state.scale
             state.scale = 1f
         }
+        if (state is AvatarRenderState) com.soulreturns.features.cosmetics.cape.CapeLab.drive(state)
         val translation = Vector3f(0f, (feetY - (y1 - y0) / 2f) / scale, 0f)
         g.entity(state, scale, translation, rotation, camera, x0, y0, x1, y1)
+    }
+
+    /**
+     * The back face of cape [cosmetic] ([h] units tall, 10:16) with its top-left at ([x], [y]), the current frame of an
+     * animation (cross-faded when it blends), at [alpha]. Nothing while its image is not loaded.
+     */
+    fun capeBack(g: GuiGraphicsExtractor, cosmetic: Cosmetic, x: Float, y: Float, h: Float, alpha: Int) {
+        val look = CapeTextures.look(cosmetic) ?: return
+        val t = look.texture
+        val k = t.width / 64
+        val frameH = t.height / look.spec.frames
+        val animation = look.spec.animation
+        val now = System.currentTimeMillis()
+        val frame = animation?.frame(now) ?: 0
+        val s = h / (16f * k)
+        g.pose().pushMatrix()
+        g.pose().translate(x, y)
+        g.pose().scale(s, s)
+        fun face(f: Int, a: Int) = g.blit(
+            RenderPipelines.GUI_TEXTURED, t.id, 0, 0, 1f * k, (f * frameH + k).toFloat(), 10 * k, 16 * k, 10 * k, 16 * k,
+            t.width, t.height, (a shl 24) or 0xFFFFFF,
+        )
+        face(frame, alpha)
+        val fade = animation?.fade(now) ?: 0f
+        if (fade > 0.004f) face((frame + 1) % look.spec.frames, (alpha * fade).toInt())
+        g.pose().popMatrix()
     }
 
     /**
