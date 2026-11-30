@@ -162,7 +162,7 @@ export async function lean(o) {
     else if (b.dataset.scene) go({ scene: b.dataset.scene, page: 'mock' });
     else if (b.dataset.page) go({ page: S.page === 'questions' ? 'mock' : 'questions' });
   });
-  /** Keys 1-9, ←/→, Q, Esc. The shell calls this for every keydown, whether focus is in the frame or outside it. */
+  /** Keys 1-9, ←/→, Q, Esc. The host page calls this for every keydown, whether focus is in the frame or outside it. */
   function key(e) {
     if (e.altKey || e.ctrlKey || e.metaKey || e.target?.closest?.('input,textarea,select,[contenteditable]')) return false;
     const n = Number(e.key);
