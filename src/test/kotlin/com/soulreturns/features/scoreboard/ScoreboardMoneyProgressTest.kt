@@ -224,16 +224,25 @@ class ScoreboardMoneyProgressTest {
         assertEquals(null, swapped.fields.purse)
         assertEquals(setOf(7), ScoreboardCatalog.type("powder")!!.claims(swapped).toSet())
 
-        val kept = SidebarParser.keepPurse(swapped.fields, before.fields, swapped.sidebar)
+        val kept = SidebarParser.keepPurse(swapped.fields, before.fields)
         assertEquals(54_389_810.0, kept.purse)
         assertEquals(-1, kept.purseIndex)
         val s = ScoreboardSnapshot(sidebar = swapped.sidebar, tabWidgets = swapped.tabWidgets, sidebarFields = kept)
         assertEquals(listOf("§fPurse: §654,389,810"), build("purse", s))
         assertEquals(listOf("Powder", " §2᠅ §fMithril: §266,017", " §d᠅ §fGemstone: §d13,076", " §b᠅ §fGlacite: §b0"), build("powder", s))
 
-        // No powder line (a dungeon run drops the Purse row too): the purse is not made up.
-        val dungeon = SidebarParser.parse(before.sidebar.filterNot { it.text.startsWith("Purse") })
-        assertEquals(null, SidebarParser.keepPurse(dungeon, before.fields, before.sidebar.filterNot { it.text.startsWith("Purse") }).purse)
+        // Election Room (Hub, 2026-11-30): vote bars, no Purse and no Bits row for the whole stay.
+        val election = raw(
+            "§e§lSKYBLOCK",
+            listOf(
+                "§711/30/26 §8m6CQ", "", " Late Spring 26th", " §711:20pm", " §7\uE067 §bElection Room", "",
+                "§6Year 529 Votes", "§c|§f|||||||||||||| §cCole", "§e|||||||||§f|||||| §eDiana", "", "§ewww.hypixel.net",
+            ),
+        )
+        assertEquals(null, election.fields.purse)
+        val inRoom = SidebarParser.keepPurse(election.fields, before.fields)
+        assertEquals(listOf("§fPurse: §654,389,810"), build("purse", ScoreboardSnapshot(sidebar = election.sidebar, sidebarFields = inRoom)))
+        assertEquals(null, SidebarParser.keepPurse(election.fields, null).purse)
     }
 
     @Test

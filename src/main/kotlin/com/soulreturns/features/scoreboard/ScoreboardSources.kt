@@ -138,7 +138,8 @@ object ScoreboardSources {
             title = sb.title.takeIf { sb.lines.isNotEmpty() || it.isNotEmpty() }?.let(SourceLine::of)
             sidebar = sb.lines.map(SourceLine::of)
             val parsed = SidebarParser.parse(sidebar)
-            fields = SidebarParser.keepPurse(parsed, pursed, sidebar)
+            // Only SkyBlock's sidebar: a lobby's has no Purse row either and must not show the last one.
+            fields = if (SkyblockState.onSkyblock) SidebarParser.keepPurse(parsed, pursed) else parsed
             if (parsed.purse != null) pursed = parsed
             changed = true
         }
