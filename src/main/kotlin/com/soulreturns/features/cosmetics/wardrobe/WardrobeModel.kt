@@ -70,4 +70,16 @@ internal object WardrobeModel {
         if (selected != null) out[selected.slot] = selected
         return out
     }
+
+    /**
+     * [worn] with the equip requests still in flight ([pending]: slot → id asked for, null = unequip) already applied, so
+     * the preview shows the equipped-to-be item while the backend answers. Pressing Equip or Unequip also ends any
+     * preview (the screen drops its selection), so after a press the pane shows exactly this.
+     */
+    fun wornWithPending(worn: Loadout, pending: Map<String, String?>): Loadout {
+        if (pending.isEmpty()) return worn
+        val out = LinkedHashMap(worn)
+        for ((slot, id) in pending) if (id == null) out.remove(slot) else out[slot] = id
+        return out
+    }
 }

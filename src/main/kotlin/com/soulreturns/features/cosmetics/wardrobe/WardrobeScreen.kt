@@ -31,6 +31,9 @@ import net.minecraft.network.chat.Component
 import net.minecraft.util.Util
 import org.lwjgl.glfw.GLFW
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -68,6 +71,14 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         private const val TILE_H = 40
         private const val RAIL_ROW_H = 40
         private const val SCROLL_STEP = 40f
+        private const val DEG_PER_PX = 0.8f
+        private const val TILT_PER_PX = 0.3f
+        private const val TILT_MIN = -10f
+        private const val TILT_MAX = 25f
+        // The owner's chosen resting view (read off his screen): face a little to the viewer's right, Scatha in view,
+        // seen slightly from above.
+        private const val DEFAULT_YAW = -26.02f
+        private const val DEFAULT_TILT = 9.98f
 
         private val WINDOW = 0xF0161616.toInt()
         private val EDGE = 0xFF333333.toInt()
@@ -118,6 +129,20 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
     /** The last refused change: the card it was asked from and what the backend said. */
     private var failure: Pair<String, String>? = null
 
+    // Preview turntable: the drag sets [yaw]/[tilt] (degrees, 0/0 = facing the viewer head-on, positive tilt = from
+    // above), the shown values ease toward them. Opens on the default view.
+    private var yaw = DEFAULT_YAW
+    private var tilt = DEFAULT_TILT
+    private var shownYaw = DEFAULT_YAW
+    private var shownTilt = DEFAULT_TILT
+    private var easedAt = 0L
+    private var turning = false
+    private var turned = false
+    private var pressDouble = false
+    private var pressButton = 0
+    private var dragX = 0.0
+    private var dragY = 0.0
+
     /** One frame's data, read fresh every frame so realtime changes show at once. */
     private class Frame(
         val show: Boolean,
@@ -158,7 +183,8 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         val open = slot?.takeIf { it in slots } ?: slots.firstOrNull()
         // Off (or on Alpha) the pane shows the plain player: no preview either.
         val selected = if (show && !alpha) selectedId?.let { Cosmetics.store.cosmetic(it) } else null
-        val look = WardrobeModel.look(worn, selected, show && !alpha) { Cosmetics.store.cosmetic(it) }
+        // An equip in flight already shows what it puts on (any preview ended with the press).
+        val look = WardrobeModel.look(WardrobeModel.wornWithPending(worn, pending), selected, show && !alpha) { Cosmetics.store.cosmetic(it) }
         return Frame(
             show = show,
             alpha = alpha,
@@ -211,7 +237,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         val pvW = (rest * 0.48f).toInt().coerceIn(200, 420)
         rail(g, mx, my, f, bx0, by0, bx0 + railW, by1)
         val px0 = bx0 + railW + GAP
-        preview(g, mx, my, mouseX, mouseY, f, px0, by0, px0 + pvW, by1)
+        preview(g, mx, my, f, px0, by0, px0 + pvW, by1)
         side(g, mx, my, f, px0 + pvW + GAP, by0, bx1, by1)
 
         drawTooltip(g, uiW, uiH)
@@ -310,7 +336,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
 
     // ---------------------------------------------------------------- preview
 
-    private fun preview(g: GuiGraphicsExtractor, mx: Int, my: Int, rawX: Int, rawY: Int, f: Frame, x0: Int, y0: Int, x1: Int, y1: Int) {
+    private fun preview(g: GuiGraphicsExtractor, mx: Int, my: Int, f: Frame, x0: Int, y0: Int, x1: Int, y1: Int) {
         val mc = Minecraft.getInstance()
         val player = mc.player
         val name = player?.gameProfile?.name() ?: mc.user.name
@@ -384,11 +410,11 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         drawText(g, "In chat", x0, by + 2, Theme.TEXT_DIM, px(10f))
         by -= 6
 
-        stage(g, mx, my, rawX, rawY, f, x0, stageTop, x1, by, display, name, glint, badge)
+        stage(g, mx, my, f, x0, stageTop, x1, by, display, name, glint, badge)
     }
 
     private fun stage(
-        g: GuiGraphicsExtractor, mx: Int, my: Int, rawX: Int, rawY: Int, f: Frame, x0: Int, y0: Int, x1: Int, y1: Int,
+        g: GuiGraphicsExtractor, mx: Int, my: Int, f: Frame, x0: Int, y0: Int, x1: Int, y1: Int,
         display: Component, name: String, glint: GlintParams?, badge: com.soulreturns.features.cosmetics.name.BadgeFont?,
     ) {
         if (y1 - y0 < 40) return
@@ -403,6 +429,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
             SoulText.drawCenteredOn(g, "Your preview shows once you are in a world", (x0 + x1) / 2, (y0 + y1) / 2, px(11f), Theme.TEXT_DIM, forceCustom = true)
             return
         }
+        ease()
         val h = y1 - y0
         val feet = y1 - max(14, (h * 0.09f).toInt())
         val block = min(h * 0.5f, (x1 - x0) * 0.42f) / 1.8f
@@ -411,17 +438,39 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         val gy0 = (y0 * sc).roundToInt()
         val gx1 = (x1 * sc).roundToInt()
         val gy1 = (y1 * sc).roundToInt()
-        WardrobeRender.player(
-            g, player, gx0 + 1, gy0 + 1, gx1 - 1, gy1 - 1, block * sc, feet * sc - gy0 - 1, rawX.toFloat(), rawY.toFloat(),
+        WardrobeRender.figure(
+            g, player, gx0 + 1, gy0 + 1, gx1 - 1, gy1 - 1, block * sc, feet * sc - gy0 - 1, shownYaw, shownTilt,
             WardrobeRender.companion(f.look[CosmeticSlots.COMPANION]),
         )
+        // Press anywhere on the stage to turn the player; a double-click returns to the default view.
+        region(x0, y0, x1, y1) {
+            if (pressButton != 0) return@region
+            if (pressDouble) {
+                resetView()
+            } else {
+                turning = true
+                turned = true
+            }
+        }
+        if (!turned) {
+            SoulText.drawCentered(g, "Drag to turn", (x0 + x1) / 2, y1 - 12, px(10f), 0x99FFFFFF.toInt(), MsdfFonts.menuRegular, forceCustom = true)
+        }
+        if (abs(wrap(shownYaw - DEFAULT_YAW)) > 0.5f || abs(shownTilt - DEFAULT_TILT) > 0.5f) {
+            val bx1 = x1 - 6
+            val by0 = y0 + 6
+            val hovered = mx in bx1 - 20..bx1 && my in by0..by0 + 20
+            panel(g, bx1 - 20, by0, bx1, by0 + 20, if (hovered) 0xE0303030.toInt() else 0xB0161616.toInt(), 0, SoulPanel.SMALL)
+            drawIcon(g, "refresh", bx1 - 16, by0 + 4, 12, if (hovered) Theme.TEXT else Theme.TEXT_DIM)
+            region(bx1 - 20, by0, bx1, by0 + 20) { resetView() }
+            if (hovered) tooltip(bx1 - 20, by0, bx1, by0 + 20, listOf("§fReset view", "§7Or double-click the preview"))
+        }
 
         // The nametag other players see above you (vanilla never draws your own), with its badge and glint.
         val tag = WardrobeRender.decorated(display, name, glint, badge)
         // About a quarter block tall as in the world, in half steps so the pixel font stays crisp.
         val k = ((block / 36f * 2f).roundToInt() / 2f).coerceIn(1f, 2f)
         val tw = WardrobeRender.width(tag) * k
-        val headTop = feet - 1.85f * block
+        val headTop = feet - 1.85f * block * cos(Math.toRadians(shownTilt.toDouble())).toFloat()
         val ty = headTop - 0.12f * block - 9 * k
         val tx = (x0 + x1) / 2f - tw / 2f
         g.pose().pushMatrix()
@@ -431,6 +480,32 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         g.pose().popMatrix()
         WardrobeRender.text(g, tag, tx, ty, k, shadow = false)
     }
+
+    /** Moves the shown angles toward the targets: about 70 ms to close two thirds of the gap, at any frame rate. */
+    private fun ease() {
+        val now = Util.getMillis()
+        val dt = (now - easedAt).coerceIn(0L, 100L)
+        easedAt = now
+        val a = 1f - exp(-dt / 70f)
+        shownYaw += (yaw - shownYaw) * a
+        shownTilt += (tilt - shownTilt) * a
+        if (!turning && abs(yaw - shownYaw) < 0.01f && abs(yaw) >= 360f) {
+            // Keep the numbers small once settled; a whole turn looks the same.
+            val turns = (yaw / 360f).toInt() * 360f
+            yaw -= turns
+            shownYaw -= turns
+        }
+    }
+
+    /** Back to the default view, the short way round. */
+    private fun resetView() {
+        turning = false
+        yaw = ((yaw - DEFAULT_YAW) / 360f).roundToInt() * 360f + DEFAULT_YAW
+        tilt = DEFAULT_TILT
+    }
+
+    /** [deg] in -180..180. */
+    private fun wrap(deg: Float): Float = ((deg % 360f) + 540f) % 360f - 180f
 
     private fun bands(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, from: Int, to: Int, c0: Int, c1: Int) {
         val n = max(1, (to - from) / 6)
@@ -768,10 +843,14 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
 
     // ---------------------------------------------------------------- equip
 
-    /** Asks the backend; the store (and so this screen) changes only with its answer. [card] shows a refusal. */
+    /**
+     * Asks the backend; the store (and so this screen) changes only with its answer. Pressing ends any preview, in every
+     * slot: until the answer the pane shows the item asked for ([pending]), then what is worn. [card] shows a refusal.
+     */
     private fun equip(slotId: String, id: String?, card: String) {
         if (slotId in pending) return
         pending[slotId] = id
+        selectedId = null
         failure = null
         val mc = Minecraft.getInstance()
         SoulScope.io.launch {
@@ -782,8 +861,6 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
                     failure = card to outcome.message
                     // A refused or failed change may mean the backend is gone: refresh the connection state.
                     CosmeticsSync.scheduleMe(0)
-                } else if (id == null && selectedId == card) {
-                    selectedId = null
                 }
             }
         }
@@ -799,6 +876,32 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
             return true
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+    }
+
+    override fun mouseClicked(click: net.minecraft.client.input.MouseButtonEvent, doubleClick: Boolean): Boolean {
+        pressDouble = doubleClick
+        pressButton = click.button()
+        dragX = click.x()
+        dragY = click.y()
+        return super.mouseClicked(click, doubleClick)
+    }
+
+    // Deltas from the pointer's own positions (the ones clicks use), so a drag turns by what the cursor visibly moved.
+    // Like a grabbed object: dragging right moves the side facing the viewer to the right, dragging down shows more of
+    // the top.
+    override fun mouseDragged(click: net.minecraft.client.input.MouseButtonEvent, dx: Double, dy: Double): Boolean {
+        if (!turning) return super.mouseDragged(click, dx, dy)
+        val sc = SoulUi.factor()
+        yaw -= ((click.x() - dragX) / sc).toFloat() * DEG_PER_PX
+        tilt = (tilt + ((click.y() - dragY) / sc).toFloat() * TILT_PER_PX).coerceIn(TILT_MIN, TILT_MAX)
+        dragX = click.x()
+        dragY = click.y()
+        return true
+    }
+
+    override fun mouseReleased(click: net.minecraft.client.input.MouseButtonEvent): Boolean {
+        turning = false
+        return super.mouseReleased(click)
     }
 
     /** Every click blurs the search field; a click on the field itself focuses it again through its region. */

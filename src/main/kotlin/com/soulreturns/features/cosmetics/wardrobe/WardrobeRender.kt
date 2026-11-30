@@ -21,7 +21,6 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.joml.Quaternionf
 import org.joml.Vector3f
-import kotlin.math.atan
 
 /**
  * The wardrobe's live samples, drawn with the real renderers: the own player model through vanilla's entity-in-GUI
@@ -35,12 +34,13 @@ internal object WardrobeRender {
 
     /**
      * [entity] in the GUI box [x0]..[x1] × [y0]..[y1] (GUI px), [scale] GUI px per block, feet [feetY] GUI px below the
-     * box top, turned toward the pointer ([mouseX], [mouseY], GUI px) like the inventory's player. [companion] replaces
-     * whatever the world renderer would give it (null = none), so the preview shows the previewed loadout.
+     * box top, standing still and turned [yaw] degrees from facing the viewer (a turntable: the body turns, the head
+     * keeps looking straight ahead), seen [tilt] degrees from above. [companion] replaces whatever the world renderer
+     * would give it (null = none), so the preview shows the previewed loadout; it turns with the body.
      */
-    fun player(
+    fun figure(
         g: GuiGraphicsExtractor, entity: LivingEntity, x0: Int, y0: Int, x1: Int, y1: Int,
-        scale: Float, feetY: Float, mouseX: Float, mouseY: Float, companion: HeadChainSpec?,
+        scale: Float, feetY: Float, yaw: Float, tilt: Float, companion: HeadChainSpec?,
     ) {
         val renderer = Minecraft.getInstance().entityRenderDispatcher.getRenderer(entity)
         val state = renderer.createRenderState(entity, 1f)
@@ -51,15 +51,14 @@ internal object WardrobeRender {
         state.scoreText = null
         state.isInvisible = false
         state.setData(HeadChainCompanion.KEY, companion)
-        val yaw = atan(((x0 + x1) / 2f - mouseX) / 40f)
-        val pitch = atan(((y0 + y1) / 2f - mouseY) / 40f)
         val rotation = Quaternionf().rotateZ(Math.PI.toFloat())
-        val camera = Quaternionf().rotateX(pitch * 20f * DEG)
+        val camera = Quaternionf().rotateX(-tilt * DEG)
         rotation.mul(camera)
         if (state is LivingEntityRenderState) {
-            state.bodyRot = 180f + yaw * 20f
-            state.yRot = yaw * 20f
-            state.xRot = -pitch * 20f
+            // Positive yaw turns the face toward the viewer's left.
+            state.bodyRot = 180f + yaw
+            state.yRot = 0f
+            state.xRot = 0f
             state.boundingBoxWidth /= state.scale
             state.boundingBoxHeight /= state.scale
             state.scale = 1f

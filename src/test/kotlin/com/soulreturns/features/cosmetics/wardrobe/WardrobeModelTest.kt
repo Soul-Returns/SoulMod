@@ -92,4 +92,21 @@ class WardrobeModelTest {
         assertTrue(WardrobeModel.previewing(worn, molten))
         assertTrue(WardrobeModel.previewing(worn, dev))
     }
+
+    @Test
+    fun `an equip press ends the preview and shows the item asked for, in any slot`() {
+        val byId = catalog.associateBy { it.id }
+        val worn = mapOf("name_effect" to "glint_ender", "badge" to "badge_dev")
+        // Ruby is previewed; then Equip is pressed on a badge (another slot): the screen drops its selection, so the
+        // look is the worn loadout plus the request in flight, and nothing is previewed any more.
+        val friend = c("badge_friend", "badge", "Friend")
+        val resolve = { id: String -> if (id == friend.id) friend else byId[id] }
+        val during = WardrobeModel.wornWithPending(worn, mapOf("badge" to "badge_friend"))
+        assertEquals(mapOf("name_effect" to ender, "badge" to friend), WardrobeModel.look(during, null, true, resolve))
+        assertFalse(WardrobeModel.previewing(during, null))
+        // An Unequip in flight already shows the slot empty.
+        assertEquals(mapOf("name_effect" to ender), WardrobeModel.look(WardrobeModel.wornWithPending(worn, mapOf("badge" to null)), null, true, resolve))
+        // Once the backend answered there is nothing pending: exactly what is worn.
+        assertEquals(worn, WardrobeModel.wornWithPending(worn, emptyMap()))
+    }
 }
