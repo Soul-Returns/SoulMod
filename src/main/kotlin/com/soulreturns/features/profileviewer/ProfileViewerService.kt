@@ -10,6 +10,7 @@ import com.soulreturns.data.hypixel.SkyblockProfiles
 import com.soulreturns.data.hypixel.calc.LevelCalculator
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.platform.http.BackendResult
+import com.soulreturns.platform.http.Limiter
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.MojangUuid
 import com.soulreturns.util.SoulLogger
@@ -173,8 +174,13 @@ object ProfileViewerService {
             HypixelProfileClient.HYPIXEL_REFUSED -> "§cHypixel refused the lookup: §7${failure.message}"
             429 -> {
                 val seconds = failure.retryAfter?.seconds
-                "§cToo many profile lookups — try again in §f${seconds ?: 60}s§c." +
-                    " §8(Hypixel allows 30 per minute; repeats within a minute are served from cache.)"
+                if (failure.limiter == Limiter.HYPIXEL) {
+                    "§cHypixel is limiting lookups right now." +
+                        " §7Soul's server can look players up again in §f${seconds ?: ProfileLookupFailure.HYPIXEL_RETRY_S}s§7."
+                } else {
+                    "§cToo many profile lookups — try again in §f${seconds ?: 60}s§c." +
+                        " §8(Soul's server allows 30 lookups a minute; repeats within a minute are served from cache.)"
+                }
             }
             401, 403 -> "§cThe backend rejected the lookup (${failure.status}). §8Are you logged in?"
             BackendResult.Failure.NO_AUTH -> "§cNot authenticated with the Soul backend yet — try again in a moment."
@@ -196,6 +202,7 @@ object ProfileViewerService {
             kind,
             identity,
             failure.retryAfter?.seconds,
+            if (failure.status == 429) failure.limiter else null,
         )
     }
 
@@ -212,9 +219,10 @@ object ProfileViewerService {
         kind: String = ProfileLookupFailure.OTHER,
         identity: PlayerIdentity? = null,
         retryAfterSeconds: Long? = null,
+        limiter: Limiter? = null,
     ): Boolean {
         soulChat(chatLine)
-        presentFailure(ProfileLookupFailure(name, headline, detail, kind, identity, retryAfterSeconds))
+        presentFailure(ProfileLookupFailure(name, headline, detail, kind, identity, retryAfterSeconds, limiter))
         return false
     }
 
@@ -322,6 +330,8 @@ object ProfileViewerService {
  * @property kind one of the constants below, so a screen picks its state without parsing text.
  * @property identity the resolved account when the failure happened after resolving.
  * @property retryAfterSeconds the backend's `Retry-After` for [RATE_LIMITED].
+ * @property limiter who is limiting for [RATE_LIMITED]: Soul's server ([Limiter.TOKEN], also the answer of
+ *   a backend that does not say) or Hypixel ([Limiter.HYPIXEL]); only the wording differs.
  */
 data class ProfileLookupFailure(
     val name: String,
@@ -330,12 +340,16 @@ data class ProfileLookupFailure(
     val kind: String = OTHER,
     val identity: PlayerIdentity? = null,
     val retryAfterSeconds: Long? = null,
+    val limiter: Limiter? = null,
 ) {
     companion object {
         const val INVALID_NAME = "invalid-name"
         const val NOT_FOUND = "not-found"
         const val NO_PROFILES = "no-profiles"
         const val RATE_LIMITED = "rate-limited"
+
+        /** Wait assumed when Hypixel limits Soul's server and no `Retry-After` came with it (the backend's own default). */
+        const val HYPIXEL_RETRY_S = 300L
 
         /** Soul's server could not be reached (or it could not reach Mojang): transport, timeout, no auth. */
         const val OFFLINE = "offline"

@@ -3,6 +3,7 @@ package com.soulreturns.features.profileviewer.gui
 import com.soulreturns.data.hypixel.SoulStatsAnswer
 import com.soulreturns.data.hypixel.SoulStatsClient
 import com.soulreturns.features.profileviewer.ProfileLookupFailure
+import com.soulreturns.platform.http.Limiter
 
 /**
  * Which state the viewer shows, decided from plain inputs so `ProfileViewerStateTest` covers every
@@ -14,6 +15,35 @@ object ProfileViewerState {
 
     /** When a 429 carries no `Retry-After`. */
     const val DEFAULT_RETRY_S = 60L
+
+    /** Seconds to wait after [f] (a rate limit): its `Retry-After`, else the default for whoever is limiting. */
+    fun retrySeconds(f: ProfileLookupFailure): Long =
+        f.retryAfterSeconds ?: if (f.limiter == Limiter.HYPIXEL) ProfileLookupFailure.HYPIXEL_RETRY_S else DEFAULT_RETRY_S
+
+    // Rate-limit wording. The shell (body, banner, status) is the same for both limits; only the reason differs.
+    // [hypixel]: Hypixel is limiting Soul's server, else Soul's own per-player limit. [left]: seconds left, 0 = over.
+
+    fun limitStatus(hypixel: Boolean, left: Long): String = if (hypixel) "Hypixel limit: wait $left s" else "Wait $left s"
+
+    fun limitStatusTip(hypixel: Boolean): String =
+        if (hypixel) "Hypixel is limiting Soul's server right now. Lookups work again later." else "Soul's server limits lookups to 30 a minute."
+
+    /** Banner over a kept profile; [ago] reads like "2 min ago". */
+    fun limitBanner(hypixel: Boolean, left: Long, ago: String): String =
+        if (hypixel) "§lHypixel is limiting lookups right now.§r Lookups work again in $left s. This is what was loaded $ago."
+        else "§lToo many lookups right now.§r You can look up the next player in $left s. This is what was loaded $ago."
+
+    fun limitTitle(hypixel: Boolean, left: Long): String = when {
+        !hypixel -> "Too many lookups right now"
+        left > 0 -> "Hypixel is limiting lookups right now"
+        else -> "Lookups should work again"
+    }
+
+    fun limitText(hypixel: Boolean, name: String, left: Long): String = when {
+        left <= 0 -> "You can look up $name again now."
+        hypixel -> "Hypixel has paused Soul's server for a while. Try again in $left s."
+        else -> "Soul's server limits lookups to 30 a minute. You can look up $name in $left s."
+    }
 
     // Bodies.
     const val BODY_RESOLVING = "resolving"

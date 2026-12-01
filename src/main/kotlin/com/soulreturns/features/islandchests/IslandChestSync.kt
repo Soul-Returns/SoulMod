@@ -3,6 +3,7 @@ package com.soulreturns.features.islandchests
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.platform.http.BackendClient
 import com.soulreturns.platform.http.BackendResult
+import com.soulreturns.platform.http.Limiter
 import com.soulreturns.util.MojangUuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -156,12 +157,22 @@ internal object IslandChestGates {
         else IslandChestSyncContext(readable.account, readable.profile)
 }
 
-/** When to run; survives unresolved gaps (server hops) and resets only for another identity. */
+/**
+ * When to run; survives unresolved gaps (server hops) and resets only for another identity.
+ *
+ * **Backoff.** A failed run (offline, limited, refused) blocks every further run until `blockedUntil`,
+ * and [request] does not lift that: a chest closed, a realtime invalidation or a settings toggle only
+ * marks the schedule requested, and the run happens when the block ends. So the wait is bounded by
+ * [MAX_BACKOFF_MS] and never extended by requests: a user action is served at the end of the window,
+ * never starved. The window is the larger of the server's `Retry-After` and 30 s doubling per
+ * consecutive failure, at most 10 minutes; the first success clears it, and so does another identity.
+ */
 internal class IslandChestSyncSchedule {
     private var identity: IslandChestSyncContext? = null
     private var requested = true
     private var nextAttempt = 0L
-    private var rateLimitedUntil = 0L
+    private var blockedUntil = 0L
+    private var failures = 0
 
     /** True if [current] replaces another identity, whose scheduling and staged pages no longer apply. */
     fun resolve(current: IslandChestSyncContext): Boolean {
@@ -169,18 +180,58 @@ internal class IslandChestSyncSchedule {
         identity = current
         requested = true
         nextAttempt = 0
-        rateLimitedUntil = 0
+        blockedUntil = 0
+        failures = 0
         return true
     }
 
     fun request() { requested = true }
-    fun due(now: Long): Boolean = now >= rateLimitedUntil && (requested || now >= nextAttempt)
+    fun due(now: Long): Boolean = now >= blockedUntil && (requested || now >= nextAttempt)
     fun started() { requested = false }
 
-    fun finished(at: Long, delay: Long, rateLimited: Boolean) {
+    /** A run that reached its conclusion without a failure: the next periodic run is [delay] away. */
+    fun succeeded(at: Long, delay: Long) {
+        failures = 0
+        blockedUntil = 0
         nextAttempt = at + delay
-        if (rateLimited) rateLimitedUntil = nextAttempt
     }
+
+    /**
+     * A failed run. [minDelay] is what the failure kind asks for by itself, [retryAfter] the server's
+     * `Retry-After` (ms) when it sent one. Returns the wait applied.
+     */
+    fun failed(at: Long, minDelay: Long, retryAfter: Long?): Long {
+        failures++
+        val growth = BASE_BACKOFF_MS shl minOf(failures - 1, 5)
+        val wait = maxOf(minDelay, growth, retryAfter ?: 0L).coerceAtMost(MAX_BACKOFF_MS)
+        nextAttempt = at + wait
+        blockedUntil = nextAttempt
+        return wait
+    }
+
+    companion object {
+        /** The healthy cadence; a failing sync never polls faster than this. */
+        const val BASE_BACKOFF_MS = 30_000L
+        const val MAX_BACKOFF_MS = 10 * 60_000L
+    }
+}
+
+/**
+ * What one sync run concluded. [state] null: interrupted, nothing concluded. [failed] feeds the
+ * schedule's backoff; [retryAfter] (ms) is the server's `Retry-After` when it sent one.
+ */
+internal data class Outcome(val state: String?, val delay: Long = 30_000, val failed: Boolean = false, val retryAfter: Long? = null)
+
+/** The outcome of a failed request; [hypixel]: Hypixel is limiting the backend (`X-Soul-Limit`), whatever the status. */
+internal fun failureOutcome(status: Int, retryAfter: Long?, hypixel: Boolean): Outcome {
+    // Hypixel limiting the backend reads like the backend's own limit: sync is paused, not offline.
+    if (status == 429 || hypixel) return Outcome("rate-limited", if (retryAfter == null) 60_000 else 0, true, retryAfter)
+    if (status == 401 || status == 403) return Outcome("forbidden", 60_000, true)
+    if (status == 409) return Outcome("conflict")
+    if (status == 426) return Outcome("update-required", 60_000, true)
+    if (status == 422) return Outcome("quota", 60_000)
+    if (status == 400 || status == 413) return Outcome("error", 60_000, true)
+    return Outcome("offline", 30_000, true, retryAfter)
 }
 
 internal class IslandChestSync(
@@ -228,7 +279,7 @@ internal class IslandChestSync(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                Outcome("offline")
+                Outcome("offline", failed = true)
             }
             Minecraft.getInstance().execute {
                 if (serial != runId) return@execute
@@ -239,7 +290,8 @@ internal class IslandChestSync(
                     schedule.request()
                     return@execute
                 }
-                schedule.finished(System.currentTimeMillis(), outcome.delay, outcome.rateLimited)
+                val at = System.currentTimeMillis()
+                if (outcome.failed) schedule.failed(at, outcome.delay, outcome.retryAfter) else schedule.succeeded(at, outcome.delay)
                 status(state)
                 changed()
             }
@@ -256,8 +308,6 @@ internal class IslandChestSync(
         schedule.request()
     }
 
-    /** [state] null: interrupted, nothing concluded. */
-    private data class Outcome(val state: String?, val delay: Long = 30_000, val rateLimited: Boolean = false)
     private val interrupted = Outcome(null)
 
     private fun stillCurrent(c: IslandChestSyncContext): Boolean = context() == c
@@ -294,7 +344,7 @@ internal class IslandChestSync(
             }
             if (!download.accept(fetched.value)) {
                 staged = null
-                return Outcome("error")
+                return Outcome("error", failed = true)
             }
             if (download.complete) break
             query = cursorQuery(download.nextCursor!!)
@@ -319,8 +369,8 @@ internal class IslandChestSync(
             val posted = BackendClient.post(endpoint, payload, ChestWireObservation.serializer(), "island-chests-observe")
             if (!stillCurrent(c)) return interrupted
             if (posted is BackendResult.Ok) {
-                val ack = try { chestWireJson.decodeFromJsonElement(ChestWireAck.serializer(), posted.value) } catch (_: Exception) { return Outcome("error") }
-                if (ack.schemaVersion != 1 || MojangUuid.undashedOrNull(ack.profileUuid) != c.profile || ack.observationId != observation.observationId || ack.key != observation.chest.key || ack.revision <= observation.baseRevision) return Outcome("error")
+                val ack = try { chestWireJson.decodeFromJsonElement(ChestWireAck.serializer(), posted.value) } catch (_: Exception) { return Outcome("error", failed = true) }
+                if (ack.schemaVersion != 1 || MojangUuid.undashedOrNull(ack.profileUuid) != c.profile || ack.observationId != observation.observationId || ack.key != observation.chest.key || ack.revision <= observation.baseRevision) return Outcome("error", failed = true)
                 apply(store, c) { it.acknowledge(observation, ack.revision) }
             } else {
                 val error = posted as BackendResult.Failure
@@ -342,13 +392,5 @@ internal class IslandChestSync(
 
     private fun cursorQuery(cursor: String) = "?format=2&cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8)
     private fun refreshOnClient() = Minecraft.getInstance().execute { refresh() }
-    private fun failure(error: BackendResult.Failure): Outcome {
-        if (error.status == 429) return Outcome("rate-limited", maxOf(1_000, error.retryAfter?.toMillis() ?: 60_000), true)
-        if (error.status == 401 || error.status == 403) return Outcome("forbidden", 60_000)
-        if (error.status == 409) return Outcome("conflict")
-        if (error.status == 426) return Outcome("update-required", 60_000)
-        if (error.status == 422) return Outcome("quota", 60_000)
-        if (error.status == 400 || error.status == 413) return Outcome("error", 60_000)
-        return Outcome("offline", 30_000)
-    }
+    private fun failure(error: BackendResult.Failure): Outcome = failureOutcome(error.status, error.retryAfter?.toMillis(), error.limiter == Limiter.HYPIXEL)
 }

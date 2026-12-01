@@ -256,7 +256,7 @@ class IslandChestSyncTest {
         assertTrue(schedule.resolve(first))
         assertTrue(schedule.due(1_000))
         schedule.started()
-        schedule.finished(1_000, 30_000, rateLimited = false)
+        schedule.succeeded(1_000, 30_000)
         assertFalse(schedule.due(2_000))
         // Unresolved gap, then the same account + profile on the next server: no fresh download per hop.
         val afterHop = IslandChestGates.sync(ChestObservationContext(account, profile, 5), true, null)!!
@@ -265,13 +265,91 @@ class IslandChestSyncTest {
         assertTrue(schedule.due(31_000), "The periodic refresh still runs.")
         // An invalidation (or a run interrupted by the hop) refreshes once, inside the read limiter's window.
         schedule.started()
-        schedule.finished(31_000, 60_000, rateLimited = true)
+        schedule.failed(31_000, 60_000, null)
         schedule.request()
         assertFalse(schedule.due(40_000))
         assertTrue(schedule.due(91_000))
         val other = IslandChestGates.sync(ChestObservationContext(account, "00000000000040008000000000000009", 6), true, null)!!
         assertTrue(schedule.resolve(other))
         assertTrue(schedule.due(40_000), "Another profile does not inherit this profile's schedule.")
+    }
+
+    private fun scheduleFor(profileId: String = profile): IslandChestSyncSchedule =
+        IslandChestSyncSchedule().also { it.resolve(IslandChestSyncContext(account, profileId)); it.started() }
+
+    @Test
+    fun consecutiveFailuresBackOffFromTheHealthyCadenceUpToTenMinutes() {
+        val schedule = scheduleFor()
+        var now = 0L
+        val waits = (1..8).map {
+            val wait = schedule.failed(now, 30_000, null)
+            assertFalse(schedule.due(now + wait - 1), "Blocked for the whole window")
+            assertTrue(schedule.due(now + wait))
+            now += wait
+            schedule.started()
+            wait
+        }
+        assertEquals(listOf(30_000L, 60_000L, 120_000L, 240_000L, 480_000L, 600_000L, 600_000L, 600_000L), waits)
+    }
+
+    @Test
+    fun requestsDuringABackoffWaitForItsEndInsteadOfBypassingIt() {
+        val schedule = scheduleFor()
+        schedule.failed(1_000, 30_000, null)
+        // A closed chest, a realtime invalidation or a settings toggle: all just request().
+        schedule.request()
+        schedule.request()
+        assertFalse(schedule.due(20_000))
+        assertTrue(schedule.due(31_000), "The request is served the moment the window ends, never starved")
+        schedule.started()
+        schedule.succeeded(31_500, 30_000)
+        assertFalse(schedule.due(31_501), "One run per request")
+    }
+
+    @Test
+    fun retryAfterIsHonoredButNeverFasterThanHealthyOrSlowerThanTenMinutes() {
+        assertEquals(300_000L, scheduleFor().failed(0, 30_000, 300_000))
+        assertEquals(30_000L, scheduleFor().failed(0, 30_000, 5_000), "A short Retry-After still waits the healthy cadence")
+        assertEquals(600_000L, scheduleFor().failed(0, 30_000, 3_600_000), "A huge one is capped")
+        val schedule = scheduleFor()
+        val waits = (1..5).map { schedule.failed(0, 30_000, 300_000).also { schedule.started() } }
+        assertEquals(listOf(300_000L, 300_000L, 300_000L, 300_000L, 480_000L), waits, "A constant Retry-After holds until the doubling outgrows it")
+    }
+
+    @Test
+    fun successAndAnotherIdentityResetTheBackoff() {
+        val schedule = scheduleFor()
+        schedule.failed(0, 30_000, null)
+        schedule.started()
+        schedule.failed(30_000, 30_000, null)
+        schedule.started()
+        schedule.succeeded(90_000, 30_000)
+        assertFalse(schedule.due(100_000), "Healthy cadence again")
+        assertTrue(schedule.due(120_000))
+        schedule.started()
+        assertEquals(30_000L, schedule.failed(120_000, 30_000, null), "The streak starts over after a success")
+        schedule.started()
+        schedule.failed(150_000, 30_000, null)
+        assertTrue(schedule.resolve(IslandChestSyncContext(account, "00000000000040008000000000000009")))
+        assertTrue(schedule.due(150_001), "Another profile does not wait for this one's block")
+        schedule.started()
+        assertEquals(30_000L, schedule.failed(150_001, 30_000, null))
+    }
+
+    @Test
+    fun failureOutcomesCarryTheBackoffInputs() {
+        // The backend's 503 membership_unavailable with Retry-After while Hypixel is limiting: paused, not offline.
+        val hypixel = failureOutcome(503, 300_000, hypixel = true)
+        assertEquals("rate-limited", hypixel.state)
+        assertTrue(hypixel.failed)
+        assertEquals(300_000L, hypixel.retryAfter)
+        val plain503 = failureOutcome(503, 60_000, hypixel = false)
+        assertEquals("offline", plain503.state)
+        assertEquals(60_000L, plain503.retryAfter)
+        assertEquals(60_000L, failureOutcome(429, null, hypixel = false).delay, "A 429 without Retry-After waits a minute")
+        assertEquals(0L, failureOutcome(429, 20_000, hypixel = false).delay)
+        assertFalse(failureOutcome(409, null, hypixel = false).failed, "A conflict is protocol, not an outage")
+        assertTrue(failureOutcome(-1, null, hypixel = false).failed)
     }
 
     @Test

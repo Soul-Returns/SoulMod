@@ -43,9 +43,10 @@ sealed interface BackendResult<out T> {
      *   produced one: [TRANSPORT] (connect/read failure), [TIMEOUT], [NO_AUTH] (no bearer could be
      *   obtained), [MALFORMED] (2xx whose body did not deserialize), [ALPHA_BLOCKED] (refused before
      *   sending: the connection is on the Hypixel Alpha network, see [AlphaGate]).
-     * @property retryAfter honoured `Retry-After` on a 429, else null.
+     * @property retryAfter the response's `Retry-After` (a 429, or a 503 that asks for a pause), else null.
+     * @property limiter who is limiting, see [Limiter]; null when the failure is not a limit.
      */
-    data class Failure(val status: Int, val message: String, val retryAfter: Duration? = null) :
+    data class Failure(val status: Int, val message: String, val retryAfter: Duration? = null, val limiter: Limiter? = null) :
         BackendResult<Nothing> {
         companion object {
             const val TRANSPORT = -1
@@ -53,6 +54,29 @@ sealed interface BackendResult<out T> {
             const val NO_AUTH = -3
             const val MALFORMED = -4
             const val ALPHA_BLOCKED = -5
+        }
+    }
+}
+
+/**
+ * Who refused a request because of a limit, from the backend's `X-Soul-Limit` header.
+ * [TOKEN]: the backend's own per-token limiter. [HYPIXEL]: Hypixel answered 429 (its rate limit or
+ * a daily key throttle), so the backend cannot read profiles for everyone until it resets.
+ * Compare with `==`, never `when`.
+ */
+enum class Limiter {
+    TOKEN,
+    HYPIXEL,
+    ;
+
+    companion object {
+        /**
+         * `hypixel` on any failure names Hypixel (a 503 can carry it too); a 429 without the header
+         * (an older backend) or with `token` is [TOKEN]; anything else is not a limit.
+         */
+        fun of(status: Int, header: String?): Limiter? {
+            if (header != null && header.trim().equals("hypixel", ignoreCase = true)) return HYPIXEL
+            return if (status == 429) TOKEN else null
         }
     }
 }
@@ -76,9 +100,11 @@ fun <T> BackendResult<T>.valueOrNull(): T? = if (this is BackendResult.Ok) value
  *
  * ### Retries
  * - `429` — honour `Retry-After`; the endpoint is put on cooldown and further calls fail fast
- *   without touching the network until it expires. Never retried inside the window.
+ *   without touching the network until it expires. Never retried inside the window. The failure's
+ *   [Limiter] says whether the backend or Hypixel is limiting (`X-Soul-Limit`).
  * - `5xx` / transport error — one retry after 500 ms ± jitter, **GET only** (a failed POST may
- *   still have been applied server-side).
+ *   still have been applied server-side). Not for a 5xx that asks for a pause (`Retry-After`) or
+ *   names Hypixel as the limit: an immediate retry only doubles the load on a struggling upstream.
  * - `401` — clear the bearer, force **one** re-auth, retry once. Never more: `/authenticate` allows
  *   only 5 successful auths per uuid per hour, and [BackendAuth]'s own cooldowns are what keep a
  *   failing session from burning that budget. Do not add a second forced refresh here.
@@ -129,6 +155,9 @@ object BackendClient {
 
     /** endpoint → the instant its rate-limit window ends. */
     private val cooldowns = ConcurrentHashMap<String, Instant>()
+
+    /** endpoint → who set that cooldown, so a fast-failed call still says which limit it is. */
+    private val cooldownLimiters = ConcurrentHashMap<String, Limiter>()
 
     /** endpoint → the last failure seen on it, for `/soul dev backend`. */
     private val lastErrors = ConcurrentHashMap<String, String>()
@@ -284,9 +313,10 @@ object BackendClient {
         cooldowns[path]?.let { until ->
             val remaining = Duration.between(Instant.now(), until)
             if (!remaining.isNegative && !remaining.isZero) {
-                return BackendResult.Failure(429, "rate limited — ${remaining.seconds}s remaining", remaining)
+                return BackendResult.Failure(429, "rate limited — ${remaining.seconds}s remaining", remaining, cooldownLimiters[path] ?: Limiter.TOKEN)
             }
             cooldowns.remove(path)
+            cooldownLimiters.remove(path)
         }
         return withTimeoutOrNull(timeoutMs) {
             withContext(Dispatchers.IO) {
@@ -299,6 +329,7 @@ object BackendClient {
                     if (result.status == 429) {
                         val seconds = result.retryAfter?.seconds?.takeIf { it > 0 } ?: DEFAULT_RATE_LIMIT_COOLDOWN
                         cooldowns[path] = Instant.now().plusSeconds(seconds)
+                        cooldownLimiters[path] = result.limiter ?: Limiter.TOKEN
                     }
                     fail(path, result.message)
                 }
@@ -325,7 +356,8 @@ object BackendClient {
             if (status !in 200..299) {
                 val snippet = input.readNBytes(160).toString(Charsets.UTF_8).replace('\n', ' ').trim()
                 val retryAfter = response.headers().firstValue("Retry-After").orElse(null)?.trim()?.toLongOrNull()?.let { Duration.ofSeconds(it) }
-                return BackendResult.Failure(status, "HTTP $status" + if (snippet.isEmpty()) "" else " — $snippet", retryAfter)
+                val limiter = Limiter.of(status, response.headers().firstValue("X-Soul-Limit").orElse(null))
+                return BackendResult.Failure(status, "HTTP $status" + if (snippet.isEmpty()) "" else " — $snippet", retryAfter, limiter)
             }
             val total = response.headers().firstValueAsLong("Content-Length").orElse(-1L)
             if (total > maxBytes) return BackendResult.Failure(BackendResult.Failure.MALFORMED, "body of $total bytes exceeds $maxBytes")
@@ -380,6 +412,7 @@ object BackendClient {
     fun reset() {
         cache.clear()
         cooldowns.clear()
+        cooldownLimiters.clear()
         lastErrors.clear()
     }
 
@@ -396,6 +429,7 @@ object BackendClient {
         val retryAfter: Duration?,
         val transportError: String? = null,
         val bearer: String? = null,
+        val limiter: Limiter? = null,
     ) {
         fun expiresAt(): Instant {
             val ms = expireInMs ?: return Instant.EPOCH
@@ -436,9 +470,10 @@ object BackendClient {
         cooldowns[path]?.let { until ->
             val remaining = Duration.between(Instant.now(), until)
             if (!remaining.isNegative && !remaining.isZero) {
-                return Raw(429, "", null, remaining, "rate limited — ${remaining.seconds}s remaining")
+                return Raw(429, "", null, remaining, "rate limited — ${remaining.seconds}s remaining", limiter = cooldownLimiters[path] ?: Limiter.TOKEN)
             }
             cooldowns.remove(path)
+            cooldownLimiters.remove(path)
         }
 
         var attempt = send(method, path, body, intent, authenticated, rejectedBearer = null)
@@ -447,7 +482,9 @@ object BackendClient {
         if (attempt.status == 401 && authenticated && attempt.bearer != null) {
             logger.debug("$path returned 401 — forcing one re-auth")
             attempt = send(method, path, body, intent, authenticated, rejectedBearer = attempt.bearer)
-        } else if (method == "GET" && (attempt.status >= 500 || attempt.status == BackendResult.Failure.TRANSPORT)) {
+        } else if (method == "GET" && attempt.limiter != Limiter.HYPIXEL && attempt.retryAfter == null &&
+            (attempt.status >= 500 || attempt.status == BackendResult.Failure.TRANSPORT)
+        ) {
             // Only GET is retried on a server/transport failure. A POST that failed at the transport
             // may still have been applied, and this layer cannot know whether the endpoint is
             // idempotent — re-sending it is the caller's decision, not ours. (The 401 path above is
@@ -459,7 +496,8 @@ object BackendClient {
         if (attempt.status == 429) {
             val seconds = attempt.retryAfter?.seconds?.takeIf { it > 0 } ?: DEFAULT_RATE_LIMIT_COOLDOWN
             cooldowns[path] = Instant.now().plusSeconds(seconds)
-            logger.warn("$path rate limited — backing off ${seconds}s")
+            cooldownLimiters[path] = attempt.limiter ?: Limiter.TOKEN
+            logger.warn("$path rate limited (${if (attempt.limiter == Limiter.HYPIXEL) "by Hypixel" else "by Soul's server"}) — backing off ${seconds}s")
         }
         return attempt
     }
@@ -495,6 +533,7 @@ object BackendClient {
                 expireInMs = longHeader(response, "X-Backend-Expire-In"),
                 retryAfter = longHeader(response, "Retry-After")?.let { Duration.ofSeconds(it) },
                 bearer = bearer,
+                limiter = Limiter.of(response.statusCode(), response.headers().firstValue("X-Soul-Limit").orElse(null)),
             )
         } catch (t: Throwable) {
             Raw(
@@ -528,7 +567,7 @@ object BackendClient {
     private fun failure(path: String, raw: Raw): BackendResult.Failure {
         val message = raw.failureMessage()
         fail(path, message)
-        return BackendResult.Failure(raw.status, message, raw.retryAfter)
+        return BackendResult.Failure(raw.status, message, raw.retryAfter, raw.limiter)
     }
 
     private fun fail(path: String, message: String) {

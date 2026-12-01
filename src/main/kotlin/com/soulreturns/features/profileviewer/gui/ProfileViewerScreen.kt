@@ -181,6 +181,9 @@ class ProfileViewerScreen private constructor(
     private var isSelfView = false
     private var loadedAt = 0L
     private var retryUntil = 0L
+
+    /** The wait in [retryUntil] is Hypixel limiting Soul's server, not Soul's own lookup limit: wording only. */
+    private var retryHypixel = false
     private var soulAnswer: SoulStatsAnswer? = null
     private var playerCaps: PlayerSkillCaps? = null
     private var capsLoaded = false
@@ -267,7 +270,10 @@ class ProfileViewerScreen private constructor(
         if (f.kind == ProfileLookupFailure.NOT_FOUND || f.kind == ProfileLookupFailure.INVALID_NAME) lookupName = f.name
         f.identity?.let { resolved = it }
         val now = System.currentTimeMillis()
-        if (f.kind == ProfileLookupFailure.RATE_LIMITED) retryUntil = now + (f.retryAfterSeconds ?: St.DEFAULT_RETRY_S) * 1000
+        if (f.kind == ProfileLookupFailure.RATE_LIMITED) {
+            retryUntil = now + St.retrySeconds(f) * 1000
+            retryHypixel = f.limiter == Limiter.HYPIXEL
+        }
         if (f.kind == ProfileLookupFailure.NO_PROFILES) loadedAt = now
         val fallback = f.kind == ProfileLookupFailure.RATE_LIMITED || f.kind == ProfileLookupFailure.OFFLINE
         if (fallback && view?.identity?.name?.equals(f.name, ignoreCase = true) == true) return
@@ -575,7 +581,7 @@ class ProfileViewerScreen private constructor(
         St.STATUS_LOADING -> "Loading…"
         St.STATUS_FRESH -> "Updated ${Format.ago(now - loadedAt)}"
         St.STATUS_STALE -> "Loaded ${Format.ago(now - loadedAt)}"
-        St.STATUS_RATE_LIMITED -> "Wait ${max(1L, (retryUntil - now + 999) / 1000)} s"
+        St.STATUS_RATE_LIMITED -> St.limitStatus(retryHypixel, max(1L, (retryUntil - now + 999) / 1000))
         St.STATUS_OFFLINE -> "Offline"
         else -> ""
     }
@@ -599,7 +605,7 @@ class ProfileViewerScreen private constructor(
         val tip = when (shell.status) {
             St.STATUS_FRESH -> "Loaded from Hypixel ${Format.ago(now - loadedAt)}. Press R to refresh."
             St.STATUS_STALE -> "This data is from earlier. Refresh to load it again."
-            St.STATUS_RATE_LIMITED -> "Soul's server limits lookups to 30 a minute."
+            St.STATUS_RATE_LIMITED -> St.limitStatusTip(retryHypixel)
             St.STATUS_OFFLINE -> "Can't reach Soul's server. Showing data from ${Format.ago(now - loadedAt)}."
             else -> null
         }
@@ -792,7 +798,7 @@ class ProfileViewerScreen private constructor(
         var button: String? = null
         if (shell.banner == St.BANNER_RATE_LIMITED) {
             bg = 0xFF2A2214.toInt(); edge = KitStyle.MAXED; icon = "pv_clock"
-            text = "§lToo many lookups right now.§r You can look up the next player in ${max(1L, (retryUntil - now + 999) / 1000)} s. This is what was loaded $ago."
+            text = St.limitBanner(retryHypixel, max(1L, (retryUntil - now + 999) / 1000), ago)
         } else if (shell.banner == St.BANNER_OFFLINE) {
             bg = 0xFF2A1616.toInt(); edge = KitStyle.ERROR; icon = "pv_offline"
             text = "§lCan't reach Soul's server.§r Showing what was loaded $ago."
@@ -882,8 +888,8 @@ class ProfileViewerScreen private constructor(
         } else if (shell.body == St.BODY_RATE_LIMITED_EMPTY) {
             icon = "pv_clock"
             val left = max(0L, (retryUntil - now + 999) / 1000)
-            title = "Too many lookups right now"
-            text = if (left > 0) "Soul's server limits lookups to 30 a minute. You can look up $name in $left s." else "You can look up $name again now."
+            title = St.limitTitle(retryHypixel, left)
+            text = St.limitText(retryHypixel, name, left)
             button = if (left > 0) null else "Try again"
         } else {
             icon = "pv_warn"

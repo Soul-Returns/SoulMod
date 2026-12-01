@@ -57,7 +57,7 @@ import java.util.UUID
  * { "name": "Slayer_Sam", "uuid": "<32 hex>", "self": false,
  *   "skin": "<textures.minecraft.net hash>" | "loading" | "none", "slim": false,
  *   "resolveMs": 400, "profilesMs": 900, "hold": false,
- *   "failure": { "kind": "not-found" | "no-profiles" | "rate-limited" | "offline" | "other", "retryAfter": 30 },
+ *   "failure": { "kind": "not-found" | "no-profiles" | "rate-limited" | "offline" | "other", "retryAfter": 30, "limiter": "hypixel" | "token" },
  *   "profiles": { …a Hypixel /skyblock/profiles body… }, "profile": "Banana",
  *   "soulStats": { "status": 200, "body": { "schemaVersion": 1, "shared": true, "namespaces": { … } } },
  *   "caps": { "schemaVersion": 2, "profiles": { "<profile id>": { "farming": 60 } } },
@@ -144,6 +144,7 @@ object SpvFixtures {
                         kind,
                         if (known) identity else null,
                         failure.num("retryAfter"),
+                        if (kind == ProfileLookupFailure.RATE_LIMITED) (if (failure.str("limiter") == "hypixel") Limiter.HYPIXEL else Limiter.TOKEN) else null,
                     ),
                 )
                 return@launch

@@ -9,6 +9,7 @@ import com.soulreturns.features.profileviewer.gui.RecentPlayers
 import com.soulreturns.features.profileviewer.gui.kit.Format
 import com.soulreturns.features.profileviewer.gui.kit.KitMeasure
 import com.soulreturns.features.profileviewer.gui.kit.Rich
+import com.soulreturns.platform.http.Limiter
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,6 +49,38 @@ class ProfileViewerStateTest {
         assertEquals(Shell(s.BODY_SECTION, s.BANNER_RATE_LIMITED, s.STATUS_RATE_LIMITED, true), shell(failure = ProfileLookupFailure.RATE_LIMITED, retryIn = 30_000))
         // The wait is over: the kept profile is just old now.
         assertEquals(Shell(s.BODY_SECTION, s.BANNER_STALE, s.STATUS_STALE, true), shell(failure = ProfileLookupFailure.RATE_LIMITED))
+    }
+
+    @Test
+    fun `a Hypixel limit uses the same shell as Soul's own limit and only the wording differs`() {
+        // The shell never sees who limits: same bodies, banners and status for both reasons.
+        assertEquals(Shell(s.BODY_RATE_LIMITED_EMPTY, s.BANNER_NONE, s.STATUS_RATE_LIMITED, false), shell(failure = ProfileLookupFailure.RATE_LIMITED, hasView = false, retryIn = 300_000))
+        assertEquals(Shell(s.BODY_SECTION, s.BANNER_RATE_LIMITED, s.STATUS_RATE_LIMITED, true), shell(failure = ProfileLookupFailure.RATE_LIMITED, retryIn = 300_000))
+        val hypixel = ProfileLookupFailure("Soul", "x", kind = ProfileLookupFailure.RATE_LIMITED, retryAfterSeconds = 120, limiter = Limiter.HYPIXEL)
+        assertEquals(120L, s.retrySeconds(hypixel))
+        assertEquals(300L, s.retrySeconds(hypixel.copy(retryAfterSeconds = null)), "Hypixel without a Retry-After waits as long as the backend's default")
+        assertEquals(60L, s.retrySeconds(hypixel.copy(retryAfterSeconds = null, limiter = Limiter.TOKEN)))
+        assertEquals(60L, s.retrySeconds(hypixel.copy(retryAfterSeconds = null, limiter = null)))
+    }
+
+    @Test
+    fun `rate limit wording names who is limiting`() {
+        // Without a profile on screen: title and text of the centered state.
+        assertEquals("Hypixel is limiting lookups right now", s.limitTitle(hypixel = true, left = 42))
+        assertEquals("Hypixel has paused Soul's server for a while. Try again in 42 s.", s.limitText(true, "Notch", 42))
+        assertEquals("Too many lookups right now", s.limitTitle(hypixel = false, left = 42))
+        assertEquals("Soul's server limits lookups to 30 a minute. You can look up Notch in 42 s.", s.limitText(false, "Notch", 42))
+        // The wait is over: both say so, and the Hypixel title stops claiming a limit.
+        assertEquals("You can look up Notch again now.", s.limitText(true, "Notch", 0))
+        assertEquals("You can look up Notch again now.", s.limitText(false, "Notch", 0))
+        assertEquals("Lookups should work again", s.limitTitle(hypixel = true, left = 0))
+        // With a profile on screen: banner keeps what was loaded and when, header status counts down.
+        assertEquals("§lHypixel is limiting lookups right now.§r Lookups work again in 42 s. This is what was loaded 3 min ago.", s.limitBanner(true, 42, "3 min ago"))
+        assertEquals("§lToo many lookups right now.§r You can look up the next player in 42 s. This is what was loaded 3 min ago.", s.limitBanner(false, 42, "3 min ago"))
+        assertEquals("Hypixel limit: wait 42 s", s.limitStatus(true, 42))
+        assertEquals("Wait 42 s", s.limitStatus(false, 42))
+        assertEquals("Hypixel is limiting Soul's server right now. Lookups work again later.", s.limitStatusTip(true))
+        assertEquals("Soul's server limits lookups to 30 a minute.", s.limitStatusTip(false))
     }
 
     @Test
