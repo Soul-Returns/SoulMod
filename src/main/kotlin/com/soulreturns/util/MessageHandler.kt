@@ -5,7 +5,9 @@ import com.soulreturns.core.events.Events
 import com.soulreturns.data.model.ActionBarMessage
 import com.soulreturns.data.model.ChatMessage
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
+import net.fabricmc.fabric.api.event.Event
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.Identifier
 import java.util.Locale
 
 /**
@@ -17,29 +19,49 @@ object MessageHandler {
     private val playerMessageHandlers = mutableListOf<(String) -> Unit>()
     private var isRegistered = false
 
+    /** Ordered before Fabric's default phase: the listener runs ahead of every default-phase listener. */
+    private val FIRST = Identifier.fromNamespaceAndPath("soul", "first")
+
+    /** The game message `ALLOW_GAME` already published; client thread only. */
+    private var taken: Component? = null
+
     /**
-     * Subscribe to BOTH the normal and `*_CANCELED` channels.
+     * Every line is published once, **as the server sent it**.
      *
-     * Other mods (SkyHanni, etc.) cancel chat by returning `false` from
-     * `ClientReceiveMessageEvents.ALLOW_*`. Once cancelled, the regular `CHAT` / `GAME` events
-     * never fire — but `CHAT_CANCELED` / `GAME_CANCELED` do. Subscribing to both means we see
-     * every message exactly once regardless of what else is installed. Fabric fires exactly one of
-     * `CHAT`/`CHAT_CANCELED` (or `GAME`/`GAME_CANCELED`) per received message, so nothing is
-     * deduplicated here: identical lines in a row are real (three equal books in one loot bundle).
+     * Game messages (all of Hypixel's chat) are read in `ALLOW_GAME`: other mods rewrite the line in
+     * `MODIFY_GAME` before `GAME` fires (SkyOcean's stylized chat prefixes turn `Guild >` into
+     * `GUILD >`, which broke every channel reader), and cancel it by returning `false` from `ALLOW_GAME`.
+     * A listener in a phase ahead of ours can cancel before we are asked; Fabric then fires
+     * `GAME_CANCELED` with the untouched message, which is taken there instead.
+     *
+     * Signed player chat has no modify step: Fabric fires exactly one of `CHAT`/`CHAT_CANCELED`.
+     * Nothing is deduplicated: identical lines in a row are real (three equal books in one loot bundle).
      */
     fun register() {
         if (isRegistered) return
 
         ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ -> receive(message) }
         ClientReceiveMessageEvents.CHAT_CANCELED.register { message, _, _, _, _ -> receive(message) }
-        ClientReceiveMessageEvents.GAME.register { message, overlay ->
-            if (overlay) Events.publish(ActionBarMessage(message.string)) else receive(message)
-        }
+        ClientReceiveMessageEvents.ALLOW_GAME.addPhaseOrdering(FIRST, Event.DEFAULT_PHASE)
+        ClientReceiveMessageEvents.ALLOW_GAME.register(
+            FIRST,
+            ClientReceiveMessageEvents.AllowGame { message, overlay ->
+                taken = message
+                game(message, overlay)
+                true
+            },
+        )
+        ClientReceiveMessageEvents.GAME.register { _, _ -> taken = null }
         ClientReceiveMessageEvents.GAME_CANCELED.register { message, overlay ->
-            if (overlay) Events.publish(ActionBarMessage(message.string)) else receive(message)
+            if (taken !== message) game(message, overlay)
+            taken = null
         }
 
         isRegistered = true
+    }
+
+    private fun game(message: Component, overlay: Boolean) {
+        if (overlay) Events.publish(ActionBarMessage(message.string)) else receive(message)
     }
 
     fun onServerMessage(handler: (String) -> Unit) {
