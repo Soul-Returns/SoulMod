@@ -6,6 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.entity.state.AvatarRenderState
 import net.minecraft.util.Util
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
@@ -26,6 +27,7 @@ object CapeLab {
 
     enum class Motion(val label: String) {
         IDLE("Idle"), WALK("Walk"), SPRINT("Sprint"), STOP("Stop"), TURN("Turn"), FALL("Fall"),
+        BACKWARD("Back"), STRAFE("Strafe"), CIRCLE("Circle"),
     }
 
     var motion = Motion.IDLE
@@ -80,12 +82,25 @@ object CapeLab {
         lastMs = now
         val t = (now - since) / 1000f
         var speed = 0f
+        var side = 0f
         var spin = 0f
         var fall = 0.0
         // A player gets up to speed in about a quarter second and stops almost at once.
         val ramp = min(1f, t / 0.25f)
         if (motion == Motion.WALK) speed = WALK * ramp
         if (motion == Motion.SPRINT) speed = SPRINT * ramp
+        if (motion == Motion.BACKWARD) speed = -WALK * ramp
+        if (motion == Motion.STRAFE) {
+            // Two seconds to the right, two to the left, facing ahead all the while.
+            val c = t % 4f
+            side = (if (c < 2f) WALK else -WALK) * min(1f, (c % 2f) / 0.25f)
+        }
+        if (motion == Motion.CIRCLE) {
+            // W, D, S, A, a second each, without turning: the case where a cape used to wrap around its wearer.
+            val c = t % 4f
+            val k = min(1f, (c % 1f) / 0.1f)
+            if (c < 1f) speed = WALK * k else if (c < 2f) side = WALK * k else if (c < 3f) speed = -WALK * k else side = -WALK * k
+        }
         if (motion == Motion.STOP) {
             val c = t % 3.2f
             speed = if (c < 1.6f) WALK * min(1f, c / 0.25f) else 0f
@@ -104,12 +119,14 @@ object CapeLab {
         }
         state.bodyRot += spin
         val yaw = Math.toRadians(state.bodyRot.toDouble())
-        fx += -sin(yaw) * speed * dt
-        fz += cos(yaw) * speed * dt
+        // Forward is the way the body faces, right is its right hand.
+        fx += (-sin(yaw) * speed - cos(yaw) * side) * dt
+        fz += (cos(yaw) * speed - sin(yaw) * side) * dt
         fy = fall
-        walkPos += speed * 4f * dt
+        val pace = abs(speed) + abs(side)
+        walkPos += pace * 4f * dt
         state.walkAnimationPos = walkPos
-        state.walkAnimationSpeed = min(1f, speed / SPRINT)
+        state.walkAnimationSpeed = min(1f, pace / SPRINT)
     }
 
     /** The tuned cloth as the backend's `cloth` object: only the keys that differ from the defaults. */

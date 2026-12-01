@@ -17,7 +17,6 @@ import net.minecraft.world.entity.player.PlayerSkin
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix3f
 import org.joml.Matrix4f
-import org.joml.Vector3f
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -65,8 +64,7 @@ object CapeCosmetic {
     private val inv = Matrix4f()
     private val rootL = Matrix4f()
     private val capeL = Matrix4f()
-    private val tmp = Matrix4f()
-    private val v = Vector3f()
+    private val bodyPose = CapeBody.Pose()
     private val env = ClothEnv()
 
     private var inWorld = false
@@ -242,45 +240,18 @@ object CapeCosmetic {
 
     /** Anchors (the shoulder line), the rest drape and, when simulating, the body's colliders, all in the feet frame. */
     private fun body(state: AvatarRenderState, w: CapeWearer, cloth: ClothParams, colliders: Boolean) {
-        // HumanoidModel's crouch: the body leans 0.5 rad forward around its top, the legs sit 4 px further back.
-        val bodyX = if (state.isCrouching) 0.5f else 0f
-        tmp.set(capeL).scale(1f / 16f).rotateX(bodyX)
-        val cols = w.sim.cols
-        for (c in 0 until cols) {
-            // The cape hangs at body z 2..3 (vanilla's cape box): its middle sheet at 2.5.
-            v.set((-5f + 10f * c / (cols - 1)) * cloth.width, 0f, 2.5f)
-            tmp.transformPosition(v)
-            w.anchors[c * 3] = v.x
-            w.anchors[c * 3 + 1] = v.y
-            w.anchors[c * 3 + 2] = v.z
-        }
-        // Vanilla's resting lean (PlayerCapeModel): 6° plus half the lean plus the flap, backwards.
-        val lean = Math.toRadians((6f + state.capeLean / 2f + state.capeFlap).toDouble().coerceIn(0.0, 150.0)).toFloat()
-        v.set(0f, cos(lean), sin(lean))
-        tmp.transformDirection(v).normalize()
-        w.downX = v.x
-        w.downY = v.y
-        w.downZ = v.z
-        w.outward = if (tmp.determinant3x3() >= 0f) 1f else -1f
-        if (!colliders) return
-
-        val chest = !state.chestEquipment.isEmpty
-        val legs = !state.legsEquipment.isEmpty
-        val torsoGrow = if (chest) 1f else if (legs) 0.5f else 0f
-        val legGrow = if (legs) 0.5f else 0f
-        tmp.set(rootL).scale(1f / 16f).rotateX(bodyX)
-        env.boxes[0].set(tmp, -4f - torsoGrow, 0f, -2f - torsoGrow, 4f + torsoGrow, 12f + torsoGrow, 2f + torsoGrow)
-        val legZ = if (state.isCrouching) 4f else 0f
-        val swing: Float
-        val sitting = state.isPassenger
-        swing = if (sitting) 0f else cos(state.walkAnimationPos * 0.6662f) * 1.4f * state.walkAnimationSpeed / state.speedValue.coerceAtLeast(1e-3f)
-        val rightLeg = if (sitting) -1.4137167f else swing
-        val leftLeg = if (sitting) -1.4137167f else -swing
-        tmp.set(rootL).scale(1f / 16f).translate(-1.9f, 12f, legZ).rotateX(rightLeg)
-        env.boxes[1].set(tmp, -2f - legGrow, 0f, -2f - legGrow, 2f + legGrow, 12f + legGrow, 2f + legGrow)
-        tmp.set(rootL).scale(1f / 16f).translate(1.9f, 12f, legZ).rotateX(leftLeg)
-        env.boxes[2].set(tmp, -2f - legGrow, 0f, -2f - legGrow, 2f + legGrow, 12f + legGrow, 2f + legGrow)
-        env.boxCount = 3
+        val p = bodyPose
+        p.crouching = state.isCrouching
+        p.sitting = state.isPassenger
+        p.head = !state.headEquipment.isEmpty
+        p.chest = !state.chestEquipment.isEmpty
+        p.legs = !state.legsEquipment.isEmpty
+        p.legSwing = if (p.sitting) 0f else
+            cos(state.walkAnimationPos * 0.6662f) * 1.4f * state.walkAnimationSpeed / state.speedValue.coerceAtLeast(1e-3f)
+        p.headYaw = Math.toRadians(state.yRot.toDouble()).toFloat()
+        p.headPitch = Math.toRadians(state.xRot.toDouble()).toFloat()
+        p.leanDeg = 6f + state.capeLean / 2f + state.capeFlap
+        CapeBody.fill(w, env, rootL, capeL, cloth, p, colliders)
     }
 
     /** Material, gravity and wind for this frame. Wind is the same for everyone (one world direction), gusts per wearer. */

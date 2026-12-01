@@ -498,10 +498,22 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
             SoulText.drawCentered(g, "Drag to turn", (x0 + x1) / 2, y1 - 12, px(10f), 0x99FFFFFF.toInt(), MsdfFonts.menuRegular, forceCustom = true)
         }
         if (lab) {
-            // Motion for the preview's feet only: the cloth shows how it moves without leaving the screen.
+            // Motion for the preview's feet only: the cloth shows how it moves without leaving the screen. As many rows
+            // as the preview's width needs, the last one at the bottom.
+            val size = px(11f)
+            var rows = 1
+            var rx = x0 + 6
+            for (m in CapeLab.Motion.entries) {
+                val w = textWidth(m.label, size) + 24
+                if (rx + w > x1 - 6 && rx > x0 + 6) { rows++; rx = x0 + 6 }
+                rx += w + 4
+            }
+            var by = y1 - 30 - (rows - 1) * 24
             var bx = x0 + 6
             for (m in CapeLab.Motion.entries) {
-                bx = smallButton(g, mx, my, bx, y1 - 30, m.label, primary = CapeLab.motion == m, enabled = true) { CapeLab.start(m) } + 4
+                val w = textWidth(m.label, size) + 24
+                if (bx + w > x1 - 6 && bx > x0 + 6) { by += 24; bx = x0 + 6 }
+                bx = smallButton(g, mx, my, bx, by, m.label, primary = CapeLab.motion == m, enabled = true) { CapeLab.start(m) } + 4
             }
         }
         if (CapeLab.tuning != null && DevAccess.unlocked) {

@@ -8,26 +8,58 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A box the cloth may not enter (a body part), in that part's model pixels: [toLocal] maps a simulation point into the
- * box's space, [toSim] back (both affine, row-major 3x4). The top face is open: a node is never pushed up through it
- * (the cape hangs from there).
+ * A box the cloth may not enter (a body part), in that part's model pixels (x across, y down, z backwards): [toLocal] maps
+ * a feet-frame point into the box's space, [toSim] back (both affine, row-major 3x4). [margin] is the distance the cloth
+ * keeps, [exits] the faces a node may leave by; a closed top or bottom keeps no margin (the neighbouring part covers it).
  */
 internal class ClothBox {
     val toLocal = FloatArray(12)
     val toSim = FloatArray(12)
+
+    /** The box grown by its margin (model px). */
     var x0 = 0f
     var y0 = 0f
     var z0 = 0f
     var x1 = 0f
     var y1 = 0f
     var z1 = 0f
+    var exits = ALL
 
-    /** [feetFromLocal]: the part's model pixels into the feet frame (sim = feet + [ClothEnv.ox]...); bounds in model pixels. */
-    fun set(feetFromLocal: Matrix4fc, x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float) {
+    /** The grown box's bounds in the feet frame: nodes outside skip the transform. */
+    var minX = 0f
+    var minY = 0f
+    var minZ = 0f
+    var maxX = 0f
+    var maxY = 0f
+    var maxZ = 0f
+
+    /** [feetFromLocal]: the part's model pixels into the feet frame; bounds in model pixels. */
+    fun set(
+        feetFromLocal: Matrix4fc, x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float,
+        margin: Float = 0f, exits: Int = ALL,
+    ) {
         write(feetFromLocal, toSim)
         write(scratch.set(feetFromLocal).invertAffine(), toLocal)
-        this.x0 = x0; this.y0 = y0; this.z0 = z0
-        this.x1 = x1; this.y1 = y1; this.z1 = z1
+        this.exits = exits
+        this.x0 = x0 - margin
+        this.x1 = x1 + margin
+        this.y0 = if (exits and TOP != 0) y0 - margin else y0
+        this.y1 = if (exits and BOTTOM != 0) y1 + margin else y1
+        this.z0 = z0 - margin
+        this.z1 = z1 + margin
+        minX = Float.MAX_VALUE; minY = Float.MAX_VALUE; minZ = Float.MAX_VALUE
+        maxX = -Float.MAX_VALUE; maxY = -Float.MAX_VALUE; maxZ = -Float.MAX_VALUE
+        val t = toSim
+        for (corner in 0 until 8) {
+            val lx = if (corner and 1 == 0) this.x0 else this.x1
+            val ly = if (corner and 2 == 0) this.y0 else this.y1
+            val lz = if (corner and 4 == 0) this.z0 else this.z1
+            val x = t[0] * lx + t[1] * ly + t[2] * lz + t[3]
+            val y = t[4] * lx + t[5] * ly + t[6] * lz + t[7]
+            val z = t[8] * lx + t[9] * ly + t[10] * lz + t[11]
+            minX = minOf(minX, x); minY = minOf(minY, y); minZ = minOf(minZ, z)
+            maxX = maxOf(maxX, x); maxY = maxOf(maxY, y); maxZ = maxOf(maxZ, z)
+        }
     }
 
     private val scratch = Matrix4f()
@@ -36,6 +68,16 @@ internal class ClothBox {
         out[0] = m.m00(); out[1] = m.m10(); out[2] = m.m20(); out[3] = m.m30()
         out[4] = m.m01(); out[5] = m.m11(); out[6] = m.m21(); out[7] = m.m31()
         out[8] = m.m02(); out[9] = m.m12(); out[10] = m.m22(); out[11] = m.m32()
+    }
+
+    companion object {
+        const val X0 = 1
+        const val X1 = 2
+        const val TOP = 4
+        const val BOTTOM = 8
+        const val FRONT = 16
+        const val BACK = 32
+        const val ALL = 63
     }
 }
 
@@ -51,7 +93,7 @@ internal class ClothEnv {
     var airY = 0f
     var airZ = 0f
 
-    /** Quadratic drag across the cloth surface (per block), linear drag along it (per second), velocity lost per second. */
+    /** Quadratic drag across the cloth surface (per block), linear drag along it (per second), and the share of motion against the shoulders lost per second. */
     var dragNormal = 1.2f
     var dragTangent = 0.25f
     var damping = 1.2f
@@ -84,26 +126,37 @@ internal class ClothEnv {
     var bend = 0.2f
     var iterations = 3
 
-    /** Distance kept from the colliders, in their model pixels: half the cloth's thickness plus a little air. */
-    var margin = 0.6f
+    /** Rounds of tether, limits and body after the passes (where the body and the tether pull against each other). */
+    var settle = 2
 
     /** Where the feet frame sits in simulation space during the current step (the colliders move with it). */
     var ox = 0f
     var oy = 0f
     var oz = 0f
 
-    val boxes = Array(4) { ClothBox() }
+    /** The body's parts (torso, head, arms, legs): the cloth stays outside every one. */
+    val boxes = Array(6) { ClothBox() }
     var boxCount = 0
+
+    /**
+     * The torso's frame (model px: x across, y down, z backwards) for the hard limits, used when [limits]: the cloth stays
+     * behind the plane z = [frontZ] (the shoulder line, a little in front of the body's middle) and within [sideTan]
+     * (tan of the angle) of hanging straight from its pin, sideways.
+     */
+    val body = ClothBox()
+    var limits = false
+    var frontZ = -1f
+    var sideTan = 1.43f
 
     /** Material from the catalog params (rule://cosmetics, "Capes", the cloth keys). */
     fun material(cloth: ClothParams) {
         val mass = 0.55f + 0.9f * cloth.weight
-        // A flat sheet settles where drag across it balances gravity: with 0.55 at the default weight it lifts ~30° at
-        // walking speed (4.3 b/s) and ~41° sprinting (5.6 b/s).
-        dragNormal = 0.55f * cloth.drag / mass
-        dragTangent = 0.3f * cloth.drag / mass
-        // Low damping by default: the cloth overshoots and swings back when the wearer stops or turns.
-        damping = 0.15f + 3f * cloth.damping
+        // A flat sheet settles where drag across it balances gravity: at the default weight it trails ~20° behind at
+        // walking speed (4.3 b/s) and ~30° sprinting (5.6 b/s); gravity wins at a walk.
+        dragNormal = 0.4f * cloth.drag / mass
+        dragTangent = 0.2f * cloth.drag / mass
+        // Swinging against the shoulders dies out: one swing back after a stop, settled in about a second.
+        damping = 4.5f + 5f * cloth.damping
         shear = 0.45f + 0.5f * cloth.stiffness
         bend = 0.03f + 0.7f * cloth.stiffness * cloth.stiffness
         // The waves act through the drag, so light cloth ripples more.
@@ -209,6 +262,10 @@ internal class ClothSim(val cols: Int, val rows: Int) {
         return sqrt(ex * ex + ey * ey)
     }
 
+    /** The flat cloth's distance from node [i] to its column's pin, and to the node below it (blocks). */
+    fun pinRest(i: Int): Float = restPin[i]
+    fun downRest(i: Int): Float = restDown[i]
+
     /** Lays the cloth flat from [anchors] (row 0, `cols * 3`) along [downX]/[downY]/[downZ] (unit), at rest. */
     fun drape(
         anchors: FloatArray, width: Float, length: Float, downX: Float, downY: Float, downZ: Float,
@@ -220,6 +277,7 @@ internal class ClothSim(val cols: Int, val rows: Int) {
         pos.copyInto(last)
         lastDt = 0f
         initialized = true
+        hasLastO = false
     }
 
     /** The flat cloth hung from [anchors] along the drape direction, into [out] (no simulation). */
@@ -253,6 +311,7 @@ internal class ClothSim(val cols: Int, val rows: Int) {
         pos.copyInto(last)
         lastDt = other.lastDt
         initialized = true
+        hasLastO = false
     }
 
     private fun sample(u: Float, v: Float, src: FloatArray, dst: FloatArray, at: Int) {
@@ -278,6 +337,7 @@ internal class ClothSim(val cols: Int, val rows: Int) {
             old[k * 3] += sx; old[k * 3 + 1] += sy; old[k * 3 + 2] += sz
             last[k * 3] += sx; last[k * 3 + 1] += sy; last[k * 3 + 2] += sz
         }
+        lastOx += sx; lastOy += sy; lastOz += sz
     }
 
     /** One fixed step of [dt] seconds with row 0 pinned to [anchors]. Any step size; a change keeps the velocities. */
@@ -300,6 +360,16 @@ internal class ClothSim(val cols: Int, val rows: Int) {
         // The whole sheet breathes: a slow push out and back, and a slower one sideways.
         val sway = env.breath * 0.9f * sin(clock * 1.3 + env.phase).toFloat()
         val side = env.breath * 0.5f * sin(clock * 0.8 + env.phase * 1.9).toFloat()
+        // The shoulders' move this step: damping takes out motion against them, never the walk itself.
+        var fx = 0f
+        var fy = 0f
+        var fz = 0f
+        for (c in 0 until cols) {
+            fx += anchors[c * 3] - pos[c * 3]
+            fy += anchors[c * 3 + 1] - pos[c * 3 + 1]
+            fz += anchors[c * 3 + 2] - pos[c * 3 + 2]
+        }
+        fx /= cols; fy /= cols; fz /= cols
         for (i in cols until n) {
             val k = i * 3
             val r = i / cols
@@ -334,9 +404,9 @@ internal class ClothSim(val cols: Int, val rows: Int) {
                 val s = maxA / sqrt(a2)
                 ax *= s; ay *= s; az *= s
             }
-            vx = vx * keep + ax * dt2
-            vy = vy * keep + ay * dt2
-            vz = vz * keep + az * dt2
+            vx = fx + (vx - fx) * keep + ax * dt2
+            vy = fy + (vy - fy) * keep + ay * dt2
+            vz = fz + (vz - fz) * keep + az * dt2
             val m2 = vx * vx + vy * vy + vz * vz
             if (m2 > maxMove * maxMove) {
                 val s = maxMove / sqrt(m2)
@@ -350,12 +420,33 @@ internal class ClothSim(val cols: Int, val rows: Int) {
             old[k] = pos[k]; old[k + 1] = pos[k + 1]; old[k + 2] = pos[k + 2]
             pos[k] = anchors[k]; pos[k + 1] = anchors[k + 1]; pos[k + 2] = anchors[k + 2]
         }
+        if (!hasLastO) { lastOx = env.ox; lastOy = env.oy; lastOz = env.oz; hasLastO = true }
+        if (env.limits) pinsLocal(env)
+        // The body first, so the links carry a push on to the neighbours within the same step; the last word is the
+        // body's again, so no node ends a step inside it.
         for (it in 0 until env.iterations) {
+            collide(env)
             solve(env)
             tether(env.stretch)
+            if (env.limits) limit(env)
+        }
+        // Where the body pushes against the tether (an arm swinging into the cape's edge), alternating the two finds
+        // the place on the tether's sphere outside the body: the cloth lifts there instead of stretching.
+        repeat(env.settle.coerceAtLeast(1)) {
+            tether(env.stretch)
+            if (env.limits) limit(env)
             collide(env)
         }
+        collideEdges(env)
+        unspring()
+        lastOx = env.ox; lastOy = env.oy; lastOz = env.oz
     }
+
+    /** Where the feet frame sat during the previous step (the colliders then), for [collide]'s entry faces. */
+    private var lastOx = 0f
+    private var lastOy = 0f
+    private var lastOz = 0f
+    private var hasLastO = false
 
     /** Simulation time (s) and the two waves' phases, advanced per step so a changing flow never jumps them. */
     private var clock = 0.0
@@ -391,8 +482,9 @@ internal class ClothSim(val cols: Int, val rows: Int) {
     }
 
     private fun solve(env: ClothEnv) {
-        // Stretchy cloth gives along its length: its lengthwise links pull softer (the tether still caps it).
-        val along = 1f / (1f + 10f * env.stretch)
+        // Stretchy cloth gives along its length: its lengthwise links pull softer (the tether still caps it, and
+        // [unspring] keeps the give from bouncing).
+        val along = 1f / (1f + 4f * env.stretch)
         for (r in 0 until rows) for (c in 0 until cols) {
             val i = r * cols + c
             if (c + 1 < cols) link(i, i + 1, restRight[i], 1f)
@@ -444,57 +536,184 @@ internal class ClothSim(val cols: Int, val rows: Int) {
     }
 
     private fun collide(env: ClothEnv) {
-        val r = env.margin
         for (b in 0 until env.boxCount) {
             val box = env.boxes[b]
             val m = box.toLocal
-            val x0 = box.x0 - r
-            val x1 = box.x1 + r
-            val y1 = box.y1 + r
-            val z0 = box.z0 - r
-            val z1 = box.z1 + r
+            val e = box.exits
             for (i in cols until n) {
                 val k = i * 3
                 val x = pos[k] - env.ox
+                if (x < box.minX || x > box.maxX) continue
                 val y = pos[k + 1] - env.oy
+                if (y < box.minY || y > box.maxY) continue
                 val z = pos[k + 2] - env.oz
+                if (z < box.minZ || z > box.maxZ) continue
                 val lx = m[0] * x + m[1] * y + m[2] * z + m[3]
-                if (lx <= x0 || lx >= x1) continue
+                if (lx <= box.x0 || lx >= box.x1) continue
                 val ly = m[4] * x + m[5] * y + m[6] * z + m[7]
-                if (ly <= box.y0 || ly >= y1) continue
+                if (ly <= box.y0 || ly >= box.y1) continue
                 val lz = m[8] * x + m[9] * y + m[10] * z + m[11]
-                if (lz <= z0 || lz >= z1) continue
-                // Out through the face the node entered by (where it was before this step), so a fast push never
-                // tunnels it out the far side; a node the body moved into (it was already inside) leaves through
-                // the back (+z, where the cape hangs). The top stays open.
-                val px0 = last[k] - env.ox
-                val py0 = last[k + 1] - env.oy
-                val pz0 = last[k + 2] - env.oz
+                if (lz <= box.z0 || lz >= box.z1) continue
+                // Out through the open face the node entered by (where it was before this step), so a fast push never
+                // tunnels it out the far side; a node the body moved into (it was inside already) leaves by the
+                // nearest open face. No part has an open front: the cloth never gets pushed in front of the body.
+                // Before this step the body stood where the last step left it: the entry face is judged there.
+                val px0 = last[k] - lastOx
+                val py0 = last[k + 1] - lastOy
+                val pz0 = last[k + 2] - lastOz
                 val qx = m[0] * px0 + m[1] * py0 + m[2] * pz0 + m[3]
                 val qy = m[4] * px0 + m[5] * py0 + m[6] * pz0 + m[7]
                 val qz = m[8] * px0 + m[9] * py0 + m[10] * pz0 + m[11]
-                var axis = 2
-                var to = z1
-                var best = qz - z1
-                if (z0 - qz > best) { best = z0 - qz; to = z0 }
-                if (qx - x1 > best) { best = qx - x1; axis = 0; to = x1 }
-                if (x0 - qx > best) { best = x0 - qx; axis = 0; to = x0 }
-                if (qy - y1 > best) { best = qy - y1; axis = 1; to = y1 }
-                if (best <= 0f) { axis = 2; to = z1 }
+                var axis = -1
+                var to = 0f
+                // A node resting on a face (a hair inside it) entered by that face too.
+                var best = -FACE_SLACK
+                if (e and ClothBox.BACK != 0 && qz - box.z1 > best) { best = qz - box.z1; axis = 2; to = box.z1 }
+                if (e and ClothBox.FRONT != 0 && box.z0 - qz > best) { best = box.z0 - qz; axis = 2; to = box.z0 }
+                if (e and ClothBox.X1 != 0 && qx - box.x1 > best) { best = qx - box.x1; axis = 0; to = box.x1 }
+                if (e and ClothBox.X0 != 0 && box.x0 - qx > best) { best = box.x0 - qx; axis = 0; to = box.x0 }
+                if (e and ClothBox.TOP != 0 && box.y0 - qy > best) { best = box.y0 - qy; axis = 1; to = box.y0 }
+                if (e and ClothBox.BOTTOM != 0 && qy - box.y1 > best) { best = qy - box.y1; axis = 1; to = box.y1 }
+                if (axis < 0) {
+                    best = Float.MAX_VALUE
+                    if (e and ClothBox.BACK != 0 && box.z1 - lz < best) { best = box.z1 - lz; axis = 2; to = box.z1 }
+                    if (e and ClothBox.FRONT != 0 && lz - box.z0 < best) { best = lz - box.z0; axis = 2; to = box.z0 }
+                    if (e and ClothBox.X1 != 0 && box.x1 - lx < best) { best = box.x1 - lx; axis = 0; to = box.x1 }
+                    if (e and ClothBox.X0 != 0 && lx - box.x0 < best) { best = lx - box.x0; axis = 0; to = box.x0 }
+                    if (e and ClothBox.TOP != 0 && ly - box.y0 < best) { best = ly - box.y0; axis = 1; to = box.y0 }
+                    if (e and ClothBox.BOTTOM != 0 && box.y1 - ly < best) { axis = 1; to = box.y1 }
+                }
                 val px = if (axis == 0) to else lx
                 val py = if (axis == 1) to else ly
                 val pz = if (axis == 2) to else lz
                 val t = box.toSim
-                val nx = t[0] * px + t[1] * py + t[2] * pz + t[3] + env.ox
-                val ny = t[4] * px + t[5] * py + t[6] * pz + t[7] + env.oy
-                val nz = t[8] * px + t[9] * py + t[10] * pz + t[11] + env.oz
                 // Velocity comes from positions, so the step's motion into the body is gone (inelastic contact);
                 // a little friction slows sliding on it.
-                pos[k] = nx; pos[k + 1] = ny; pos[k + 2] = nz
+                pos[k] = t[0] * px + t[1] * py + t[2] * pz + t[3] + env.ox
+                pos[k + 1] = t[4] * px + t[5] * py + t[6] * pz + t[7] + env.oy
+                pos[k + 2] = t[8] * px + t[9] * py + t[10] * pz + t[11] + env.oz
                 old[k] += (pos[k] - old[k]) * FRICTION
                 old[k + 1] += (pos[k + 1] - old[k + 1]) * FRICTION
                 old[k + 2] += (pos[k + 2] - old[k + 2]) * FRICTION
             }
+        }
+    }
+
+    /**
+     * The mesh between two nodes of a row (up to 4 px apart at a wide hem) must not cut a body part's corner either: the
+     * middle of each such edge leaves a part by the face its ends lie beyond, and both ends move with it.
+     */
+    private fun collideEdges(env: ClothEnv) {
+        for (b in 0 until env.boxCount) {
+            val box = env.boxes[b]
+            val m = box.toLocal
+            val e = box.exits
+            for (i in cols until n) {
+                if (i % cols == cols - 1) continue
+                val k = i * 3
+                val j = k + 3
+                val x = (pos[k] + pos[j]) / 2f - env.ox
+                if (x < box.minX || x > box.maxX) continue
+                val y = (pos[k + 1] + pos[j + 1]) / 2f - env.oy
+                if (y < box.minY || y > box.maxY) continue
+                val z = (pos[k + 2] + pos[j + 2]) / 2f - env.oz
+                if (z < box.minZ || z > box.maxZ) continue
+                val lx = m[0] * x + m[1] * y + m[2] * z + m[3]
+                if (lx <= box.x0 || lx >= box.x1) continue
+                val ly = m[4] * x + m[5] * y + m[6] * z + m[7]
+                if (ly <= box.y0 || ly >= box.y1) continue
+                val lz = m[8] * x + m[9] * y + m[10] * z + m[11]
+                if (lz <= box.z0 || lz >= box.z1) continue
+                // Both ends are outside: leave by the open face nearest to the middle.
+                var axis = -1
+                var to = 0f
+                var best = Float.MAX_VALUE
+                if (e and ClothBox.BACK != 0 && box.z1 - lz < best) { best = box.z1 - lz; axis = 2; to = box.z1 }
+                if (e and ClothBox.X1 != 0 && box.x1 - lx < best) { best = box.x1 - lx; axis = 0; to = box.x1 }
+                if (e and ClothBox.X0 != 0 && lx - box.x0 < best) { best = lx - box.x0; axis = 0; to = box.x0 }
+                if (e and ClothBox.TOP != 0 && ly - box.y0 < best) { best = ly - box.y0; axis = 1; to = box.y0 }
+                if (e and ClothBox.BOTTOM != 0 && box.y1 - ly < best) { axis = 1; to = box.y1 }
+                if (axis < 0) continue
+                val px = if (axis == 0) to else lx
+                val py = if (axis == 1) to else ly
+                val pz = if (axis == 2) to else lz
+                val t = box.toSim
+                val dx = t[0] * px + t[1] * py + t[2] * pz + t[3] - x
+                val dy = t[4] * px + t[5] * py + t[6] * pz + t[7] - y
+                val dz = t[8] * px + t[9] * py + t[10] * pz + t[11] - z
+                pos[k] += dx; pos[k + 1] += dy; pos[k + 2] += dz
+                pos[j] += dx; pos[j + 1] += dy; pos[j + 2] += dz
+            }
+        }
+    }
+
+    /** The pins (row 0) in the torso's frame, for [limit]. */
+    private val pinL = FloatArray(cols * 3)
+
+    private fun pinsLocal(env: ClothEnv) {
+        val m = env.body.toLocal
+        for (c in 0 until cols) {
+            val x = pos[c * 3] - env.ox
+            val y = pos[c * 3 + 1] - env.oy
+            val z = pos[c * 3 + 2] - env.oz
+            pinL[c * 3] = m[0] * x + m[1] * y + m[2] * z + m[3]
+            pinL[c * 3 + 1] = m[4] * x + m[5] * y + m[6] * z + m[7]
+            pinL[c * 3 + 2] = m[8] * x + m[9] * y + m[10] * z + m[11]
+        }
+    }
+
+    /**
+     * The hard limits in the torso's frame: nothing in front of the shoulder line ([ClothEnv.frontZ]), and no node
+     * further to the side of its pin than [ClothEnv.sideTan] times its reach down and back. A strafe swings the cape out
+     * that far and no further; a spin flares it, never coils it around the body.
+     */
+    private fun limit(env: ClothEnv) {
+        val m = env.body.toLocal
+        val t = env.body.toSim
+        val front = env.frontZ
+        val tan = env.sideTan
+        for (i in cols until n) {
+            val k = i * 3
+            val x = pos[k] - env.ox
+            val y = pos[k + 1] - env.oy
+            val z = pos[k + 2] - env.oz
+            var lx = m[0] * x + m[1] * y + m[2] * z + m[3]
+            val ly = m[4] * x + m[5] * y + m[6] * z + m[7]
+            var lz = m[8] * x + m[9] * y + m[10] * z + m[11]
+            var moved = false
+            if (lz < front) { lz = front; moved = true }
+            val p = (i % cols) * 3
+            val dy = ly - pinL[p + 1]
+            val dz = lz - pinL[p + 2]
+            val reach = tan * sqrt(dy * dy + dz * dz)
+            val dx = lx - pinL[p]
+            if (dx > reach) { lx = pinL[p] + reach; moved = true } else if (dx < -reach) { lx = pinL[p] - reach; moved = true }
+            if (!moved) continue
+            pos[k] = t[0] * lx + t[1] * ly + t[2] * lz + t[3] + env.ox
+            pos[k + 1] = t[4] * lx + t[5] * ly + t[6] * lz + t[7] + env.oy
+            pos[k + 2] = t[8] * lx + t[9] * ly + t[10] * lz + t[11] + env.oz
+        }
+    }
+
+    /**
+     * No rubber: along each lengthwise link, most of what is left of the two nodes' speed apart or together is taken out
+     * (top row down, so it carries through in one pass). The cloth may give, it never springs back.
+     */
+    private fun unspring() {
+        for (i in cols until n) {
+            val k = i * 3
+            val u = (i - cols) * 3
+            var ex = pos[k] - pos[u]
+            var ey = pos[k + 1] - pos[u + 1]
+            var ez = pos[k + 2] - pos[u + 2]
+            val d = sqrt(ex * ex + ey * ey + ez * ez)
+            if (d < 1e-6f) continue
+            ex /= d; ey /= d; ez /= d
+            val rel = (pos[k] - old[k] - pos[u] + old[u]) * ex +
+                (pos[k + 1] - old[k + 1] - pos[u + 1] + old[u + 1]) * ey +
+                (pos[k + 2] - old[k + 2] - pos[u + 2] + old[u + 2]) * ez
+            val s = rel * UNSPRING
+            old[k] += ex * s; old[k + 1] += ey * s; old[k + 2] += ez * s
         }
     }
 
@@ -526,6 +745,12 @@ internal class ClothSim(val cols: Int, val rows: Int) {
         const val MAX_SPEED = 60f
         const val MAX_ACCEL = 400f
         const val FRICTION = 0.015f
+
+        /** The share of a lengthwise link's stretching speed taken out each step. */
+        const val UNSPRING = 0.6f
+
+        /** How far inside a face (model px) a node's last position may be and still count as having come through it. */
+        const val FACE_SLACK = 0.05f
         const val TWO_PI = 6.2831855f
 
         // The waves (rad per block): along the cape a long one (~0.7 blocks) and a short one; across, enough slant that

@@ -4,8 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.texture.OverlayTexture
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlin.math.sqrt
 
 /**
@@ -36,9 +38,13 @@ internal class CapeWearer(val phase: Float) {
     private var originX = 0.0
     private var originY = 0.0
     private var originZ = 0.0
-    private var prevOffX = 0f
-    private var prevOffY = 0f
-    private var prevOffZ = 0f
+    /** Where the feet sat in simulation space after the last frame: feet frame = [ClothSim.pos] minus this. */
+    var prevOffX = 0f
+        private set
+    var prevOffY = 0f
+        private set
+    var prevOffZ = 0f
+        private set
 
     /** Row 0 this frame in the feet frame (world axes, origin at the player's feet), filled by the caller. */
     val anchors = FloatArray(FINE_COLS * 3)
@@ -134,6 +140,27 @@ internal class CapeWearer(val phase: Float) {
             simAnchors[c * 3 + 2] = anchors[c * 3 + 2] + offZ
         }
         val frame = gap.coerceAtLeast(0f)
+        val end = (cols - 1) * 3
+        val mx = (simAnchors[0] + simAnchors[end] - prevAnchors[0] - prevAnchors[end]) / 2f
+        val my = (simAnchors[1] + simAnchors[end + 1] - prevAnchors[1] - prevAnchors[end + 1]) / 2f
+        val mz = (simAnchors[2] + simAnchors[end + 2] - prevAnchors[2] - prevAnchors[end + 2]) / 2f
+        val across = sqrt(mx * mx + mz * mz)
+        val span = maxOf(frame, STEP)
+        val capAcross = MAX_ANCHOR_SPEED * span
+        val capFall = MAX_FALL_SPEED * span
+        if (across > capAcross || abs(my) > capFall) {
+            // A server correction, a short teleport or a stall catching up: the cloth comes along as a whole for the
+            // part beyond a fast run (or fall), so nothing whips.
+            val s = if (across > capAcross) 1f - capAcross / across else 0f
+            val sx = mx * s
+            val sy = if (abs(my) > capFall) my - capFall * sign(my) else 0f
+            val sz = mz * s
+            sim.translate(sx, sy, sz)
+            for (c in 0 until cols) {
+                prevAnchors[c * 3] += sx; prevAnchors[c * 3 + 1] += sy; prevAnchors[c * 3 + 2] += sz
+            }
+            prevOffX += sx; prevOffY += sy; prevOffZ += sz
+        }
         motion(frame, env)
         var backlog = acc + frame
         var steps = floor(backlog / step).toInt()
@@ -196,6 +223,7 @@ internal class CapeWearer(val phase: Float) {
         val resting = !fine || stillFor > REST_AFTER
         step = if (resting) REST_STEP else STEP
         env.iterations = if (resting) 2 else 3
+        env.settle = if (resting) 1 else 2
     }
 
     /** The cape at rest along [downX]/[downY]/[downZ], without simulating (out of the budget, or the first frame). */
@@ -356,6 +384,13 @@ internal class CapeWearer(val phase: Float) {
         const val REST_AFTER = 0.6f
         const val MAX_GAP_S = 0.3f
         const val JUMP = 3f
+
+        /**
+         * The fastest the shoulders drag the cloth (blocks/s): across, a flight's sprint; down, a long fall. Anything
+         * beyond carries it as a whole.
+         */
+        const val MAX_ANCHOR_SPEED = 15f
+        const val MAX_FALL_SPEED = 40f
         const val REBASE = 48f
 
         fun rows(length: Float, fine: Boolean): Int =

@@ -169,7 +169,7 @@ class CapeTest {
         val a = anchors(5, 0.5f, y = 0f, z = 0.04f)
         sim.drape(a, 0.5f, 0.9f, 0f, 0f, -1f)
         val env = ClothEnv()
-        env.boxes[0].set(Matrix4f().scale(1f / 16f, -1f / 16f, 1f / 16f), -8f, 0f, -8f, 8f, 16f, 0f)
+        env.boxes[0].set(Matrix4f().scale(1f / 16f, -1f / 16f, 1f / 16f), -8f, 0f, -8f, 8f, 16f, 0f, margin = 0.6f, exits = ClothBox.ALL and ClothBox.TOP.inv())
         env.boxCount = 1
         repeat(120 * 2) { sim.step(1f / 120f, a, env) }
         for (i in 5 until sim.n) {
