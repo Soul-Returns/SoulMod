@@ -80,7 +80,12 @@ internal object CosmeticsSync {
         private set
     @Volatile var catalogRejected = 0
         private set
+    /** Why the catalog was last fetched (activated, stale, realtime connected, realtime invalidate, unknown ids …), for the dev status. */
+    @Volatile var catalogLastReason: String? = null
+        private set
     private val catalogBusy = AtomicBoolean()
+    private val catalogRerun = AtomicBoolean()
+    private val unknownTrigger = UnknownIdTrigger()
     private var catalogFailures = 0
     @Volatile private var catalogRetryAt = 0L
     private val catalogGeneration = AtomicLong()
@@ -240,6 +245,8 @@ internal object CosmeticsSync {
             if (since != null) {
                 planner.requestResync()
                 scheduleMe(0)
+                // A catalog invalidate published while the stream was down (or before it first connected) is gone for good.
+                scheduleCatalog("realtime connected", 0)
             }
         }
         if (now - catalogLastSuccess > staleAfter() && now >= catalogRetryAt) {
@@ -260,33 +267,64 @@ internal object CosmeticsSync {
             if (delayMs > 0) delay(delayMs)
             if (generation != catalogGeneration.get() || !active) return@launch
             logger.debug("Refreshing the catalog ($reason)")
+            catalogLastReason = reason
             fetchCatalog()
         }
     }
 
+    /**
+     * `GET /cosmetics/catalog` past every cache (`bypassCache`; the catalog has no ETag, so there is no
+     * conditional fetch to use). A request made while one is in flight is not dropped: it marks the catalog
+     * dirty and the running fetch goes once more, because the running one may have started before the change.
+     */
     suspend fun fetchCatalog(): String {
-        if (!catalogBusy.compareAndSet(false, true)) return "already refreshing"
+        if (!catalogBusy.compareAndSet(false, true)) {
+            catalogRerun.set(true)
+            return "already refreshing, will fetch once more after it"
+        }
         try {
-            val result = CosmeticsBackend.catalog()
-            if (result is BackendResult.Ok) {
-                val parsed = result.value
-                store.setCatalog(parsed.version, parsed.entries)
-                catalogLastSuccess = System.currentTimeMillis()
-                catalogError = null
-                catalogFailures = 0
-                catalogRejected = parsed.rejected
-                if (parsed.rejected > 0) logger.warn("Catalog: ${parsed.rejected} entr(ies) broke the contract and were skipped")
-                return "catalog v${parsed.version}: ${parsed.entries.size} cosmetics"
-            }
-            val failure = result as BackendResult.Failure
-            catalogError = "HTTP ${failure.status}: ${failure.message}"
-            catalogFailures++
-            catalogRetryAt = System.currentTimeMillis() + backoff(catalogFailures)
-            logger.info("Catalog refresh failed: $catalogError")
-            return "failed: $catalogError"
+            var outcome: String
+            var rounds = 0
+            do {
+                catalogRerun.set(false)
+                outcome = fetchCatalogOnce()
+            } while (catalogRerun.get() && ++rounds <= 2)
+            return outcome
         } finally {
             catalogBusy.set(false)
         }
+    }
+
+    private suspend fun fetchCatalogOnce(): String {
+        val result = CosmeticsBackend.catalog()
+        if (result is BackendResult.Ok) {
+            val parsed = result.value
+            store.setCatalog(parsed.version, parsed.entries)
+            catalogLastSuccess = System.currentTimeMillis()
+            catalogError = null
+            catalogFailures = 0
+            catalogRejected = parsed.rejected
+            if (parsed.rejected > 0) logger.warn("Catalog: ${parsed.rejected} entr(ies) broke the contract and were skipped")
+            return "catalog v${parsed.version}: ${parsed.entries.size} cosmetics"
+        }
+        val failure = result as BackendResult.Failure
+        catalogError = "HTTP ${failure.status}: ${failure.message}"
+        catalogFailures++
+        catalogRetryAt = System.currentTimeMillis() + backoff(catalogFailures)
+        logger.info("Catalog refresh failed: $catalogError")
+        return "failed: $catalogError"
+    }
+
+    /**
+     * Ids the backend named (own state, a watch answer, an event) that the catalog does not hold mean the catalog
+     * is stale: refetch it, rate limited by [UnknownIdTrigger]. Any thread. Ignored until a first catalog fetch
+     * succeeded (the activation fetch is on its way then).
+     */
+    internal fun noteIds(ids: Collection<String>) {
+        if (!active || catalogLastSuccess == 0L || ids.isEmpty()) return
+        val unknown = ids.filterTo(HashSet()) { store.cosmetic(it) == null }
+        if (unknown.isEmpty() || !unknownTrigger.shouldRefetch(unknown)) return
+        scheduleCatalog("unknown ids ${unknown.take(3)}", 0)
     }
 
     // ------------------------------------------------------------------ own state
@@ -308,6 +346,7 @@ internal object CosmeticsSync {
             val result = CosmeticsBackend.me()
             if (result is BackendResult.Ok) {
                 owned = result.value.owned.distinct().sorted()
+                noteIds(owned + result.value.equipped.values)
                 meState = "ok"
                 meError = null
                 meFailures = 0
@@ -339,6 +378,7 @@ internal object CosmeticsSync {
             selfUuid()?.let {
                 loadouts.markFresh(it)
                 store.setLoadout(it, equipped)
+                noteIds(equipped.values)
             }
             return EquipOutcome(true, "ok")
         }
@@ -378,7 +418,9 @@ internal object CosmeticsSync {
             if (result is BackendResult.Ok) {
                 if (!planner.succeeded(request) || epoch.get() != sentEpoch) return@launch
                 lastWatchError = null
-                loadouts.onWatchResponse(request, now, CosmeticCodec.parseLoadouts(result.value), before, self)
+                val answered = CosmeticCodec.parseLoadouts(result.value)
+                loadouts.onWatchResponse(request, now, answered, before, self)
+                noteIds(answered.values.flatMap { it.values })
             } else {
                 val failure = result as BackendResult.Failure
                 watchFailures.incrementAndGet()
@@ -401,6 +443,7 @@ internal object CosmeticsSync {
         if (!active || !ownTopic(topic)) return
         val (uuid, loadout) = CosmeticCodec.parseLoadoutEvent(data) ?: return
         if (loadouts.onEvent(uuid, loadout, selfUuid(), planner::isWatchedOrPending)) {
+            noteIds(loadout.values)
             lastRealtimeAt = System.currentTimeMillis()
             realtimeApplied.incrementAndGet()
         } else {

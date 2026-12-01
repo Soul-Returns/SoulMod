@@ -97,7 +97,7 @@ internal object CosmeticsDev {
         DevOutput.line("  active (requests allowed): ${CosmeticsSync.active}   enabled(): ${Cosmetics.enabled()}   revision: ${Cosmetics.revision}")
         DevOutput.line("§eCatalog")
         val entries = store().catalogEntries()
-        DevOutput.line("  version ${store().catalogVersion}, ${entries.size} cosmetics, last success ${ago(CosmeticsSync.catalogLastSuccess)}, skipped rows ${CosmeticsSync.catalogRejected}")
+        DevOutput.line("  version ${store().catalogVersion}, ${entries.size} cosmetics, last success ${ago(CosmeticsSync.catalogLastSuccess)}, skipped rows ${CosmeticsSync.catalogRejected}, last fetch reason: ${CosmeticsSync.catalogLastReason ?: "none"}")
         CosmeticsSync.catalogError?.let { DevOutput.line("  §clast error: $it") }
         for (c in entries) DevOutput.line("  §7${c.id} §8(${c.kind} / ${c.slot})§7 ${c.name}")
         DevOutput.line("§eOwn state")
