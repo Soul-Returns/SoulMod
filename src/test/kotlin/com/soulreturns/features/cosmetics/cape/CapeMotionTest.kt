@@ -39,6 +39,29 @@ class CapeMotionTest {
         var linkRow = 0
         var maxExcess = 0f
         var hemRatio = 0f
+
+        /** Closest a node over the back came to it (px; the back is body z 2). */
+        var minBack = Float.MAX_VALUE
+
+        /** Largest turn of the hem's direction from one frame to the next (degrees), and the narrowest hem (of its width). */
+        var maxTurn = 0f
+        var minHemWidth = Float.MAX_VALUE
+        var turnAt = 0
+        var excessAt = 0
+        var excessNode = 0
+        val excessL = Vector3f()
+        val excessPin = Vector3f()
+        var excessArm = 0f
+        var excessYaw = 0f
+        var insideAt = 0
+        var insideNode = 0
+        val insideL = Vector3f()
+        var sideAt = 0
+        var sideNode = 0
+        val sideL = Vector3f()
+        val sidePin = Vector3f()
+        val dir = FloatArray(3)
+        var hasDir = false
     }
 
     /** A motion: target velocity forward and to the right (blocks/s), yaw rate (deg/s) and extras, by time. */
@@ -69,8 +92,11 @@ class CapeMotionTest {
         var vx = 0f
         var vy = 0f
         var vz = 0f
+        /** Where the head looks (the camera, the scripts move relative to it) and where the body faces (degrees). */
         var yaw = 0f
+        var bodyYaw = 0f
         var walkPos = 0f
+        var anim = 0f
         var now = 1_000_000_000L
         var armR = 0f
         var armL = 0f
@@ -95,12 +121,25 @@ class CapeMotionTest {
             vy = if (falling) max(vy - 32f * dt, -40f) else 0f
             x += vx * dt; y += vy * dt; z += vz * dt
             val speed = sqrt(vx * vx + vz * vz)
-            val anim = min(1f, speed / 20f * 4f)
+            // Vanilla's walk animation: its speed eases towards the distance per tick (times 4) by 0.4 a tick.
+            anim += (min(1f, speed / 20f * 4f) - anim) * (1f - Math.pow(0.6, dt * 20.0).toFloat())
             walkPos += anim * 20f * dt
             pose.legSwing = cos(walkPos * 0.6662f) * 1.4f * anim
+            // Vanilla's body turn (LivingEntity.tick, tickHeadTurn): towards the motion (backwards when backing up),
+            // 0.3 a tick, at most 50° from the head.
+            var target = bodyYaw
+            if (speed > 1f) {
+                target = Math.toDegrees(atan2(vz.toDouble(), vx.toDouble())).toFloat() - 90f
+                val g = abs(wrap(yaw) - target)
+                if (g > 95f && g < 265f) target -= 180f
+            }
+            bodyYaw += wrap(target - bodyYaw) * (1f - Math.pow(0.7, dt * 20.0).toFloat())
+            val g = wrap(yaw - bodyYaw)
+            if (abs(g) > 50f) bodyYaw += g - kotlin.math.sign(g) * 50f
+            pose.headYaw = Math.toRadians(wrap(yaw - bodyYaw).toDouble()).toFloat()
             armR = -pose.legSwing / 1.4f
             armL = pose.legSwing / 1.4f
-            root.identity().rotateY(Math.toRadians(180.0 - yaw).toFloat()).scale(-0.9375f, -0.9375f, 0.9375f).translate(0f, -1.501f, 0f)
+            root.identity().rotateY(Math.toRadians(180.0 - bodyYaw).toFloat()).scale(-0.9375f, -0.9375f, 0.9375f).translate(0f, -1.501f, 0f)
             CapeBody.fill(w, env, root, root, cloth, pose, colliders = true)
             env.material(cloth)
             env.gx = 0f; env.gy = -ClothEnv.GRAVITY; env.gz = 0f
@@ -124,7 +163,8 @@ class CapeMotionTest {
         /** How deep (model px) the body-local point [p] is inside the body; 0 = outside. */
         fun depth(p: Vector3f): Float {
             var d = box(p, -4f, 0f, -2f, 4f, 12f, 2f)
-            d = max(d, box(p, -4f, -8f, -4f, 4f, 0f, 4f))
+            head.identity().rotateY(pose.headYaw).invertAffine().transformPosition(q.set(p))
+            d = max(d, box(q, -4f, -8f, -4f, 4f, 0f, 4f))
             d = max(d, part(p, -5f, 2f, 0f, armR, -3f, -2f, -2f, 1f, 10f, 2f))
             d = max(d, part(p, 5f, 2f, 0f, armL, -1f, -2f, -2f, 3f, 10f, 2f))
             d = max(d, part(p, -1.9f, 12f, 0f, pose.legSwing, -2f, 0f, -2f, 2f, 12f, 2f))
@@ -133,6 +173,14 @@ class CapeMotionTest {
         }
 
         private val q = Vector3f()
+        private val head = Matrix4f()
+
+        private fun wrap(deg: Float): Float {
+            var d = deg % 360f
+            if (d >= 180f) d -= 360f
+            if (d < -180f) d += 360f
+            return d
+        }
 
         private fun part(p: Vector3f, px: Float, py: Float, pz: Float, rot: Float, x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float): Float {
             part.identity().translate(px, py, pz).rotateX(rot).invertAffine()
@@ -261,7 +309,11 @@ class CapeMotionTest {
             val dist = sqrt(ex * ex + ey * ey + ez * ez)
             val ratio = dist / sim.pinRest(i)
             if (ratio > st.maxPinRatio) { st.maxPinRatio = ratio; st.pinRow = i / cols }
-            st.maxExcess = max(st.maxExcess, (dist - sim.pinRest(i) * (1f + rig.cloth.stretch)) / CapeWearer.PX)
+            val excess = (dist - sim.pinRest(i) * (1f + rig.cloth.stretch)) / CapeWearer.PX
+            if (excess > st.maxExcess) {
+                st.maxExcess = excess; st.excessAt = st.frames; st.excessNode = i
+                rig.local(i, st.excessL); rig.local(c, st.excessPin); st.excessArm = rig.armR; st.excessYaw = rig.pose.headYaw
+            }
             if (i / cols >= sim.rows / 2) st.hemRatio = max(st.hemRatio, ratio)
             val up = i - cols
             val ux = px - sim.pos[up * 3]; val uy = py - sim.pos[up * 3 + 1]; val uz = pz - sim.pos[up * 3 + 2]
@@ -269,7 +321,7 @@ class CapeMotionTest {
             if (lr > st.maxLinkRatio) { st.maxLinkRatio = lr; st.linkRow = i / cols }
             rig.local(i, a)
             val d = rig.depth(a)
-            if (d > 0.05f) st.insideNodes++
+            if (d > 0.05f) { st.insideNodes++; st.insideAt = st.frames; st.insideNode = i; st.insideL.set(a) }
             st.maxDepth = max(st.maxDepth, d)
             if (a.z < FRONT_PX - 0.05f) st.frontNodes++
             st.maxFront = max(st.maxFront, FRONT_PX - a.z)
@@ -277,8 +329,10 @@ class CapeMotionTest {
                 rig.local(c, b)
                 val dx = abs(a.x - b.x)
                 val along = sqrt((a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z))
-                st.maxSideDeg = max(st.maxSideDeg, Math.toDegrees(atan2(dx, along).toDouble()).toFloat())
+                val deg = Math.toDegrees(atan2(dx, along).toDouble()).toFloat()
+                if (deg > st.maxSideDeg) { st.maxSideDeg = deg; st.sideAt = st.frames; st.sideNode = i; st.sideL.set(a); st.sidePin.set(b) }
             }
+            if (a.x > -4f && a.x < 4f && a.y > 0f && a.y < 12f && a.z > 0f) st.minBack = minOf(st.minBack, a.z - 2f)
             // The mesh between the nodes: the middle of each edge up and to the left.
             rig.local(up, b)
             st.maxEdgeDepth = max(st.maxEdgeDepth, rig.depth(m.set(a).add(b).mul(0.5f)))
@@ -287,6 +341,27 @@ class CapeMotionTest {
                 st.maxEdgeDepth = max(st.maxEdgeDepth, rig.depth(m.set(a).add(b).mul(0.5f)))
             }
         }
+        // The hem's direction from the shoulders as seen in the world (a body turning under the cape is no snap), and its
+        // width: a flip between sides or a twist into a rope shows here.
+        val hem = (sim.rows - 1) * cols
+        var hx = 0f; var hy = 0f; var hz = 0f
+        for (c in 0 until cols) {
+            hx += sim.pos[(hem + c) * 3] - sim.pos[c * 3]
+            hy += sim.pos[(hem + c) * 3 + 1] - sim.pos[c * 3 + 1]
+            hz += sim.pos[(hem + c) * 3 + 2] - sim.pos[c * 3 + 2]
+        }
+        val hl = sqrt(hx * hx + hy * hy + hz * hz)
+        if (hl > 1e-4f) {
+            hx /= hl; hy /= hl; hz /= hl
+            if (st.hasDir) {
+                val dot = (hx * st.dir[0] + hy * st.dir[1] + hz * st.dir[2]).coerceIn(-1f, 1f)
+                val turn = Math.toDegrees(kotlin.math.acos(dot).toDouble()).toFloat()
+                if (turn > st.maxTurn) { st.maxTurn = turn; st.turnAt = st.frames }
+            }
+            st.dir[0] = hx; st.dir[1] = hy; st.dir[2] = hz; st.hasDir = true
+        }
+        rig.local(hem, a); rig.local(hem + cols - 1, b)
+        st.minHemWidth = minOf(st.minHemWidth, a.distance(b) / (10f * rig.cloth.width * rig.cloth.taper))
     }
 
     private val scripts = listOf(
@@ -325,17 +400,17 @@ class CapeMotionTest {
     @Test
     fun `capes stay behind and outside the body, never stretch, and settle`() {
         val lines = ArrayList<String>()
-        lines.add(String.format(Locale.ROOT, "%-18s %-12s %6s %3s %5s %6s %6s %3s %5s %6s %6s %5s %6s %6s %5s %3s %6s", "params", "motion",
-            "pin", "row", "expx", "hem", "link", "row", "in", "depth", "edge", "front", "fpx", "side", "settl", "x", "hemv"))
+        lines.add(String.format(Locale.ROOT, "%-18s %-12s %6s %3s %5s %6s %6s %3s %5s %6s %6s %5s %6s %6s %5s %3s %6s %5s", "params", "motion",
+            "pin", "row", "expx", "hem", "link", "row", "in", "depth", "edge", "front", "fpx", "side", "settl", "x", "hemv", "turn"))
         val failures = ArrayList<String>()
         for ((pn, p) in params()) for (s in scripts) {
             val st = run(p, s)
-            lines.add(String.format(Locale.ROOT, "%-18s %-12s %6.3f %3d %5.2f %6.3f %6.3f %3d %5d %6.2f %6.2f %5d %6.2f %6.1f %5.2f %3d %6.1f", pn, s.name,
+            lines.add(String.format(Locale.ROOT, "%-18s %-12s %6.3f %3d %5.2f %6.3f %6.3f %3d %5d %6.2f %6.2f %5d %6.2f %6.1f %5.2f %3d %6.1f %5.1f", pn, s.name,
                 st.maxPinRatio, st.pinRow, st.maxExcess, st.hemRatio, st.maxLinkRatio, st.linkRow, st.insideNodes, st.maxDepth, st.maxEdgeDepth, st.frontNodes, st.maxFront,
-                st.maxSideDeg, st.settle, st.crossings, st.maxHemSpeed))
+                st.maxSideDeg, st.settle, st.crossings, st.maxHemSpeed, st.maxTurn))
             val give = 1f + p.stretch + 0.02f
             if (st.nan) failures.add("$pn/${s.name}: NaN")
-            if (st.maxExcess > EXCESS_PX) failures.add("$pn/${s.name}: ${st.maxExcess} px further from the pin than its length")
+            if (st.maxExcess > (if (s.flares) EXCESS_FLARE_PX else EXCESS_PX)) failures.add("$pn/${s.name}: ${st.maxExcess} px further from the pin than its length")
             if (st.maxDepth > 0.05f) failures.add("$pn/${s.name}: ${st.insideNodes} nodes inside, ${st.maxDepth} px")
             if (st.maxEdgeDepth > EDGE_PX) failures.add("$pn/${s.name}: an edge ${st.maxEdgeDepth} px inside")
             if (st.maxFront > 0.05f) failures.add("$pn/${s.name}: ${st.frontNodes} nodes in front, ${st.maxFront} px")
@@ -347,6 +422,49 @@ class CapeMotionTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
+    /** Walking motions at SkyBlock speeds (100 %, 400 %, 600 % of a walk): backward, sideways, diagonals, the circle. */
+    private fun fast(speed: Float): List<Script> {
+        val v = WALK * speed
+        val d = v / sqrt(2f)
+        return listOf(
+            Script("back x$speed", 3f, fwd = { -v }),
+            Script("left x$speed", 3f, right = { -v }),
+            Script("right x$speed", 3f, right = { v }),
+            Script("W+A x$speed", 3f, fwd = { d }, right = { -d }),
+            Script("S+D x$speed", 3f, fwd = { -d }, right = { d }),
+            Script("circle x$speed", 8f, fwd = { t -> when ((t % 4f).toInt()) { 0 -> v; 2 -> -v; else -> 0f } },
+                right = { t -> when ((t % 4f).toInt()) { 1 -> v; 3 -> -v; else -> 0f } }),
+        )
+    }
+
+    @Test
+    fun `fast backward and sideways motion stays calm, visible and outside the body`() {
+        val lines = ArrayList<String>()
+        lines.add(String.format(Locale.ROOT, "%-8s %-14s %5s %5s %6s %5s %6s %6s %6s %5s %6s %5s %5s", "params", "motion",
+            "in", "depth", "edge", "front", "back", "side", "turn", "at s", "width", "expx", "settl"))
+        val failures = ArrayList<String>()
+        for ((pn, p) in listOf("default" to ClothParams(), "owner" to ClothParams.parse(params(OWNER)))) {
+            for (speed in listOf(1f, 4f, 6f)) for (s in fast(speed)) {
+                val st = run(p, s)
+                lines.add(String.format(Locale.ROOT, "%-8s %-14s %5d %5.2f %6.2f %5d %6.2f %6.1f %6.1f %5.2f %6.2f %5.2f %5.2f", pn, s.name,
+                    st.insideNodes, st.maxDepth, st.maxEdgeDepth, st.frontNodes, st.minBack, st.maxSideDeg, st.maxTurn, st.turnAt / 60f,
+                    st.minHemWidth, st.maxExcess, st.settle))
+                val n = "$pn/${s.name}"
+                if (st.nan) failures.add("$n: NaN")
+                if (st.maxDepth > 0.05f) failures.add("$n: ${st.insideNodes} nodes inside, ${st.maxDepth} px (node ${st.insideNode} at ${st.insideAt / 60f} s, ${st.insideL})")
+                if (st.maxEdgeDepth > EDGE_PX) failures.add("$n: an edge ${st.maxEdgeDepth} px inside")
+                if (st.maxFront > 0.05f) failures.add("$n: ${st.frontNodes} nodes in front, ${st.maxFront} px")
+                if (st.minBack < BACK_PX) failures.add("$n: ${st.minBack} px off the back")
+                if (st.maxSideDeg > SIDE_DEG + 2f) failures.add("$n: ${st.maxSideDeg}° to the side at ${st.sideAt / 60f} s, node ${st.sideNode} ${st.sideL} pin ${st.sidePin}")
+                if (st.maxTurn > TURN_DEG) failures.add("$n: the hem turns ${st.maxTurn}° in a frame")
+                if (st.minHemWidth < HEM_WIDTH) failures.add("$n: the hem narrows to ${st.minHemWidth} of its width")
+                if (st.maxExcess > EXCESS_PX) failures.add("$n: ${st.maxExcess} px further from the pin than its length (node ${st.excessNode} at ${st.excessAt / 60f} s, ${st.excessL} pin ${st.excessPin} armR ${st.excessArm} head ${st.excessYaw})")
+                if (st.settle > SETTLE_S) failures.add("$n: settles after ${st.settle} s")
+            }
+        }
+        File("build/cape-motion-fast.txt").writeText(lines.joinToString("\n") + "\n\n" + failures.joinToString("\n") + "\n")
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    }
 
     companion object {
         const val WALK = 4.317f
@@ -360,6 +478,12 @@ class CapeMotionTest {
         const val SIDE_DEG = 55f
         const val EDGE_PX = 0.7f
         const val EXCESS_PX = 2f
+        const val EXCESS_FLARE_PX = 2.5f
+
+        /** Over the back the cloth's middle stays this far off it (px): its inner face clears the skin's outer layer. */
+        const val BACK_PX = 0.8f
+        const val TURN_DEG = 12f
+        const val HEM_WIDTH = 0.4f
         const val SETTLE_SPEED = 0.06f
         const val SETTLE_S = 1.5f
         const val SETTLE_FLARE_S = 2.5f

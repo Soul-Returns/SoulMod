@@ -169,13 +169,14 @@ class CapeTest {
         val a = anchors(5, 0.5f, y = 0f, z = 0.04f)
         sim.drape(a, 0.5f, 0.9f, 0f, 0f, -1f)
         val env = ClothEnv()
-        env.boxes[0].set(Matrix4f().scale(1f / 16f, -1f / 16f, 1f / 16f), -8f, 0f, -8f, 8f, 16f, 0f, margin = 0.6f, exits = ClothBox.ALL and ClothBox.TOP.inv())
+        env.boxes[0].set(Matrix4f().scale(1f / 16f, -1f / 16f, 1f / 16f), -8f, 0f, -8f, 8f, 16f, 0f, margin = 0.6f, exits = ClothBox.ALL and (ClothBox.TOP or ClothBox.FRONT).inv())
         env.boxCount = 1
         repeat(120 * 2) { sim.step(1f / 120f, a, env) }
         for (i in 5 until sim.n) {
             val y = sim.pos[i * 3 + 1]
             val z = sim.pos[i * 3 + 2]
-            if (y > -1f) assertTrue(z >= 0.03f, "node $i inside the body at z $z")
+            // Beside the box's height (its top is closed at y = 0, its bottom open), not on top of it.
+            if (y > -1f && y < 0f) assertTrue(z >= 0.03f, "node $i inside the body at y $y z $z")
         }
     }
 

@@ -58,6 +58,13 @@ internal object CapeBody {
         w.downY = v.y
         w.downZ = v.z
         w.outward = if (tmp.determinant3x3() >= 0f) 1f else -1f
+        // Where the head looks, level: the model's forward is -z.
+        tmp.set(rootL).rotateY(p.headYaw)
+        v.set(0f, 0f, -1f)
+        tmp.transformDirection(v)
+        val fl = kotlin.math.sqrt(v.x * v.x + v.z * v.z)
+        env.facingX = if (fl > 1e-4f) v.x / fl else 0f
+        env.facingZ = if (fl > 1e-4f) v.z / fl else 0f
         if (!colliders) return
 
         val torsoGrow = if (p.chest) 1f else if (p.legs) 0.5f else 0f
@@ -73,11 +80,12 @@ internal object CapeBody {
             FLAT, ClothBox.X0 or ClothBox.X1 or ClothBox.BOTTOM or ClothBox.BACK,
         )
         // HumanoidModel's crouch lowers the head 1 px against the body and tilts the arms 0.4 rad further. The head
-        // overhangs the pins: cloth flipping up folds back under it and leaves by its underside.
+        // overhangs the pins: cloth flipping up folds back under it and leaves by its underside, which keeps only
+        // HEAD_UNDER (the collar right under a turned head is the cape's, not the head's).
         tmp.set(rootL).scale(1f / 16f).translate(0f, if (p.crouching) 1f else 0f, 0f).rotateZYX(0f, p.headYaw, p.headPitch)
         env.boxes[1].set(
-            tmp, -4f - headGrow, -8f - headGrow, -4f - headGrow, 4f + headGrow, 0f, 4f + headGrow,
-            ROUND, ClothBox.X0 or ClothBox.X1 or ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
+            tmp, -4f - headGrow, -8f - headGrow, -4f - headGrow, 4f + headGrow, HEAD_UNDER - ROUND, 4f + headGrow,
+            ROUND, ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
         )
         val armTilt = if (p.crouching) 0.4f else 0f
         val rightArm = if (p.sitting) -0.62831855f else -p.legSwing / 1.4f + armTilt
@@ -85,12 +93,12 @@ internal object CapeBody {
         tmp.set(rootL).scale(1f / 16f).translate(-5f, 2f, 0f).rotateX(rightArm)
         env.boxes[2].set(
             tmp, -3f - armGrow, -2f - armGrow, -2f - armGrow, 1f + armGrow, 10f + armGrow, 2f + armGrow,
-            ARM, ClothBox.X0 or ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
+            ARM, ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
         )
         tmp.set(rootL).scale(1f / 16f).translate(5f, 2f, 0f).rotateX(leftArm)
         env.boxes[3].set(
             tmp, -1f - armGrow, -2f - armGrow, -2f - armGrow, 3f + armGrow, 10f + armGrow, 2f + armGrow,
-            ARM, ClothBox.X1 or ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
+            ARM, ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
         )
         val legZ = if (p.crouching) 4f else 0f
         val rightLeg = if (p.sitting) -1.4137167f else p.legSwing
@@ -98,12 +106,12 @@ internal object CapeBody {
         tmp.set(rootL).scale(1f / 16f).translate(-1.9f, 12f, legZ).rotateX(rightLeg)
         env.boxes[4].set(
             tmp, -2f - legGrow, 0f, -2f - legGrow, 2f + legGrow, 12f + legGrow, 2f + legGrow,
-            LEG, ClothBox.X0 or ClothBox.BOTTOM or ClothBox.BACK,
+            LEG, ClothBox.BOTTOM or ClothBox.BACK,
         )
         tmp.set(rootL).scale(1f / 16f).translate(1.9f, 12f, legZ).rotateX(leftLeg)
         env.boxes[5].set(
             tmp, -2f - legGrow, 0f, -2f - legGrow, 2f + legGrow, 12f + legGrow, 2f + legGrow,
-            LEG, ClothBox.X1 or ClothBox.BOTTOM or ClothBox.BACK,
+            LEG, ClothBox.BOTTOM or ClothBox.BACK,
         )
         env.boxCount = 6
     }
@@ -111,10 +119,12 @@ internal object CapeBody {
     /**
      * Distance kept from each part (model px). The back is flat, so the mesh between two nodes lying on it stays outside;
      * around the head's edges a straight edge between two nodes cuts the corner, so it keeps more. The arms stay under
-     * half a pixel: the pins sit on the shoulders, half a pixel behind the arms' back.
+     * half a pixel: the pins sit on the shoulders, half a pixel behind the arms' back. On the back the cloth's inner face
+     * (half its thickness in) clears the skin's outer layer (a quarter pixel), so a cape pressed flat stays in sight.
      */
-    private const val FLAT = 0.6f
+    private const val FLAT = 0.85f
     private const val ROUND = 1.1f
+    private const val HEAD_UNDER = 0.3f
     private const val ARM = 0.4f
     private const val LEG = 1.2f
 }

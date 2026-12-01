@@ -26,6 +26,10 @@ internal class CapeWearer(val phase: Float) {
     private var stillFor = 0f
     private var flow = 0f
 
+    /** The sideways and backward shoulder velocity the cloth feels (blocks/s): capped, and eased in and out. */
+    private var feltX = 0f
+    private var feltZ = 0f
+
     /** The step the cloth runs at this frame (s); [STEP] in motion, [REST_STEP] at rest or far away. */
     private var step = STEP
 
@@ -119,6 +123,7 @@ internal class CapeWearer(val phase: Float) {
             stillFor = 0f
             simAnchors.copyInto(prevAnchors, 0, 0, cols * 3)
             prevOffX = 0f; prevOffY = 0f; prevOffZ = 0f
+            feltX = 0f; feltZ = 0f
             acc = 0f
             lastNs = nowNs
             mesh(0f, 0f, 0f, 0f)
@@ -144,17 +149,66 @@ internal class CapeWearer(val phase: Float) {
         val mx = (simAnchors[0] + simAnchors[end] - prevAnchors[0] - prevAnchors[end]) / 2f
         val my = (simAnchors[1] + simAnchors[end + 1] - prevAnchors[1] - prevAnchors[end + 1]) / 2f
         val mz = (simAnchors[2] + simAnchors[end + 2] - prevAnchors[2] - prevAnchors[end + 2]) / 2f
-        val across = sqrt(mx * mx + mz * mz)
         val span = maxOf(frame, STEP)
-        val capAcross = MAX_ANCHOR_SPEED * span
+        // The horizontal shoulder velocity the cloth feels: forward up to a fast run, sideways and backward at most a
+        // sprint, and it changes no faster than a sprint starts. The rest of the motion carries the cloth along as a whole:
+        // at SkyBlock speeds (400 % and more) strafing, backing up or turning between them swings it out as far as a
+        // sprint would, without a whip, and the body never moves through it within a step; a server correction, a short
+        // teleport or a stall catching up does not whip it either. Forward the cape still streams out behind.
+        var sx = 0f
+        var sz = 0f
+        if (frame > 0f) {
+            var tx = mx / frame
+            var tz = mz / frame
+            // Forward is where the wearer looks (the body turns into a strafe, the eyes don't), else the body's forward.
+            var fwdX = env.facingX
+            var fwdZ = env.facingZ
+            if (fwdX * fwdX + fwdZ * fwdZ < 0.25f) {
+                val sideX = simAnchors[end] - simAnchors[0]
+                val sideZ = simAnchors[end + 2] - simAnchors[2]
+                val sideL = sqrt(sideX * sideX + sideZ * sideZ)
+                fwdX = if (sideL > 1e-6f) -sideZ / sideL else 0f
+                fwdZ = if (sideL > 1e-6f) sideX / sideL else 0f
+            }
+            if (fwdX * fwdX + fwdZ * fwdZ > 0.25f) {
+                val along = tx * fwdX + tz * fwdZ
+                val ahead = along.coerceIn(0f, MAX_ANCHOR_SPEED)
+                var back = along.coerceAtMost(0f)
+                // Sideways: the rest of the motion across the facing.
+                var lateralX = tx - along * fwdX
+                var lateralZ = tz - along * fwdZ
+                val off = sqrt(back * back + lateralX * lateralX + lateralZ * lateralZ)
+                if (off > MAX_OFF_AXIS_SPEED) {
+                    val s = MAX_OFF_AXIS_SPEED / off
+                    back *= s; lateralX *= s; lateralZ *= s
+                }
+                tx = lateralX + (ahead + back) * fwdX
+                tz = lateralZ + (ahead + back) * fwdZ
+            } else {
+                val t = sqrt(tx * tx + tz * tz)
+                if (t > MAX_ANCHOR_SPEED) { tx *= MAX_ANCHOR_SPEED / t; tz *= MAX_ANCHOR_SPEED / t }
+            }
+            var dx = tx - feltX
+            var dz = tz - feltZ
+            // Slowing down from beyond a sprint eases off slower still: the streaming cape sinks back to a sprint's angle
+            // instead of whipping over the shoulders (a stop at SkyBlock speeds, or turning from W to A or D).
+            val feltAhead = feltX * fwdX + feltZ * fwdZ
+            val dAhead = dx * fwdX + dz * fwdZ
+            if (feltAhead > MAX_OFF_AXIS_SPEED && dAhead < 0f) {
+                val keep = maxOf(dAhead, -FORWARD_EASE * frame)
+                dx += (keep - dAhead) * fwdX
+                dz += (keep - dAhead) * fwdZ
+            }
+            val d = sqrt(dx * dx + dz * dz)
+            val maxD = MAX_FELT_ACCEL * frame
+            if (d > maxD) { dx *= maxD / d; dz *= maxD / d }
+            feltX += dx; feltZ += dz
+            sx = mx - feltX * frame
+            sz = mz - feltZ * frame
+        }
         val capFall = MAX_FALL_SPEED * span
-        if (across > capAcross || abs(my) > capFall) {
-            // A server correction, a short teleport or a stall catching up: the cloth comes along as a whole for the
-            // part beyond a fast run (or fall), so nothing whips.
-            val s = if (across > capAcross) 1f - capAcross / across else 0f
-            val sx = mx * s
-            val sy = if (abs(my) > capFall) my - capFall * sign(my) else 0f
-            val sz = mz * s
+        val sy = if (abs(my) > capFall) my - capFall * sign(my) else 0f
+        if (sx != 0f || sy != 0f || sz != 0f) {
             sim.translate(sx, sy, sz)
             for (c in 0 until cols) {
                 prevAnchors[c * 3] += sx; prevAnchors[c * 3 + 1] += sy; prevAnchors[c * 3 + 2] += sz
@@ -206,6 +260,12 @@ internal class CapeWearer(val phase: Float) {
             }
         }
         stillFor = if (moved < STILL_SPEED) stillFor + frame else 0f
+        var sx = simAnchors[end] - simAnchors[0]
+        var sy = simAnchors[end + 1] - simAnchors[1]
+        var sz = simAnchors[end + 2] - simAnchors[2]
+        val sl = sqrt(sx * sx + sy * sy + sz * sz)
+        if (sl > 1e-6f) { sx /= sl; sy /= sl; sz /= sl }
+        env.sideX = sx; env.sideY = sy; env.sideZ = sz
         val rx = env.airX - vx
         val ry = env.airY - vy
         val rz = env.airZ - vz
@@ -214,12 +274,6 @@ internal class CapeWearer(val phase: Float) {
         env.flow = flow
         env.phase = phase
         env.outward = outward
-        var sx = simAnchors[end] - simAnchors[0]
-        var sy = simAnchors[end + 1] - simAnchors[1]
-        var sz = simAnchors[end + 2] - simAnchors[2]
-        val sl = sqrt(sx * sx + sy * sy + sz * sz)
-        if (sl > 1e-6f) { sx /= sl; sy /= sl; sz /= sl }
-        env.sideX = sx; env.sideY = sy; env.sideZ = sz
         val resting = !fine || stillFor > REST_AFTER
         step = if (resting) REST_STEP else STEP
         env.iterations = if (resting) 2 else 3
@@ -391,6 +445,15 @@ internal class CapeWearer(val phase: Float) {
          */
         const val MAX_ANCHOR_SPEED = 15f
         const val MAX_FALL_SPEED = 40f
+
+        /** Sideways and backward shoulder speed the cloth feels at most (blocks/s, a little over a sprint). */
+        const val MAX_OFF_AXIS_SPEED = 6f
+
+        /** How fast the felt shoulder velocity changes at most (blocks/s²): about as fast as a sprint starts. */
+        const val MAX_FELT_ACCEL = 60f
+
+        /** How fast a felt forward speed beyond [MAX_OFF_AXIS_SPEED] falls at most (blocks/s²): about a second from a run. */
+        const val FORWARD_EASE = 20f
         const val REBASE = 48f
 
         fun rows(length: Float, fine: Boolean): Int =

@@ -118,6 +118,13 @@ internal class ClothEnv {
     var sideY = 0f
     var sideZ = 0f
 
+    /**
+     * Where the wearer looks, level (unit, simulation space; zero = unknown, then the body's forward counts): motion
+     * along it is a run, anything else (strafing, backing up, even with the body turned into the motion) is capped.
+     */
+    var facingX = 0f
+    var facingZ = 0f
+
     /** How far the cloth may give along its length (0 = not at all, 0.5 = half again as long). */
     var stretch = 0f
 
@@ -227,6 +234,9 @@ internal class ClothSim(val cols: Int, val rows: Int) {
     private val restDown2 = FloatArray(n)
     private val restPin = FloatArray(n)
 
+    /** Each row's flat width, corner to corner: [strut] keeps a row from folding up into a rope. */
+    private val restAcross = FloatArray(rows)
+
     /**
      * Lays out the flat cloth: [width] at the shoulders, [taper] times that at the hem, [length] down the middle; [round]
      * lifts the hem's corners into a curve (up to half the width, at most 40 % of the length).
@@ -254,6 +264,7 @@ internal class ClothSim(val cols: Int, val rows: Int) {
             if (r + 2 < rows) restDown2[i] = flat(i, i + cols * 2)
             restPin[i] = flat(i, c)
         }
+        for (r in 0 until rows) restAcross[r] = flat(r * cols, r * cols + cols - 1)
     }
 
     private fun flat(i: Int, j: Int): Float {
@@ -370,6 +381,7 @@ internal class ClothSim(val cols: Int, val rows: Int) {
             fz += anchors[c * 3 + 2] - pos[c * 3 + 2]
         }
         fx /= cols; fy /= cols; fz /= cols
+        frameX = fx; frameY = fy; frameZ = fz
         for (i in cols until n) {
             val k = i * 3
             val r = i / cols
@@ -426,6 +438,7 @@ internal class ClothSim(val cols: Int, val rows: Int) {
         // body's again, so no node ends a step inside it.
         for (it in 0 until env.iterations) {
             collide(env)
+            strut()
             solve(env)
             tether(env.stretch)
             if (env.limits) limit(env)
@@ -495,6 +508,26 @@ internal class ClothSim(val cols: Int, val rows: Int) {
             }
             if (c + 2 < cols) link(i, i + 2, restRight2[i], env.bend)
             if (r + 2 < rows) link(i, i + cols * 2, restDown2[i], env.bend * along)
+        }
+    }
+
+    /**
+     * In the lower half a row's corners never come closer than [STRUT] of its flat width: wind from the side may fold the
+     * cloth, it never rolls it up into a rope. Each pass closes a quarter of the gap, so the links keep up.
+     */
+    private fun strut() {
+        for (r in rows / 2 until rows) {
+            val a = r * cols * 3
+            val b = a + (cols - 1) * 3
+            val ex = pos[b] - pos[a]
+            val ey = pos[b + 1] - pos[a + 1]
+            val ez = pos[b + 2] - pos[a + 2]
+            val d = sqrt(ex * ex + ey * ey + ez * ez)
+            val min = restAcross[r] * STRUT
+            if (d >= min || d < 1e-6f) continue
+            val s = (min - d) / d / 4f
+            pos[a] -= ex * s; pos[a + 1] -= ey * s; pos[a + 2] -= ez * s
+            pos[b] += ex * s; pos[b + 1] += ey * s; pos[b + 2] += ez * s
         }
     }
 
@@ -587,14 +620,12 @@ internal class ClothSim(val cols: Int, val rows: Int) {
                 val py = if (axis == 1) to else ly
                 val pz = if (axis == 2) to else lz
                 val t = box.toSim
-                // Velocity comes from positions, so the step's motion into the body is gone (inelastic contact);
-                // a little friction slows sliding on it.
                 pos[k] = t[0] * px + t[1] * py + t[2] * pz + t[3] + env.ox
                 pos[k + 1] = t[4] * px + t[5] * py + t[6] * pz + t[7] + env.oy
                 pos[k + 2] = t[8] * px + t[9] * py + t[10] * pz + t[11] + env.oz
-                old[k] += (pos[k] - old[k]) * FRICTION
-                old[k + 1] += (pos[k + 1] - old[k + 1]) * FRICTION
-                old[k + 2] += (pos[k + 2] - old[k + 2]) * FRICTION
+                // The face's outward normal: the box's axis, towards the face the node left by.
+                val out = if (to == box.x1 || to == box.y1 || to == box.z1) 1f else -1f
+                contact(k, t[axis] * out, t[4 + axis] * out, t[8 + axis] * out, FRICTION)
             }
         }
     }
@@ -692,7 +723,42 @@ internal class ClothSim(val cols: Int, val rows: Int) {
             pos[k] = t[0] * lx + t[1] * ly + t[2] * lz + t[3] + env.ox
             pos[k + 1] = t[4] * lx + t[5] * ly + t[6] * lz + t[7] + env.oy
             pos[k + 2] = t[8] * lx + t[9] * ly + t[10] * lz + t[11] + env.oz
+            // Held at a limit: the push past it is gone, so the cloth rests there instead of jittering.
+            if (lz == front) contact(k, t[2], t[6], t[10], 0f)
+            if (dx > reach) contact(k, -t[0], -t[4], -t[8], 0f) else if (dx < -reach) contact(k, t[0], t[4], t[8], 0f)
         }
+    }
+
+    /** The shoulders' move this step (the body's velocity at the cloth, per step). */
+    private var frameX = 0f
+    private var frameY = 0f
+    private var frameZ = 0f
+
+    /**
+     * Node [k] rests against a surface with outward normal ([nx], [ny], [nz]) (any length): its speed into it, against
+     * the body, is taken out (a press never builds up), and [friction] of its sliding speed along it.
+     */
+    private fun contact(k: Int, nx: Float, ny: Float, nz: Float, friction: Float) {
+        val l = sqrt(nx * nx + ny * ny + nz * nz)
+        if (l < 1e-9f) return
+        val ux = nx / l
+        val uy = ny / l
+        val uz = nz / l
+        var vx = pos[k] - old[k] - frameX
+        var vy = pos[k + 1] - old[k + 1] - frameY
+        var vz = pos[k + 2] - old[k + 2] - frameZ
+        var vn = vx * ux + vy * uy + vz * uz
+        if (vn < 0f) {
+            vx -= vn * ux; vy -= vn * uy; vz -= vn * uz
+            vn = 0f
+        }
+        val keep = 1f - friction
+        vx = vn * ux + (vx - vn * ux) * keep
+        vy = vn * uy + (vy - vn * uy) * keep
+        vz = vn * uz + (vz - vn * uz) * keep
+        old[k] = pos[k] - vx - frameX
+        old[k + 1] = pos[k + 1] - vy - frameY
+        old[k + 2] = pos[k + 2] - vz - frameZ
     }
 
     /**
@@ -744,10 +810,14 @@ internal class ClothSim(val cols: Int, val rows: Int) {
         /** Blocks per second no node exceeds (a guard against explosions, far above any real motion). */
         const val MAX_SPEED = 60f
         const val MAX_ACCEL = 400f
-        const val FRICTION = 0.015f
+        /** The share of sliding speed along the body a contact takes per pass (a few passes a step): it comes to rest. */
+        const val FRICTION = 0.12f
 
         /** The share of a lengthwise link's stretching speed taken out each step. */
         const val UNSPRING = 0.6f
+
+        /** The narrowest a row may get, of its flat width. */
+        const val STRUT = 0.6f
 
         /** How far inside a face (model px) a node's last position may be and still count as having come through it. */
         const val FACE_SLACK = 0.05f
