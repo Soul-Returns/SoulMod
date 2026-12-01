@@ -37,6 +37,7 @@ import com.soulreturns.features.profileviewer.gui.kit.ViewState
 import com.soulreturns.features.profileviewer.gui.sections.OverviewSection
 import com.soulreturns.features.profileviewer.gui.sections.SoulSection
 import com.soulreturns.platform.concurrent.SoulScope
+import com.soulreturns.platform.http.Limiter
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField

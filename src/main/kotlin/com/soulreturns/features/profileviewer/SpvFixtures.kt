@@ -24,6 +24,7 @@ import com.soulreturns.features.profileviewer.gui.LocalSoulCards
 import com.soulreturns.features.profit.dragon.DragonProfitStats
 import com.soulreturns.features.profileviewer.gui.ProfileFigure
 import com.soulreturns.platform.concurrent.SoulScope
+import com.soulreturns.platform.http.Limiter
 import com.soulreturns.util.MojangUuid
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
