@@ -204,9 +204,15 @@ object CapeCosmetic {
         body(state, w, cloth, simulate)
         if (simulate) {
             forces(state, w, cloth)
-            if (!inGui) w.simulate(t0, state.x + renderOffX, state.y + renderOffY, state.z + renderOffZ, env)
-            else if (CapeLab.drives(state)) w.simulate(t0, CapeLab.fx, CapeLab.fy, CapeLab.fz, env)
-            else w.simulate(t0, 0.0, 0.0, 0.0, env)
+            if (!inGui) {
+                w.dipX = renderOffX.toFloat(); w.dipY = renderOffY.toFloat(); w.dipZ = renderOffZ.toFloat()
+                w.simulate(t0, state.x + renderOffX, state.y + renderOffY, state.z + renderOffZ, env)
+            } else {
+                // GUI feet never move: the dip only moves the frame the cloth lives in.
+                w.dipX = 0f; w.dipY = 0f; w.dipZ = 0f
+                if (CapeLab.drives(state)) w.simulate(t0, CapeLab.fx, CapeLab.fy, CapeLab.fz, env)
+                else w.simulate(t0, 0.0, 0.0, 0.0, env)
+            }
         } else {
             w.skip()
             w.static()

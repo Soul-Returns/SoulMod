@@ -39,9 +39,12 @@ internal object CapeBody {
      * armor offset applied). Fills [w]'s anchors and drape, and [env]'s colliders and body frame when [colliders].
      */
     fun fill(w: CapeWearer, env: ClothEnv, rootL: Matrix4fc, capeL: Matrix4fc, cloth: ClothParams, p: Pose, colliders: Boolean) {
-        // HumanoidModel's crouch: the body leans 0.5 rad forward around its top, the legs sit 4 px further back.
-        val bodyX = if (p.crouching) 0.5f else 0f
-        tmp.set(capeL).scale(1f / 16f).rotateX(bodyX)
+        // HumanoidModel's crouch (26.2 setupAnim): the body drops 3.2 px and leans 0.5 rad forward around its new top, the
+        // head drops 4.2 px, the arms 3.2 px (and tilt 0.4 rad further), the legs sit 4 px further back. The cape is the
+        // body's child, so its pins and the torso both live in that dropped, leaning frame.
+        val bodyX = if (p.crouching) CROUCH_LEAN else 0f
+        val bodyY = if (p.crouching) CROUCH_BODY_DROP else 0f
+        tmp.set(capeL).scale(1f / 16f).translate(0f, bodyY, 0f).rotateX(bodyX)
         val cols = w.sim.cols
         for (c in 0 until cols) {
             // The cape hangs at body z 2..3 (vanilla's cape box): its middle sheet at 2.5.
@@ -65,13 +68,16 @@ internal object CapeBody {
         val fl = kotlin.math.sqrt(v.x * v.x + v.z * v.z)
         env.facingX = if (fl > 1e-4f) v.x / fl else 0f
         env.facingZ = if (fl > 1e-4f) v.z / fl else 0f
+        w.poseLean = bodyX
+        w.poseDrop = bodyY
+        w.root.set(rootL).scale(1f / 16f)
         if (!colliders) return
 
         val torsoGrow = if (p.chest) 1f else if (p.legs) 0.5f else 0f
         val legGrow = if (p.legs) 0.5f else 0f
         val armGrow = if (p.chest) 1f else 0f
         val headGrow = if (p.head) 1f else 0f
-        tmp.set(rootL).scale(1f / 16f).rotateX(bodyX)
+        tmp.set(rootL).scale(1f / 16f).translate(0f, bodyY, 0f).rotateX(bodyX)
         env.body.set(tmp, 0f, 0f, 0f, 0f, 0f, 0f)
         env.limits = true
         // Torso: its top is under the head, its front never open; the back is where the cape lies.
@@ -79,23 +85,27 @@ internal object CapeBody {
             tmp, -4f - torsoGrow, 0f, -2f - torsoGrow, 4f + torsoGrow, 12f + torsoGrow, 2f + torsoGrow,
             FLAT, ClothBox.X0 or ClothBox.X1 or ClothBox.BOTTOM or ClothBox.BACK,
         )
-        // HumanoidModel's crouch lowers the head 1 px against the body and tilts the arms 0.4 rad further. The head
-        // overhangs the pins: cloth flipping up folds back under it and leaves by its underside, which keeps only
-        // HEAD_UNDER (the collar right under a turned head is the cape's, not the head's).
-        tmp.set(rootL).scale(1f / 16f).translate(0f, if (p.crouching) 1f else 0f, 0f).rotateZYX(0f, p.headYaw, p.headPitch)
+        // The head overhangs the pins: cloth flipping up folds back under it and leaves by its underside, which keeps only
+        // HEAD_UNDER below the shoulder line (the collar right under a turned head is the cape's, not the head's). Crouched,
+        // the head's underside sits 2.2 px below the shoulder line: vanilla's cape passes under its lower back there, so the
+        // collider's underside stays at the shoulder line instead of shoving the top rows down into the leaning back.
+        val headY = if (p.crouching) CROUCH_HEAD_DROP else 0f
+        val under = bodyY - 2.5f * sin(bodyX) - headY
+        tmp.set(rootL).scale(1f / 16f).translate(0f, headY, 0f).rotateZYX(0f, p.headYaw, p.headPitch)
         env.boxes[1].set(
-            tmp, -4f - headGrow, -8f - headGrow, -4f - headGrow, 4f + headGrow, HEAD_UNDER - ROUND, 4f + headGrow,
+            tmp, -4f - headGrow, -8f - headGrow, -4f - headGrow, 4f + headGrow, minOf(0f, under) + HEAD_UNDER - ROUND, 4f + headGrow,
             ROUND, ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
         )
         val armTilt = if (p.crouching) 0.4f else 0f
+        val armY = 2f + bodyY
         val rightArm = if (p.sitting) -0.62831855f else -p.legSwing / 1.4f + armTilt
         val leftArm = if (p.sitting) -0.62831855f else p.legSwing / 1.4f + armTilt
-        tmp.set(rootL).scale(1f / 16f).translate(-5f, 2f, 0f).rotateX(rightArm)
+        tmp.set(rootL).scale(1f / 16f).translate(-5f, armY, 0f).rotateX(rightArm)
         env.boxes[2].set(
             tmp, -3f - armGrow, -2f - armGrow, -2f - armGrow, 1f + armGrow, 10f + armGrow, 2f + armGrow,
             ARM, ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
         )
-        tmp.set(rootL).scale(1f / 16f).translate(5f, 2f, 0f).rotateX(leftArm)
+        tmp.set(rootL).scale(1f / 16f).translate(5f, armY, 0f).rotateX(leftArm)
         env.boxes[3].set(
             tmp, -1f - armGrow, -2f - armGrow, -2f - armGrow, 3f + armGrow, 10f + armGrow, 2f + armGrow,
             ARM, ClothBox.TOP or ClothBox.BOTTOM or ClothBox.BACK,
@@ -127,4 +137,9 @@ internal object CapeBody {
     private const val HEAD_UNDER = 0.3f
     private const val ARM = 0.4f
     private const val LEG = 1.2f
+
+    // HumanoidModel's crouch pose (model px and rad), from 26.2's setupAnim.
+    private const val CROUCH_LEAN = 0.5f
+    private const val CROUCH_BODY_DROP = 3.2f
+    private const val CROUCH_HEAD_DROP = 4.2f
 }

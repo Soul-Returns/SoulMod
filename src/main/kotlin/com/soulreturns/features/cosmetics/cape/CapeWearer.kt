@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.texture.OverlayTexture
+import org.joml.Matrix4f
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -63,6 +64,27 @@ internal class CapeWearer(val phase: Float) {
 
     /** Sign of the outer face along the grid's normal (across × down): +1 when that normal points away from the back. */
     var outward = 1f
+
+    /**
+     * The torso's pose against the model root (HumanoidModel's crouch: lean rad, drop model px) and [root] (model px into
+     * the feet frame), filled by [CapeBody]; [dipX]/[dipY]/[dipZ]: the renderer's offset (the sneak dip, blocks) inside the
+     * position passed to [simulate]. Both snap in one frame in vanilla: a change carries the cloth with the body
+     * ([carryPose]) instead of letting the shoulders jerk it.
+     */
+    var poseLean = 0f
+    var poseDrop = 0f
+    val root = Matrix4f()
+    var dipX = 0f
+    var dipY = 0f
+    var dipZ = 0f
+    private var lastLean = 0f
+    private var lastDrop = 0f
+    private var lastDipX = 0f
+    private var lastDipY = 0f
+    private var lastDipZ = 0f
+    private val carryM = Matrix4f()
+    private val carryInv = Matrix4f()
+    private val carryT = FloatArray(12)
 
     /** This frame's node positions in the feet frame (row-major, `sim.n` nodes). */
     val render = FloatArray(MAX_N * 3)
@@ -126,6 +148,7 @@ internal class CapeWearer(val phase: Float) {
             feltX = 0f; feltZ = 0f
             acc = 0f
             lastNs = nowNs
+            keepPose()
             mesh(0f, 0f, 0f, 0f)
             return
         }
@@ -139,6 +162,8 @@ internal class CapeWearer(val phase: Float) {
             originX = fx; originY = fy; originZ = fz
             offX = 0f; offY = 0f; offZ = 0f
         }
+        val snapped = poseLean != lastLean || poseDrop != lastDrop || dipX != lastDipX || dipY != lastDipY || dipZ != lastDipZ
+        if (snapped) carryPose()
         for (c in 0 until cols) {
             simAnchors[c * 3] = anchors[c * 3] + offX
             simAnchors[c * 3 + 1] = anchors[c * 3 + 1] + offY
@@ -222,6 +247,11 @@ internal class CapeWearer(val phase: Float) {
             steps = MAX_STEPS
             backlog = steps * step
         }
+        // A snapped pose resolves against the new body this frame, however short the frame is.
+        if (snapped && steps == 0) {
+            steps = 1
+            backlog = step
+        }
         for (k in 1..steps) {
             // Where the frame's motion stood at the end of this step: anchors and colliders move smoothly within a frame.
             val f = if (frame > 0f) ((k * step - acc) / frame).coerceIn(0f, 1f) else 1f
@@ -235,7 +265,43 @@ internal class CapeWearer(val phase: Float) {
         simAnchors.copyInto(prevAnchors, 0, 0, cols * 3)
         prevOffX = offX; prevOffY = offY; prevOffZ = offZ
         lastNs = nowNs
+        // After a snap, draw the resolved cloth: in-between states would cut through the legs, which move apart from the torso.
+        if (snapped) sim.pos.copyInto(sim.last)
         mesh(acc / step, offX, offY, offZ)
+    }
+
+    private fun keepPose() {
+        lastLean = poseLean; lastDrop = poseDrop
+        lastDipX = dipX; lastDipY = dipY; lastDipZ = dipZ
+    }
+
+    /**
+     * The body's pose snapped since the last frame (a crouch starts or ends): the cloth and last frame's pins go with it
+     * rigidly, so the top row stays on the shoulders, nothing ends up inside the leaning torso and the snap is not felt
+     * as the shoulders moving. In the feet frame that is root · pose(new) · pose(old)⁻¹ · root⁻¹, plus the dip's change.
+     */
+    private fun carryPose() {
+        carryInv.set(root).invertAffine()
+        carryM.set(root).translate(0f, poseDrop, 0f).rotateX(poseLean).rotateX(-lastLean).translate(0f, -lastDrop, 0f).mul(carryInv)
+        val t = carryT
+        t[0] = carryM.m00(); t[1] = carryM.m10(); t[2] = carryM.m20(); t[3] = carryM.m30()
+        t[4] = carryM.m01(); t[5] = carryM.m11(); t[6] = carryM.m21(); t[7] = carryM.m31()
+        t[8] = carryM.m02(); t[9] = carryM.m12(); t[10] = carryM.m22(); t[11] = carryM.m32()
+        val sx = dipX - lastDipX
+        val sy = dipY - lastDipY
+        val sz = dipZ - lastDipZ
+        sim.carry(t, prevOffX, prevOffY, prevOffZ, sx, sy, sz)
+        for (c in 0 until sim.cols) {
+            val k = c * 3
+            val x = prevAnchors[k] - prevOffX
+            val y = prevAnchors[k + 1] - prevOffY
+            val z = prevAnchors[k + 2] - prevOffZ
+            prevAnchors[k] = t[0] * x + t[1] * y + t[2] * z + t[3] + prevOffX + sx
+            prevAnchors[k + 1] = t[4] * x + t[5] * y + t[6] * z + t[7] + prevOffY + sy
+            prevAnchors[k + 2] = t[8] * x + t[9] * y + t[10] * z + t[11] + prevOffZ + sz
+        }
+        prevOffX += sx; prevOffY += sy; prevOffZ += sz
+        keepPose()
     }
 
     /**

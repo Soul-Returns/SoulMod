@@ -351,6 +351,28 @@ internal class ClothSim(val cols: Int, val rows: Int) {
         lastOx += sx; lastOy += sy; lastOz += sz
     }
 
+    /**
+     * Carries the whole cloth with the body when its pose snaps (a crouch): every node, its velocity and its last place
+     * go through the affine [t] (row-major 3x4) about ([ox], [oy], [oz]), then move by ([sx], [sy], [sz]). No motion is added.
+     */
+    fun carry(t: FloatArray, ox: Float, oy: Float, oz: Float, sx: Float, sy: Float, sz: Float) {
+        carry(pos, t, ox, oy, oz, sx, sy, sz)
+        carry(old, t, ox, oy, oz, sx, sy, sz)
+        carry(last, t, ox, oy, oz, sx, sy, sz)
+        lastOx += sx; lastOy += sy; lastOz += sz
+    }
+
+    private fun carry(p: FloatArray, t: FloatArray, ox: Float, oy: Float, oz: Float, sx: Float, sy: Float, sz: Float) {
+        for (k in 0 until n * 3 step 3) {
+            val x = p[k] - ox
+            val y = p[k + 1] - oy
+            val z = p[k + 2] - oz
+            p[k] = t[0] * x + t[1] * y + t[2] * z + t[3] + ox + sx
+            p[k + 1] = t[4] * x + t[5] * y + t[6] * z + t[7] + oy + sy
+            p[k + 2] = t[8] * x + t[9] * y + t[10] * z + t[11] + oz + sz
+        }
+    }
+
     /** One fixed step of [dt] seconds with row 0 pinned to [anchors]. Any step size; a change keeps the velocities. */
     fun step(dt: Float, anchors: FloatArray, env: ClothEnv) {
         if (lastDt > 0f && dt != lastDt) {
