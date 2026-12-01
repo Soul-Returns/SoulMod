@@ -37,8 +37,28 @@ class LoadoutSets(val sets: List<LoadoutSet>, val equippedId: Int?) {
     val blobs: List<String> by lazy { sets.flatMap { set -> set.pieces.filterNotNull() } }
 }
 
-/** One named loadout: [armorSetId] and [equipmentSetId] are the sets it uses, when it has any. */
-class Loadout(val id: Int, val name: String, val armorSetId: Int?, val equipmentSetId: Int?)
+/**
+ * One named loadout: [armorSetId] and [equipmentSetId] are the sets it uses, when it has any. [petUuid] is a
+ * `pets_data.pets[].uuid`, [powerStone] the stone id (`scorching`), [favoredBait] an item id (`WHALE_BAIT`); the
+ * slot numbers are the Tuning points preset and the Foraging/Mining core slot it selects.
+ */
+class Loadout(
+    val id: Int,
+    val name: String,
+    val armorSetId: Int?,
+    val equipmentSetId: Int?,
+    val petUuid: String? = null,
+    val powerStone: String? = null,
+    val tuningSlot: Int? = null,
+    val foragingCoreSlot: Int? = null,
+    val miningCoreSlot: Int? = null,
+    val favoredBait: String? = null,
+) {
+    /** Nothing saved in it ("Loadout 4" never set up): no set, pet, stone, preset, core slot or bait. */
+    val isEmpty: Boolean
+        get() = armorSetId == null && equipmentSetId == null && petUuid == null && powerStone == null &&
+            tuningSlot == null && foragingCoreSlot == null && miningCoreSlot == null && favoredBait == null
+}
 
 private val ARMOR_KEYS = GearText.ARMOR_PIECES.map { it.uppercase() }
 private val EQUIPMENT_KEYS = List(4) { "EQUIPMENT_SLOT_${it + 1}" }
@@ -73,7 +93,13 @@ val SkyblockProfileMember.loadouts: List<Loadout>
         return node.entries.mapNotNull { (key, value) ->
             val o = value as? JsonObject ?: return@mapNotNull null
             val id = key.toIntOrNull()?.takeIf { it >= 1 } ?: o.positiveInt("id") ?: return@mapNotNull null
-            Loadout(id, o.string("name")?.takeIf { it.isNotBlank() } ?: "Loadout $id", o.positiveInt("armor_set_id"), o.positiveInt("equipment_set_id"))
+            fun text(key: String) = o.string(key)?.takeIf { it.isNotBlank() }
+            Loadout(
+                id, text("name") ?: "Loadout $id", o.positiveInt("armor_set_id"), o.positiveInt("equipment_set_id"),
+                petUuid = text("pet"), powerStone = text("power_stone"), tuningSlot = o.positiveInt("tuning_points_slot"),
+                foragingCoreSlot = o.positiveInt("foraging_core_selected_slot"), miningCoreSlot = o.positiveInt("mining_core_selected_slot"),
+                favoredBait = text("favoredBait"),
+            )
         }.sortedBy { it.id }
     }
 

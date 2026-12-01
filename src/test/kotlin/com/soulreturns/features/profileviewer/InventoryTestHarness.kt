@@ -82,6 +82,10 @@ internal object InvHarness {
     }
 
     fun context(fixture: String, vararg fragments: String): ProfileContext {
+        // a section built from this context decodes blobs on a background thread; without the game version that
+        // decode fails Minecraft's DataFixers init for every later test class in this JVM
+        net.minecraft.SharedConstants.tryDetectVersion()
+        net.minecraft.server.Bootstrap.bootStrap()
         val f = resource("/profileviewer/fixtures/$fixture.json")
         val frags = fragments.map { resource("/profileviewer/fragments/$it.json") }
         val identity = PlayerIdentity(f["uuid"]!!.jsonPrimitive.content, f["name"]!!.jsonPrimitive.content)

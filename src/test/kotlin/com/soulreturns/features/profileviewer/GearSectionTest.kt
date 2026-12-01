@@ -18,6 +18,7 @@ import com.soulreturns.features.profileviewer.gui.kit.KitStyle
 import com.soulreturns.features.profileviewer.gui.kit.StackNode
 import com.soulreturns.features.profileviewer.gui.kit.Ui
 import com.soulreturns.features.profileviewer.gui.kit.ViewState
+import com.soulreturns.features.profileviewer.gui.sections.GearLoadouts
 import com.soulreturns.features.profileviewer.gui.sections.GearSection
 import kotlinx.serialization.json.Json
 import com.soulreturns.util.MessageDetector
@@ -302,7 +303,8 @@ class GearSectionTest {
     }
 
     private fun built(v: GearSection.View, w: Int = 969): Pair<SpvGearFixtures.Recorder, Int> {
-        val ui = Ui(GearSection.id, ViewState())
+        // the set grids sit folded under the Loadouts browser; these tests read them
+        val ui = Ui(GearSection.id, ViewState().apply { set("${GearSection.id}.${GearSection.SETS_KEY}", "1") })
         GearSection.render(ui, v)
         return SpvGearFixtures.paint(ui, w)
     }
@@ -755,6 +757,35 @@ class GearSectionTest {
     }
 
     // ------------------------------------------------------------------ the worn set's column shows what is on the body
+
+    @Test
+    fun `loadout extras are read, empty loadouts are told apart and the opened one falls back sensibly`() {
+        val raw = obj(
+            "loadout" to obj(
+                "loadouts" to obj(
+                    "9" to obj("name" to JsonPrimitive("Fishing"), "pet" to JsonPrimitive("ab-CD"), "power_stone" to JsonPrimitive("silky"), "tuning_points_slot" to JsonPrimitive(3), "favoredBait" to JsonPrimitive("WHALE_BAIT")),
+                    "2" to obj("id" to JsonPrimitive(2), "name" to JsonPrimitive("Loadout 2")),
+                    "4" to obj("mining_core_selected_slot" to JsonPrimitive(2)),
+                ),
+            ),
+        )
+        val list = SkyblockProfileMember(raw).loadouts
+        assertEquals(listOf(2, 4, 9), list.map { it.id })
+        val fishing = list[2]
+        assertEquals("ab-CD", fishing.petUuid)
+        assertEquals("silky", fishing.powerStone)
+        assertEquals(3, fishing.tuningSlot)
+        assertEquals("WHALE_BAIT", fishing.favoredBait)
+        assertEquals(listOf(true, false, false), list.map { it.isEmpty })
+        assertEquals("abcd", GearLoadouts.petKey("ab-CD"))
+        val shown = GearLoadouts.visible(list, showEmpty = false)
+        assertEquals(listOf(4, 9), shown.map { it.id })
+        assertEquals(9, GearLoadouts.selected(shown, clicked = 9, active = 4)?.id)
+        // a clicked loadout that the Empty toggle hid again gives way to the active one, then the first listed
+        assertEquals(4, GearLoadouts.selected(shown, clicked = 2, active = 4)?.id)
+        assertEquals(4, GearLoadouts.selected(shown, clicked = null, active = 2)?.id)
+        assertNull(GearLoadouts.selected(emptyList(), clicked = null, active = null))
+    }
 
     @Test
     fun `an empty worn armor set shows the worn armor, helmet first, and counts in the header`() = synchronously {

@@ -122,6 +122,8 @@ object GearSection : ProfileSection {
         /** The equipment sets (`loadout.equipment`); null when the member has none, which hides their card. */
         val equipmentSets: Wardrobe? = null,
         val equipmentSetsPart: Part = Part(),
+        /** The Loadouts browser's data; null for a member without `loadout` data, who keeps the plain set grids. */
+        val loadouts: GearLoadouts.Data? = null,
     )
 
     private class Found(val list: List<Weapon>, val loading: Boolean, val failed: Boolean)
@@ -329,7 +331,8 @@ object GearSection : ProfileSection {
         val equipmentSets = equipmentSets(ctx, es)?.let { if (eq.part().ready) it.withWorn(equipment) else it }
         if (!wd.loading && !wd.failed && !es.loading) logWardrobe(ctx, wardrobe, equipmentSets)
         val found = weapons(ctx)
-        return View(armor, equipment, eq.part(), wardrobe, wd.part(), found.list, Part(found.loading, found.failed), equipmentSets, es.part())
+        val loadouts = if (ctx.member.raw["loadout"] is JsonObject) GearLoadouts.data(ctx) else null
+        return View(armor, equipment, eq.part(), wardrobe, wd.part(), found.list, Part(found.loading, found.failed), equipmentSets, es.part(), loadouts)
     }
 
     // ------------------------------------------------------------------ build
@@ -380,6 +383,34 @@ object GearSection : ProfileSection {
                 }
             }
         }
+        val loadouts = v.loadouts
+        val setsOpen = loadouts == null || ui.flag(SETS_KEY)
+        if (loadouts != null) {
+            GearLoadouts.card(ui, loadouts, v)
+            val es = v.equipmentSets
+            val sub = if (!v.wardrobePart.ready || v.wardrobe.noData) null else
+                "${v.wardrobe.setsWithPieces} of ${v.wardrobe.sets.size} armor" + (if (es != null && v.equipmentSetsPart.ready) " · ${es.setsWithPieces} of ${es.sets.size} equipment" else "")
+            ui.card("Armor and equipment sets", sub = sub, tools = { link(if (setsOpen) "Hide the grids" else "Show the grids") { toggleFlag(SETS_KEY) } }) {}
+        }
+        if (setsOpen) renderSets(ui, v)
+        ui.card("Weapons and tools", sub = "found in inventory, Ender Chest and backpacks") {
+            if (v.weaponsPart.loading) {
+                skeleton(3)
+            } else {
+                if (v.weapons.isEmpty()) {
+                    empty("pv_sword", "No weapons or tools found", "Nothing in the inventory, Ender Chest or backpacks.")
+                } else {
+                    grid(240) { for (w in v.weapons) gearLine(w.stack, "", w.where) }
+                }
+                if (v.weaponsPart.failed) unreadable()
+            }
+        }
+    }
+
+    /** The flag that unfolds the raw set grids under the Loadouts browser. */
+    internal const val SETS_KEY = "sets.open"
+
+    private fun renderSets(ui: Ui, v: View) {
         val wd = v.wardrobe
         ui.card("Wardrobe", sub = if (v.wardrobePart.ready && !wd.noData) "${wd.setsWithPieces} of ${wd.sets.size} sets" else null) {
             if (v.wardrobePart.loading) {
@@ -411,18 +442,6 @@ object GearSection : ProfileSection {
                     add(wardrobeNode(es, "equipment"))
                     if (es.unreadable > 0) text("${es.unreadable} equipment ${if (es.unreadable == 1) "item" else "items"} could not be read.", size = S.SMALL, color = S.TEXT_DIM)
                 }
-            }
-        }
-        ui.card("Weapons and tools", sub = "found in inventory, Ender Chest and backpacks") {
-            if (v.weaponsPart.loading) {
-                skeleton(3)
-            } else {
-                if (v.weapons.isEmpty()) {
-                    empty("pv_sword", "No weapons or tools found", "Nothing in the inventory, Ender Chest or backpacks.")
-                } else {
-                    grid(240) { for (w in v.weapons) gearLine(w.stack, "", w.where) }
-                }
-                if (v.weaponsPart.failed) unreadable()
             }
         }
     }
