@@ -123,6 +123,23 @@ class CosmeticAssetCacheTest {
     }
 
     @Test
+    fun `a load that finishes at once does not trip over its own bookkeeping`() {
+        // Unconfined runs the job inside file(): a finished job's cleanup must not land inside the map update that
+        // registers it (it threw "Recursive update" on the render thread when the file was already cached).
+        Files.write(dir.resolve(asset.sha256), png)
+        val cache = CosmeticAssetCache(
+            dir = { dir },
+            onReady = { ready.incrementAndGet() },
+            fetch = { _, _ -> error("no network expected") },
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        assertNull(cache.file(asset, true))
+        assertEquals(dir.resolve(asset.sha256), cache.file(asset, true))
+        assertEquals(1, ready.get())
+        assertEquals(0, cache.status().downloading)
+    }
+
+    @Test
     fun `a corrupt file on disk is replaced by a download`() {
         Files.write(dir.resolve(asset.sha256), png.copyOf(10))
         val cache = cache { png }

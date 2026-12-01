@@ -4,6 +4,8 @@ import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.platform.http.BackendClient
 import com.soulreturns.platform.http.BackendResult
 import com.soulreturns.util.SoulLogger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.nio.file.Files
@@ -29,6 +31,7 @@ internal class CosmeticAssetCache(
     private val fetch: suspend (sha256: String, target: Path) -> BackendResult<BackendClient.Downloaded> = { sha, target ->
         BackendClient.download("/cosmetics/assets/$sha", target, "cosmetics-asset", CosmeticCodec.MAX_ANY_ASSET_BYTES, timeoutMs = 30_000L)
     },
+    private val scope: CoroutineScope = SoulScope.io,
 ) {
     private val logger = SoulLogger("Soul/Cosmetics")
 
@@ -50,9 +53,16 @@ internal class CosmeticAssetCache(
         ready[asset.sha256]?.let { return it }
         if (!allowDownload || !CosmeticCodec.validAsset(asset)) return null
         if ((cooldownUntil[asset.sha256] ?: 0L) > clock()) return null
-        jobs.computeIfAbsent(asset.sha256) {
-            SoulScope.io.launch { load(asset) }.also { job -> job.invokeOnCompletion { jobs.remove(asset.sha256, job) } }
+        if (jobs.containsKey(asset.sha256)) return null
+        // Started only once it is registered: a job that finished inside a compute on `jobs` would remove itself
+        // re-entrantly (ConcurrentHashMap's "Recursive update", which crashed the render thread on a cached file).
+        val job = scope.launch(start = CoroutineStart.LAZY) { load(asset) }
+        if (jobs.putIfAbsent(asset.sha256, job) != null) {
+            job.cancel()
+            return null
         }
+        job.invokeOnCompletion { jobs.remove(asset.sha256, job) }
+        job.start()
         return null
     }
 

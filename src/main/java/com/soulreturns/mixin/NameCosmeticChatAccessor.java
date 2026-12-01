@@ -31,4 +31,10 @@ public interface NameCosmeticChatAccessor {
 
     @Invoker("refreshTrimmedMessages")
     void soul$refreshTrimmedMessages();
+
+    @Invoker("getWidth")
+    int soul$width();
+
+    @Invoker("getScale")
+    double soul$scale();
 }

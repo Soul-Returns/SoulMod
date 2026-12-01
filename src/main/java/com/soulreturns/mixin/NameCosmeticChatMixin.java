@@ -2,8 +2,8 @@ package com.soulreturns.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.soulreturns.features.cosmetics.name.ChatBadges;
-import com.soulreturns.features.cosmetics.name.NameCosmetics;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
@@ -20,8 +20,8 @@ import java.util.List;
 /**
  * Name cosmetics in chat. Vanilla's wrap gets the message with each known badge already in front of its
  * name, so wrapped lines account for the badge's width; the displayed lines are then wrapped so the glint
- * runs at draw time. On a cosmetics revision change the history is re-wrapped when a message's badges
- * changed. The stored message is never changed.
+ * runs at draw time and a line notices when its message's badges changed, which re-wraps only that message
+ * at the next tick. The stored message is never changed.
  */
 @Mixin(ChatComponent.class)
 public class NameCosmeticChatMixin {
@@ -34,7 +34,7 @@ public class NameCosmeticChatMixin {
     )
     private List<FormattedCharSequence> soul$badgeAwareWrap(GuiMessage message, Font font, int maxWidth,
                                                             Operation<List<FormattedCharSequence>> original) {
-        Component withBadges = ChatBadges.wrapInput((ChatComponent) (Object) this, message);
+        Component withBadges = ChatBadges.wrapInput(message);
         if (withBadges == null) return original.call(message, font, maxWidth);
         GuiMessage decorated = new GuiMessage(message.addedTime(), withBadges, message.signature(), message.source(), message.tag());
         return original.call(decorated, font, maxWidth);
@@ -48,8 +48,8 @@ public class NameCosmeticChatMixin {
         ),
         index = 1
     )
-    private FormattedCharSequence soul$nameCosmetics(FormattedCharSequence line) {
-        return NameCosmetics.chatLine(line);
+    private FormattedCharSequence soul$nameCosmetics(FormattedCharSequence line, @Local(argsOnly = true) GuiMessage message) {
+        return ChatBadges.line(message, line);
     }
 
     @Inject(method = "tick", at = @At("TAIL"))

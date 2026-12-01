@@ -36,14 +36,14 @@ object NameCosmetics {
         return decorateKnown(tag, entity.gameProfile.name(), glint, badge) ?: tag
     }
 
-    private class TabEntry(val source: Component, val revision: Int, val spectator: Boolean, val result: Component?)
+    private class TabEntry(val source: Component, val version: Int, val spectator: Boolean, val result: Component?)
 
     private val tabCache = WeakHashMap<PlayerInfo, TabEntry>()
 
     /**
      * The tab list name of [info]. With a server-set display name (Hypixel's tab widgets: the entry is not
      * the player whose name it shows) names are found in the text; the result is cached per entry until the
-     * display name object or the cosmetics revision changes, so an unchanged entry costs one map lookup.
+     * display name object or a name's look ([NameLooks.version]) changes, so an unchanged entry costs one map lookup.
      * Without one the entry is the player itself: uuid lookup, name from the profile.
      */
     @JvmStatic
@@ -59,20 +59,16 @@ object NameCosmetics {
             if (glint == null && badge == null) return name
             return decorateKnown(name, info.profile.name(), glint, badge) ?: name
         }
-        val revision = Cosmetics.revision
+        val version = NameLooks.version()
         val spectator = info.gameMode == GameType.SPECTATOR
         val cached = tabCache[info]
-        if (cached != null && cached.source === display && cached.revision == revision && cached.spectator == spectator) {
+        if (cached != null && cached.source === display && cached.version == version && cached.spectator == spectator) {
             return cached.result ?: name
         }
         val result = decorateByText(name.visualOrderText, badges = true)?.let(::DecoratedName)
-        tabCache[info] = TabEntry(display, revision, spectator, result)
+        tabCache[info] = TabEntry(display, version, spectator, result)
         return result ?: name
     }
-
-    /** A displayed chat line, wrapped so its names get their glint at draw time (badges are already in it: [ChatBadges]). */
-    @JvmStatic
-    fun chatLine(line: FormattedCharSequence): FormattedCharSequence = ChatLineText(line)
 
     /** The glyph source for a badge font, null for any other font description. */
     @JvmStatic
@@ -88,11 +84,13 @@ object NameCosmetics {
 
     /** [seq] with cosmetics on every known name in it (badges only when [badges]), or null when it holds none. */
     fun decorateByText(seq: FormattedCharSequence, badges: Boolean): DecoratedText? {
+        val looks = NameLooks.current()
+        if (looks.isEmpty()) return null
         val chars = StyledChars.of(seq)
         val spans = NameMatcher.tokens(chars.cps) { token ->
-            val glint = GlintParams.of(Cosmetics.equippedByName(token, CosmeticSlots.NAME_EFFECT))
-            val badge = if (badges) BadgeGlyphs.font(Cosmetics.equippedByName(token, CosmeticSlots.BADGE)) else null
-            if (glint == null && badge == null) null else glint to badge
+            val look = looks[token]
+            val badge = if (badges) look?.badge else null
+            if (look?.glint == null && badge == null) null else look?.glint to badge
         }
         if (spans.isEmpty()) return null
         return DecoratedText.build(chars, spans.map { NameSpan(it.start, it.length, it.value.first, it.value.second) })

@@ -145,10 +145,11 @@ internal object CosmeticsSync {
     // ------------------------------------------------------------------ lifecycle (client thread)
 
     private fun onTick(mc: Minecraft) {
-        val on = Cosmetics.enabled() && networkReady()
+        val enabled = Cosmetics.enabled()
+        val on = enabled && networkReady()
         if (on != active) {
             active = on
-            if (on) activate() else deactivate()
+            if (on) activate() else deactivate(keepOwn = enabled)
         }
         if (!on) return
         val level = mc.level
@@ -176,11 +177,18 @@ internal object CosmeticsSync {
         if (System.currentTimeMillis() - catalogLastSuccess > staleAfter()) scheduleCatalog("activated", 0)
     }
 
-    private fun deactivate() {
-        logger.info("Cosmetics off")
-        wipe(keepSelf = false)
-        meState = "unknown"
-        owned = emptyList()
+    /**
+     * Requests stop. [keepOwn] while only the network gate is shut, i.e. every Hypixel server switch until the sidebar
+     * confirms production: the own loadout and ownership stay, so the own name cosmetics do not drop out and come back
+     * (each such change re-decorates every surface that shows the name).
+     */
+    private fun deactivate(keepOwn: Boolean) {
+        logger.info(if (keepOwn) "Cosmetics paused until the network is confirmed" else "Cosmetics off")
+        wipe(keepSelf = keepOwn)
+        if (!keepOwn) {
+            meState = "unknown"
+            owned = emptyList()
+        }
         store.bump()
     }
 
@@ -194,8 +202,11 @@ internal object CosmeticsSync {
         epoch.incrementAndGet()
         planner.stop()
         loadouts.clear()
-        store.forgetAllBut(if (keepSelf) selfUuid() else null)
-        store.setNames(emptyMap())
+        val self = if (keepSelf) selfUuid() else null
+        store.forgetAllBut(self)
+        // The own name stays known: chat and the tab list keep showing the own cosmetics across a server switch.
+        val selfName = if (self != null) Minecraft.getInstance().user?.name else null
+        store.setNames(if (self != null && selfName != null) mapOf(selfName to self) else emptyMap())
     }
 
     private fun worldChanged() {

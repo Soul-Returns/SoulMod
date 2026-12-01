@@ -1,92 +1,147 @@
 package com.soulreturns.features.cosmetics.name
 
-import com.soulreturns.features.cosmetics.CosmeticSlots
-import com.soulreturns.features.cosmetics.Cosmetics
 import com.soulreturns.mixin.NameCosmeticChatAccessor
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.components.ChatComponent
 import net.minecraft.client.multiplayer.chat.GuiMessage
 import net.minecraft.network.chat.Component
+import net.minecraft.util.FormattedCharSequence
+import net.minecraft.util.Mth
+import java.util.Collections
 import java.util.IdentityHashMap
 
 /**
  * Badges in chat are part of what vanilla wraps, so a line holding badges still fits the chat width.
- * [wrapInput] gives the wrap the message with a badge glyph in front of every known badge wearer's name
- * and remembers which badges went in ([signatures], per message object). When the cosmetics revision moves
- * (a loadout or badge image arrived, an unequip), [tick] compares every message's badges with what it was
- * wrapped with and re-wraps the history once if any differ, keeping the scroll position on the same
- * message. The glint is not part of this: [ChatLineText] colors the wrapped lines at draw time.
+ * [wrapInput] gives the wrap the message with a badge glyph in front of every known badge wearer's name, and each
+ * displayed line ([ChatLineText]) remembers its message and the badges it was wrapped with. When a name's look
+ * changes ([NameLooks.version]), a line compares its badges the next time it is drawn and reports its message
+ * ([check]); [tick] re-wraps exactly those messages in place, keeping the scroll position on the same line. The cost
+ * follows the lines on screen, never the chat history, which history mods raise to thousands of messages.
  */
 object ChatBadges {
-    private val signatures = IdentityHashMap<GuiMessage, String>()
-    private var checkedRevision = Int.MIN_VALUE
+    /** The message vanilla is wrapping and its badge signature, for the lines it builds right after ([line]). */
+    private var wrapping: GuiMessage? = null
+    private var wrappingSignature = ""
 
-    /** [message]'s content with its badges, for vanilla's wrap; null when no badge is known (vanilla path). */
+    private var checkedVersion = Int.MIN_VALUE
+    /** Current badge signature of the messages checked since [checkedVersion] (by identity: messages are records). */
+    private val current = IdentityHashMap<GuiMessage, String>()
+    private val stale: MutableSet<GuiMessage> = Collections.newSetFromMap(IdentityHashMap())
+
+    /** [message]'s content with its badges, for vanilla's wrap; null when it names no badge wearer (vanilla path). */
     @JvmStatic
-    fun wrapInput(chat: ChatComponent, message: GuiMessage): Component? {
+    fun wrapInput(message: GuiMessage): Component? {
         val (content, signature) = withBadges(message.content())
-        // Prune first: the message being wrapped is not in the history yet, so a prune after would drop it.
-        if (signatures.size >= MAX_REMEMBERED) prune(chat)
-        if (signature.isEmpty()) signatures.remove(message) else signatures[message] = signature
+        wrapping = message
+        wrappingSignature = signature
         return content
+    }
+
+    /** One displayed line of [message] (vanilla builds them right after wrapping it). */
+    @JvmStatic
+    fun line(message: GuiMessage, line: FormattedCharSequence): FormattedCharSequence =
+        ChatLineText(line, message, if (message === wrapping) wrappingSignature else "")
+
+    /** A drawn line of [message], wrapped with [wrapped], saw the name looks move: queue a re-wrap when its badges differ now. */
+    fun check(message: GuiMessage, wrapped: String) {
+        val version = NameLooks.version()
+        if (version != checkedVersion) {
+            checkedVersion = version
+            current.clear()
+        }
+        val now = current.getOrPut(message) { signature(message.content()) }
+        if (now != wrapped) stale.add(message)
     }
 
     @JvmStatic
     fun tick(chat: ChatComponent) {
-        val revision = Cosmetics.revision
-        if (revision == checkedRevision) return
-        checkedRevision = revision
-        val messages = (chat as NameCosmeticChatAccessor).`soul$allMessages`()
-        if (messages.any { withBadges(it.content()).second != (signatures[it] ?: "") }) rewrap(chat)
-        prune(chat)
+        if (stale.isEmpty()) return
+        rewrap(chat, stale)
+        stale.clear()
     }
 
     private fun withBadges(content: Component): Pair<Component?, String> {
-        if (!Cosmetics.enabled()) return null to ""
+        if (!NameLooks.anyBadge()) return null to ""
+        val looks = NameLooks.current()
         val chars = StyledChars.of(content.visualOrderText)
-        val badges = NameMatcher.tokens(chars.cps) { BadgeGlyphs.font(Cosmetics.equippedByName(it, CosmeticSlots.BADGE)) }
+        val badges = NameMatcher.tokens(chars.cps) { looks[it]?.badge }
         if (badges.isEmpty()) return null to ""
-        val signature = badges.joinToString(",") { "${it.start}:${it.value.sha256}" }
         val spans = badges.map { NameSpan(it.start, it.length, glint = null, badge = it.value) }
-        return DecoratedName(DecoratedText.build(chars, spans)) to signature
+        return DecoratedName(DecoratedText.build(chars, spans)) to signatureOf(badges)
     }
 
-    /**
-     * Rebuilds the displayed lines from the history. Vanilla's rebuild scrolls one line per line added while
-     * the chat is scrolled up, so the scroll state is saved first and put back on the same line of the same
-     * message (counted from the message's last line), then clamped.
-     */
-    private fun rewrap(chat: ChatComponent) {
+    private fun signature(content: Component): String {
+        if (!NameLooks.anyBadge()) return ""
+        val looks = NameLooks.current()
+        return signatureOf(NameMatcher.tokens(StyledChars.of(content.visualOrderText).cps) { looks[it]?.badge })
+    }
+
+    private fun signatureOf(badges: List<NameMatcher.Match<BadgeFont>>): String =
+        badges.joinToString(",") { "${it.start}:${it.value.sha256}" }
+
+    /** Replaces the displayed lines of [messages] with a fresh wrap, where they are ([rewrapRuns]). */
+    private fun rewrap(chat: ChatComponent, messages: Set<GuiMessage>) {
         val access = chat as NameCosmeticChatAccessor
-        val lines = access.`soul$trimmedMessages`()
-        val pos = access.`soul$chatScrollbarPos`()
+        val font = Minecraft.getInstance().font
+        val width = Mth.floor(access.`soul$width`() / access.`soul$scale`())
         val newSinceScroll = access.`soul$newMessageSinceScroll`()
-        val anchor = lines.getOrNull(pos)?.parent()
-        val offset = if (anchor == null) 0 else pos - lines.indexOfFirst { it.parent() === anchor }
-
-        access.`soul$refreshTrimmedMessages`()
-
-        var restored = 0
-        if (pos > 0 && anchor != null) {
-            val first = lines.indexOfFirst { it.parent() === anchor }
-            if (first >= 0) {
-                val count = lines.count { it.parent() === anchor }
-                restored = first + offset.coerceIn(0, count - 1)
-            } else {
-                restored = pos
-            }
+        val pos = rewrapRuns(access.`soul$trimmedMessages`(), access.`soul$chatScrollbarPos`(), messages, { it.parent() }) {
+            wrap(it, font, width)
         }
-        access.`soul$setChatScrollbarPos`(restored)
-        access.`soul$setNewMessageSinceScroll`(newSinceScroll && restored > 0)
+        access.`soul$setChatScrollbarPos`(pos)
+        access.`soul$setNewMessageSinceScroll`(newSinceScroll && pos > 0)
         chat.scrollChat(0)
     }
 
-    private fun prune(chat: ChatComponent) {
-        val live = (chat as NameCosmeticChatAccessor).`soul$allMessages`()
-        if (signatures.isEmpty()) return
-        val keep = IdentityHashMap<GuiMessage, Boolean>(live.size * 2)
-        for (m in live) keep[m] = true
-        signatures.keys.retainAll { keep.containsKey(it) }
+    /** [message]'s lines as vanilla's `addMessageToDisplayQueue` would add them: the last line first, it ends the entry. */
+    private fun wrap(message: GuiMessage, font: Font, width: Int): List<GuiMessage.Line> {
+        val (content, signature) = withBadges(message.content())
+        val source = if (content == null) message else GuiMessage(message.addedTime(), content, message.signature(), message.source(), message.tag())
+        val split = source.splitLines(font, width)
+        return List(split.size) { k ->
+            val index = split.size - 1 - k
+            GuiMessage.Line(message, ChatLineText(split[index], message, signature), index == split.size - 1)
+        }
     }
+}
 
-    private const val MAX_REMEMBERED = 200
+/**
+ * Replaces, in place, the run of [lines] (newest first, a message's lines next to each other) of every message in
+ * [stale] with [wrap]'s lines and returns where the scroll position [pos] lands: the same line of the same message,
+ * clamped to its new line count, so a chat scrolled up does not move (vanilla's rebuild would wrap the whole history
+ * and lose the position). [wrap] runs once per stale message and the walk stops after the last one, so the cost
+ * follows the stale messages and their place in the history, not its size. Messages are compared by identity.
+ */
+internal fun <L, M : Any> rewrapRuns(lines: MutableList<L>, pos: Int, stale: Set<M>, parent: (L) -> M, wrap: (M) -> List<L>): Int {
+    val anchor = if (pos > 0) lines.getOrNull(pos)?.let(parent) else null
+    val offset = if (anchor == null) 0 else pos - firstLine(lines, anchor, parent)
+    var left = stale.size
+    var i = 0
+    while (i < lines.size && left > 0) {
+        val message = parent(lines[i])
+        if (message !in stale) {
+            i++
+            continue
+        }
+        var end = i + 1
+        while (end < lines.size && parent(lines[end]) === message) end++
+        val fresh = wrap(message)
+        val run = lines.subList(i, end)
+        run.clear()
+        run.addAll(fresh)
+        i += fresh.size
+        left--
+    }
+    if (anchor == null) return 0
+    val first = firstLine(lines, anchor, parent)
+    if (first < 0) return pos
+    var count = 1
+    while (first + count < lines.size && parent(lines[first + count]) === anchor) count++
+    return first + offset.coerceIn(0, count - 1)
+}
+
+private fun <L, M : Any> firstLine(lines: List<L>, message: M, parent: (L) -> M): Int {
+    for (i in lines.indices) if (parent(lines[i]) === message) return i
+    return -1
 }
