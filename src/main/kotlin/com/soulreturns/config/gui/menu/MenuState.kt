@@ -16,6 +16,10 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.5-beta.5" to
+                listOf(
+                    ReleaseNote("Profile Viewer: a Loadouts browser on the Gear page", listOf("s:profile")),
+                ),
             "0.3.5-beta.4" to
                 listOf(
                     ReleaseNote("Show cosmetics: a wardrobe with a live preview of you, and capes that move with you", listOf("f:cosmetics")),
