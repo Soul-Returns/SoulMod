@@ -85,6 +85,17 @@ object SoulMessages {
     /** The lock hint went to chat in this lock episode. */
     private var lockHinted = false
 
+    /**
+     * What the backend holds as this token's receiving flag (`PUT /messages/receiving`); null = unknown (a new token
+     * has none). Only a player with a live token and the flag set counts as a Soul user, so an old mod, or a player
+     * with `messages.throughSoul` off, never gets Soul messages. [receivingEpoch] counts authentications: an answer
+     * for an older token is dropped.
+     */
+    private var receivingReported: Boolean? = null
+    private var receivingEpoch = 0
+    private var receivingJob: Job? = null
+    private var receivingRetryAt = 0L
+
     /** The conversation the Messages window shows (`soul:<uuid>` or `hypixel:<name>`), for read marks. */
     var viewing: String? = null
 
@@ -92,7 +103,8 @@ object SoulMessages {
     var revision = 0
         private set
 
-    private const val SOUL_USER_TTL_MS = 5 * 60_000L
+    private const val SOUL_USER_TTL_MS = 60_000L
+    private const val RECEIVING_RETRY_MS = 30_000L
     private const val DECIDE_TIMEOUT_MS = 4_000L
     private const val MAX_SEEN = 2048
 
@@ -108,7 +120,14 @@ object SoulMessages {
     fun register() {
         RealtimeClient.onRealtimeEvent("message") { event -> onClient { onMessageEvent(event.topic, event.data) } }
         RealtimeClient.onRealtimeEvent("message_read") { event -> onClient { onReadEvent(event.topic, event.data) } }
-        Events.subscribe<BackendAuthenticated> { refreshStatus() }
+        Events.subscribe<BackendAuthenticated> {
+            onClient {
+                receivingEpoch++
+                receivingReported = null
+                receivingRetryAt = 0L
+            }
+            refreshStatus()
+        }
         Events.subscribe<ChatMessage> { onChat(it) }
         PlayerDataset.attach(
             object : PlayerDataset.Store {
@@ -119,7 +138,9 @@ object SoulMessages {
         )
         openHistory()
         ClientTickEvents.END_CLIENT_TICK.register {
-            if (++ticks % 20 == 0 && historyLoaded && !stopping && history.hasChanges() && PlayerDataset.writable() && saveJob?.isActive != true) {
+            if (++ticks % 20 != 0) return@register
+            syncReceiving()
+            if (historyLoaded && !stopping && history.hasChanges() && PlayerDataset.writable() && saveJob?.isActive != true) {
                 val store = history
                 saveJob = SoulScope.io.launch { store.flush() }
             }
@@ -161,6 +182,27 @@ object SoulMessages {
     fun locked(): Boolean = status?.let { it.pinSet && !it.unlocked } == true
 
     private var statusJob: Job? = null
+
+    /**
+     * Keeps the backend's receiving flag equal to `messages.throughSoul`: once per token (the first sync after every
+     * authenticate or token refresh, cached bearers included) and whenever the toggle changes. Client tick, 1 s grid.
+     */
+    private fun syncReceiving() {
+        if (HypixelNetwork.isAlpha || receivingJob?.isActive == true) return
+        val want = cfg.messages.throughSoul
+        if (want == receivingReported || System.currentTimeMillis() < receivingRetryAt) return
+        val epoch = receivingEpoch
+        receivingJob = SoulScope.io.launch {
+            val reply = MessagesApi.setReceiving(want)
+            onClient {
+                if (!reply.ok) {
+                    receivingRetryAt = System.currentTimeMillis() + RECEIVING_RETRY_MS
+                } else if (epoch == receivingEpoch) {
+                    receivingReported = want
+                }
+            }
+        }
+    }
 
     fun refreshStatus(then: (() -> Unit)? = null) {
         statusJob = SoulScope.io.launch {
@@ -328,7 +370,7 @@ object SoulMessages {
         if (dm is DmCommand.Reply) {
             val target = lastSoulFrom ?: return false
             if (lastHypixelFromAt > lastSoulFromAt) return false
-            sendThroughSoul(target, names[target] ?: return false, dm.text, emptyList(), command, null)
+            sendThroughSoul(target, names[target] ?: return false, dm.text, emptyList(), null)
             return true
         }
         val to = dm as DmCommand.To
@@ -337,7 +379,7 @@ object SoulMessages {
         val known = uuid?.let(::cachedSoulUser)
         if (known == false) return false
         if (known == true) {
-            sendThroughSoul(uuid, names[uuid] ?: to.name, to.text, emptyList(), command, null)
+            sendThroughSoul(uuid, names[uuid] ?: to.name, to.text, emptyList(), null)
             return true
         }
         SoulScope.io.launch {
@@ -346,7 +388,7 @@ object SoulMessages {
                 if (id == null || id == self) null else if (checkSoulUser(id)) id else null
             }
             onClient {
-                if (decided != null) sendThroughSoul(decided, names[decided] ?: to.name, to.text, emptyList(), command, null) else handToServer(command)
+                if (decided != null) sendThroughSoul(decided, names[decided] ?: to.name, to.text, emptyList(), null) else handToServer(command)
             }
         }
         return true
@@ -387,11 +429,12 @@ object SoulMessages {
     class Outgoing(val path: Path, val name: String)
 
     /**
-     * Sends through Soul: uploads [images] first, then the message. [fallback] is the typed command, handed to the
-     * server when Soul provably did not take the message (not a Soul user any more, no sign-in). [done] (window
-     * sends) gets null on success, else the error to show; without it errors go to chat.
+     * Sends through Soul: uploads [images] first, then the message. When Soul did not take a text-only message (the
+     * partner no longer receives through Soul, Soul unreachable or failing) it goes to the server as `/msg <name> <text>`
+     * instead ([DmFallback]); one with images gets an error. [done] (window sends) gets null on success or fallback,
+     * else the error to show; without it errors go to chat.
      */
-    fun sendThroughSoul(uuid: String, name: String, text: String?, images: List<Outgoing>, fallback: String?, done: ((String?) -> Unit)?) {
+    fun sendThroughSoul(uuid: String, name: String, text: String?, images: List<Outgoing>, done: ((String?) -> Unit)?) {
         remember(uuid, name)
         SoulScope.io.launch {
             val ids = ArrayList<String>()
@@ -411,12 +454,13 @@ object SoulMessages {
                 }
                 ids += uploaded.value!!.id
             }
-            val reply = MessagesApi.send(uuid, text?.takeIf { it.isNotBlank() }, ids)
-            onClient { onSent(reply, uuid, name, fallback, images.isEmpty(), done) }
+            val body = text?.takeIf { it.isNotBlank() }
+            val reply = MessagesApi.send(uuid, body, ids)
+            onClient { onSent(reply, uuid, name, body, images.isNotEmpty(), done) }
         }
     }
 
-    private fun onSent(reply: MessagesApi.Reply<DmMessage>, uuid: String, name: String, fallback: String?, textOnly: Boolean, done: ((String?) -> Unit)?) {
+    private fun onSent(reply: MessagesApi.Reply<DmMessage>, uuid: String, name: String, text: String?, hasImages: Boolean, done: ((String?) -> Unit)?) {
         val message = reply.value
         if (message != null) {
             soulUsers[uuid] = true to System.currentTimeMillis()
@@ -424,18 +468,20 @@ object SoulMessages {
             done?.invoke(null)
             return
         }
-        val notTaken = reply.error == "not_soul_user" || reply.status == BackendResult.Failure.NO_AUTH || reply.status == BackendResult.Failure.ALPHA_BLOCKED
-        if (reply.error == "not_soul_user") soulUsers[uuid] = false to System.currentTimeMillis()
-        if (notTaken && fallback != null && textOnly) {
-            handToServer(fallback)
+        val route = DmFallback.route(reply, text != null, hasImages, text != null && DmFallback.fits(name, text))
+        if (route == DmFallback.Route.HYPIXEL) {
+            soulUsers.remove(uuid)
+            handToServer(DmFallback.command(name, text!!))
+            done?.invoke(null)
             return
         }
+        if (reply.error == "not_soul_user") soulUsers.remove(uuid)
         if (reply.locked) {
             onLocked()
             done?.invoke("Locked on this instance: enter your PIN.")
             return
         }
-        val text = if (reply.error == "blocked") {
+        var shown = if (reply.error == "blocked") {
             "You can't message $name."
         } else if (reply.error == "not_soul_user") {
             "$name doesn't use SoulMod right now."
@@ -444,7 +490,10 @@ object SoulMessages {
         } else {
             failureText(reply)
         }
-        report(text, done)
+        if (DmFallback.wantsHypixel(reply)) {
+            shown += if (hasImages) " Images only go through Soul, so nothing was sent." else " It is too long for Hypixel (at most ${DmFallback.maxText(name)} characters), so nothing was sent."
+        }
+        report(shown, done)
     }
 
     private fun report(text: String, done: ((String?) -> Unit)?) {

@@ -753,7 +753,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
             sending = true
             sendError = null
             val images = attached.map { SoulMessages.Outgoing(it, it.fileName.toString()) }
-            SoulMessages.sendThroughSoul(soulUuid, c.name, text, images, null) { error ->
+            SoulMessages.sendThroughSoul(soulUuid, c.name, text, images) { error ->
                 sending = false
                 if (error == null) {
                     compose.set("")

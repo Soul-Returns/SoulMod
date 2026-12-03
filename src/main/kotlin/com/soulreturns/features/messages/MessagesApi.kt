@@ -53,6 +53,9 @@ private data class SendBody(val text: String?, val attachmentIds: List<String>)
 @Serializable
 private data class ReadBody(val upTo: Long)
 
+@Serializable
+private data class ReceivingBody(val enabled: Boolean)
+
 /**
  * `/messages` on the Soul backend (SkyBackend README "Soul direct messages"): every call carries the instance
  * secret as `X-Soul-Instance` ([MessagesInstance]). Answers are never cached (`X-Backend-Expire-In: 0`).
@@ -85,6 +88,13 @@ object MessagesApi {
 
     suspend fun soulUsers(uuids: List<String>): Reply<DmSoulUsers> =
         post("/messages/soul-users", UuidsBody(uuids), UuidsBody.serializer(), DmSoulUsers.serializer())
+
+    /**
+     * `PUT /messages/receiving`: records on this bearer token whether this player takes Soul messages. Only players
+     * with a live token and the flag set are Soul users. Needs no PIN unlock and no instance secret.
+     */
+    suspend fun setReceiving(enabled: Boolean): Reply<Unit> =
+        unit(BackendClient.put("/messages/receiving", ReceivingBody(enabled), ReceivingBody.serializer(), INTENT))
 
     suspend fun conversations(): Reply<DmConversations> = get("/messages/conversations", DmConversations.serializer())
 
