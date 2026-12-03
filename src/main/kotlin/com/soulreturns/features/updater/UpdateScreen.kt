@@ -10,6 +10,7 @@ import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.config.gui.render.SoulText
 import com.soulreturns.features.updater.ReleaseNotesFormat.Block
 import com.soulreturns.platform.updater.ReleaseNote
+import com.soulreturns.platform.updater.ReleaseVersions
 import com.soulreturns.platform.updater.UpdateError
 import com.soulreturns.platform.updater.UpdateNotice
 import com.soulreturns.platform.updater.UpdatePhase
@@ -215,10 +216,11 @@ class UpdateScreen(
             )
         }
         if (mode == OFFER && r != null) {
-            val beta = r.channel == "beta"
+            val label = ReleaseVersions.label(r.channel)
+            val chip = if (r.channel == ReleaseVersions.BETA || r.channel == ReleaseVersions.TEST) label.uppercase(java.util.Locale.ROOT) else null
             val urgent = s.urgent
             val out = arrayListOf(
-                header("flame", -1, "Update available", Theme.TEXT, "$running → **v${r.version}** · ${if (beta) "Beta" else "Stable"} · ${mb(r.size)}", beta),
+                header("flame", -1, "Update available", Theme.TEXT, "$running → **v${r.version}** · $label · ${mb(r.size)}", chip),
                 changelog(r.notes),
             )
             if (urgent != null) {
@@ -316,11 +318,11 @@ class UpdateScreen(
         )
     }
 
-    private fun header(icon: String, iconColor: Int, title: String, titleColor: Int, sub: String, beta: Boolean = false) = Part(height = { 30 }) { g, mx, my, x0, y0, x1, _ ->
+    private fun header(icon: String, iconColor: Int, title: String, titleColor: Int, sub: String, chip: String? = null) = Part(height = { 30 }) { g, mx, my, x0, y0, x1, _ ->
         drawIcon(g, icon, x0, y0 + 2, 26, iconColor)
         val tx = x0 + 26 + 10
         drawTextV(g, title, tx, y0, y0 + 18, titleColor, F_TITLE, MsdfFonts.menuSemibold)
-        if (beta) drawChip(g, tx + textWidth(title, F_TITLE, MsdfFonts.menuSemibold) + 6, y0 + 9, "BETA", Theme.BETA, Theme.BETA_BG)
+        if (chip != null) drawChip(g, tx + textWidth(title, F_TITLE, MsdfFonts.menuSemibold) + 6, y0 + 9, chip, Theme.BETA, Theme.BETA_BG)
         drawRich(g, RichText.parse(sub), tx, y0 + 18, x1 - 24, F_SUB, Theme.TEXT_DIM, 12)
         // ×: later (Esc).
         val bx0 = x1 - 18
@@ -428,7 +430,8 @@ class UpdateScreen(
                 val semi = MsdfFonts.menuSemibold
                 drawTextV(g, b.version, x0, y + top, y + top + 15, Theme.TEXT, F_VER, semi)
                 var x = x0 + textWidth(b.version, F_VER, semi) + 6
-                if (b.beta) x += drawChip(g, x, y + top + 8, "BETA", Theme.BETA, Theme.BETA_BG) + 6
+                val chip = b.chip
+                if (chip != null) x += drawChip(g, x, y + top + 8, chip, Theme.BETA, Theme.BETA_BG) + 6
                 b.date?.let { drawTextV(g, it, x, y + top, y + top + 15, 0xFF666666.toInt(), F_SUB) }
             }
             return top + 15 + 2

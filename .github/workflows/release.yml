@@ -2,6 +2,8 @@
 # manifest and signature, and the committed notes (release-notes/<version>.md) as the body.
 #
 # Trigger: pushing a tag like `v0.1.0` (prerelease suffixes such as `v0.2.0-beta.3` work too).
+# Test-channel tags (`v0.3.5-beta.5.test.1`, `make test-release`) are local only and never
+# published here: the push filter skips them and both jobs refuse them on a manual run too.
 # Run `make publish` BEFORE pushing the tag: the jar attached here is the one the backend serves,
 # fetched and verified against TrustedKeys.kt (tools/release/fetch-signed.sh). The job builds the
 # tag too, but only as a check: two machines never produce the same jar bytes, so a second build
@@ -15,6 +17,7 @@ on:
   push:
     tags:
       - "v*"
+      - "!v*-*test*"
   # Manual run for an existing tag (Actions tab, or `gh workflow run release.yml -f tag=v0.3.1`):
   # repairs or refreshes that release with this branch's version of the job.
   workflow_dispatch:
@@ -39,6 +42,8 @@ defaults:
 
 jobs:
   release:
+    # Same test-tag rule as the push filter, for manual runs.
+    if: ${{ !(contains(inputs.tag || github.ref_name, '-') && contains(inputs.tag || github.ref_name, 'test')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -174,6 +179,7 @@ jobs:
   # Its own job on purpose: it holds the Modrinth token and runs no build, so no Gradle plugin or
   # dependency ever shares a machine with the token or with the jar being uploaded.
   modrinth:
+    if: ${{ !(contains(inputs.tag || github.ref_name, '-') && contains(inputs.tag || github.ref_name, 'test')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -37,6 +37,7 @@ import com.soulreturns.platform.http.BackendAuth
 import com.soulreturns.platform.http.BackendClient
 import com.soulreturns.platform.http.SoulHttp
 import com.soulreturns.platform.realtime.RealtimeClient
+import com.soulreturns.platform.updater.ReleaseVersions
 import com.soulreturns.platform.updater.UpdateError
 import com.soulreturns.platform.updater.UpdateNotice
 import com.soulreturns.platform.updater.UpdatePhase
@@ -1169,7 +1170,7 @@ class SoulConfigScreen(
                 btn = UpdBtn("Download page", false) { Util.getPlatform().openUri(UpdateNotices.DOWNLOAD_PAGE) }
             } else {
                 kicker = "Update available"; title = "Soul v${r.version}"
-                sub = "$sizeText · ${if (r.channel == "beta") "Beta" else "Stable"}" + (r.publishedAt?.let { " · released ${it.take(10)}" } ?: "")
+                sub = "$sizeText · ${ReleaseVersions.label(r.channel)}" + (r.publishedAt?.let { " · released ${it.take(10)}" } ?: "")
                 btn = UpdBtn("Update Now", true) { openUpdate(UpdateScreen.OFFER) }
             }
         } else if (s.phase == UpdatePhase.DOWNLOADING && r != null) {
@@ -1221,8 +1222,8 @@ class SoulConfigScreen(
         drawTextV(g, kicker.uppercase(), tx, y, y + 12, kickerColor, F_CHIP_SMALL, MsdfFonts.menuSemibold)
         y += 12
         drawTextV(g, title, tx, y, y + 15, Theme.TEXT, F_11_5, MsdfFonts.menuSemibold)
-        if (r != null && r.channel == "beta" && (s.phase == UpdatePhase.AVAILABLE || s.phase == UpdatePhase.DOWNLOADING)) {
-            drawChip(g, tx + textWidth(title, F_11_5, MsdfFonts.menuSemibold) + 6, y + 8, "BETA", Theme.BETA, Theme.BETA_BG)
+        if (r != null && (r.channel == ReleaseVersions.BETA || r.channel == ReleaseVersions.TEST) && (s.phase == UpdatePhase.AVAILABLE || s.phase == UpdatePhase.DOWNLOADING)) {
+            drawChip(g, tx + textWidth(title, F_11_5, MsdfFonts.menuSemibold) + 6, y + 8, ReleaseVersions.label(r.channel).uppercase(java.util.Locale.ROOT), Theme.BETA, Theme.BETA_BG)
         }
         y += 15
         for (line in subLines) {

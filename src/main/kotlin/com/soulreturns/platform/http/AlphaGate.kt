@@ -12,13 +12,17 @@ import java.util.concurrent.atomic.AtomicLong
 internal object AlphaGate {
     private val logger = SoulLogger("Soul/Backend")
 
-    /** Catalog, price, update and dev-access reads, and lookups keyed only on a Mojang name or uuid. */
+    /**
+     * Catalog, price, update and dev-access reads, and lookups keyed only on a Mojang name or uuid.
+     * The Test channel's update reads (`/updates/…`) carry the same fields as `/mod/update`.
+     */
     private val GET_PATHS = setOf(
         "/items", "/prices", "/drops", "/sea-creatures", "/recipes", "/sacks", "/market/values",
-        "/mod/update", "/dev/access", "/player/resolve", "/skyblock/profiles",
+        "/mod/update", "/updates/tester", "/updates/check", "/dev/access", "/player/resolve", "/skyblock/profiles",
     )
     private val GET_PATTERNS = listOf(
         Regex("/mod/update/[^/]+/(jar|manifest)"),
+        Regex("/updates/[^/]+/(jar|manifest)"),
         Regex("/player/[0-9a-fA-F]{32}/(skyblock-caps|soul-stats)"),
     )
 

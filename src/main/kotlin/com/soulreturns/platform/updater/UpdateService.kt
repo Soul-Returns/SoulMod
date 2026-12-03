@@ -64,9 +64,16 @@ object UpdateService {
     /**
      * A release whose manifest verified (or, without a trusted key, an unverified one to show).
      * [incompatible] names what the installed loader lacks for its signed `depends`, decided at
-     * check time so the offer says so before anything downloads.
+     * check time so the offer says so before anything downloads. [authenticated]: [download] is a
+     * bearer endpoint (`/updates/<v>/jar`, Test channel).
      */
-    private class Offer(val release: UpdateRelease, val download: String, val manifest: ReleaseManifest?, val incompatible: String?)
+    private class Offer(
+        val release: UpdateRelease,
+        val download: String,
+        val manifest: ReleaseManifest?,
+        val incompatible: String?,
+        val authenticated: Boolean = false,
+    )
 
     private val lock = Any()
 
@@ -80,6 +87,8 @@ object UpdateService {
     private var errorKind: String? = null
     private var checkError: String? = null
     private var checking = false
+    /** The effective channel changed while a check ran ([recheck]): check again when it ends. */
+    private var recheckQueued = false
     private var lastCheckedAt = 0L
     private var updated: UpdatedInfo? = null
     private var autoInstalled = false
@@ -112,6 +121,7 @@ object UpdateService {
             onReleaseHint((event.data["version"] as? JsonPrimitive)?.contentOrNull, (event.data["channel"] as? JsonPrimitive)?.contentOrNull)
         }
         DevState.register("updater_push") { pushDiagnostics() }
+        UpdateTester.register()
         // The first check starts during client init so its answer is there when the title screen
         // appears; after the scan, which may mark a version as blocked before it could be offered.
         SoulScope.io.launch {
@@ -141,6 +151,8 @@ object UpdateService {
         SoulScope.io.launch {
             delay(wait)
             pushScheduler.started(System.currentTimeMillis())
+            // The hint also announces a tester being added or a test release (sent to testers only).
+            UpdateTester.refresh()
             check(manual = true)
         }
     }
@@ -246,6 +258,18 @@ object UpdateService {
         SoulScope.io.launch { check(manual = true) }
     }
 
+    /** The tester status changed the effective channel ([UpdateTester]): check again, after a running check. */
+    fun recheck() {
+        if (!automatic) return
+        synchronized(lock) {
+            if (checking) {
+                recheckQueued = true
+                return
+            }
+        }
+        checkNow()
+    }
+
     /**
      * Download, verify and place the offered release; it applies on the next start. [auto]: started
      * by `updates.autoInstall` rather than a click (its outcome is announced like an offer).
@@ -317,41 +341,62 @@ object UpdateService {
         }
         publish()
         try {
-            val result = BackendClient.get(
-                checkPath(),
-                UpdateCheckResponse.serializer(),
-                intent = "update.check",
-                bypassCache = manual,
-                authenticated = false,
-            )
+            // A stored Test channel needs the tester status first; until the backend says yes it is Beta.
+            if (cfg.updates.channel == ReleaseVersions.TEST && UpdateTester.isTester == null) UpdateTester.refresh()
+            var channel = channel()
+            var result = fetchCheck(channel, manual)
+            if (channel == ReleaseVersions.TEST && result is BackendResult.Failure && result.status == 403) {
+                UpdateTester.notTester()
+                channel = channel()
+                result = fetchCheck(channel, manual)
+            }
             if (result is BackendResult.Ok) {
-                apply(result.value)
+                apply(result.value, channel)
             } else {
                 val failure = result as BackendResult.Failure
                 logger.debug("Update check failed: ${failure.message}")
                 synchronized(lock) { checkError = failure.message }
             }
         } finally {
-            synchronized(lock) { checking = false }
+            val again = synchronized(lock) {
+                checking = false
+                recheckQueued.also { recheckQueued = false }
+            }
             publish()
+            if (again) check(manual = true)
         }
     }
 
-    private fun checkPath(): String {
-        fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
-        val sb = StringBuilder("/mod/update?current=").append(enc(Soul.version))
+    /** Test: the bearer `GET /updates/check` (403 `not_tester` for anyone else). Stable and Beta: the public `GET /mod/update`. */
+    private suspend fun fetchCheck(channel: String, manual: Boolean): BackendResult<UpdateCheckResponse> {
+        val test = channel == ReleaseVersions.TEST
+        return BackendClient.get(
+            checkPath(channel),
+            UpdateCheckResponse.serializer(),
+            intent = "update.check",
+            bypassCache = manual,
+            authenticated = test,
+        )
+    }
+
+    private fun checkPath(channel: String): String {
+        val query = StringBuilder("?current=").append(enc(Soul.version))
             .append("&mc=").append(enc(minecraftVersion()?.friendlyString ?: "unknown"))
-            .append("&channel=").append(channel())
+            .append("&channel=").append(channel)
+        // The Test check identifies the player by the bearer.
+        if (channel == ReleaseVersions.TEST) return "/updates/check$query"
         val uuid = try {
             Minecraft.getInstance().user?.profileId?.toString()
         } catch (_: Throwable) {
             null
         }
-        if (uuid != null) sb.append("&uuid=").append(enc(uuid))
-        return sb.toString()
+        if (uuid != null) query.append("&uuid=").append(enc(uuid))
+        return "/mod/update$query"
     }
 
-    private fun apply(response: UpdateCheckResponse) {
+    private fun enc(s: String): String = URLEncoder.encode(s, Charsets.UTF_8)
+
+    private fun apply(response: UpdateCheckResponse, channel: String) {
         if (preview) return
         val running = Soul.version
         val next = HashMap<String, UpdateNotice>()
@@ -377,7 +422,7 @@ object UpdateService {
         }
         response.message?.takeIf { it.isNotBlank() }?.let { next[UpdateNotice.MESSAGE] = UpdateNotice(UpdateNotice.MESSAGE, it) }
 
-        val accepted = response.latest?.let { evaluate(it) }
+        val accepted = response.latest?.let { evaluate(it, channel) }
         val auto: Boolean
         synchronized(lock) {
             listOf(UpdateNotice.REVOKED, UpdateNotice.BELOW_MINIMUM, UpdateNotice.OTHER_MINECRAFT, UpdateNotice.MESSAGE).forEach { notices.remove(it) }
@@ -400,8 +445,11 @@ object UpdateService {
         if (auto) install(auto = true)
     }
 
-    /** Null when the offer is not shown at all. */
-    private fun evaluate(latest: UpdateOffer): Offer? {
+    /**
+     * Null when the offer is not shown at all. [channel] is the one the check ran on; on Test every
+     * offer downloads through the bearer `/updates/<v>/jar`, whatever `download` says.
+     */
+    private fun evaluate(latest: UpdateOffer, channel: String): Offer? {
         if (latest.version in synchronized(lock) { blockedVersions.toSet() }) return null
         val notes = latest.notes.ifEmpty { listOf(ReleaseNote(latest.version, latest.channel, latest.publishedAt, latest.changelog)) }
         val release = { m: ReleaseManifest? ->
@@ -413,11 +461,12 @@ object UpdateService {
                 size = m?.size ?: latest.size,
             )
         }
+        val test = channel == ReleaseVersions.TEST
         if (TrustedKeys.keys.isEmpty()) {
             // Notify-only build: show what the backend says, never install it.
             if (!ReleaseVersions.isNewer(latest.version, Soul.version)) return null
-            if (latest.channel == ReleaseVersions.BETA && channel() != ReleaseVersions.BETA) return null
-            return Offer(release(null), latest.download, null, null)
+            if (!ReleaseVersions.accepts(channel, latest.channel)) return null
+            return Offer(release(null), if (test) testJarPath(latest.version) else latest.download, null, null, authenticated = test)
         }
         val verdict = ReleaseVerifier.evaluate(
             manifestBase64 = latest.manifest,
@@ -425,21 +474,25 @@ object UpdateService {
             offeredVersion = latest.version,
             trustedKeys = TrustedKeys.keys,
             running = Soul.version,
-            acceptBeta = channel() == ReleaseVersions.BETA,
+            channel = channel,
             minecraft = minecraftVersion(),
         )
         if (verdict is OfferVerdict.Accepted) {
-            if (!latest.download.startsWith("/")) {
-                logger.warn("Ignoring update ${latest.version}: download '${latest.download}' is not a backend path")
+            val download = if (test) testJarPath(verdict.manifest.version) else latest.download
+            if (!download.startsWith("/")) {
+                logger.warn("Ignoring update ${latest.version}: download '$download' is not a backend path")
                 return null
             }
             val incompatible = incompatibility(verdict.manifest)
             if (incompatible != null) logger.info("Update ${latest.version} not installable here: $incompatible")
-            return Offer(release(verdict.manifest), latest.download, verdict.manifest, incompatible)
+            return Offer(release(verdict.manifest), download, verdict.manifest, incompatible, authenticated = test)
         }
         logger.warn("Ignoring update ${latest.version}: ${(verdict as OfferVerdict.Rejected).reason}")
         return null
     }
+
+    /** Testers download every release, test or not, through the bearer endpoint. */
+    private fun testJarPath(version: String): String = "/updates/${enc(version)}/jar"
 
     // ---------------------------------------------------------------- install
 
@@ -465,7 +518,7 @@ object UpdateService {
 
             try {
                 var lastPublished = 0f
-                val result = BackendClient.download(o.download, part, intent = "update.download", maxBytes = manifest.size) { done, total ->
+                val result = BackendClient.download(o.download, part, intent = "update.download", maxBytes = manifest.size, authenticated = o.authenticated) { done, total ->
                     val size = if (total > 0) total else manifest.size
                     val p = (done.toFloat() / size).coerceIn(0f, 1f)
                     synchronized(lock) { progress = p }
@@ -640,7 +693,8 @@ object UpdateService {
 
     private fun isSkipped(version: String): Boolean = cfg.updates.skippedVersion == version
 
-    private fun channel(): String = if (cfg.updates.channel == ReleaseVersions.BETA) ReleaseVersions.BETA else ReleaseVersions.STABLE
+    /** The channel checks run on: the stored one, Test only for a confirmed tester ([UpdatePolicy.channel]). */
+    private fun channel(): String = UpdatePolicy.channel(cfg.updates.channel, UpdateTester.isTester)
 
     private fun minecraftVersion(): Version? =
         FabricLoader.getInstance().getModContainer("minecraft").map { it.metadata.version }.orElse(null)

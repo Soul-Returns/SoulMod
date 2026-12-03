@@ -3,9 +3,12 @@ package com.soulreturns.platform.updater
 import com.soulreturns.core.events.Event
 import kotlinx.serialization.Serializable
 
-// ---------------------------------------------------------------- backend contract (GET /mod/update)
+// ---------------------------------------------------------------- backend contract (GET /mod/update, GET /updates/check)
 
-/** `GET /mod/update` (research doc §API). Only the manifest + signature inside [latest] are trusted. */
+/**
+ * `GET /mod/update`, and `GET /updates/check` on the Test channel (same shape). Only the manifest +
+ * signature inside [latest] are trusted.
+ */
 @Serializable
 data class UpdateCheckResponse(
     val schemaVersion: Int = 1,
@@ -52,6 +55,10 @@ data class CurrentVersionStatus(
     val revokedReason: String? = null,
     val belowMinimum: Boolean = false,
 )
+
+/** `GET /updates/tester` (bearer): the backend lists this player as an update tester. */
+@Serializable
+data class TesterResponse(val tester: Boolean = false)
 
 // ---------------------------------------------------------------- persisted (config/soul/updates/state.json)
 

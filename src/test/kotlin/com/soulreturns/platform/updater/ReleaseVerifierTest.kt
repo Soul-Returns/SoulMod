@@ -47,9 +47,9 @@ class ReleaseVerifierTest {
         signature: String = sign(bytes),
         offered: String = "0.2.0",
         running: String = "0.1.2",
-        acceptBeta: Boolean = false,
+        channel: String = ReleaseVersions.STABLE,
         keys: List<String> = trusted,
-    ) = ReleaseVerifier.evaluate(Base64.getEncoder().encodeToString(bytes), signature, offered, keys, running, acceptBeta, mc)
+    ) = ReleaseVerifier.evaluate(Base64.getEncoder().encodeToString(bytes), signature, offered, keys, running, channel, mc)
 
     private fun rejected(verdict: OfferVerdict): String = assertIs<OfferVerdict.Rejected>(verdict).reason
 
@@ -115,15 +115,46 @@ class ReleaseVerifierTest {
     fun betasOnlyOnTheBetaChannel() {
         val beta = manifest(version = "0.2.0-beta1")
         assertTrue("Stable" in rejected(evaluate(beta, offered = "0.2.0-beta1")))
-        assertIs<OfferVerdict.Accepted>(evaluate(beta, offered = "0.2.0-beta1", acceptBeta = true))
+        assertIs<OfferVerdict.Accepted>(evaluate(beta, offered = "0.2.0-beta1", channel = "beta"))
         // Beta also takes newer stable releases.
-        assertIs<OfferVerdict.Accepted>(evaluate(manifest(), acceptBeta = true, running = "0.2.0-beta1"))
+        assertIs<OfferVerdict.Accepted>(evaluate(manifest(), channel = "beta", running = "0.2.0-beta1"))
     }
 
     @Test
     fun channelMustFitTheVersion() {
-        assertTrue("channel" in rejected(evaluate(manifest(channel = "beta"), acceptBeta = true)))
+        assertTrue("channel" in rejected(evaluate(manifest(channel = "beta"), channel = "beta")))
         assertTrue("channel" in rejected(evaluate(manifest(version = "0.2.0-beta1", channel = "stable"), offered = "0.2.0-beta1")))
+    }
+
+    @Test
+    fun testBuildsOnlyOnTheTestChannel() {
+        val test = manifest(version = "0.3.5-beta.5.test.1", channel = "test")
+        fun on(channel: String) = evaluate(test, offered = "0.3.5-beta.5.test.1", running = "0.3.5-beta.5", channel = channel)
+        assertTrue("test release" in rejected(on("stable")))
+        assertTrue("test release" in rejected(on("beta")))
+        // An unknown stored value counts as Stable.
+        assertTrue("test release" in rejected(on("nightly")))
+        assertIs<OfferVerdict.Accepted>(on("test"))
+    }
+
+    @Test
+    fun theTestChannelAlsoTakesBetasAndStables() {
+        val beta = manifest(version = "0.3.5-beta.6")
+        assertIs<OfferVerdict.Accepted>(evaluate(beta, offered = "0.3.5-beta.6", running = "0.3.5-beta.5.test.2", channel = "test"))
+        assertIs<OfferVerdict.Accepted>(evaluate(manifest(version = "0.3.5"), offered = "0.3.5", running = "0.3.5-beta.5.test.2", channel = "test"))
+        // A tester on a test build is not offered the beta it was built on.
+        assertTrue("not newer" in rejected(evaluate(manifest(version = "0.3.5-beta.5"), offered = "0.3.5-beta.5", running = "0.3.5-beta.5.test.1", channel = "test")))
+    }
+
+    @Test
+    fun theTestChannelFieldMustFitTheVersion() {
+        // A test version signed as beta (or the reverse) is refused on every channel, Test included.
+        val asBeta = manifest(version = "0.3.5-beta.5.test.1", channel = "beta")
+        assertTrue("channel" in rejected(evaluate(asBeta, offered = "0.3.5-beta.5.test.1", running = "0.3.5-beta.5", channel = "test")))
+        val betaAsTest = manifest(version = "0.3.5-beta.6", channel = "test")
+        assertTrue("channel" in rejected(evaluate(betaAsTest, offered = "0.3.5-beta.6", running = "0.3.5-beta.5", channel = "test")))
+        val stableAsTest = manifest(version = "0.3.5", channel = "test")
+        assertTrue("channel" in rejected(evaluate(stableAsTest, offered = "0.3.5", running = "0.3.5-beta.5", channel = "test")))
     }
 
     @Test

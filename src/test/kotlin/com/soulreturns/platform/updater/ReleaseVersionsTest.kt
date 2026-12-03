@@ -54,5 +54,23 @@ class ReleaseVersionsTest {
         assertEquals("stable", ReleaseVersions.channelOf(ReleaseVersions.parse("0.2.0")!!))
         assertEquals("beta", ReleaseVersions.channelOf(ReleaseVersions.parse("0.2.0-beta1")!!))
         assertEquals("stable", ReleaseVersions.channelOf(ReleaseVersions.parse("0.2.0+build.5")!!))
+        fun channel(v: String) = ReleaseVersions.channelOf(ReleaseVersions.parse(v)!!)
+        assertEquals("test", channel("0.3.5-beta.5.test.1"))
+        assertEquals("test", channel("0.3.6-beta.0.test.12"))
+        assertEquals("test", channel("0.3.5-test"))
+        // The identifier, not a substring.
+        assertEquals("beta", channel("0.3.5-beta.5.testing.1"))
+        assertEquals("beta", channel("0.3.5-latest.1"))
+    }
+
+    /** A test build sits between the beta it is built on and the next beta, so a tester moves on by itself. */
+    @Test
+    fun testBuildsOrderBetweenBetas() {
+        val order = listOf("0.3.5-beta.5", "0.3.5-beta.5.test.1", "0.3.5-beta.5.test.2", "0.3.5-beta.5.test.10", "0.3.5-beta.6", "0.3.5")
+        for ((lower, higher) in order.zipWithNext()) assertTrue(newer(higher, lower), "$higher above $lower")
+        // After a stable: the dev builds' base, above the stable and below the next beta.
+        assertTrue(newer("0.3.6-beta.0.test.1", "0.3.5"))
+        assertTrue(newer("0.3.6-beta.1", "0.3.6-beta.0.test.1"))
+        assertTrue(newer("0.3.6-beta.0.test.1", "0.3.6-beta.0.dev"))
     }
 }

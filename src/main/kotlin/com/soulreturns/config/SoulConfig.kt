@@ -252,7 +252,11 @@ data class ContestsConfig(
  */
 @Serializable
 data class UpdatesConfig(
-    /** `stable` or `beta`; Beta also receives newer stable releases. Unknown values read as stable. */
+    /**
+     * `stable`, `beta` or `test`; Beta also receives newer stable releases, Test (only for players the
+     * backend lists as testers, else it behaves as Beta and is reset to it) also betas and stables.
+     * Unknown values read as stable.
+     */
     val channel: String = "stable",
     /** Download and place verified updates without asking; they apply on the next start. */
     val autoInstall: Boolean = false,

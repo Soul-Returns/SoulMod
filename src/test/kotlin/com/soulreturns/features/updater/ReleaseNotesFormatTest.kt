@@ -30,11 +30,11 @@ class ReleaseNotesFormatTest {
         )
         assertEquals(
             listOf(
-                Block.Version("v0.3.0-beta.1", true, "2026-11-22"),
+                Block.Version("v0.3.0-beta.1", "BETA", "2026-11-22"),
                 Block.Heading("New"),
                 Block.Bullet(listOf(Span("Map", RichText.BOLD), Span(" redraws", RichText.PLAIN))),
                 Block.Paragraph(listOf(Span("Plain line", RichText.PLAIN))),
-                Block.Version("v0.2.0", false, null),
+                Block.Version("v0.2.0", null, null),
             ),
             blocks,
         )

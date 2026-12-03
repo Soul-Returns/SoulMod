@@ -381,7 +381,9 @@ object BackendClient {
 
     /**
      * Streams `GET [endpoint]` into [target] (created or truncated), hashing on the fly. Never
-     * cached, never coalesced, never authenticated (the only caller is the public update jar).
+     * cached, never coalesced. Unauthenticated (the public update jar) unless [authenticated] (the
+     * Test channel's `/updates/<v>/jar`): then the bearer goes along, and a 401 costs one forced
+     * re-auth and one retry, like [get].
      *
      * Honours the shared 429 cooldown like [get]; a transport error or 5xx is retried once (the
      * file is rewritten from scratch). A body longer than [maxBytes], or a `Content-Length` above it,
@@ -396,6 +398,7 @@ object BackendClient {
         intent: String,
         maxBytes: Long,
         timeoutMs: Long = 10 * 60_000L,
+        authenticated: Boolean = false,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): BackendResult<Downloaded> {
         val path = normalize(endpoint)
@@ -408,12 +411,18 @@ object BackendClient {
             cooldowns.remove(path)
             cooldownLimiters.remove(path)
         }
+        val noAuth = BackendResult.Failure(BackendResult.Failure.NO_AUTH, "no bearer token (auth failed or is cooling down)")
         return withTimeoutOrNull(timeoutMs) {
             withContext(Dispatchers.IO) {
-                var result = streamOnce(path, target, intent, maxBytes, onProgress)
-                if (result is BackendResult.Failure && (result.status >= 500 || result.status == BackendResult.Failure.TRANSPORT)) {
+                var bearer: String? = null
+                if (authenticated) bearer = BackendAuth.ensureAuthenticated() ?: return@withContext noAuth
+                var result = streamOnce(path, target, intent, maxBytes, bearer, onProgress)
+                if (bearer != null && result is BackendResult.Failure && result.status == 401) {
+                    bearer = BackendAuth.reauthenticate(bearer) ?: return@withContext noAuth
+                    result = streamOnce(path, target, intent, maxBytes, bearer, onProgress)
+                } else if (result is BackendResult.Failure && (result.status >= 500 || result.status == BackendResult.Failure.TRANSPORT)) {
                     delay(RETRY_DELAY_MS + Random.nextLong(0, 250))
-                    result = streamOnce(path, target, intent, maxBytes, onProgress)
+                    result = streamOnce(path, target, intent, maxBytes, bearer, onProgress)
                 }
                 if (result is BackendResult.Failure) {
                     if (result.status == 429) {
@@ -433,11 +442,15 @@ object BackendClient {
         target: java.nio.file.Path,
         intent: String,
         maxBytes: Long,
+        bearer: String?,
         onProgress: (Long, Long) -> Unit,
     ): BackendResult<Downloaded> {
         requests.incrementAndGet()
+        val headers = HashMap<String, String>()
+        headers["X-Intent"] = intent
+        if (bearer != null) headers["Authorization"] = bearer
         val response = try {
-            SoulHttp.stream(SoulHttp.backendBaseUrl() + path, mapOf("X-Intent" to intent))
+            SoulHttp.stream(SoulHttp.backendBaseUrl() + path, headers)
         } catch (t: Throwable) {
             return BackendResult.Failure(BackendResult.Failure.TRANSPORT, "${t.javaClass.simpleName}: ${t.message ?: "no message"}")
         }

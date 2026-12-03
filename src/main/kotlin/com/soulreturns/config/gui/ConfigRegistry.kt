@@ -1458,12 +1458,23 @@ object ConfigRegistry {
         val u = { cfg.updates }
         val busy = { com.soulreturns.platform.updater.UpdateService.snapshot.phase == com.soulreturns.platform.updater.UpdatePhase.DOWNLOADING }
         fun updates(block: com.soulreturns.config.UpdatesConfig.() -> com.soulreturns.config.UpdatesConfig) = ConfigManager.update { copy(updates = updates.block()) }
+        // Test exists only for players the backend lists as testers (UpdateTester); everyone else gets
+        // the two-choice row, where a stored Test reads as Beta (UpdatePolicy.channel).
+        val tester = { com.soulreturns.platform.updater.UpdateTester.isTester == true }
+        val channels = listOf("stable", "beta", "test")
+        val channelDefault = channels.indexOf(d.updates.channel).coerceAtLeast(0)
+        fun channel(v: Int) {
+            updates { copy(channel = channels[v]) }
+            com.soulreturns.platform.updater.UpdateService.checkNow()
+        }
         return SettingsSection(
             "updates", "Updates", null,
             listOf(
-                CycleOption("Update channel", "Beta gets new features days earlier and may have bugs. Stable is what most players use. Never a downgrade", { if (u().channel == "beta") 1 else 0 },
-                    { v -> updates { copy(channel = if (v == 1) "beta" else "stable") }; com.soulreturns.platform.updater.UpdateService.checkNow() },
-                    listOf("Stable", "Beta"), if (d.updates.channel == "beta") 1 else 0, disabled = busy).syn("update", "version", "beta"),
+                CycleOption("Update channel", "Beta gets new features days earlier and may have bugs. Stable is what most players use. Never a downgrade", { if (u().channel == "stable" || u().channel !in channels) 0 else 1 },
+                    { v -> channel(v) }, listOf("Stable", "Beta"), channelDefault.coerceAtMost(1), visible = { !tester() }, disabled = busy).syn("update", "version", "beta"),
+                CycleOption("Update channel", "Test gets the builds you test with the developer. Beta gets new features days earlier and may have bugs. Stable is what most players use. Never a downgrade",
+                    { channels.indexOf(u().channel).coerceAtLeast(0) }, { v -> channel(v) }, listOf("Stable", "Beta", "Test"), channelDefault,
+                    visible = tester, disabled = busy).syn("update", "version", "beta", "test"),
                 ToggleOption("Install updates automatically", "New versions download in the background and load the next time you start Minecraft. You still get a chat line",
                     { u().autoInstall }, { v -> updates { copy(autoInstall = v) } }, d.updates.autoInstall).syn("auto update"),
                 ActionOption("Check for updates", "Soul also checks when you start the game and every hour", "Check now", "updateCheck", disabled = busy),

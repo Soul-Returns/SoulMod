@@ -69,7 +69,8 @@ object ReleaseVerifier {
     /**
      * @param offeredVersion `latest.version` from the response; must equal the signed one.
      * @param running the running Soul version.
-     * @param acceptBeta the player's channel is Beta (Beta also takes newer stable releases).
+     * @param channel the player's effective channel ([ReleaseVersions.STABLE], `BETA` or `TEST`);
+     *   decides which release channels are accepted ([ReleaseVersions.accepts]).
      * @param minecraft the running Minecraft version, null to skip that check (tests).
      */
     fun evaluate(
@@ -78,7 +79,7 @@ object ReleaseVerifier {
         offeredVersion: String,
         trustedKeys: List<String>,
         running: String,
-        acceptBeta: Boolean,
+        channel: String,
         minecraft: Version?,
     ): OfferVerdict {
         if (trustedKeys.isEmpty()) return OfferVerdict.Rejected("this build has no trusted release key")
@@ -95,7 +96,9 @@ object ReleaseVerifier {
         val version = ReleaseVersions.parse(manifest.version) ?: return OfferVerdict.Rejected("manifest version '${manifest.version}' is not SemVer")
         if (manifest.version != offeredVersion) return OfferVerdict.Rejected("offered ${offeredVersion} but signed ${manifest.version}")
         if (manifest.channel != ReleaseVersions.channelOf(version)) return OfferVerdict.Rejected("channel '${manifest.channel}' does not fit ${manifest.version}")
-        if (manifest.channel == ReleaseVersions.BETA && !acceptBeta) return OfferVerdict.Rejected("${manifest.version} is a beta and the channel is Stable")
+        if (!ReleaseVersions.accepts(channel, manifest.channel)) {
+            return OfferVerdict.Rejected("${manifest.version} is a ${manifest.channel} release and the channel is ${ReleaseVersions.label(channel)}")
+        }
         val current = ReleaseVersions.parse(running) ?: return OfferVerdict.Rejected("running version '$running' is not SemVer")
         if (version <= current) return OfferVerdict.Rejected("${manifest.version} is not newer than $running")
         if (manifest.file != "$MOD_ID-${manifest.version}.jar") return OfferVerdict.Rejected("unexpected file name '${manifest.file}'")

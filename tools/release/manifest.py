@@ -13,6 +13,8 @@ import re
 import sys
 import zipfile
 
+from versions import channel as channel_of
+
 
 def fail(msg: str) -> None:
     print(f"error: {msg}", file=sys.stderr)
@@ -37,7 +39,10 @@ def main() -> None:
     if not isinstance(minecraft, str):
         fail("depends.minecraft must be a single string predicate")
 
-    channel = "beta" if re.match(r"^[0-9]+\.[0-9]+\.[0-9]+-", version) else "stable"
+    try:
+        channel = channel_of(version)
+    except ValueError as e:
+        fail(str(e))
     with open(jar, "rb") as f:
         sha256 = hashlib.sha256(f.read()).hexdigest()
 

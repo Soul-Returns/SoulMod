@@ -12,6 +12,9 @@
 # Every release needs its player-facing notes first (skill `release-notes`): the committed file
 # release-notes/<V>.md and the What's-new entry Releases.notes["<V>"] in MenuState.kt. `bump`
 # refuses without them, and `publish` uploads the file as it exists at the tag.
+#
+# Test builds for the testers assigned in the backend (Test update channel) skip all of that:
+# `make test-release NOTES="…"`, then `make publish V=<the version it printed>` (see "test releases").
 
 SHELL := /bin/bash
 
@@ -23,6 +26,9 @@ VERSION_FILE := gradle.properties
 NOTES_KT := src/main/kotlin/com/soulreturns/config/gui/menu/MenuState.kt
 
 CURRENT_VERSION := $(shell sed -n 's/^mod_version=//p' $(VERSION_FILE))
+
+# stable, beta or test for V (empty when V is unset or malformed); tools/release/versions.py has the rule.
+CHANNEL = $(if $(V),$(shell python3 tools/release/versions.py channel '$(V)' 2>/dev/null))
 
 .DEFAULT_GOAL := help
 
@@ -36,6 +42,8 @@ help:
 	@echo "  make sign V=<x.y.z>   build tag v<x.y.z> locally (temporary git worktree, JDK 25), write + sign its manifest"
 	@echo "  make notes V=<x.y.z>  write the changelog from release-notes/<x.y.z>.md as committed at the tag"
 	@echo "  make publish V=<x.y.z> [ROLLOUT=100]   check the notes, sign, then upload to the backend"
+	@echo "  make test-release [NOTES=\"…\" | NOTES_FILE=<f>]   tag HEAD as the next <last release>.test.M for"
+	@echo "                        the Test channel (local tag only); then make publish V=<that version>"
 	@echo
 	@echo "  Options for sign/publish (all optional; append them, e.g. make publish V=0.2.1 DRY_RUN=1):"
 	@echo "    GITHUB=1       use the CI release's jar (digest-checked) instead of a local build; needs the"
@@ -43,6 +51,7 @@ help:
 	@echo "    DRY_RUN=1      build + sign, stop before the upload (publish only)"
 	@echo "    JAR=<path>     sign this jar instead of building (its fabric.mod.json must say <x.y.z>)"
 	@echo "    CHANGELOG=<f>  use this notes file instead of release-notes/<x.y.z>.md at the tag"
+	@echo "    NOTES=\"…\" / NOTES_FILE=<f>   test builds: the changelog (default: the notes in the tag message)"
 	@echo "    BACKEND=<url> ADMIN_PASSWORD=<pw>   target another backend (default $(BACKEND))"
 	@echo
 	@echo "Release: make bump V=<x.y.z> && make publish V=<x.y.z>, then git push origin <branch> --follow-tags"
@@ -59,6 +68,8 @@ endif
 	@# Shape check only — never a closed list of allowed versions. Accepts 0.2.0 and 0.2.0-rc1.
 	@[[ "$(V)" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$ ]] \
 		|| { echo "error: '$(V)' is not a version like 0.2.0 or 0.2.0-rc1" >&2; exit 1; }
+	@[ "$(CHANNEL)" != test ] \
+		|| { echo "error: '$(V)' is a test build; use 'make test-release', which leaves gradle.properties and Releases.notes alone" >&2; exit 1; }
 	@# `-dev` names are what non-release builds call themselves; they are never released.
 	@! [[ "$(V)" =~ (^|[.-])dev$$ ]] \
 		|| { echo "error: '$(V)' ends in .dev, which is how local builds are named; a release has no such suffix" >&2; exit 1; }
@@ -119,6 +130,8 @@ ADMIN_USER      ?= soul
 ADMIN_ENV_DOC   ?= main-vps/sky/secret.env
 ADMIN_ENV_VAULT ?= server
 ROLLOUT         ?= 100
+# Test releases always reach every tester; the backend stores 100 for them anyway.
+UPLOAD_ROLLOUT   = $(if $(filter test,$(CHANNEL)),100,$(ROLLOUT))
 OP              := env -u OP_SERVICE_ACCOUNT_TOKEN op
 RELEASE_DIR      = build/release/$(V)
 
@@ -142,6 +155,8 @@ sign:
 ifndef V
 	$(error usage: make sign V=0.2.0 [GITHUB=1] [JAR=path/to/soul-0.2.0.jar])
 endif
+	@[ "$(CHANNEL)" != test ] || [ "$(GITHUB)" != 1 ] \
+		|| { echo "error: test builds have no GitHub release (their tags are never pushed); drop GITHUB=1" >&2; exit 1; }
 	@set -euo pipefail; mkdir -p "$(RELEASE_DIR)"; \
 	jar="$(RELEASE_DIR)/soul-$(V).jar"; \
 	if [ -n "$(JAR)" ]; then cp "$(JAR)" "$$jar"; \
@@ -167,7 +182,7 @@ endif
 publish: notes sign
 	@set -euo pipefail; \
 	if [ "$(DRY_RUN)" = 1 ]; then \
-		echo "DRY_RUN: stopping before upload. Would POST to $(BACKEND)/admin/api/mod-releases (rollout $(ROLLOUT)%):"; \
+		echo "DRY_RUN: stopping before upload. Would POST to $(BACKEND)/admin/api/mod-releases (rollout $(UPLOAD_ROLLOUT)%):"; \
 		ls -l "$(RELEASE_DIR)"/soul-$(V).jar "$(RELEASE_DIR)"/soul-$(V).manifest.json "$(RELEASE_DIR)"/soul-$(V).manifest.sig "$(RELEASE_DIR)/changelog.md"; \
 		exit 0; \
 	fi; \
@@ -179,15 +194,17 @@ publish: notes sign
 		-F "manifest=@$(RELEASE_DIR)/soul-$(V).manifest.json;type=application/json" \
 		-F "signature=@$(RELEASE_DIR)/soul-$(V).manifest.sig;type=application/octet-stream" \
 		-F "changelog=<$(RELEASE_DIR)/changelog.md" \
-		-F "rolloutPercent=$(ROLLOUT)" \
+		-F "rolloutPercent=$(UPLOAD_ROLLOUT)" \
 		"$(BACKEND)/admin/api/mod-releases"; \
 	echo; \
 	unset pw; \
 	if [ "$(GITHUB)" = 1 ] && gh release view "v$(V)" >/dev/null 2>&1; then gh release edit "v$(V)" --draft=false --notes-file "$(RELEASE_DIR)/changelog.md" >/dev/null; echo "GitHub release v$(V) published"; fi; \
-	echo "Uploaded v$(V) to $(BACKEND) (rollout $(ROLLOUT)%)"
+	echo "Uploaded v$(V) to $(BACKEND) (rollout $(UPLOAD_ROLLOUT)%)"
 
 # release-notes/<V>.md as committed at tag v<V> (never the working tree) becomes the changelog that
 # publish uploads; CHANGELOG=<file> overrides. Runs before sign so a missing file fails in seconds.
+# A test build has no release-notes file: NOTES="…" or NOTES_FILE=<f>, else the notes `make
+# test-release` put into the tag message.
 .PHONY: notes
 notes:
 ifndef V
@@ -198,6 +215,19 @@ endif
 	if [ -n "$(CHANGELOG)" ]; then \
 		grep -qs '[^[:space:]]' "$(CHANGELOG)" || { echo "error: CHANGELOG=$(CHANGELOG) is missing or empty" >&2; exit 1; }; \
 		cp "$(CHANGELOG)" "$$out"; \
+	elif [ "$(CHANNEL)" = test ]; then \
+		git rev-parse -q --verify "refs/tags/v$(V)^{commit}" >/dev/null \
+			|| { echo "error: tag v$(V) does not exist locally; create it with 'make test-release'" >&2; exit 1; }; \
+		if [ -n "$${NOTES_FILE:-}" ]; then \
+			grep -qs '[^[:space:]]' "$$NOTES_FILE" || { echo "error: NOTES_FILE=$$NOTES_FILE is missing or empty" >&2; exit 1; }; \
+			cp "$$NOTES_FILE" "$$out"; \
+		elif [ -n "$${NOTES:-}" ]; then \
+			printf '%s\n' "$$NOTES" > "$$out"; \
+		else \
+			git for-each-ref --format='%(contents:body)' "refs/tags/v$(V)" > "$$out"; \
+		fi; \
+		grep -q '[^[:space:]]' "$$out" \
+			|| { echo "error: no notes for test build $(V); pass NOTES=\"…\" or NOTES_FILE=<f>" >&2; exit 1; }; \
 	else \
 		git rev-parse -q --verify "refs/tags/v$(V)^{commit}" >/dev/null \
 			|| { echo "error: tag v$(V) does not exist locally; run the release-notes skill, then 'make bump V=$(V)' (or 'git fetch --tags')" >&2; exit 1; }; \
@@ -208,3 +238,37 @@ endif
 			|| { echo "error: release-notes/$(V).md at tag v$(V) is empty; write it with the release-notes skill (.agents/skills/release-notes/SKILL.md)" >&2; exit 1; }; \
 	fi; \
 	echo "Release notes for $(V): $$out"
+
+# ---------------------------------------------------------------- test releases (Test channel)
+#
+# Test builds reach only the players the owner marked as testers on /admin/mod-releases, who chose
+# the Test update channel. Version: <last release>.test.M, built on top of mod_version at HEAD (after
+# a stable x.y.z: x.y.(z+1)-beta.0.test.M, the dev builds' base), M one above the highest existing
+# tag for that base (tools/release/versions.py). It sorts above that release and below the next beta
+# and stable, so testers move on by themselves.
+#
+#     make test-release NOTES="- Two-player corpse sharing"   tag HEAD v0.3.5-beta.5.test.1 (annotated)
+#     make publish V=0.3.5-beta.5.test.1                      build, sign, upload; channel test, rollout 100
+#
+# Committed HEAD only (a dirty tree is refused); gradle.properties and Releases.notes stay untouched
+# (no What's new for test builds). The notes go into the tag message, where publish reads them unless
+# NOTES / NOTES_FILE is given again. The tag stays local: never push it (release.yml ignores test tags).
+.PHONY: test-release
+test-release:
+	@set -euo pipefail; \
+	git diff --quiet && git diff --cached --quiet \
+		|| { echo "error: working tree is dirty — commit or stash first; the tag points at HEAD" >&2; exit 1; }; \
+	last="$$(git show "HEAD:$(VERSION_FILE)" | sed -n 's/^mod_version=//p')"; \
+	v="$$(python3 tools/release/versions.py next-test "$$last")"; \
+	msg="$$(mktemp)"; trap 'rm -f "$$msg"' EXIT; \
+	printf 'v%s\n' "$$v" > "$$msg"; \
+	if [ -n "$${NOTES_FILE:-}" ]; then \
+		grep -qs '[^[:space:]]' "$$NOTES_FILE" || { echo "error: NOTES_FILE=$$NOTES_FILE is missing or empty" >&2; exit 1; }; \
+		{ echo; cat "$$NOTES_FILE"; } >> "$$msg"; \
+	elif [ -n "$${NOTES:-}" ]; then \
+		{ echo; printf '%s\n' "$$NOTES"; } >> "$$msg"; \
+	fi; \
+	git tag -a --cleanup=verbatim -F "$$msg" "v$$v" HEAD; \
+	echo "Tagged HEAD $$(git rev-parse --short HEAD) as v$$v (test build on top of $$last; local only, never push it)."; \
+	if [ -n "$${NOTES:-}$${NOTES_FILE:-}" ]; then echo "Publish it to testers: make publish V=$$v"; \
+	else echo "Publish it to testers: make publish V=$$v NOTES=\"…\" (no notes in the tag)"; fi

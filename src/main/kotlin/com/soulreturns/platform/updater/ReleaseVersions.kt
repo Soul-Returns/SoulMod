@@ -3,13 +3,14 @@ package com.soulreturns.platform.updater
 import net.fabricmc.loader.api.SemanticVersion
 
 /**
- * Soul release versions: `x.y.z` (stable) and `x.y.z-<prerelease>` (beta), compared with Fabric's
- * own [SemanticVersion].
+ * Soul release versions: `x.y.z` (stable), `x.y.z-<prerelease>` (beta) and `x.y.z-beta.N.test.M`
+ * (test: a prerelease with the identifier `test`), compared with Fabric's own [SemanticVersion].
  *
  * Fabric's order is the one that matters: with two `soul` jars in the mods folder the loader picks
  * the higher one by exactly this comparison, and the backend's `latest` uses the same SemVer 2.0
  * order. A hand-rolled "natural" order would disagree with both, so the updater could offer a jar
- * Fabric never loads, or delete the one it would.
+ * Fabric never loads, or delete the one it would. A test build sorts above the beta it is built on
+ * and below the next beta and stable (`0.3.5-beta.5 < 0.3.5-beta.5.test.1 < 0.3.5-beta.6 < 0.3.5`).
  *
  * SemVer compares alphanumeric prerelease identifiers lexically: `0.2.0-beta10 < 0.2.0-beta9`. Past
  * beta 9, tag `-beta.10` (a dot-separated numeric identifier compares numerically); `make bump`
@@ -31,9 +32,28 @@ object ReleaseVersions {
         return a > b
     }
 
-    /** `beta` for a version with a prerelease part, else `stable` (the backend's channel rule). */
-    fun channelOf(version: SemanticVersion): String = if (version.prereleaseKey.isPresent) BETA else STABLE
+    /**
+     * The backend's channel rule: `test` when the prerelease part has the identifier `test`, `beta`
+     * for any other prerelease, else `stable`.
+     */
+    fun channelOf(version: SemanticVersion): String {
+        val pre = version.prereleaseKey.orElse(null) ?: return STABLE
+        return if (pre.split('.').contains(TEST)) TEST else BETA
+    }
+
+    /**
+     * Whether a player on [channel] is offered a release of [releaseChannel]: Stable takes stable,
+     * Beta takes beta and stable, Test takes all three. An unknown [channel] counts as Stable.
+     */
+    fun accepts(channel: String, releaseChannel: String): Boolean =
+        releaseChannel == STABLE ||
+            (releaseChannel == BETA && (channel == BETA || channel == TEST)) ||
+            (releaseChannel == TEST && channel == TEST)
+
+    /** Player-facing name of a channel. */
+    fun label(channel: String): String = if (channel == TEST) "Test" else if (channel == BETA) "Beta" else "Stable"
 
     const val STABLE = "stable"
     const val BETA = "beta"
+    const val TEST = "test"
 }
