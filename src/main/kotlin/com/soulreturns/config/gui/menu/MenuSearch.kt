@@ -120,7 +120,9 @@ object MenuSearch {
                 listOfNotNull(index.firstOrNull { it.kind == SearchItem.Kind.PAGE && it.settingsTab == "interface" && it.option == null })
             return listOf(SearchGroup("RIGHT NOW", here), SearchGroup("PAGES", pages)).filter { it.items.isNotEmpty() }
         }
+        // Two variants of one setting (e.g. the update channel with and without Test) open the same place: one result.
         val scored = index.onEach { it.score = score(it, toks) }.filter { it.score > 0 }.sortedByDescending { it.score }
+            .distinctBy { Triple(it.kind, it.name, it.path) }
         return listOf(SearchItem.Kind.FEATURE to "FEATURES", SearchItem.Kind.SETTING to "SETTINGS", SearchItem.Kind.PAGE to "PAGES")
             .map { (k, title) -> SearchGroup(title, scored.filter { it.kind == k }.take(LIMITS.getValue(k))) }
             .filter { it.items.isNotEmpty() }
