@@ -62,15 +62,15 @@ import kotlin.math.roundToInt
  * open the input takes the bottom and the card stands above it.
  */
 object ChatHud : MovableHud("chat", "Chat", "general") {
-    // The mock's metrics, Soul px.
-    private const val SIZE = 14f
-    private const val LINE_H = 18
+    // Text matches the other Soul HUDs (scoreboard: 10 px on 13 px lines), not the mock's 14 px.
+    private const val SIZE = 10f
+    private const val LINE_H = 13
     private const val LINE_PAD = 4
-    private const val STAMP_SIZE = 12f
+    private const val STAMP_SIZE = 9f
     private const val STAMP_GAP = 6
 
     private const val CLOSED_PAD_X = 4
-    private const val CLOSED_PAD_Y = 6
+    private const val CLOSED_PAD_Y = 4
     private const val CLOSED_RADIUS = 8f
     private const val CLOSED_CHROME = 2 * (1 + CLOSED_PAD_Y)
 
@@ -78,16 +78,16 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
     private const val OPEN_RADIUS = 10f
     private const val HEAD_GAP = 6
 
-    private const val TAB_H = 18
+    private const val TAB_H = 15
     private const val TAB_PAD = 10
     private const val TAB_GAP = 4
-    private const val TAB_SIZE = 11f
+    private const val TAB_SIZE = 10f
     private const val OPEN_CHROME = 2 * (1 + OPEN_PAD) + TAB_H + HEAD_GAP
 
     private const val INPUT_GAP = 3
-    private const val INPUT_H = 18
+    private const val INPUT_H = 15
     private const val INPUT_INSET = 6
-    private const val INPUT_SIZE = 11f
+    private const val INPUT_SIZE = 10f
 
     /** Right of the text: line padding, card padding and border; the scrollbar runs inside the card padding. */
     private const val RIGHT_CHROME = LINE_PAD + OPEN_PAD + 1
