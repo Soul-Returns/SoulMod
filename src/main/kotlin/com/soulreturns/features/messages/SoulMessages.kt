@@ -96,14 +96,21 @@ object SoulMessages {
     private var receivingJob: Job? = null
     private var receivingRetryAt = 0L
 
-    /** The conversation the Messages window shows (`soul:<uuid>` or `hypixel:<name>`), for read marks. */
-    var viewing: String? = null
+    /** The player whose conversation the Messages window shows, for read marks: both of their histories count. */
+    class Viewing(val uuid: String?, val name: String) {
+        fun matches(uuid: String?, name: String?): Boolean =
+            (uuid != null && uuid == this.uuid) || (name != null && name.equals(this.name, ignoreCase = true))
+    }
+
+    var viewing: Viewing? = null
 
     /** Bumped on every change the window draws from. */
     var revision = 0
         private set
 
     private const val SOUL_USER_TTL_MS = 60_000L
+    private const val SOUL_USER_STALE_MS = 300_000L
+    private const val PROBE_RETRY_MS = 15_000L
     private const val RECEIVING_RETRY_MS = 30_000L
     private const val DECIDE_TIMEOUT_MS = 4_000L
     private const val MAX_SEEN = 2048
@@ -385,7 +392,7 @@ object SoulMessages {
         SoulScope.io.launch {
             val decided = withTimeoutOrNull(DECIDE_TIMEOUT_MS) {
                 val id = uuid ?: PlayerIdentityResolver.resolve(to.name)?.uuidUndashed
-                if (id == null || id == self) null else if (checkSoulUser(id)) id else null
+                if (id == null || id == self) null else if (checkSoulUser(id) == true) id else null
             }
             onClient {
                 if (decided != null) sendThroughSoul(decided, names[decided] ?: to.name, to.text, emptyList(), null) else handToServer(command)
@@ -410,19 +417,95 @@ object SoulMessages {
         return if (System.currentTimeMillis() - at < SOUL_USER_TTL_MS) soul else null
     }
 
-    /** Off the client thread: whether [uuid] can receive Soul messages (false when Soul cannot answer). */
-    private suspend fun checkSoulUser(uuid: String): Boolean {
+    /** Off the client thread: whether [uuid] can receive Soul messages now; null when Soul could not answer. */
+    private suspend fun checkSoulUser(uuid: String): Boolean? {
         val reply = MessagesApi.soulUsers(listOf(uuid))
-        val users = reply.value ?: return false
+        val users = reply.value ?: return null
         val soul = uuid in users.soulUsers
         onClient { soulUsers[uuid] = soul to System.currentTimeMillis() }
         return soul
     }
 
-    /** Whether a Hypixel conversation partner [name] uses SoulMod (cached), for the window; null while unknown. */
-    fun soulUserByName(name: String): String? {
-        val uuid = knownUuid(name) ?: return null
-        return if (cachedSoulUser(uuid) == true) uuid else null
+    private val probing = HashSet<String>()
+    private val probeRetryAt = HashMap<String, Long>()
+
+    /**
+     * For the window: whether [name] can receive Soul messages right now (`POST /messages/soul-users`, cached for
+     * 60 s); null while unknown. Never answers from whether a conversation exists. An expired answer keeps showing for
+     * a few minutes while it is checked again (a send never trusts it, see [sendFromWindow]); a missing or failed
+     * check is retried every 15 s.
+     */
+    fun soulStatus(name: String, uuid: String? = null): Boolean? {
+        val id = uuid ?: knownUuid(name)
+        val entry = id?.let { soulUsers[it] }
+        val now = System.currentTimeMillis()
+        if (entry != null && now - entry.second < SOUL_USER_TTL_MS) return entry.first
+        startProbe(name, id)
+        return if (entry != null && now - entry.second < SOUL_USER_STALE_MS) entry.first else null
+    }
+
+    private fun startProbe(name: String, uuid: String?) {
+        val key = name.lowercase(Locale.ROOT)
+        if (key in probing || System.currentTimeMillis() < (probeRetryAt[key] ?: 0L)) return
+        probing += key
+        SoulScope.io.launch {
+            val id = uuid ?: PlayerIdentityResolver.resolve(name)?.uuidUndashed
+            val soul = if (id == null) null else checkSoulUser(id)
+            onClient {
+                if (id != null) remember(id, name)
+                probing -= key
+                if (soul == null) probeRetryAt[key] = System.currentTimeMillis() + PROBE_RETRY_MS else probeRetryAt.remove(key)
+                revision++
+            }
+        }
+    }
+
+    /**
+     * A send from the Messages window. Whether the partner is a Soul user is decided by the current check, never by
+     * an existing conversation: a fresh answer is used as it is; otherwise the check runs first (at most 4 s). A Soul
+     * user gets the message through Soul ([sendThroughSoul]); anyone else, or when the check fails, gets the
+     * whisper `w <name> <text>` on Hypixel. [images] only travel through Soul: with some, the Hypixel route sends nothing and
+     * reports it.
+     * [done] gets null on success, else the error to show.
+     */
+    fun sendFromWindow(name: String, uuid: String?, text: String, images: List<Outgoing>, done: (String?) -> Unit) {
+        val self = selfUuid()
+        val id = uuid ?: knownUuid(name)
+        val known = id?.let(::cachedSoulUser)
+        if (id != null && known == true && id != self) {
+            sendThroughSoul(id, names[id] ?: name, text, images, done)
+            return
+        }
+        if (known == false || id != null && id == self) {
+            sendPlain(name, text, images.isNotEmpty(), done)
+            return
+        }
+        SoulScope.io.launch {
+            val soulId = withTimeoutOrNull(DECIDE_TIMEOUT_MS) {
+                val resolved = id ?: PlayerIdentityResolver.resolve(name)?.uuidUndashed
+                if (resolved == null || resolved == self) null else if (checkSoulUser(resolved) == true) resolved else null
+            }
+            onClient {
+                if (soulId != null) sendThroughSoul(soulId, names[soulId] ?: name, text, images, done) else sendPlain(name, text, images.isNotEmpty(), done)
+            }
+        }
+    }
+
+    private fun sendPlain(name: String, text: String, hasImages: Boolean, done: (String?) -> Unit) {
+        if (hasImages) {
+            done("$name doesn't use SoulMod right now. Images only go through Soul, so nothing was sent.")
+            return
+        }
+        if (text.isBlank()) {
+            done(null)
+            return
+        }
+        if (!DmFallback.fits(name, text)) {
+            done("Hypixel messages are at most ${DmFallback.maxText(name)} characters here.")
+            return
+        }
+        handToServer(DmFallback.command(name, text))
+        done(null)
     }
 
     /** An image picked for a Soul message: a local PNG or JPEG. */
@@ -430,8 +513,8 @@ object SoulMessages {
 
     /**
      * Sends through Soul: uploads [images] first, then the message. When Soul did not take a text-only message (the
-     * partner no longer receives through Soul, Soul unreachable or failing) it goes to the server as `/msg <name> <text>`
-     * instead ([DmFallback]); one with images gets an error. [done] (window sends) gets null on success or fallback,
+     * partner no longer receives through Soul, Soul unreachable or failing) it goes to the server as `/w <name> <text>`
+     * instead ([DmFallback], `w <name> <text>`); one with images gets an error. [done] (window sends) gets null on success or fallback,
      * else the error to show; without it errors go to chat.
      */
     fun sendThroughSoul(uuid: String, name: String, text: String?, images: List<Outgoing>, done: ((String?) -> Unit)?) {
@@ -510,7 +593,7 @@ object SoulMessages {
         val outgoing = message.from == self
         val partner = if (outgoing) message.to else message.from
         threads[partner]?.let { thread -> if (thread.loaded && thread.messages.none { it.id == message.id }) thread.messages += message }
-        val viewed = viewing == "soul:$partner"
+        val viewed = viewing?.matches(partner, names[partner]) == true
         val index = conversations.indexOfFirst { it.player.uuid == partner }
         val old = conversations.getOrNull(index)
         val unread = if (outgoing || viewed) old?.unread ?: 0 else (old?.unread ?: 0) + 1
@@ -671,29 +754,11 @@ object SoulMessages {
         if (!dm.outgoing) lastHypixelFromAt = now
         val self = selfUuid() ?: return
         if (!historyLoaded) return
-        val viewed = viewing == "hypixel:${dm.name.lowercase(Locale.ROOT)}"
+        val viewed = viewing?.matches(null, dm.name) == true
         history.record(self, dm.name, dm.display, LocalDm(dm.outgoing, dm.text, now), unread = !dm.outgoing && !viewed)
         revision++
     }
 
-    /** Sends a Hypixel `/msg` from the window: to the server as typed, never through Soul. */
-    fun sendHypixel(name: String, text: String) {
-        handToServer("msg $name $text")
-    }
-
     /** The uuid Soul knows for [name] (conversations, tab list, resolver cache), if any. */
     fun uuidOf(name: String): String? = knownUuid(name)
-
-    /** For the window: asks whether a Hypixel conversation partner uses SoulMod (result lands in the cache). */
-    fun probeSoulUser(name: String) {
-        val uuid = knownUuid(name)
-        SoulScope.io.launch {
-            val id = uuid ?: PlayerIdentityResolver.resolve(name)?.uuidUndashed ?: return@launch
-            onClient { remember(id, name) }
-            if (cachedSoulUser(id) == null) {
-                checkSoulUser(id)
-                onClient { revision++ }
-            }
-        }
-    }
 }

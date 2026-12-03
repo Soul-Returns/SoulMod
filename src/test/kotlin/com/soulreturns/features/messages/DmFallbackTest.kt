@@ -56,7 +56,8 @@ class DmFallbackTest {
     }
 
     @Test
-    fun theFallbackIsTheTypedMessageCommand() {
-        assertEquals("msg Kaeso see  https://x.y now", DmFallback.command("Kaeso", "see  https://x.y now"))
+    fun theFallbackIsAWhisperNeverMsg() {
+        assertEquals("w Kaeso see  https://x.y now", DmFallback.command("Kaeso", "see  https://x.y now"))
+        assertTrue(DmCommands.parse(DmFallback.command("Kaeso", "hi")) is DmCommand.To)
     }
 }

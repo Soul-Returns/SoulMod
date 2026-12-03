@@ -31,7 +31,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -42,17 +41,22 @@ import kotlin.math.roundToInt
 /**
  * The Messages window (`messages.window`, `/soul messages`; spec `mocks/chat/` scenes "Messages window" and "New
  * instance, PIN set", design b): conversations on the left (head, name, last message, unread badge), the thread on
- * the right (bubbles, a header with head, name, where they are when known, and how the conversation travels). Soul
- * conversations can attach screenshots (picker over `.minecraft/screenshots`, chips above the input, sent with the
- * message on Enter); Hypixel ones are plain `/msg`. A locked instance shows the PIN screen instead.
+ * the right (bubbles, a header with head, name, where they are when known, and how the conversation travels). One
+ * conversation per player: the backend's Soul history and the local Hypixel history are merged by time ([DmMerge]).
+ * How it travels (header badge, 📎, placeholder, send route) follows whether the partner can receive Soul messages
+ * right now ([SoulMessages.soulStatus]), not whether a Soul conversation exists: Soul ones can attach screenshots
+ * (picker over `.minecraft/screenshots`, chips above the input, sent with the message on Enter); everyone else gets
+ * a Hypixel whisper. A locked instance shows the PIN screen instead.
  *
  * [lockOnly]: opened from the chat's lock hint with the window switched off: only the PIN screen, closed once unlocked.
  */
 class MessagesScreen private constructor(initialName: String?, private val lockOnly: Boolean) : SoulScreenBase(Component.literal("Messages")) {
+    /** One player: [soulUuid] is set when the backend holds a conversation, [localName] when Hypixel lines are kept. */
     private class Convo(
         val key: String,
-        val soul: Boolean,
         val uuid: String?,
+        val soulUuid: String?,
+        val localName: String?,
         val name: String,
         val display: String,
         val preview: String,
@@ -72,6 +76,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         val images: List<Img>,
         val stamp: String,
         val stampInline: Boolean,
+        val marked: Boolean,
         val w: Int,
         val h: Int,
         var head: Boolean = false,
@@ -103,7 +108,6 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
     private var bubblesKey = ""
     private var bubblesFirst: Any? = null
     private var bubblesContent = 0
-    private var probed: String? = null
 
     init {
         compose.onChange = { text -> if (text.length > MessagesApi.MAX_TEXT) compose.set(text.take(MessagesApi.MAX_TEXT)) }
@@ -128,29 +132,32 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
 
     // ---------------------------------------------------------------- model
 
-    private fun convos(): List<Convo> {
-        val out = ArrayList<Convo>()
-        val soulNames = HashSet<String>()
-        for (c in SoulMessages.conversations) {
-            val name = c.player.name.ifEmpty { SoulMessages.name(c.player.uuid) ?: "?" }
-            soulNames += name.lowercase(Locale.ROOT)
-            val last = c.lastMessage
-            val preview = if (last == null) "" else last.text?.takeIf { it.isNotBlank() }?.replace('\n', ' ') ?: if (last.attachments.isNotEmpty()) "Image" else ""
-            out += Convo("soul:${c.player.uuid}", true, c.player.uuid, name, SoulMessages.display(name), preview, c.unread, last?.let { epoch(it.sentAt) } ?: 0L)
+    private fun convos(): List<Convo> =
+        DmMerge.partners(
+            SoulMessages.conversations,
+            SoulMessages.hypixelConversations(),
+            nameOf = { c -> c.player.name.ifEmpty { SoulMessages.name(c.player.uuid) ?: c.player.uuid } },
+            uuidOf = SoulMessages::uuidOf,
+        ).map { p ->
+            Convo(
+                p.key,
+                p.uuid,
+                p.soul?.player?.uuid?.takeIf(String::isNotEmpty),
+                p.local?.name,
+                p.name,
+                SoulMessages.display(p.name),
+                DmMerge.preview(p),
+                p.unread,
+                DmMerge.lastAt(p),
+            )
         }
-        for (c in SoulMessages.hypixelConversations()) {
-            if (c.name.lowercase(Locale.ROOT) in soulNames) continue
-            val display = c.display.ifEmpty { SoulMessages.display(c.name) }
-            out += Convo("hypixel:${c.name.lowercase(Locale.ROOT)}", false, SoulMessages.uuidOf(c.name), c.name, display, c.messages.lastOrNull()?.text ?: "", c.unread, c.lastAt)
-        }
-        out.sortByDescending { it.lastAt }
-        return out
-    }
 
-    private fun epoch(iso: String): Long = try {
-        OffsetDateTime.parse(iso).toInstant().toEpochMilli()
-    } catch (_: Exception) {
-        0L
+    /** Whether [c] can receive Soul messages right now: the cached check, the Hypixel mode while it is unknown. */
+    private fun soulMode(c: Convo): Boolean = SoulMessages.soulStatus(c.name, c.uuid ?: c.soulUuid) == true
+
+    private fun markRead(c: Convo) {
+        c.soulUuid?.let(SoulMessages::markRead)
+        c.localName?.let(SoulMessages::markHypixelRead)
     }
 
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
@@ -203,25 +210,23 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
             wantName?.let { name ->
                 list.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { select(it.key); wantName = null }
             }
-            if (selectedKey == null || list.none { it.key == selectedKey }) {
-                val switched = selectedKey?.removePrefix("hypixel:")?.let { n -> list.firstOrNull { it.soul && it.name.equals(n, ignoreCase = true) } }
-                (switched ?: list.firstOrNull())?.let { select(it.key) }
-            }
+            if (selectedKey == null || list.none { it.key == selectedKey }) list.firstOrNull()?.let { select(it.key) }
             val current = list.firstOrNull { it.key == selectedKey }
-            SoulMessages.viewing = current?.key
+            SoulMessages.viewing = current?.let { SoulMessages.Viewing(it.uuid ?: it.soulUuid, it.name) }
             if (current != null && markedKey != current.key) {
                 markedKey = current.key
-                if (current.soul) current.uuid?.let(SoulMessages::markRead) else SoulMessages.markHypixelRead(current.name)
-                if (!current.soul && probed != current.name) {
-                    probed = current.name
-                    SoulMessages.probeSoulUser(current.name)
-                }
+                markRead(current)
             } else if (current != null && current.unread > 0) {
-                if (current.soul) current.uuid?.let(SoulMessages::markRead) else SoulMessages.markHypixelRead(current.name)
+                markRead(current)
+            }
+            val soul = current != null && soulMode(current)
+            if (!soul) {
+                pickerOpen = false
+                attached.clear()
             }
             drawList(g, list, x0, y0, x1, y1)
-            drawThread(g, current, x0 + LIST_W + 1, y0, x1, y1)
-            if (pickerOpen && current?.soul == true) drawPicker(g, x0, y0, x1, y1)
+            drawThread(g, current, soul, x0 + LIST_W + 1, y0, x1, y1)
+            if (pickerOpen && soul) drawPicker(g, x0, y0, x1, y1)
         }
         drawTooltip(g, uiW, uiH)
         g.pose().popMatrix()
@@ -307,12 +312,11 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
 
     // ---------------------------------------------------------------- thread
 
-    private fun drawThread(g: GuiGraphicsExtractor, c: Convo?, tx0: Int, y0: Int, tx1: Int, y1: Int) {
+    private fun drawThread(g: GuiGraphicsExtractor, c: Convo?, soul: Boolean, tx0: Int, y0: Int, tx1: Int, y1: Int) {
         if (c == null) {
             drawTextCentered(g, "Pick a conversation.", (tx0 + tx1) / 2, (y0 + y1) / 2 - 5, MUTED, 11f)
             return
         }
-        val soul = c.soul || SoulMessages.soulUserByName(c.name) != null
         // Header: head, name, where; how the conversation travels on the right.
         val hy1 = y0 + HEAD_H
         head(g, c.uuid, c.name, tx0 + 10, y0 + 8, 32, online(c))
@@ -334,7 +338,8 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         } else {
             drawTextV(g, "via Hypixel /msg", viaX0, vy0, vy1, HYPIXEL, 11f)
             if (mx in viaX0..viaX1 && my in vy0..vy1) {
-                tooltip(viaX0, vy0, viaX1, vy1, listOf("§eHypixel /msg", "§7${c.name} does not use SoulMod.", "§7History is kept only on this instance."))
+                val reason = if (SoulMessages.soulStatus(c.name, c.uuid ?: c.soulUuid) == null) "Checking whether ${c.name} uses SoulMod…" else "${c.name} does not use SoulMod right now."
+                tooltip(viaX0, vy0, viaX1, vy1, listOf("§eHypixel whisper", "§7$reason", "§7Hypixel history is kept only on this instance."))
             }
         }
         g.fill(tx0, hy1, tx1 - 1, hy1 + 1, DIVIDER)
@@ -366,7 +371,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
             if (hovered) tooltip(ax0, acy - 13, ax0 + 26, acy + 13, "Attach an image")
             fx0 = ax0 + 26 + 8
         }
-        drawTextField(g, fx0, cy0, tx1 - 10, cy1, compose, "Message ${c.name}", background = FIELD_BG, border = FIELD_RING)
+        drawTextField(g, fx0, cy0, tx1 - 10, cy1, compose, if (soul) "Message ${c.name}" else "Message ${c.name} via Hypixel", background = FIELD_BG, border = FIELD_RING)
     }
 
     private fun drawChips(g: GuiGraphicsExtractor, x0: Int, y0: Int, y1: Int, xMax: Int) {
@@ -394,18 +399,14 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
     private fun drawMessages(g: GuiGraphicsExtractor, c: Convo, x0: Int, top: Int, x1: Int, bottom: Int) {
         val areaW = x1 - x0
         val maxBubble = ((areaW - 20 - 26) * 0.7f).toInt()
-        val thread = if (c.soul) c.uuid?.let(SoulMessages::thread) else null
+        val thread = c.soulUuid?.let(SoulMessages::thread)
         val key = "${c.key}|$areaW|${SoulMessages.revision}"
         if (key != bubblesKey) {
-            val first: Any?
-            if (thread != null) {
-                bubbles = soulBubbles(thread.messages, maxBubble)
-                first = thread.messages.firstOrNull()?.id
-            } else {
-                val local = SoulMessages.hypixelConversations().firstOrNull { it.name.equals(c.name, ignoreCase = true) }?.messages.orEmpty()
-                bubbles = local.map { bubble(it.out, it.text, emptyList(), stamp(it.at), maxBubble) }
-                first = local.firstOrNull()?.at
-            }
+            val local = c.localName?.let { n -> SoulMessages.hypixelConversations().firstOrNull { it.name.equals(n, ignoreCase = true) }?.messages }.orEmpty()
+            val items = DmMerge.thread(thread?.messages.orEmpty(), local, SoulMessages.selfUuid())
+            val marked = DmMerge.mixed(items)
+            bubbles = items.map { bubble(it.out, it.text, it.attachments, stamp(it.at).let { time -> if (it.seen) "$time · Seen" else time }, maxBubble, marked && it.soul) }
+            val first: Any? = items.firstOrNull()?.at
             for (i in bubbles.indices) bubbles[i].head = !bubbles[i].out && bubbles.getOrNull(i + 1)?.out != false
             val content = bubbles.sumOf { it.h } + max(0, bubbles.size - 1) * BUBBLE_GAP + 20
             // Older messages came in above: keep the same messages under the pointer.
@@ -419,7 +420,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         threadScroll.content = bubblesContent
         if (stickBottom) threadScroll.pos = threadScroll.max.toFloat()
         threadScroll.clamp()
-        if (thread != null && !thread.loaded) {
+        if (thread != null && !thread.loaded && bubbles.isEmpty()) {
             drawTextCentered(g, thread.error ?: "Loading…", (x0 + x1) / 2, (top + bottom) / 2 - 5, if (thread.error != null) ERROR else MUTED, 11f)
             return
         }
@@ -427,7 +428,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
             drawTextCentered(g, "No messages yet. Say hi!", (x0 + x1) / 2, (top + bottom) / 2 - 5, MUTED, 11f)
             return
         }
-        if (thread != null && thread.hasMore && threadScroll.pos < 4f) SoulMessages.loadOlder(c.uuid!!)
+        if (thread != null && thread.hasMore && threadScroll.pos < 4f) SoulMessages.loadOlder(c.soulUuid!!)
         val viewport = intArrayOf(x0, top, x1, bottom)
         beginClip(g, x0, top, x1, bottom)
         var y = if (bubblesContent <= view) bottom - bubblesContent + 10 else top + 10 - threadScroll.pos.roundToInt()
@@ -477,11 +478,10 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         }
         val stampColor = if (b.out) STAMP_ME else MUTED
         val sw = textWidth(b.stamp, 10f)
-        if (b.stampInline) {
-            drawTextV(g, b.stamp, bx1 - 9 - sw, ly - LINE_H, ly, stampColor, 10f)
-        } else {
-            drawTextV(g, b.stamp, bx1 - 9 - sw, ly, ly + STAMP_H, stampColor, 10f)
-        }
+        val rowTop = if (b.stampInline) ly - LINE_H else ly
+        val rowH = if (b.stampInline) LINE_H else STAMP_H
+        drawTextV(g, b.stamp, bx1 - 9 - sw, rowTop, rowTop + rowH, stampColor, 10f)
+        if (b.marked) drawIcon(g, "lock", bx1 - 9 - sw - LOCK_MARK - 2, rowTop + (rowH - LOCK_MARK) / 2, LOCK_MARK, stampColor)
     }
 
     /** Rounded 12 with the corner toward the sender at 4 (mock: 12 12 12 4 / 12 12 4 12), as three slices so a translucent fill never overlaps itself. */
@@ -497,18 +497,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         }
     }
 
-    private fun soulBubbles(messages: List<DmMessage>, maxBubble: Int): List<Bubble> {
-        val self = SoulMessages.selfUuid()
-        val lastOwn = messages.lastOrNull { it.from == self }
-        return messages.map { m ->
-            val out = m.from == self
-            val seen = out && m === lastOwn && m.readAt != null
-            val time = stamp(epoch(m.sentAt))
-            bubble(out, m.text.orEmpty(), m.attachments, if (seen) "$time · Seen" else time, maxBubble)
-        }
-    }
-
-    private fun bubble(out: Boolean, text: String, attachments: List<DmAttachment>, stamp: String, maxBubble: Int): Bubble {
+    private fun bubble(out: Boolean, text: String, attachments: List<DmAttachment>, stamp: String, maxBubble: Int, marked: Boolean): Bubble {
         val inner = max(40, maxBubble - 18)
         val lines = wrap(text, inner)
         val images = attachments.map { a ->
@@ -516,12 +505,12 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
             val h = if (a.width > 0 && a.height > 0) (w.toFloat() * a.height / a.width).roundToInt().coerceIn(40, 150) else 112
             Img(a.id, w, h)
         }
-        val stampW = textWidth(stamp, 10f)
+        val stampW = textWidth(stamp, 10f) + (if (marked) LOCK_MARK + 2 else 0)
         val lastW = lines.lastOrNull()?.w ?: 0
         val inline = lines.isNotEmpty() && images.isEmpty() && lastW + 8 + stampW <= inner
         val contentW = maxOf(lines.maxOfOrNull { it.w } ?: 0, images.maxOfOrNull { it.w } ?: 0, if (inline) lastW + 8 + stampW else stampW)
         val h = 5 + lines.size * LINE_H + images.sumOf { it.h + 4 } + (if (inline) 0 else STAMP_H) + 5
-        return Bubble(out, lines, images, stamp, inline, contentW + 18, h)
+        return Bubble(out, lines, images, stamp, inline, marked, contentW + 18, h)
     }
 
     private fun wrap(text: String, maxW: Int): List<Line> {
@@ -747,35 +736,19 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
     private fun send(c: Convo) {
         if (sending) return
         val text = compose.text.trim()
-        val soulUuid = if (c.soul) c.uuid else SoulMessages.soulUserByName(c.name)
-        if (soulUuid != null) {
-            if (text.isEmpty() && attached.isEmpty()) return
-            sending = true
-            sendError = null
-            val images = attached.map { SoulMessages.Outgoing(it, it.fileName.toString()) }
-            SoulMessages.sendThroughSoul(soulUuid, c.name, text, images) { error ->
-                sending = false
-                if (error == null) {
-                    compose.set("")
-                    attached.clear()
-                    stickBottom = true
-                    if (!c.soul) select("soul:$soulUuid")
-                } else {
-                    sendError = error
-                }
+        val images = if (soulMode(c)) attached.map { SoulMessages.Outgoing(it, it.fileName.toString()) } else emptyList()
+        if (text.isEmpty() && images.isEmpty()) return
+        sending = true
+        sendError = null
+        SoulMessages.sendFromWindow(c.name, c.uuid ?: c.soulUuid, text, images) { error ->
+            sending = false
+            if (error == null) {
+                compose.set("")
+                attached.clear()
+                stickBottom = true
+            } else {
+                sendError = error
             }
-        } else {
-            if (text.isEmpty()) return
-            // Hypixel's chat limit: the whole `/msg <name> <text>` line is at most 256 characters.
-            val room = 256 - "/msg ${c.name} ".length
-            if (text.length > room) {
-                sendError = "Hypixel messages are at most $room characters here."
-                return
-            }
-            sendError = null
-            SoulMessages.sendHypixel(c.name, text)
-            compose.set("")
-            stickBottom = true
         }
     }
 
@@ -861,6 +834,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         private const val ROW_STRIDE = 43
         private const val LINE_H = 16
         private const val STAMP_H = 12
+        private const val LOCK_MARK = 9
         private const val BUBBLE_GAP = 6
         private const val PICK_THUMB_H = 64
 

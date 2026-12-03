@@ -4,18 +4,21 @@ import com.soulreturns.platform.http.BackendResult
 
 /**
  * What happens to a message Soul did not take. Soul is best effort: a message the player typed must never vanish, so
- * a text-only one that Soul cannot deliver goes to Hypixel as a plain `/msg`; anything that cannot (images, a text
- * longer than Hypixel's line) is reported once instead.
+ * a text-only one that Soul cannot deliver goes to Hypixel as a plain private message; anything that cannot (images,
+ * a text longer than Hypixel's line) is reported once instead.
+ *
+ * The command is `w`, never `msg`: another client mod can register a client-side `msg` command that swallows every
+ * `msg …` before it reaches the server, while `/w` always works on Hypixel.
  */
 object DmFallback {
     enum class Route { SOUL, HYPIXEL, ERROR }
 
-    /** Hypixel's chat limit: the whole `/msg <name> <text>` line, slash included. */
+    /** Hypixel's chat limit: the whole `/w <name> <text>` line, slash included. */
     private const val LINE_MAX = 256
 
-    fun command(name: String, text: String): String = "msg $name $text"
+    fun command(name: String, text: String): String = "w $name $text"
 
-    fun maxText(name: String): Int = LINE_MAX - "/msg $name ".length
+    fun maxText(name: String): Int = LINE_MAX - "/w $name ".length
 
     fun fits(name: String, text: String): Boolean = text.length <= maxText(name)
 
@@ -36,7 +39,7 @@ object DmFallback {
             status == BackendResult.Failure.ALPHA_BLOCKED
     }
 
-    /** [hasText] / [hasImages]: what the message carries; [fitsHypixel]: its text fits one Hypixel `/msg` line. */
+    /** [hasText] / [hasImages]: what the message carries; [fitsHypixel]: its text fits one Hypixel line. */
     fun route(reply: MessagesApi.Reply<*>, hasText: Boolean, hasImages: Boolean, fitsHypixel: Boolean): Route {
         if (reply.ok) return Route.SOUL
         return if (wantsHypixel(reply) && hasText && !hasImages && fitsHypixel) Route.HYPIXEL else Route.ERROR
