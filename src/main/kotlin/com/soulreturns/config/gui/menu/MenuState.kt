@@ -16,6 +16,11 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.5-beta.6" to
+                listOf(
+                    ReleaseNote("Chat: drawn by Soul, with Guild, Party and Messages tabs", listOf("f:chat")),
+                    ReleaseNote("Soul messages: direct messages with links and images between SoulMod players", listOf("f:messages")),
+                ),
             "0.3.5-beta.5" to
                 listOf(
                     ReleaseNote("Profile Viewer: a Loadouts browser on the Gear page", listOf("s:profile")),
