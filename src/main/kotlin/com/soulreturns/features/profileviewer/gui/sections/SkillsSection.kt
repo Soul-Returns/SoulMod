@@ -13,6 +13,8 @@ import com.soulreturns.features.profileviewer.gui.kit.Rich
 import com.soulreturns.features.profileviewer.gui.kit.TableRow
 import com.soulreturns.features.profileviewer.gui.kit.Ui
 import java.util.Locale
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 
 /**
  * Every skill with its level, cap, progress and XP (mock `skillsSec`). Farming and Taming caps come
@@ -25,15 +27,23 @@ object SkillsSection : ProfileSection {
     override val group = ProfileSection.GROUP_PROGRESS
     override val icon = "pv_bars"
 
-    /** `.sk`: name 96 | level 58 | bar ≥ 80 | xp 128 | chips ≤ 190, 12 px apart, 26 px rows. */
+    /** `.sk`: name 116 (icon + name) | level 58 | bar ≥ 80 | xp 128 | chips ≤ 190, 12 px apart, 26 px rows. */
     private val COLUMNS = listOf(
-        Col(width = 96),
+        Col(width = 116),
         Col(width = 58),
         Col(grow = true, min = 80),
         Col(width = 128, align = 1),
         Col(grow = true, min = 0, max = 190),
     )
     private const val ROW_H = 26
+
+    /** The vanilla item each skill shows in Hypixel's skill menu (mock `SKILL_ICON`). */
+    private val ICONS = mapOf(
+        "farming" to Items.GOLDEN_HOE, "mining" to Items.STONE_PICKAXE, "combat" to Items.STONE_SWORD,
+        "foraging" to Items.JUNGLE_SAPLING, "fishing" to Items.FISHING_ROD, "enchanting" to Items.ENCHANTING_TABLE,
+        "alchemy" to Items.BREWING_STAND, "taming" to Items.BONE, "carpentry" to Items.CRAFTING_TABLE,
+        "hunting" to Items.LEAD, "runecrafting" to Items.MAGMA_CREAM, "social" to Items.EMERALD,
+    ).mapValues { ItemStack(it.value) }
     private const val COL_GAP = 12
 
     /** `s.L.overflow > 1e5` in the mock: overflow XP is only worth a note past this. */
@@ -78,7 +88,7 @@ object SkillsSection : ProfileSection {
         }
         return TableRow(
             listOf(
-                Cell(Rich.of(s.def.displayName), bold = true, size = KitStyle.BODY),
+                Cell(Rich.of(s.def.displayName), bold = true, size = KitStyle.BODY, icon = ICONS[s.def.key]),
                 Cell(Rich.of("${l.level}"), bold = true, size = KitStyle.HEADING, color = if (l.maxed) KitStyle.MAXED else null, suffix = Rich.of("/ $cap")),
                 Cell(bar = l.progress.toFloat(), barMaxed = l.maxed),
                 xp,
