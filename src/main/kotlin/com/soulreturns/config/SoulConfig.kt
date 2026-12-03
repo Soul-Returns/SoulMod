@@ -647,6 +647,12 @@ data class GeneralConfig(
     val actionBarTransform: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.END),
     /** The player moved the action bar: [actionBarTransform] holds its position instead of vanilla's spot. */
     val actionBarCustomPosition: Boolean = false,
+    /** Draw the chat with Soul UI ([com.soulreturns.features.chat.ChatHud]); vanilla's chat no longer draws. */
+    val soulChat: Boolean = false,
+    /** Move-GUI transform of the Soul chat. Default: bottom-left, 5 px from both edges. */
+    val chatTransform: HudTransform = HudTransform(hAnchor = HudAnchor.START, vAnchor = HudAnchor.END, offsetX = 5f, offsetY = -5f),
+    /** Width of the Soul chat's card and input in Soul px. */
+    val chatWidth: Int = 440,
     /**
      * Move-GUI transform of the shared alert ([com.soulreturns.ui.hud.alert.AlertHud]) every feature's
      * on-screen warning uses. Default: centered, a bit above the crosshair, at 1.5x.

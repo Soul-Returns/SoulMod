@@ -2,9 +2,12 @@ package com.soulreturns.config.gui.render
 
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.FontDescription
 import net.minecraft.network.chat.FormattedText
 import net.minecraft.network.chat.Style
+import net.minecraft.util.FormattedCharSequence
 import java.util.Optional
 import kotlin.math.roundToInt
 
@@ -29,8 +32,18 @@ object SoulRichText {
             0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
         )
 
-    /** A run of text with one style. [color] is RGB, or null for the caller's default color. */
-    class Span(val text: String, val color: Int?, val bold: Boolean, val underline: Boolean, val strikethrough: Boolean)
+    /**
+     * A run of text with one style. [color] is RGB, or null for the caller's default color. [style] is the source
+     * style (click, hover, insertion, font); a run in a font other than the default draws through vanilla.
+     */
+    class Span(
+        val text: String,
+        val color: Int?,
+        val bold: Boolean,
+        val underline: Boolean,
+        val strikethrough: Boolean,
+        val style: Style = Style.EMPTY,
+    )
 
     /** Flatten [component] into styled runs, applying legacy `§` codes found inside its text. */
     fun spans(component: Component): List<Span> {
@@ -45,6 +58,27 @@ object SoulRichText {
         return out
     }
 
+    /** Flatten an already laid-out line (vanilla's wrapped chat lines, an edit box's formatted text) into runs of one style. */
+    fun spans(line: FormattedCharSequence): List<Span> {
+        val out = ArrayList<Span>()
+        val run = StringBuilder()
+        var current: Style? = null
+        line.accept { _, style, cp ->
+            if (style !== current && style != current) {
+                current?.let { if (run.isNotEmpty()) out += span(run.toString(), it) }
+                run.setLength(0)
+                current = style
+            }
+            run.appendCodePoint(cp)
+            true
+        }
+        current?.let { if (run.isNotEmpty()) out += span(run.toString(), it) }
+        return out
+    }
+
+    private fun span(text: String, style: Style) =
+        Span(text, style.color?.value, style.isBold, style.isUnderlined, style.isStrikethrough, style)
+
     private fun legacy(base: Style, text: String, out: MutableList<Span>) {
         var color: Int? = base.color?.value
         var bold = base.isBold
@@ -52,7 +86,7 @@ object SoulRichText {
         var strike = base.isStrikethrough
         val run = StringBuilder()
         fun flush() {
-            if (run.isNotEmpty()) out += Span(run.toString(), color, bold, underline, strike)
+            if (run.isNotEmpty()) out += Span(run.toString(), color, bold, underline, strike, base)
             run.setLength(0)
         }
         var i = 0
@@ -105,7 +139,8 @@ object SoulRichText {
 
     /**
      * Draw [spans] with the text's top-left at ([x], [y]). Span colors fall back to [defaultColor]
-     * (ARGB); [alpha] (0..255) fades everything, like vanilla's action bar fade.
+     * (ARGB); [alpha] (0..255) fades everything, like vanilla's action bar fade. [scissor] clips the MSDF
+     * runs (they ignore the GL scissor); the vanilla runs follow `g.enableScissor`.
      */
     fun draw(
         g: GuiGraphicsExtractor,
@@ -118,6 +153,7 @@ object SoulRichText {
         fontChoice: Int,
         shadow: Boolean,
         boldFont: Boolean = false,
+        scissor: ScreenRectangle? = null,
     ) {
         val mc = Minecraft.getInstance()
         // One snapped origin for the whole line, every run at its exact fractional offset ([RunPen]):
@@ -132,13 +168,17 @@ object SoulRichText {
             val font = if (msdf) msdfFont(span, fontChoice, boldFont) else null
             val rx = origin + pen.place(text, w, font)
             if (font != null) {
-                SoulText.drawRun(g, text, rx, y, size, color, font, shadow = shadow)
+                SoulText.drawRun(g, text, rx, y, size, color, font, shadow = shadow, scissor = scissor)
             } else {
                 val scale = mcScale(size)
                 g.pose().pushMatrix()
                 g.pose().translate(SoulText.snapX(g, rx), y.toFloat())
                 g.pose().scale(scale, scale)
-                SoulText.mcText(g, mc.font, text, span.bold || boldFont, 0, 0, color, shadow)
+                if (customFont(span)) {
+                    g.text(mc.font, styled(span, text, boldFont), 0, 0, color, shadow)
+                } else {
+                    SoulText.mcText(g, mc.font, text, span.bold || boldFont, 0, 0, color, shadow)
+                }
                 g.pose().popMatrix()
             }
             val thickness = mcScale(size).roundToInt().coerceAtLeast(1)
@@ -149,11 +189,28 @@ object SoulRichText {
         }
     }
 
+    /** The span under [dx] px right of the line's origin, laid out as [draw] does; null before or past the text. */
+    fun spanAt(spans: List<Span>, dx: Float, size: Float, fontChoice: Int, boldFont: Boolean = false): Span? {
+        if (dx < 0f) return null
+        val pen = RunPen(size)
+        var hit: Span? = null
+        forEachRun(spans, fontChoice) { span, text, msdf ->
+            if (hit == null) {
+                val w = runWidth(span, text, msdf, size, fontChoice, boldFont)
+                val start = pen.place(text, w, if (msdf) msdfFont(span, fontChoice, boldFont) else null)
+                if (dx >= start && dx < start + w) hit = span
+            }
+        }
+        return hit
+    }
+
+    private fun customFont(span: Span): Boolean = span.style.font != FontDescription.DEFAULT
+
     private fun msdfFont(span: Span, fontChoice: Int, boldFont: Boolean): MsdfFont =
         if (span.bold || boldFont) MsdfFonts.semiboldFor(fontChoice) else MsdfFonts.regularFor(fontChoice)
 
     private fun styled(span: Span, text: String, boldFont: Boolean): Component =
-        Component.literal(text).withStyle(Style.EMPTY.withBold(span.bold || boldFont))
+        Component.literal(text).withStyle(Style.EMPTY.withBold(span.bold || boldFont).withFont(span.style.font))
 
     private fun runWidth(span: Span, text: String, msdf: Boolean, size: Float, fontChoice: Int, boldFont: Boolean): Float =
         if (msdf) {
@@ -170,7 +227,7 @@ object SoulRichText {
         val vanillaOnly = useMinecraft(fontChoice)
         val regular = MsdfFonts.regularFor(fontChoice)
         for (span in spans) {
-            if (vanillaOnly || !regular.loaded) {
+            if (vanillaOnly || !regular.loaded || customFont(span)) {
                 action(span, span.text, false)
                 continue
             }

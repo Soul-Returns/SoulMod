@@ -1071,6 +1071,19 @@ object ConfigRegistry {
                     hud = true, synonyms = listOf("action bar", "health", "mana", "defense"),
                 )
             },
+            card("chat") {
+                FeatureCard(
+                    "chat", "Chat", "Chat on a Soul card with Guild, Party and Messages tabs", "everyday", "hud", "chat",
+                    "Draws the chat with the HUD font in place of Minecraft's. Open it to see when each message arrived and to filter by channel; links, hover text, command suggestions and your chat settings keep working.",
+                    master = toggle("Chat", null, { cfg.general.soulChat }, { v -> general { copy(soulChat = v) } }, d.general.soulChat),
+                    simple = listOf(position("the chat")),
+                    advanced = listOf(
+                        slider("Width", "Width of the chat and its input", { cfg.general.chatWidth.toDouble() }, { v -> general { copy(chatWidth = v.toInt()) } },
+                            d.general.chatWidth.toDouble(), com.soulreturns.features.chat.ChatHud.MIN_WIDTH.toDouble(), com.soulreturns.features.chat.ChatHud.MAX_WIDTH.toDouble(), 10.0),
+                    ),
+                    hud = true, synonyms = listOf("chat", "chat tabs", "guild chat", "party chat", "timestamps", "messages"),
+                )
+            },
             card("scoreboard") {
                 fun sb(block: com.soulreturns.config.ScoreboardConfig.() -> com.soulreturns.config.ScoreboardConfig) = ConfigManager.update { copy(scoreboard = scoreboard.block()) }
                 FeatureCard(

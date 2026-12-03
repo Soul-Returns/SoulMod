@@ -52,6 +52,7 @@ object VanillaHudLayout {
             bossShown = bossShown,
             cx = cx,
             actionBarHidden = cfg.general.soulActionBar,
+            chatHidden = cfg.general.soulChat,
         )
     }
 
@@ -65,6 +66,7 @@ object VanillaHudLayout {
         bossShown: Boolean,
         cx: Int = guiW / 2,
         actionBarHidden: Boolean = false,
+        chatHidden: Boolean = false,
     ): Map<String, VanillaElement> {
         fun soul(r: IntArray): FloatArray = floatArrayOf(r[0] / factor, r[1] / factor, r[2] / factor, r[3] / factor)
         val bossBar = intArrayOf(cx - 91, 3, cx + 91, 17)
@@ -78,7 +80,8 @@ object VanillaHudLayout {
         // Hidden while Soul draws the action bar (vanilla's is replaced): no link target, pick or snap guide.
         val actionBar = intArrayOf(cx - ACTION_BAR_W / 2, guiH - ACTION_BAR_LIFT - 9, cx + ACTION_BAR_W / 2, guiH - ACTION_BAR_LIFT)
         add(VanillaIds.ACTION_BAR, actionBar, hidden = actionBarHidden, collapsed = intArrayOf(cx, actionBar[1], cx, actionBar[3]))
-        add(VanillaIds.CHAT, chat)
+        // Hidden while the Soul chat replaces it, like the action bar; collapsed to its bottom-left pin.
+        add(VanillaIds.CHAT, chat, hidden = chatHidden, collapsed = intArrayOf(chat[0], chat[3], chat[0], chat[3]))
         // Hidden: a zero-size box at its pin (right edge, vertical middle / top center).
         val sbCollapsed = intArrayOf(guiW - 1, guiH / 2, guiW - 1, guiH / 2)
         add(VanillaIds.SCOREBOARD, scoreboard ?: sbCollapsed, hidden = scoreboard == null, collapsed = sbCollapsed)

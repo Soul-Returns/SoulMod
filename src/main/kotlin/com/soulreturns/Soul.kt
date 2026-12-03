@@ -105,6 +105,7 @@ import com.soulreturns.features.mobhealth.MobHealthTracker
 import com.soulreturns.features.pets.PetHud
 import com.soulreturns.features.pets.PetState
 import com.soulreturns.features.actionbar.ActionBarHud
+import com.soulreturns.features.chat.ChatHud
 import com.soulreturns.features.scoreboard.Scoreboard
 import com.soulreturns.features.scoreboard.ScoreboardHud
 import com.soulreturns.platform.catalog.CatalogRegistry
@@ -224,6 +225,7 @@ object Soul : ClientModInitializer {
         PreventAbilityItemPlace.register()
         HideEffects.register()
         ActionBarHud.register()
+        ChatHud.register()
         Scoreboard.register()
         HideHeldItemTooltip.register()
         HideFoliage.register()
@@ -324,6 +326,7 @@ object Soul : ClientModInitializer {
         SoulHud.add(ComboHud)
         SoulHud.add(ToggleSprintHud)
         SoulHud.add(ActionBarHud)
+        SoulHud.add(ChatHud)
         SoulHud.add(ScoreboardHud)
         SoulHud.add(NotificationHud)
         SoulHud.add(MineshaftCorpsesHud)
@@ -349,6 +352,7 @@ object Soul : ClientModInitializer {
         MovableHudRegistry.register(ComboHud)
         MovableHudRegistry.register(ToggleSprintHud)
         MovableHudRegistry.register(ActionBarHud)
+        MovableHudRegistry.register(ChatHud)
         MovableHudRegistry.register(ScoreboardHud)
         MovableHudRegistry.register(DungeonMapHud)
         MovableHudRegistry.register(NotificationHud)

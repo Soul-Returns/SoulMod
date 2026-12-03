@@ -144,6 +144,15 @@ class MsdfFont(
     /** Advance width of [text] at nominal [size], unrounded. */
     fun widthF(text: String, size: Float): Float = layout(text, size) { _, _, _, _ -> }
 
+    /** Advance of one [codepoint] at nominal [size] as [layout] places it, without kerning (a text splitter's width). */
+    fun advancePx(codepoint: Int, size: Float): Float {
+        if (!loaded) return 0f
+        glyphs[codepoint]?.let { return it.advance * scale * size }
+        val fb = fallback?.takeIf { it.loaded }
+        val fg = fb?.glyphs?.get(codepoint) ?: return 0.5f * size
+        return fg.advance * fb.scale * size
+    }
+
     /** Kerning [layout] applies between [prev] and [next] in px at [size]; 0 unless both are this font's own glyphs. */
     override fun kernPx(prev: Int, next: Int, size: Float): Float {
         if (!loaded || glyphs[prev] == null || glyphs[next] == null) return 0f

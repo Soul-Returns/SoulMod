@@ -92,6 +92,7 @@ object ChatBadges {
         access.`soul$setChatScrollbarPos`(pos)
         access.`soul$setNewMessageSinceScroll`(newSinceScroll && pos > 0)
         chat.scrollChat(0)
+        com.soulreturns.features.chat.SoulChat.linesChanged()
     }
 
     /** [message]'s lines as vanilla's `addMessageToDisplayQueue` would add them: the last line first, it ends the entry. */
