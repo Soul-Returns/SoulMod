@@ -1873,6 +1873,28 @@ class SoulConfigScreen(
         } else if (id == "openContests") {
             MenuState.markSeen("f:contests")
             com.soulreturns.features.contests.ContestsNav.openHome()
+        } else if (id == "openMessages") {
+            if (cfg.messages.window) {
+                com.soulreturns.features.messages.MessagesScreen.open(null)
+            } else {
+                showToast("Turn on Messages window first")
+            }
+        } else if (id == "messagesPinSet" || id == "messagesPinChange") {
+            val change = id == "messagesPinChange"
+            showPrompt(
+                if (change) "Change your messages PIN" else "Set a messages PIN",
+                if (change) "4 to 8 digits. Instances that entered the old PIN stay unlocked." else "4 to 8 digits. Every other instance needs it once before it loads your Soul messages.",
+                if (change) "Change PIN" else "Set PIN",
+                masked = true,
+            ) { pin -> messagesPin(pin) { done -> com.soulreturns.features.messages.SoulMessages.setPin(pin, done) } }
+        } else if (id == "messagesPinUnlock") {
+            showPrompt("Enter your messages PIN", "Once on this instance, to load your Soul messages here.", "Unlock", masked = true) { pin ->
+                messagesPin(pin) { done -> com.soulreturns.features.messages.SoulMessages.unlock(pin, done) }
+            }
+        } else if (id == "messagesPinRemove") {
+            showConfirm("Remove the messages PIN?", "Every instance loads your Soul messages without a PIN again.", "Remove") {
+                com.soulreturns.features.messages.SoulMessages.removePin { error -> showToast(error ?: "Messages PIN removed") }
+            }
         } else if (id == "openInventoryInfo") {
             open(InventoryInfoScreen(this))
         } else if (id == "openSoundLibrary") {
@@ -1925,6 +1947,19 @@ class SoulConfigScreen(
                 DragonProfitTracker.resetAll()
                 showToast("All-time dragon counters cleared")
             }
+        }
+    }
+
+    /** Runs a messages PIN [call] from the open prompt: checks the shape, shows progress, then the result or the error in place. */
+    private fun messagesPin(pin: String, call: ((String?) -> Unit) -> Unit) {
+        if (pin.length !in 4..8 || pin.any { !it.isDigit() }) {
+            setPromptState(busy = false, error = "The PIN is 4 to 8 digits.")
+            return
+        }
+        setPromptState(busy = true)
+        call { error ->
+            if (minecraft?.gui?.screen() !== this) return@call
+            if (error == null) showAlert("Messages PIN", "Done. Your Soul messages load on this instance.", success = true) else setPromptState(busy = false, error = error)
         }
     }
 

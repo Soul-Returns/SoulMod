@@ -176,9 +176,23 @@ data class SoulConfig(
     val waypoints: WaypointsConfig = WaypointsConfig(),
     /** Cosmetics other Soul users wear (rule://cosmetics). */
     val cosmetics: CosmeticsConfig = CosmeticsConfig(),
+    /** Direct messages between SoulMod users ([com.soulreturns.features.messages.SoulMessages]). */
+    val messages: MessagesConfig = MessagesConfig(),
     val dev: DevConfig = DevConfig(),
     /** The config menu's own state (pins, recently changed, seen NEW, layout); not a feature setting. */
     val menu: ConfigMenuState = ConfigMenuState(),
+)
+
+/**
+ * Direct messages ([com.soulreturns.features.messages.SoulMessages], spec `mocks/chat/`). Soul messages other
+ * players send you always show in chat; these switch on what is new behavior.
+ */
+@Serializable
+data class MessagesConfig(
+    /** `/msg`, `/w`, `/tell`, `/message` and `/r` to a SoulMod user go through Soul instead of Hypixel. */
+    val throughSoul: Boolean = false,
+    /** The Messages window (`/soul messages`): conversations on the left, the thread on the right. */
+    val window: Boolean = false,
 )
 
 /** Mob waypoints ([com.soulreturns.features.waypoints.MobWaypoints]): one [MobWaypointConfig] per mob kind. */

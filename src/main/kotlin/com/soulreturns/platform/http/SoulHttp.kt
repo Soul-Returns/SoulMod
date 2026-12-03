@@ -103,6 +103,39 @@ object SoulHttp {
     }
 
     /**
+     * Any [method] with an optional raw [body] (`BackendClient`'s PUT, DELETE and multipart uploads); gzip as [get].
+     * The caller sets `Content-Type` in [headers]. [timeout] covers the whole exchange (an 8 MB upload needs more than 15 s).
+     */
+    fun request(
+        method: String,
+        url: String,
+        body: ByteArray?,
+        headers: Map<String, String> = emptyMap(),
+        timeout: Duration = Duration.ofSeconds(15),
+    ): HttpResponse<String> {
+        val publisher = if (body == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofByteArray(body)
+        val builder = HttpRequest.newBuilder()
+            .method(method, publisher)
+            .uri(URI.create(url))
+            .timeout(timeout)
+            .header("User-Agent", userAgent())
+            .header("Accept-Encoding", "gzip")
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        return client.send(builder.build(), stringBody())
+    }
+
+    /** `GET` with the whole body as bytes (images), no `Accept-Encoding`: the body is used as received. */
+    fun bytes(url: String, headers: Map<String, String> = emptyMap()): HttpResponse<ByteArray> {
+        val builder = HttpRequest.newBuilder()
+            .GET()
+            .uri(URI.create(url))
+            .timeout(Duration.ofSeconds(30))
+            .header("User-Agent", userAgent())
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray())
+    }
+
+    /**
      * `GET` with the body as a stream, for large binary downloads (`BackendClient.download`). No
      * `Accept-Encoding`: the body is hashed and written as received. [timeout] covers the wait for
      * the response headers; the caller bounds the body read.

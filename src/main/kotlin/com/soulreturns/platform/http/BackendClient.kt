@@ -215,6 +215,7 @@ object BackendClient {
         bypassCache: Boolean = false,
         authenticated: Boolean = true,
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        headers: Map<String, String> = emptyMap(),
     ): BackendResult<T> {
         val path = normalize(endpoint)
         AlphaGate.refusal("GET", path)?.let { return it }
@@ -230,7 +231,7 @@ object BackendClient {
         cacheMisses.incrementAndGet()
 
         val raw = fetchCoalesced(key, timeoutMs) {
-            request("GET", path, body = null, intent = intent, authenticated = authenticated)
+            request("GET", path, payload = null, intent = intent, authenticated = authenticated, extraHeaders = headers)
         } ?: return BackendResult.Failure(BackendResult.Failure.TIMEOUT, "timed out after ${timeoutMs}ms")
 
         if (raw.status !in 200..299) return failure(path, raw)
@@ -248,18 +249,103 @@ object BackendClient {
         intent: String,
         authenticated: Boolean = true,
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        headers: Map<String, String> = emptyMap(),
+    ): BackendResult<JsonObject> = writeJson("POST", endpoint, body, bodySerializer, intent, authenticated, timeoutMs, headers)
+
+    /** `PUT [endpoint]` with a serialized [body]; like [post]. */
+    suspend fun <B> put(
+        endpoint: String,
+        body: B,
+        bodySerializer: KSerializer<B>,
+        intent: String,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        headers: Map<String, String> = emptyMap(),
+    ): BackendResult<JsonObject> = writeJson("PUT", endpoint, body, bodySerializer, intent, true, timeoutMs, headers)
+
+    /** `DELETE [endpoint]` without a body; like [post]. */
+    suspend fun delete(
+        endpoint: String,
+        intent: String,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        headers: Map<String, String> = emptyMap(),
+    ): BackendResult<JsonObject> = write("DELETE", normalize(endpoint), null, intent, true, timeoutMs, headers)
+
+    /**
+     * `POST [endpoint]` as `multipart/form-data` with one file part [field] ([fileName], [mime], [bytes]); the
+     * response is parsed like [post]. Never retried on a 5xx (it may have been stored), 401 as everywhere.
+     */
+    suspend fun upload(
+        endpoint: String,
+        field: String,
+        fileName: String,
+        mime: String,
+        bytes: ByteArray,
+        intent: String,
+        timeoutMs: Long = 120_000L,
+        headers: Map<String, String> = emptyMap(),
+    ): BackendResult<JsonObject> {
+        val boundary = "----soul" + java.util.HexFormat.of().formatHex(Random.nextBytes(12))
+        val safeName = fileName.replace(Regex("[\"\\r\\n\\\\]"), "_")
+        val head = "--$boundary\r\nContent-Disposition: form-data; name=\"$field\"; filename=\"$safeName\"\r\nContent-Type: $mime\r\n\r\n"
+        val tail = "\r\n--$boundary--\r\n"
+        val body = head.toByteArray(Charsets.UTF_8) + bytes + tail.toByteArray(Charsets.UTF_8)
+        return write("POST", normalize(endpoint), Payload(body, "multipart/form-data; boundary=$boundary"), intent, true, timeoutMs, headers)
+    }
+
+    /**
+     * `GET [endpoint]` whose body is binary (an image), authenticated, never cached or coalesced; 5xx retried once
+     * like every GET. A body longer than [maxBytes] fails as [BackendResult.Failure.MALFORMED].
+     */
+    suspend fun bytes(
+        endpoint: String,
+        intent: String,
+        maxBytes: Int,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        headers: Map<String, String> = emptyMap(),
+    ): BackendResult<ByteArray> {
+        val path = normalize(endpoint)
+        AlphaGate.refusal("GET", path)?.let { return it }
+        val raw = withTimeoutOrNull(timeoutMs) {
+            withContext(Dispatchers.IO) { request("GET", path, null, intent, true, headers, binary = true) }
+        } ?: return BackendResult.Failure(BackendResult.Failure.TIMEOUT, "timed out after ${timeoutMs}ms")
+        if (raw.status !in 200..299) return failure(path, raw)
+        val bytes = raw.bytes ?: ByteArray(0)
+        if (bytes.size > maxBytes) return BackendResult.Failure(BackendResult.Failure.MALFORMED, "body of ${bytes.size} bytes exceeds $maxBytes")
+        return BackendResult.Ok(bytes, fromCache = false, Instant.EPOCH)
+    }
+
+    private suspend fun <B> writeJson(
+        method: String,
+        endpoint: String,
+        body: B,
+        bodySerializer: KSerializer<B>,
+        intent: String,
+        authenticated: Boolean,
+        timeoutMs: Long,
+        headers: Map<String, String>,
     ): BackendResult<JsonObject> {
         val path = normalize(endpoint)
-        AlphaGate.refusal("POST", path)?.let { return it }
         val encoded = try {
             json.encodeToString(bodySerializer, body)
         } catch (t: Throwable) {
             return BackendResult.Failure(BackendResult.Failure.MALFORMED, "could not encode body: ${t.message}")
         }
-        // POSTs are not coalesced (that would drop writes), but they still must not run their
-        // blocking send on whatever dispatcher the caller happened to be on.
+        return write(method, path, Payload(encoded.toByteArray(Charsets.UTF_8), "application/json"), intent, authenticated, timeoutMs, headers)
+    }
+
+    /** A write: refused on Alpha, never coalesced (that would drop writes), sent off the caller's dispatcher. */
+    private suspend fun write(
+        method: String,
+        path: String,
+        payload: Payload?,
+        intent: String,
+        authenticated: Boolean,
+        timeoutMs: Long,
+        headers: Map<String, String>,
+    ): BackendResult<JsonObject> {
+        AlphaGate.refusal(method, path)?.let { return it }
         val raw = withTimeoutOrNull(timeoutMs) {
-            withContext(Dispatchers.IO) { request("POST", path, encoded, intent, authenticated) }
+            withContext(Dispatchers.IO) { request(method, path, payload, intent, authenticated, headers) }
         } ?: return BackendResult.Failure(BackendResult.Failure.TIMEOUT, "timed out after ${timeoutMs}ms")
 
         if (raw.status !in 200..299) return failure(path, raw)
@@ -272,6 +358,9 @@ object BackendClient {
         }
     }
 
+    /** A request body and its `Content-Type`. */
+    private class Payload(val bytes: ByteArray, val contentType: String)
+
     /** `POST [endpoint]` for the 204 endpoints (`/dungeon/sync`, `/presence/state`, …). */
     suspend fun <B> postUnit(
         endpoint: String,
@@ -280,8 +369,9 @@ object BackendClient {
         intent: String,
         authenticated: Boolean = true,
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        headers: Map<String, String> = emptyMap(),
     ): BackendResult<Unit> {
-        val result = post(endpoint, body, bodySerializer, intent, authenticated, timeoutMs)
+        val result = post(endpoint, body, bodySerializer, intent, authenticated, timeoutMs, headers)
         if (result is BackendResult.Ok) return BackendResult.Ok(Unit, fromCache = false, Instant.EPOCH)
         return result as BackendResult.Failure
     }
@@ -430,6 +520,8 @@ object BackendClient {
         val transportError: String? = null,
         val bearer: String? = null,
         val limiter: Limiter? = null,
+        /** The body of a successful binary GET ([bytes]); [body] is empty then. */
+        val bytes: ByteArray? = null,
     ) {
         fun expiresAt(): Instant {
             val ms = expireInMs ?: return Instant.EPOCH
@@ -463,9 +555,11 @@ object BackendClient {
     private suspend fun request(
         method: String,
         path: String,
-        body: String?,
+        payload: Payload?,
         intent: String,
         authenticated: Boolean,
+        extraHeaders: Map<String, String> = emptyMap(),
+        binary: Boolean = false,
     ): Raw {
         cooldowns[path]?.let { until ->
             val remaining = Duration.between(Instant.now(), until)
@@ -476,12 +570,12 @@ object BackendClient {
             cooldownLimiters.remove(path)
         }
 
-        var attempt = send(method, path, body, intent, authenticated, rejectedBearer = null)
+        var attempt = send(method, path, payload, intent, authenticated, rejectedBearer = null, extraHeaders, binary)
 
         // 401 → the bearer is stale. Clear it, force exactly one re-auth, retry once.
         if (attempt.status == 401 && authenticated && attempt.bearer != null) {
             logger.debug("$path returned 401 — forcing one re-auth")
-            attempt = send(method, path, body, intent, authenticated, rejectedBearer = attempt.bearer)
+            attempt = send(method, path, payload, intent, authenticated, rejectedBearer = attempt.bearer, extraHeaders, binary)
         } else if (method == "GET" && attempt.limiter != Limiter.HYPIXEL && attempt.retryAfter == null &&
             (attempt.status >= 500 || attempt.status == BackendResult.Failure.TRANSPORT)
         ) {
@@ -490,7 +584,7 @@ object BackendClient {
             // idempotent — re-sending it is the caller's decision, not ours. (The 401 path above is
             // different: a rejected request provably did nothing.)
             delay(RETRY_DELAY_MS + Random.nextLong(0, 250))
-            attempt = send(method, path, body, intent, authenticated, rejectedBearer = null)
+            attempt = send(method, path, payload, intent, authenticated, rejectedBearer = null, extraHeaders, binary)
         }
 
         if (attempt.status == 429) {
@@ -505,12 +599,14 @@ object BackendClient {
     private fun send(
         method: String,
         path: String,
-        body: String?,
+        payload: Payload?,
         intent: String,
         authenticated: Boolean,
         rejectedBearer: String?,
+        extraHeaders: Map<String, String>,
+        binary: Boolean,
     ): Raw {
-        val headers = HashMap<String, String>()
+        val headers = HashMap(extraHeaders)
         headers["X-Intent"] = intent
         var bearer: String? = null
         if (authenticated) {
@@ -521,12 +617,32 @@ object BackendClient {
                 )
             headers["Authorization"] = bearer
         }
-        if (body != null) headers["Content-Type"] = "application/json"
+        if (payload != null) headers["Content-Type"] = payload.contentType
 
         val url = SoulHttp.backendBaseUrl() + path
         requests.incrementAndGet()
         return try {
-            val response = if (body == null) SoulHttp.get(url, headers) else SoulHttp.post(url, body, headers)
+            if (binary) {
+                val response = SoulHttp.bytes(url, headers)
+                val ok = response.statusCode() in 200..299
+                val body = response.body() ?: ByteArray(0)
+                return Raw(
+                    status = response.statusCode(),
+                    body = if (ok) "" else String(body, Charsets.UTF_8),
+                    expireInMs = null,
+                    retryAfter = longHeader(response, "Retry-After")?.let { Duration.ofSeconds(it) },
+                    bearer = bearer,
+                    limiter = Limiter.of(response.statusCode(), response.headers().firstValue("X-Soul-Limit").orElse(null)),
+                    bytes = if (ok) body else null,
+                )
+            }
+            val response = if (payload == null && method == "GET") {
+                SoulHttp.get(url, headers)
+            } else {
+                // An upload of several MB needs longer than the JSON calls' 15 s.
+                val timeout = Duration.ofSeconds(if ((payload?.bytes?.size ?: 0) > 256 * 1024) 90 else 15)
+                SoulHttp.request(method, url, payload?.bytes, headers, timeout)
+            }
             Raw(
                 status = response.statusCode(),
                 body = response.body() ?: "",
@@ -544,7 +660,7 @@ object BackendClient {
         }
     }
 
-    private fun longHeader(response: HttpResponse<String>, name: String): Long? =
+    private fun longHeader(response: HttpResponse<*>, name: String): Long? =
         response.headers().firstValue(name).orElse(null)?.trim()?.toLongOrNull()
 
     private fun <T> decode(

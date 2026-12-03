@@ -50,6 +50,10 @@ Object.assign(I, {
   locChat: S16('<path d="M2.5 3.5h11v7.2H7.2L4.4 13v-2.3H2.5z"/>'),
   locMap: S16('<path d="M8 14.5s4.6-4.4 4.6-7.6A4.6 4.6 0 0 0 3.4 6.9c0 3.2 4.6 7.6 4.6 7.6z"/><circle cx="8" cy="6.9" r="1.6" fill="currentColor" stroke="none"/>'),
 });
+// Messages window (mocks/chat/ 📎): attach an image.
+Object.assign(I, {
+  attach: E('<path d="M13.2 7.4 8.1 12.5a3.2 3.2 0 0 1-4.6-4.6l5.4-5.4a2.1 2.1 0 0 1 3 3L6.6 10.8a1 1 0 0 1-1.5-1.5L10 4.4"/>'),
+});
 // Profile Viewer (mocks/profile-viewer/sections.js I): rail, header and state icons, prefixed `pv` (pv_home, pv_lock, …)
 // so they never collide with the config menu's names.
 {

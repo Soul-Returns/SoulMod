@@ -282,6 +282,8 @@ object Soul : ClientModInitializer {
         com.soulreturns.features.contests.ContestsSync.register()
         com.soulreturns.features.contests.ContestCaptures.register()
         com.soulreturns.features.contests.gui.ContestsUi.register()
+        // Direct messages: after RealtimeClient (event handlers) and PlayerDataset (the history store attaches).
+        com.soulreturns.features.messages.SoulMessages.register()
         // Sack tracker: counts from the self profile, sack menus and the [Sacks] chat summary.
         SackState.register()
         SackMenus.register()

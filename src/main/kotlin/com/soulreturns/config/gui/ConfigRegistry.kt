@@ -1050,6 +1050,28 @@ object ConfigRegistry {
                     synonyms = listOf("contests", "friends", "contest", "competition", "leaderboard", "nucleus", "compete"),
                 )
             },
+            // Everyday › HUD: Soul messages (no master: Soul messages others send you always show; these are the new behaviors)
+            card("messages") {
+                fun messages(block: com.soulreturns.config.MessagesConfig.() -> com.soulreturns.config.MessagesConfig) = ConfigManager.update { copy(messages = messages.block()) }
+                val status = { com.soulreturns.features.messages.SoulMessages.statusOrFetch() }
+                FeatureCard(
+                    "messages", "Soul messages", "Direct messages between SoulMod players, with links and images", "everyday", "hud", "chat",
+                    "When both of you use SoulMod, a message goes through Soul: links and images work, it is stored encrypted and your history follows you to every instance. " +
+                        "It shows in chat like any Hypixel message. Everyone else stays on Hypixel /msg, untouched; that history is kept only on this instance.",
+                    master = null, openAction = "openMessages",
+                    simple = listOf(
+                        toggle("Send through Soul", "/msg, /w, /tell, /message and /r to a SoulMod player go through Soul", { cfg.messages.throughSoul }, { v -> messages { copy(throughSoul = v) } }, d.messages.throughSoul),
+                        toggle("Messages window", "Your conversations in their own window: /soul messages", { cfg.messages.window }, { v -> messages { copy(window = v) } }, d.messages.window),
+                    ),
+                    advanced = listOf(
+                        action("Messages PIN", "Other instances need it once before they load your Soul messages", "Set PIN", "messagesPinSet", visible = { status()?.pinSet == false }),
+                        action("Messages PIN", "Instances that entered the old PIN stay unlocked", "Change PIN", "messagesPinChange", visible = { status()?.let { it.pinSet && it.unlocked } == true }),
+                        action("Remove PIN", "Every instance loads your Soul messages without a PIN again", "Remove", "messagesPinRemove", visible = { status()?.let { it.pinSet && it.unlocked } == true }),
+                        action("Messages PIN", "This instance is locked until you enter it once", "Enter PIN", "messagesPinUnlock", visible = { status()?.let { it.pinSet && !it.unlocked } == true }),
+                    ),
+                    synonyms = listOf("messages", "msg", "dm", "direct messages", "whisper", "private message", "pin", "images"),
+                )
+            },
             // Everyday › HUD
             card("effects") {
                 val hudPart = toggle("In the HUD", "The effect icons in the top-right corner", { cfg.general.hideEffectsHud }, { v -> general { copy(hideEffectsHud = v) } }, d.general.hideEffectsHud)

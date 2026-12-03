@@ -160,6 +160,8 @@ object SoulCommand {
                     // `/soul friends …`, `/soul contests …` — the contest chat buttons run these.
                     .then(com.soulreturns.features.contests.ContestsCommand.friendsNode())
                     .then(com.soulreturns.features.contests.ContestsCommand.contestsNode())
+                    // `/soul messages [name|unlock|image <id>]` — the Messages window, the PIN screen, an image.
+                    .then(com.soulreturns.features.messages.MessagesCommand.node())
                     .then(
                         ClientCommands.literal("dungeon").requires { DevAccess.unlocked }.executes {
                             dungeonDebug()

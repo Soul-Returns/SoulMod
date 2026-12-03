@@ -17,6 +17,7 @@
     "ChatWrapSplitterMixin",
     "ClientPacketListenerMixin",
     "ConnectionMixin",
+    "DirectMessageCommandMixin",
     "DiscardedPayloadMixin",
     "EditBoxAccessor",
     "EffectsInInventoryMixin",
