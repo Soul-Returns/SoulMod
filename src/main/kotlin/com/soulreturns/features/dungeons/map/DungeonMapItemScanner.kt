@@ -301,17 +301,26 @@ object DungeonMapItemScanner {
     /**
      * Position OTHER players from the vanilla map decorations. On the Hypixel dungeon map the local
      * player is the FRAME (white pointer) decoration; the remaining non-frame decorations are the
-     * other party members, in the same order as the tab roster. So we pair non-frame decorations to
+     * other living party members, in the same order as the tab roster. So we pair non-frame decorations to
      * non-self alive players by index (self is positioned from its own entity every tick, elsewhere).
+     * One decoration too many is our own when it is not drawn as the frame (a ghost): the one nearest us is dropped.
      */
     private fun updatePlayerMarkers(mapState: MapItemSavedData) {
         val floor = DungeonRunState.floor
         if (floor == DungeonFloor.NONE) return // need real dims to rescale marker coords
-        val selfName = Minecraft.getInstance().player?.gameProfile?.name
+        val me = Minecraft.getInstance().player ?: return
+        val selfName = me.gameProfile.name
         val others = DungeonRunState.players.filterNotNull().filter { !it.isDead && it.name != selfName }
         if (others.isEmpty()) return
 
-        val decorations = mapState.decorations.filter { it.type() !== MapDecorationTypes.FRAME }
+        var decorations = mapState.decorations.filter { it.type() !== MapDecorationTypes.FRAME }
+        if (decorations.size == others.size + 1) {
+            val self = MapPlayerPos.fromWorld(me.x, me.z, 0.0)
+            val mine = decorations.minBy { (componentX(it.x()) - self.x).let { dx -> dx * dx } + (componentZ(it.y()) - self.z).let { dz -> dz * dz } }
+            val dx = componentX(mine.x()) - self.x
+            val dz = componentZ(mine.y()) - self.z
+            if (dx * dx + dz * dz < 1.0) decorations = decorations - mine
+        }
         if (decorations.size != others.size) return // can't align confidently
 
         val now = System.currentTimeMillis()

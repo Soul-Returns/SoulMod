@@ -39,6 +39,10 @@ object DungeonRunState {
     private val secretsRegex = "\\b(\\d+)/(\\d+) Secrets\\b".toRegex()
     private val ghostRegex = "☠ ([A-Za-z0-9_]+|You) .*became a ghost".toRegex()
     private val reconnectRegex = "☠ ([A-Za-z0-9_]+) reconnected".toRegex()
+    private val reviveRegex = "❣ ([A-Za-z0-9_]+) was revived".toRegex()
+
+    /** Ghosts by the chat lines (`☠ … became a ghost` until `❣ … was revived` / reconnect); the tab list lags. */
+    private val chatDead = HashSet<String>()
 
     val players = arrayOfNulls<DungeonPlayer>(5)
     var floor = DungeonFloor.NONE
@@ -132,15 +136,18 @@ object DungeonRunState {
     // ~3s out of a dungeon before we clear state (absorbs brief inDungeon flicker).
     private const val LEAVE_RESET_TICKS = 60
 
+    private fun sidebarLines(mc: Minecraft): List<String> {
+        val scoreboard = mc.player?.connection?.scoreboard() ?: return emptyList()
+        val objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR) ?: return emptyList()
+        return scoreboard.listPlayerScores(objective).mapNotNull { entry ->
+            val team = scoreboard.getPlayersTeam(entry.owner) ?: return@mapNotNull null
+            MessageDetector.stripColorCodes(team.playerPrefix.string + team.playerSuffix.string)
+        }
+    }
+
     private fun updateFloor(mc: Minecraft) {
         if (floor != DungeonFloor.NONE) return
-        val scoreboard = mc.player?.connection?.scoreboard() ?: return
-        val objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR) ?: return
-        for (entry in scoreboard.listPlayerScores(objective)) {
-            val team = scoreboard.getPlayersTeam(entry.owner) ?: continue
-            val line = MessageDetector.stripColorCodes(
-                team.playerPrefix.string + team.playerSuffix.string,
-            )
+        for (line in sidebarLines(mc)) {
             val match = floorRegex.find(line) ?: continue
             floor = DungeonFloor.fromShortName(match.groupValues[1])
             if (floor != DungeonFloor.NONE) logger.info("Dungeon floor detected: ${floor.shortName}")
@@ -169,18 +176,23 @@ object DungeonRunState {
                 players[slot] = it
             }
 
-            if (className == "DEAD") {
-                player.isDead = true
-            } else if (className != "EMPTY") {
-                player.isDead = false
-                player.dungeonClass = DungeonClass.from(className)
-            }
+            if (className != "DEAD" && className != "EMPTY") player.dungeonClass = DungeonClass.from(className)
+            player.isDead = className == "DEAD" || name in chatDead
             if (player.uuid == null) {
                 player.uuid = connection.getPlayerInfo(name)?.profile?.id
             }
             if (player.entity == null) {
                 player.entity = mc.level?.players()?.firstOrNull { it.gameProfile.name == name }
             }
+        }
+        // The sidebar lists every teammate but yourself with DEAD the moment they die: it decides for them, and
+        // gives the class while the tab list has none yet.
+        for (line in sidebarLines(mc)) {
+            val mate = DungeonSidebar.mate(line) ?: continue
+            val player = players.firstOrNull { it != null && mate.matches(it.name) } ?: continue
+            player.isDead = mate.dead
+            if (mate.dead) chatDead.add(player.name) else chatDead.remove(player.name)
+            if (player.dungeonClass == DungeonClass.UNKNOWN) player.dungeonClass = mate.cls
         }
     }
 
@@ -213,10 +225,12 @@ object DungeonRunState {
         ghostRegex.find(stripped)?.let { match ->
             var name = match.groupValues[1]
             if (name == "You") name = Minecraft.getInstance().player?.gameProfile?.name ?: return
+            chatDead.add(name)
             players.firstOrNull { it?.name == name }?.isDead = true
             return
         }
-        reconnectRegex.find(stripped)?.let { match ->
+        (reviveRegex.find(stripped) ?: reconnectRegex.find(stripped))?.let { match ->
+            chatDead.remove(match.groupValues[1])
             players.firstOrNull { it?.name == match.groupValues[1] }?.isDead = false
         }
     }
@@ -256,6 +270,7 @@ object DungeonRunState {
 
     fun reset() {
         players.fill(null)
+        chatDead.clear()
         floor = DungeonFloor.NONE
         mimicKilled = false
         princeKilled = false

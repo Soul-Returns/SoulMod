@@ -30,8 +30,8 @@ import kotlin.math.roundToInt
 /**
  * Soul's leap screen (spec `mocks/leap-menu/SPEC.md`, layout A): four tiles around the screen centre in
  * [LeapSort] order, shown instead of [vanilla] while the real menu stays open underneath. Drawn from the first
- * frame, without any animation: a teammate whose head has not arrived yet stands faded in their corner (from the
- * party roster) and is not clickable.
+ * frame, without any animation or loading look: a teammate whose head has not arrived yet stands in their corner
+ * (from the run's roster) exactly as they will once it has, only not clickable yet.
  *
  * Input: a press of any mouse button anywhere in a screen quadrant, or keys 1-4, picks that quadrant's teammate
  * and hands it to [LeapSession.leap] (at most one container click, on that head, now; nothing, with an amber cue,
@@ -81,9 +81,6 @@ class LeapScreen(private val vanilla: ContainerScreen, private val session: Leap
         val ROUTE_TEXT = 0xFFA1DBBE.toInt()
         val ROUTE_WAIT = 0xFFE4CB8C.toInt()
         val ROUTE_FOOTER = 0xFFC0C5CD.toInt()
-
-        /** A tile whose head has not arrived yet. */
-        const val PENDING_ALPHA = 0.5f
 
         fun ageText(ms: Long): String {
             val s = ms / 1000
@@ -241,17 +238,17 @@ class LeapScreen(private val vanilla: ContainerScreen, private val session: Leap
     }
 
     private fun drawTile(g: GuiGraphicsExtractor, t: LeapMenu.Tile, i: Int, x0: Int, y0: Int, hot: Boolean, now: Long, semi: MsdfFont, route: ArcherCue?) {
-        // Head not arrived yet: drawn from the roster, faded, not clickable (a press gets the amber cue).
-        val a = if (!t.ready) PENDING_ALPHA else if (t.dead) 0.62f else 1f
+        // A head not arrived yet looks the same (no loading state); only the press waits for it (amber cue).
+        val a = if (t.dead) 0.62f else 1f
         val x1 = x0 + TILE_W
         val y1 = y0 + TILE_H
         val clsColor = t.cls.color
         // Edge first, the fill over it: 1 px, or 1.5 px in the class color when hovered (red when dead).
         if (route != null) {
             edge(g, x0, y0, 1f, alpha(ROUTE_EDGE, a))
-            roundRect(g, x0, y0, x1, y1, alpha(if (hot && t.ready) FILL_HOT else FILL, a), SoulRenderPipelines.ROUND_LARGE)
+            roundRect(g, x0, y0, x1, y1, alpha(if (hot) FILL_HOT else FILL, a), SoulRenderPipelines.ROUND_LARGE)
             routeInset(g, x0, y0, alpha(ROUTE_INSET, a))
-        } else if (hot && t.ready) {
+        } else if (hot) {
             edge(g, x0, y0, 1.5f, alpha(if (t.dead) DEAD else clsColor, a))
             roundRect(g, x0, y0, x1, y1, alpha(FILL_HOT, a), SoulRenderPipelines.ROUND_LARGE)
         } else {
@@ -265,7 +262,7 @@ class LeapScreen(private val vanilla: ContainerScreen, private val session: Leap
         g.fill(fx - 1, fy - 1, fx + FACE + 1, fy + FACE + 1, alpha(0x80000000.toInt(), a))
         val skin = t.skin ?: t.profile?.let { Minecraft.getInstance().playerSkinRenderCache().getOrDefault(it).playerSkin() }
         if (skin != null) {
-            val tint = if (t.dead || !t.ready) alpha(0xFF8C8C8C.toInt(), a) else -1
+            val tint = if (t.dead) alpha(0xFF8C8C8C.toInt(), a) else -1
             PlayerFaceExtractor.extractRenderState(g, skin, fx, fy, FACE, tint)
         } else {
             g.fill(fx, fy, fx + FACE, fy + FACE, alpha(0xFF2A2A2A.toInt(), a))

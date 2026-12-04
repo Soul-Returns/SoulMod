@@ -15,7 +15,8 @@ package com.soulreturns.features.dungeons.leap
 object LeapMenuReader {
     const val SIZE = 36
 
-    private val TITLES = setOf("Spirit Leap", "Teleport to Player")
+    const val GHOST_TITLE = "Teleport to Player"
+    private val TITLES = setOf("Spirit Leap", GHOST_TITLE)
     const val ALIVE = "Click to teleport!"
     const val GHOST_ALIVE = "Click to teleport to this player!"
     const val DEAD = "This player is currently dead!"

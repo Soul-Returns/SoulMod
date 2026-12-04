@@ -60,8 +60,9 @@ object LeapMenu {
         if (existing != null && existing.menu === screen.menu) return
         session = null
         if (!cfg.dungeons.leap.enabled) return
-        if (!LeapMenuReader.isLeapMenu(MessageDetector.stripColorCodes(screen.title.string), screen.menu.rowCount * 9)) return
-        val s = LeapSession(screen.menu)
+        val title = MessageDetector.stripColorCodes(screen.title.string).trim()
+        if (!LeapMenuReader.isLeapMenu(title, screen.menu.rowCount * 9)) return
+        val s = LeapSession(screen.menu, ghost = title == LeapMenuReader.GHOST_TITLE)
         session = s
         s.poll()
         // Not inside init: the vanilla screen finishes opening first, then ours replaces it in the same task run, before
@@ -171,8 +172,9 @@ object LeapMenu {
 
     /**
      * The four places (0 TL, 1 TR, 2 BL, 3 BR) in the configured order, null = empty. Until every slot is there the
-     * party roster fills in the teammates whose heads have not arrived, so the tiles stand in their corners from the
-     * first frame; once the menu is complete only its heads count.
+     * run's roster fills in the teammates whose heads have not arrived (the ghost menu lists only living ones, so
+     * dead ones are left out there), so the tiles stand in their final corners from the first frame; once the menu is
+     * complete only its heads count.
      */
     fun places(s: LeapSession, now: Long = System.currentTimeMillis()): List<Tile?> {
         val roster = DungeonRunState.players
@@ -180,7 +182,10 @@ object LeapMenu {
         val names = LinkedHashSet<String>()
         s.heads.forEach { names.add(it.name) }
         if (s.state != LeapGate.ACTIVE && s.state != LeapGate.SENT) {
-            for (p in roster) if (p != null && !p.name.equals(self, ignoreCase = true) && names.none { it.equals(p.name, ignoreCase = true) }) names.add(p.name)
+            for (p in roster) {
+                if (p == null || p.name.equals(self, ignoreCase = true) || (s.ghost && p.isDead)) continue
+                if (names.none { it.equals(p.name, ignoreCase = true) }) names.add(p.name)
+            }
         }
         val conn = Minecraft.getInstance().connection
         val mates = names.map { name ->

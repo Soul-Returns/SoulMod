@@ -12,9 +12,10 @@ import net.minecraft.world.item.component.ResolvableProfile
 
 /**
  * One open Spirit Leap menu: reads its slots into a [LeapGate] and sends the one click a press asks for.
- * The real menu stays the player's open container the whole time; this only reads it.
+ * The real menu stays the player's open container the whole time; this only reads it. [ghost]: the dead player's
+ * `Teleport to Player` menu, which lists only living teammates.
  */
-class LeapSession(val menu: ChestMenu) {
+class LeapSession(val menu: ChestMenu, val ghost: Boolean = false) {
     companion object {
         val logger = SoulLogger("Soul/Leap")
 
