@@ -26,7 +26,8 @@ import java.nio.file.Path
  *
  * Signals (capture `scorpius-flyers`, 2026-12-04):
  * - The bonus line `You got a +10✯ Magic Find bonus for one hour for ripping that flyer down!` starts the
- *   hour (anchored: guild mates paste it as `GUILD > …`). A new flyer restarts it (the bonus does not stack).
+ *   hour (anchored: guild mates paste it as `GUILD > …`). While the bonus runs, tearing down another flyer
+ *   only says `You tore down a … flyer!` (no new bonus, no new hour; seen 2026-12-04).
  * - Flyers are `item_display` entities whose item model lies under `…/events/scorpius/flyer/`, spread over
  *   the Village and the Community Center at other spots in every lobby; they all load within ~1.5 s of a
  *   Hub join. [ABSENT_MS] in those sublocations without one means the trial is over: the hour is dropped.
