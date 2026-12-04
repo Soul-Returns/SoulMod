@@ -80,7 +80,7 @@ object ConfigRegistry {
             Activity("fishing", "Fishing", "fish", tabs("alerts" to "Alerts", "trackers" to "Trackers")),
             Activity("combat", "Combat", "sword", tabs("mobs" to "Mobs & weapons", "slayers" to "Slayers", "diana" to "Diana", "bosses" to "Dragons & Kuudra")),
             Activity("inventory", "Inventory & Items", "chest", tabs("inventory" to "Inventory", "menus" to "Menus", "tooltips" to "Tooltips", "sacks" to "Sacks")),
-            Activity("everyday", "Everyday", "sun", tabs("controls" to "Controls", "hud" to "HUD", "view" to "Camera & view")),
+            Activity("everyday", "Everyday", "sun", tabs("controls" to "Controls", "hud" to "HUD", "view" to "Camera & view", "events" to "Events")),
         )
 
     private fun tabs(vararg t: Pair<String, String>) = t.map { ActivityTab(it.first, it.second) }
@@ -198,6 +198,8 @@ object ConfigRegistry {
     private fun dragons(block: DragonsConfig.() -> DragonsConfig) = ConfigManager.update { copy(combat = combat.copy(dragons = combat.dragons.block())) }
 
     private fun mobHealth(block: MobHealthConfig.() -> MobHealthConfig) = ConfigManager.update { copy(combat = combat.copy(mobHealth = combat.mobHealth.block())) }
+
+    private fun events(block: com.soulreturns.config.EventsConfig.() -> com.soulreturns.config.EventsConfig) = ConfigManager.update { copy(events = events.block()) }
 
     private fun pangolin(block: com.soulreturns.config.MobWaypointConfig.() -> com.soulreturns.config.MobWaypointConfig) =
         ConfigManager.update { copy(waypoints = waypoints.copy(pangolin = waypoints.pangolin.block())) }
@@ -1273,6 +1275,18 @@ object ConfigRegistry {
                         toggle("Hide fire on entities", "Burning players and mobs, and you in third person", { cfg.general.hideEntityFire }, { v -> general { copy(hideEntityFire = v) } }, d.general.hideEntityFire),
                     ),
                     synonyms = listOf("fire", "flames", "burning", "overlay", "clutter"),
+                )
+            },
+            // Everyday › Events
+            card("flyerbonus") {
+                FeatureCard(
+                    "flyerbonus", "Flyer bonus reminder", "Trial of Scorpius: know when your +10 Magic Find from a flyer runs out", "everyday", "events", "bell",
+                    "Tearing down a Trial flyer in the Hub gives +10 Magic Find for one hour. An hour later an alert and a chat line tell you it ran out and which flyers you can tear down for your vote. Once the Village has no flyers left, the trial is over and the reminder stays quiet.",
+                    master = toggle("Flyer bonus reminder", null, { cfg.events.flyerReminder }, { v -> events { copy(flyerReminder = v) } }, d.events.flyerReminder),
+                    simple = listOf(position("the alert")),
+                    advanced = listOf(sound("Alert sound", "Played with the reminder", "Flyer bonus reminder", { cfg.events.flyerReminderSound }, { v -> events { copy(flyerReminderSound = v) } }, d.events.flyerReminderSound)),
+                    where = listOf("Hub"),
+                    synonyms = listOf("flyer", "scorpius", "trial", "magic find", "mf", "guilty", "innocent", "reminder"),
                 )
             },
         )

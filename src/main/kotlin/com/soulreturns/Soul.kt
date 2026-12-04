@@ -256,6 +256,8 @@ object Soul : ClientModInitializer {
         MetalDetectorLoot.register()
         NucleusRuns.register()
         BalState.register()
+        // After SkyblockStateReader: the over-check reads the Hub sublocation, the reminder the tab list.
+        com.soulreturns.features.events.FlyerBonusReminder.register()
         NucleusChatCompactor.register()
         Commissions.register()
         // Dragons. After PartyManager (both announcements gate /pc on party membership) and after

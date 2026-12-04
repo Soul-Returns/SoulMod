@@ -178,6 +178,8 @@ data class SoulConfig(
     val cosmetics: CosmeticsConfig = CosmeticsConfig(),
     /** Direct messages between SoulMod users ([com.soulreturns.features.messages.SoulMessages]). */
     val messages: MessagesConfig = MessagesConfig(),
+    /** Time-limited SkyBlock events ([com.soulreturns.features.events]). */
+    val events: EventsConfig = EventsConfig(),
     val dev: DevConfig = DevConfig(),
     /** The config menu's own state (pins, recently changed, seen NEW, layout); not a feature setting. */
     val menu: ConfigMenuState = ConfigMenuState(),
@@ -1380,6 +1382,15 @@ data class DevKeybindsConfig(
 data class CombatConfig(
     val dragons: DragonsConfig = DragonsConfig(),
     val mobHealth: MobHealthConfig = MobHealthConfig(),
+)
+
+/** Time-limited SkyBlock events (`features/events`); everything defaults off. */
+@Serializable
+data class EventsConfig(
+    /** Trial of Scorpius: remind when the +10 Magic Find bonus for tearing down a flyer (one hour) runs out. */
+    val flyerReminder: Boolean = false,
+    /** Played with the flyer reminder; null = silent. */
+    val flyerReminderSound: SoundRef? = null,
 )
 
 /** Move GUI editor settings, edited in its cog menu (and General → Interface → Move GUI). */
