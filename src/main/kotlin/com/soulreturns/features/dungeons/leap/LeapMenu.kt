@@ -18,6 +18,11 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.world.entity.player.PlayerSkin
 import net.minecraft.world.item.component.ResolvableProfile
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.item.ItemStack
+import net.fabricmc.fabric.api.event.player.UseItemCallback
+import com.soulreturns.util.SkyblockItemUtils
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -44,6 +49,9 @@ object LeapMenu {
     /** A map marker older than this is not "seen now". */
     private const val MAP_FRESH_MS = 2000L
 
+    /** Items whose right click opens a leap menu: Spirit Leap, its infinite version and the ghost's Haunt. */
+    private val LEAP_ITEMS = setOf("SPIRIT_LEAP", "INFINITE_SPIRIT_LEAP", "HAUNT_ABILITY")
+
     fun register() {
         if (registered) return
         registered = true
@@ -51,6 +59,23 @@ object LeapMenu {
         Events.subscribe<ChatMessage> { onChat(it) }
         ClientTickEvents.END_CLIENT_TICK.register { onTick() }
         ClientPlayConnectionEvents.JOIN.register { _, _, _ -> locations.clear() }
+        UseItemCallback.EVENT.register { player, level, hand ->
+            if (level.isClientSide && hand == InteractionHand.MAIN_HAND) preOpen(player.getItemInHand(hand))
+            InteractionResult.PASS
+        }
+    }
+
+    /**
+     * The right click on a leap item: open [LeapScreen] at once, before Hypixel's menu arrives, so the player can
+     * already aim. It sends nothing; the real menu replaces it (same layout, the cursor stays where it is).
+     */
+    private fun preOpen(stack: ItemStack) {
+        if (!cfg.dungeons.leap.enabled || !LocationApi.inDungeon) return
+        val id = SkyblockItemUtils.getSkyblockId(stack) ?: return
+        if (id !in LEAP_ITEMS) return
+        val mc = Minecraft.getInstance()
+        if (mc.gui.screen() != null) return
+        mc.gui.setScreen(LeapScreen(null, LeapSession(null, ghost = id == "HAUNT_ABILITY")))
     }
 
     private fun onInit(screen: Screen) {
@@ -95,6 +120,11 @@ object LeapMenu {
     private fun onChat(msg: ChatMessage) {
         if (!cfg.dungeons.leap.enabled && !cfg.dungeons.roles.enabled) return
         val stripped = MessageDetector.stripColorCodes(msg.raw).trim()
+        // Hypixel refused the right click: no menu is coming, so the screen opened ahead of it goes at once.
+        if (stripped.startsWith("This ability is on cooldown") || stripped.startsWith("You can't use this")) {
+            val mc = Minecraft.getInstance()
+            mc.execute { (mc.gui.screen() as? LeapScreen)?.takeIf { it.waitingForMenu }?.onClose() }
+        }
         val now = System.currentTimeMillis()
         PartyCallouts.partyLine(stripped)?.let { (who, body) ->
             if (!who.equals(selfName(), ignoreCase = true)) locations.onPartyLine(who, body, now) { where(it, now) }

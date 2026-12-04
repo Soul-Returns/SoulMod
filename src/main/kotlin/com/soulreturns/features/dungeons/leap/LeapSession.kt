@@ -13,9 +13,10 @@ import net.minecraft.world.item.component.ResolvableProfile
 /**
  * One open Spirit Leap menu: reads its slots into a [LeapGate] and sends the one click a press asks for.
  * The real menu stays the player's open container the whole time; this only reads it. [ghost]: the dead player's
- * `Teleport to Player` menu, which lists only living teammates.
+ * `Teleport to Player` menu, which lists only living teammates. [menu] null: the screen opened by the right click
+ * before Hypixel's menu exists; it sends nothing.
  */
-class LeapSession(val menu: ChestMenu, val ghost: Boolean = false) {
+class LeapSession(val menu: ChestMenu?, val ghost: Boolean = false) {
     companion object {
         val logger = SoulLogger("Soul/Leap")
 
@@ -36,7 +37,7 @@ class LeapSession(val menu: ChestMenu, val ghost: Boolean = false) {
     private val created = System.currentTimeMillis()
 
     /** The zero of every timing: the open-screen packet's arrival (or this session, if that stamp is not this menu's). */
-    val openAt = LeapTiming.openPacketAt.let { if (created - it in 0..1000) it else created }
+    val openAt = if (menu == null) created else LeapTiming.openPacketAt.let { if (created - it in 0..1000) it else created }
 
     val gate = LeapGate(openAt)
 
@@ -52,12 +53,12 @@ class LeapSession(val menu: ChestMenu, val ghost: Boolean = false) {
     private var loggedMenu = false
 
     /** The menu is still the player's open container and recognition has not failed. */
-    val live: Boolean get() = gate.state != LeapGate.FAILED && Minecraft.getInstance().player?.containerMenu === menu
+    val live: Boolean get() = menu != null && gate.state != LeapGate.FAILED && Minecraft.getInstance().player?.containerMenu === menu
 
     /** Read the menu again (cheap when nothing changed); any slot we do not know hands the menu back to vanilla. */
     fun poll(now: Long = System.currentTimeMillis()) {
         if (gate.state == LeapGate.FAILED || gate.state == LeapGate.SENT) return
-        if (Minecraft.getInstance().player?.containerMenu !== menu) return
+        if (menu == null || Minecraft.getInstance().player?.containerMenu !== menu) return
         var changed = false
         for (i in 0 until LeapMenuReader.SIZE) {
             val cur = menu.getSlot(i).item
@@ -93,6 +94,7 @@ class LeapSession(val menu: ChestMenu, val ghost: Boolean = false) {
         val mc = Minecraft.getInstance()
         val player = mc.player ?: return Outcome.DONE
         val gameMode = mc.gameMode ?: return Outcome.DONE
+        if (menu == null) return Outcome.NOT_YET
         if (player.containerMenu !== menu) return Outcome.DONE
         val at = System.currentTimeMillis() - openAt
         return when (val p = gate.press(name, blockDead)) {
@@ -133,7 +135,7 @@ class LeapSession(val menu: ChestMenu, val ghost: Boolean = false) {
 
     /** Once per menu: ms from the open packet to the screen, its first frame and each tile becoming clickable. */
     fun logTiming(why: String) {
-        if (timingLogged) return
+        if (timingLogged || menu == null) return
         timingLogged = true
         logger.info(
             "Timing ({}), ms from the open packet: screen +{} (vanilla frames {}), first frame +{}, clickable {}; faces from the tab list {}; {} frames, slowest {} ms",

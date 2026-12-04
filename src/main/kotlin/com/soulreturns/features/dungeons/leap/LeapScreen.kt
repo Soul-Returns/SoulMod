@@ -18,6 +18,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.PlayerFaceExtractor
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
+import net.minecraft.network.chat.Component
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import org.lwjgl.glfw.GLFW
@@ -38,8 +39,13 @@ import kotlin.math.roundToInt
  * while the head has not arrived). Esc and the inventory key close the menu as the vanilla screen does; everything
  * else does nothing. When the session stops being certain, the vanilla screen comes back. The hovered teammate is
  * highlighted on [DungeonMapHud], and the dim leaves the map out.
+ *
+ * [vanilla] null = opened by the right click on the leap item, before Hypixel's menu exists ([LeapMenu.preOpen]): the
+ * player can already aim; every press gets the amber cue until the real menu replaces this screen, and it closes
+ * itself when no menu comes within [PRE_TIMEOUT_MS].
  */
-class LeapScreen(private val vanilla: ContainerScreen, private val session: LeapSession) : SoulScreenBase(vanilla.title) {
+class LeapScreen(private val vanilla: ContainerScreen?, private val session: LeapSession) :
+    SoulScreenBase(vanilla?.title ?: Component.literal("Spirit Leap")) {
     companion object {
         // Geometry, Soul px (SPEC §3).
         const val TILE_W = 256
@@ -88,7 +94,13 @@ class LeapScreen(private val vanilla: ContainerScreen, private val session: Leap
         }
 
         private fun alpha(c: Int, a: Float): Int = (((c ushr 24) * a).roundToInt().coerceIn(0, 255) shl 24) or (c and 0xFFFFFF)
+
+        /** A screen opened by the right click closes itself when Hypixel's menu has not come by then (cooldown, refused). */
+        const val PRE_TIMEOUT_MS = 1500L
     }
+
+    /** Opened by the right click; Hypixel's menu has not replaced it yet. */
+    val waitingForMenu: Boolean get() = vanilla == null
 
     private var handedBack = false
     private var hovered = -1
@@ -105,6 +117,10 @@ class LeapScreen(private val vanilla: ContainerScreen, private val session: Leap
     override fun isInGameUi(): Boolean = true
 
     override fun tick() {
+        if (vanilla == null) {
+            if (System.currentTimeMillis() - session.openAt > PRE_TIMEOUT_MS) onClose()
+            return
+        }
         session.poll()
         if (session.state == LeapGate.FAILED) handBack()
     }
