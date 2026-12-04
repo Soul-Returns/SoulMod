@@ -38,8 +38,10 @@ tools/testclient/shots/
 __pycache__/
 /logs/
 
-# Agent rules/skills and design mocks: local-only, not for the public repo
-.agents/
+# Agent rules/skills and design mocks: local-only, not for the public repo. workflow.json is Clyde's lane
+# setup (verify, post_create) and must be in every worktree.
+.agents/*
+!.agents/workflow.json
 mocks/
 
 # Dev bridge world captures (soul-dev/worlds, tools/testserver/run/plugins/SoulTestKit/worlds) are Hypixel's map
