@@ -119,6 +119,17 @@ class LeapMenuTest {
     }
 
     @Test
+    fun theGhostMenuIsRead() {
+        // 2026-12-04, dead in a Catacombs run: `Teleport to Player`, rank in the name, its own lore line.
+        fun ghost(name: String) = LeapMenuReader.Item("player_head", name, LeapMenuReader.GHOST_ALIVE)
+        val r = LeapMenuReader.read(menu(11 to ghost("[MVP+] zAmaziingCrime"), 12 to ghost("Luckyking1105")))
+        assertIs<LeapMenuReader.Result.Ok>(r)
+        assertEquals(listOf(11 to "zAmaziingCrime", 12 to "Luckyking1105"), r.heads.map { it.slot to it.name })
+        assertTrue(r.heads.none { it.dead })
+        assertTrue(LeapMenuReader.isLeapMenu("Teleport to Player", 36))
+    }
+
+    @Test
     fun unknownMenusFallBackToVanilla() {
         assertTrue(!LeapMenuReader.isLeapMenu("Spirit Leap", 54))
         assertTrue(!LeapMenuReader.isLeapMenu("Ender Chest", 36))
