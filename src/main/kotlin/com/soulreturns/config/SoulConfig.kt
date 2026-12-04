@@ -172,7 +172,7 @@ data class SoulConfig(
     val chroma: ChromaConfig = ChromaConfig(),
     /** Auto meow, the secret card ([AutoMeowConfig]). */
     val meow: AutoMeowConfig = AutoMeowConfig(),
-    /** Waypoints on mobs you see, shared with the party (rule://waypoints). */
+    /** Waypoints on mobs you see, shared with the party, and on coordinates the party sends (rule://waypoints). */
     val waypoints: WaypointsConfig = WaypointsConfig(),
     /** Cosmetics other Soul users wear (rule://cosmetics). */
     val cosmetics: CosmeticsConfig = CosmeticsConfig(),
@@ -197,11 +197,28 @@ data class MessagesConfig(
     val window: Boolean = false,
 )
 
-/** Mob waypoints ([com.soulreturns.features.waypoints.MobWaypoints]): one [MobWaypointConfig] per mob kind. */
+/**
+ * Mob waypoints ([com.soulreturns.features.waypoints.MobWaypoints]): one [MobWaypointConfig] per mob kind; and the
+ * waypoints on coordinates party members send ([party]).
+ */
 @Serializable
 data class WaypointsConfig(
     /** Torrhus Canyon's Pangolin (an armadillo); [MobWaypointConfig.stateColor] while it is rolled in. */
     val pangolin: MobWaypointConfig = MobWaypointConfig(),
+    val party: PartyWaypointsConfig = PartyWaypointsConfig(),
+)
+
+/** Coordinates party members send in party chat ([com.soulreturns.features.waypoints.PartyWaypoints]). */
+@Serializable
+data class PartyWaypointsConfig(
+    val enabled: Boolean = false,
+    val color: ChromaColor = ChromaColor(0xFF55FF55.toInt()),
+    /** A waypoint is gone once the player is this many blocks from it. */
+    val reachBlocks: Int = 3,
+    /** A waypoint is gone this long after its line, reached or not. */
+    val durationMinutes: Int = 3,
+    /** A line from the crosshair to each waypoint. */
+    val line: Boolean = false,
 )
 
 /** One mob kind's waypoints. */

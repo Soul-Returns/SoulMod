@@ -145,15 +145,9 @@ object MobWaypoints {
 
     private fun onChat(raw: String) {
         val shared = WaypointShareLine.parse(MessageDetector.stripColorCodes(raw)) ?: return
-        val def = defs.firstOrNull { it.name.equals(shared.label, ignoreCase = true) } ?: return
+        val def = defOf(shared.label) ?: return
         if (shared.sender.equals(Minecraft.getInstance().user.name, ignoreCase = true)) return
-        val why =
-            when {
-                !def.config().enabled -> "off"
-                !def.config().share -> "sharing off"
-                !active(def) -> "not in ${def.area}"
-                else -> null
-            }
+        val why = dropReason(def)
         if (why != null) {
             sharesDropped++
             lastDrop = "${shared.sender} ${def.id}: $why"
@@ -167,6 +161,23 @@ object MobWaypoints {
         lastReceived = "${shared.sender}: ${shared.x}, ${shared.y}, ${shared.z} ${def.id}"
         logger.info("Took ${def.id} from ${shared.sender} at ${shared.x}, ${shared.y}, ${shared.z}")
     }
+
+    /** Whether a mob kind takes this color-stripped party line itself; [PartyWaypoints] then leaves it alone. */
+    fun takes(stripped: String): Boolean {
+        val shared = WaypointShareLine.parse(stripped) ?: return false
+        return defOf(shared.label)?.let { dropReason(it) == null } ?: false
+    }
+
+    private fun defOf(label: String): MobWaypointDef? = defs.firstOrNull { it.name.equals(label, ignoreCase = true) }
+
+    /** Why a party member's line for [def] is not taken, or null when it is. */
+    private fun dropReason(def: MobWaypointDef): String? =
+        when {
+            !def.config().enabled -> "off"
+            !def.config().share -> "sharing off"
+            !active(def) -> "not in ${def.area}"
+            else -> null
+        }
 
     private fun render() {
         if (stores.values.all { it.all.isEmpty() }) return

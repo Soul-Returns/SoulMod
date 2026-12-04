@@ -13,9 +13,6 @@ object WaypointShareLine {
     /** A shared waypoint as read from party chat. */
     data class Shared(val sender: String, val x: Double, val y: Double, val z: Double, val label: String)
 
-    /** `Party > [MVP+] Name: body`, colors stripped; the rank bracket is absent for unranked players. */
-    private val PARTY = Regex("""^Party > (?:\[[^\]]{1,12}] )?(\w{1,16}): (.+)$""")
-
     /** Integers as Soul sends them; decimals and a missing comma as other mods send them. */
     private val BODY = Regex("""^x: (-?\d{1,7}(?:\.\d+)?),? y: (-?\d{1,3}(?:\.\d+)?),? z: (-?\d{1,7}(?:\.\d+)?) \| (.{1,32}?)\s*$""")
 
@@ -23,13 +20,25 @@ object WaypointShareLine {
 
     /** A color-stripped chat line, or null when it is no party line carrying a labeled waypoint. */
     fun parse(stripped: String): Shared? {
-        val party = PARTY.matchEntire(stripped.trim()) ?: return null
-        val body = BODY.matchEntire(party.groupValues[2]) ?: return null
+        val (sender, text) = PartyChatLine.parse(stripped) ?: return null
+        val body = BODY.matchEntire(text) ?: return null
         val x = body.groupValues[1].toDouble()
         val y = body.groupValues[2].toDouble()
         val z = body.groupValues[3].toDouble()
         if (y < -64 || y > 320) return null
-        return Shared(party.groupValues[1], x, y, z, body.groupValues[4])
+        return Shared(sender, x, y, z, body.groupValues[4])
+    }
+}
+
+/** Party chat as Hypixel sends it, colors stripped: `Party > [MVP+] Name: body`. */
+object PartyChatLine {
+    /** The rank bracket is absent for unranked players; an Ironman or Bingo emblem (`♲ `) may come before it. */
+    private val PARTY = Regex("""^Party > (?:[^\w\s\[]{1,2} )?(?:\[[^\]]{1,12}] )?(\w{1,16}): (.+)$""")
+
+    /** Sender and body of a party chat line, or null for any other line. */
+    fun parse(stripped: String): Pair<String, String>? {
+        val m = PARTY.matchEntire(stripped.trim()) ?: return null
+        return m.groupValues[1] to m.groupValues[2]
     }
 }
 

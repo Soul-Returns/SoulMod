@@ -249,6 +249,7 @@ object Soul : ClientModInitializer {
         MobHealthTracker.register()
         // After PartyManager (shares gate /pc on party membership) and SkyblockStateReader (area gate).
         com.soulreturns.features.waypoints.MobWaypoints.register()
+        com.soulreturns.features.waypoints.PartyWaypoints.register()
         // After PartyManager (its alerts gate /pc on party membership) and after SkyblockStateReader
         // (it drives the whole feature off AreaChanged).
         MineshaftTick.register()

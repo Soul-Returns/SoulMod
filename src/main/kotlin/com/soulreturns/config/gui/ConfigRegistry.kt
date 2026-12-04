@@ -80,7 +80,7 @@ object ConfigRegistry {
             Activity("fishing", "Fishing", "fish", tabs("alerts" to "Alerts", "trackers" to "Trackers")),
             Activity("combat", "Combat", "sword", tabs("mobs" to "Mobs & weapons", "slayers" to "Slayers", "diana" to "Diana", "bosses" to "Dragons & Kuudra")),
             Activity("inventory", "Inventory & Items", "chest", tabs("inventory" to "Inventory", "menus" to "Menus", "tooltips" to "Tooltips", "sacks" to "Sacks")),
-            Activity("everyday", "Everyday", "sun", tabs("controls" to "Controls", "hud" to "HUD", "view" to "Camera & view", "events" to "Events")),
+            Activity("everyday", "Everyday", "sun", tabs("controls" to "Controls", "hud" to "HUD", "view" to "Camera & view", "party" to "Party", "events" to "Events")),
         )
 
     private fun tabs(vararg t: Pair<String, String>) = t.map { ActivityTab(it.first, it.second) }
@@ -203,6 +203,9 @@ object ConfigRegistry {
 
     private fun pangolin(block: com.soulreturns.config.MobWaypointConfig.() -> com.soulreturns.config.MobWaypointConfig) =
         ConfigManager.update { copy(waypoints = waypoints.copy(pangolin = waypoints.pangolin.block())) }
+
+    private fun partyWaypoints(block: com.soulreturns.config.PartyWaypointsConfig.() -> com.soulreturns.config.PartyWaypointsConfig) =
+        ConfigManager.update { copy(waypoints = waypoints.copy(party = waypoints.party.block())) }
 
     private fun moveGui(block: MoveGuiConfig.() -> MoveGuiConfig) = general { copy(moveGui = moveGui.block()) }
 
@@ -1275,6 +1278,26 @@ object ConfigRegistry {
                         toggle("Hide fire on entities", "Burning players and mobs, and you in third person", { cfg.general.hideEntityFire }, { v -> general { copy(hideEntityFire = v) } }, d.general.hideEntityFire),
                     ),
                     synonyms = listOf("fire", "flames", "burning", "overlay", "clutter"),
+                )
+            },
+            // Everyday › Party
+            card("partywaypoints") {
+                val c = { cfg.waypoints.party }
+                FeatureCard(
+                    "partywaypoints", "Party coordinate waypoints", "A waypoint where coordinates in party chat point", "everyday", "party", "map",
+                    "When someone in your party sends coordinates in party chat (x: 12, y: 70, z: -5 from Soul, SkyHanni, Skyblocker or typed by hand), a waypoint marks the spot with their name and what they wrote with it. It disappears once you are there, a few minutes later, or when you change servers.",
+                    master = toggle("Party coordinate waypoints", null, { c().enabled }, { v -> partyWaypoints { copy(enabled = v) } }, d.waypoints.party.enabled),
+                    simple = listOf(
+                        color("Waypoint color", null, { c().color }, { v -> partyWaypoints { copy(color = v) } }, d.waypoints.party.color),
+                    ),
+                    advanced = listOf(
+                        slider("Remove within (blocks)", "The waypoint disappears once you are this close", { c().reachBlocks.toDouble() }, { v -> partyWaypoints { copy(reachBlocks = Math.round(v).toInt()) } },
+                            d.waypoints.party.reachBlocks.toDouble(), 1.0, 10.0, 1.0),
+                        slider("Remove after (minutes)", "Reached or not", { c().durationMinutes.toDouble() }, { v -> partyWaypoints { copy(durationMinutes = Math.round(v).toInt()) } },
+                            d.waypoints.party.durationMinutes.toDouble(), 1.0, 15.0, 1.0),
+                        toggle("Line", "A line from your crosshair to each waypoint", { c().line }, { v -> partyWaypoints { copy(line = v) } }, d.waypoints.party.line),
+                    ),
+                    synonyms = listOf("coordinates", "coords", "waypoint", "party", "share", "location", "inquisitor", "corpse", "position"),
                 )
             },
             // Everyday › Events
