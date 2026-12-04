@@ -1296,6 +1296,7 @@ object ConfigRegistry {
                         slider("Remove after (minutes)", "Reached or not", { c().durationMinutes.toDouble() }, { v -> partyWaypoints { copy(durationMinutes = Math.round(v).toInt()) } },
                             d.waypoints.party.durationMinutes.toDouble(), 1.0, 15.0, 1.0),
                         toggle("Line", "A line from your crosshair to each waypoint", { c().line }, { v -> partyWaypoints { copy(line = v) } }, d.waypoints.party.line),
+                        toggle("Ignore Diana mobs", "No waypoint for shared Diana mobs like Minos Inquisitor or Sphinx", { c().ignoreDiana }, { v -> partyWaypoints { copy(ignoreDiana = v) } }, d.waypoints.party.ignoreDiana),
                     ),
                     synonyms = listOf("coordinates", "coords", "waypoint", "party", "share", "location", "inquisitor", "corpse", "position"),
                 )

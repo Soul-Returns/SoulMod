@@ -52,6 +52,7 @@ object PartyWaypoints {
         val stripped = MessageDetector.stripColorCodes(raw)
         val c = PartyCoords.parse(stripped) ?: return
         if (c.sender.equals(Minecraft.getInstance().user.name, ignoreCase = true)) return
+        if (cfg.waypoints.party.ignoreDiana && PartyCoords.isDianaMob(c.label)) return
         if (MobWaypoints.takes(stripped)) {
             leftToMobs++
             return

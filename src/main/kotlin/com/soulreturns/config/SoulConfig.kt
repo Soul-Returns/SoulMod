@@ -219,6 +219,8 @@ data class PartyWaypointsConfig(
     val durationMinutes: Int = 3,
     /** A line from the crosshair to each waypoint. */
     val line: Boolean = false,
+    /** Skip lines whose label names a Diana mob (`| Minos Inquisitor`, `| Sphinx`). */
+    val ignoreDiana: Boolean = false,
 )
 
 /** One mob kind's waypoints. */

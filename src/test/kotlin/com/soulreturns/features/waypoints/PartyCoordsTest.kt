@@ -76,4 +76,13 @@ class PartyCoordsTest {
         assertEquals(PartyWaypointList.MAX, l.all.size)
         assertEquals(20, l.all.first().bx)
     }
+
+    @Test
+    fun dianaLabels() {
+        for (l in listOf("Minos Inquisitor", "Sphinx", "Manticore", "King Minos")) {
+            kotlin.test.assertTrue(PartyCoords.isDianaMob(PartyCoords.parse("Party > [MVP+] Al: x: 1, y: 70, z: 2 | $l")?.label), l)
+        }
+        kotlin.test.assertFalse(PartyCoords.isDianaMob("Lapis Corpse"))
+        kotlin.test.assertFalse(PartyCoords.isDianaMob(null))
+    }
 }

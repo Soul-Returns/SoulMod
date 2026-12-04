@@ -16,6 +16,11 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.5-beta.7" to
+                listOf(
+                    ReleaseNote("Party coordinate waypoints: coordinates in party chat mark a waypoint", listOf("f:partywaypoints")),
+                    ReleaseNote("Flyer bonus reminder: an alert when your Trial of Scorpius +10 Magic Find runs out", listOf("f:flyerbonus")),
+                ),
             "0.3.5-beta.6" to
                 listOf(
                     ReleaseNote("Chat: drawn by Soul, with Guild, Party and Messages tabs", listOf("f:chat")),

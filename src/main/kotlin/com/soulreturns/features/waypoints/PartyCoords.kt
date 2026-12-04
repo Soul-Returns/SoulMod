@@ -46,6 +46,14 @@ object PartyCoords {
 
     private fun num(s: String): Double = s.replace(',', '.').toDouble()
 
+    /**
+     * Labels of Mythological Ritual mobs as shares name them (owner's log, 2026-12-04: `Minos Inquisitor`, `Sphinx`,
+     * `Manticore`, `King Minos`). Anything with "Minos" counts, so new Minos mobs are covered without a list change.
+     */
+    private val DIANA = Regex("""\b(minos|sphinx|manticore|minotaur|gaia construct|siamese lynx(es)?|bagheera)\b""", RegexOption.IGNORE_CASE)
+
+    fun isDianaMob(label: String?): Boolean = label != null && DIANA.containsMatchIn(label)
+
     /** What follows the coordinates (after a `|` or not), else what came before them; without a repeat marker or one pair of parentheses. */
     private fun label(before: String, after: String): String? {
         val rest = REPEAT.replace(after.trim(), "")
