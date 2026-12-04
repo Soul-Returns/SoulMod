@@ -3,9 +3,11 @@ package com.soulreturns.features.dungeons.leap
 /**
  * Recognizes Hypixel's Spirit Leap menu from its title, size and slots (research `spirit-leap-2026-11-13.md` §1):
  * `Spirit Leap`, 36 slots, black glass panes and one `player_head` per teammate whose first lore line is
- * `Click to teleport!` or `This player is currently dead!`. A ghost (dead player) gets `Teleport to Player` instead:
- * heads named with the rank (`[MVP+] Name`) and lore `Click to teleport to this player!` (live 2026-12-04, first head
- * in slot 11). A disconnected teammate's head is `Unknown Player` with
+ * `Click to teleport!` or `This player is currently dead!`. A ghost (dead player) gets `Teleport to Player` instead
+ * (live 2026-12-04): no panes (every other slot is empty), a `barrier` named `Close` in slot 31, and only the living
+ * teammates' heads, named with the rank (`[MVP+] Name`) with lore `Click to teleport to this player!`. Hypixel sends
+ * a menu's slots in one packet, so the Close button means the contents are there and empty slots stay empty.
+ * A disconnected teammate's head is `Unknown Player` with
  * `This player is offline!` (no name, no skin; M7 2026-11-13, two menus while the Tank was disconnected): nobody to
  * leap to, so it is skipped like a pane. Anything else is not a menu we know: the vanilla screen stays. Pure: slots
  * come in as [Item]s.
@@ -20,6 +22,8 @@ object LeapMenuReader {
     const val OFFLINE = "This player is offline!"
     private const val PANE = "black_stained_glass_pane"
     private const val HEAD = "player_head"
+    private const val BARRIER = "barrier"
+    const val CLOSE = "Close"
     private val NAME = Regex("^(?:\\[[^\\]]+] )?(\\w{1,16})$")
 
     /** One container slot: item id path, color-stripped name, first lore line (stripped). */
@@ -36,13 +40,18 @@ object LeapMenuReader {
 
     fun isLeapMenu(strippedTitle: String, size: Int): Boolean = strippedTitle.trim() in TITLES && size == SIZE
 
-    /** [slots] = the 36 container slots, null = empty (not arrived yet). */
+    /** [slots] = the 36 container slots, null = empty (not arrived yet, unless the ghost menu's Close button is there). */
     fun read(slots: List<Item?>): Result {
         val heads = ArrayList<Head>()
         var missing = false
+        var close = false
         for ((i, it) in slots.withIndex()) {
             if (it == null) {
                 missing = true
+                continue
+            }
+            if (it.id == BARRIER && it.name == CLOSE) {
+                close = true
                 continue
             }
             if (it.id == PANE || (it.id == HEAD && it.lore0 == OFFLINE)) continue
@@ -55,7 +64,7 @@ object LeapMenuReader {
             val name = NAME.matchEntire(it.name)?.groupValues?.get(1) ?: return Result.Fail("slot $i head name \"${it.name}\"")
             heads.add(Head(i, name, dead))
         }
-        if (missing) return Result.Pending(heads)
+        if (missing && !close) return Result.Pending(heads)
         if (heads.isEmpty()) return Result.Fail("no teammates in the menu")
         return Result.Ok(heads)
     }

@@ -120,13 +120,19 @@ class LeapMenuTest {
 
     @Test
     fun theGhostMenuIsRead() {
-        // 2026-12-04, dead in a Catacombs run: `Teleport to Player`, rank in the name, its own lore line.
+        // 2026-12-04 21:15:17, dead in F2: `Teleport to Player` with no panes, only the living teammate's head (rank in
+        // the name, its own lore line) and the Close barrier; every other slot empty.
         fun ghost(name: String) = LeapMenuReader.Item("player_head", name, LeapMenuReader.GHOST_ALIVE)
-        val r = LeapMenuReader.read(menu(11 to ghost("[MVP+] zAmaziingCrime"), 12 to ghost("Luckyking1105")))
+        val slots = MutableList<LeapMenuReader.Item?>(36) { null }
+        slots[11] = ghost("[MVP+] Luckyking1105")
+        slots[31] = LeapMenuReader.Item("barrier", LeapMenuReader.CLOSE, null)
+        val r = LeapMenuReader.read(slots)
         assertIs<LeapMenuReader.Result.Ok>(r)
-        assertEquals(listOf(11 to "zAmaziingCrime", 12 to "Luckyking1105"), r.heads.map { it.slot to it.name })
+        assertEquals(listOf(11 to "Luckyking1105"), r.heads.map { it.slot to it.name })
         assertTrue(r.heads.none { it.dead })
         assertTrue(LeapMenuReader.isLeapMenu("Teleport to Player", 36))
+        // Before the contents packet every slot is empty: still loading, not an empty menu.
+        assertIs<LeapMenuReader.Result.Pending>(LeapMenuReader.read(MutableList(36) { null }))
     }
 
     @Test
@@ -134,7 +140,7 @@ class LeapMenuTest {
         assertTrue(!LeapMenuReader.isLeapMenu("Spirit Leap", 54))
         assertTrue(!LeapMenuReader.isLeapMenu("Ender Chest", 36))
         assertIs<LeapMenuReader.Result.Pending>(LeapMenuReader.read(menu(11 to head("go9o"), 20 to null)))
-        assertIs<LeapMenuReader.Result.Fail>(LeapMenuReader.read(menu(11 to head("go9o"), 31 to LeapMenuReader.Item("barrier", "Close", null))))
+        assertIs<LeapMenuReader.Result.Fail>(LeapMenuReader.read(menu(11 to head("go9o"), 31 to LeapMenuReader.Item("arrow", "Go Back", null))))
         assertIs<LeapMenuReader.Result.Fail>(LeapMenuReader.read(menu(11 to LeapMenuReader.Item("player_head", "go9o", "Offline!"))))
         assertIs<LeapMenuReader.Result.Fail>(LeapMenuReader.read(menu(15 to LeapMenuReader.Item("player_head", "Unknown Player", LeapMenuReader.OFFLINE))), "nobody to leap to")
         assertIs<LeapMenuReader.Result.Fail>(LeapMenuReader.read(menu()))
