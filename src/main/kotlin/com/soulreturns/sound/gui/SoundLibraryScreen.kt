@@ -2,6 +2,7 @@ package com.soulreturns.sound.gui
 
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFonts
+import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.sound.SoulSounds
 import com.soulreturns.sound.SoundLibrary
@@ -401,15 +402,18 @@ class SoundLibraryScreen(
         g.fill(x0, y0, x1, y0 + 1, Theme.SEPARATOR)
         val by0 = y0 + 6
         val by1 = y1 - 6
+        // The outer buttons sit in the window's bottom corners: 8 px from the right edge, 6 px from the left, 6 from the bottom.
+        val rightR = SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL)
+        val leftR = SoulPanel.nested(SoulPanel.MEDIUM, 6f, SoulPanel.SMALL)
         var right = x1 - 8
         if (pick != null) {
             val useLabel = "Use this sound"
             val useW = buttonW(useLabel)
             val sel = selected
             if (sel != null) {
-                drawButton(g, mx, my, right - useW, by0, right, by1, useLabel, accent = true) { use() }
+                drawButton(g, mx, my, right - useW, by0, right, by1, useLabel, true, rightR) { use() }
             } else {
-                roundRect(g, right - useW, by0, right, by1, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+                panel(g, right - useW, by0, right, by1, Theme.PANEL_HOVER, 0, rightR)
                 drawTextV(g, useLabel, right - useW + 10, by0, by1, Theme.TEXT_FAINT, fBody)
             }
             right -= useW + 6
@@ -426,12 +430,12 @@ class SoundLibraryScreen(
             }
         } else {
             val dw = buttonW("Done").coerceAtLeast(56)
-            drawButton(g, mx, my, right - dw, by0, right, by1, "Done") { onClose() }
+            drawButton(g, mx, my, right - dw, by0, right, by1, "Done", false, rightR) { onClose() }
             right -= dw + 6
         }
         val full = "+ Import files (or drop them here)"
         val label = if (buttonW(full) <= right - x0 - 14) full else "+ Import"
-        drawGhostButton(g, mx, my, x0 + 6, by0, x0 + 6 + buttonW(label), by1, label) { showImportHelp() }
+        drawGhostButton(g, mx, my, x0 + 6, by0, x0 + 6 + buttonW(label), by1, label, leftR) { showImportHelp() }
     }
 
     // ---------------------------------------------------------------- actions

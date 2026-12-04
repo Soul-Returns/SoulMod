@@ -2,6 +2,7 @@ package com.soulreturns.sound.gui
 
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFonts
+import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.sound.RecentSound
 import com.soulreturns.sound.RecentSounds
@@ -129,7 +130,7 @@ class SoundReplacerScreen(
             val bh = 24
             roundRect(g, x0 + 10, top, x1 - 10, top + bh, 0xFF2A2416.toInt(), SoulRenderPipelines.ROUND_SMALL)
             val bw = buttonW("Turn on")
-            drawButton(g, mx, my, x1 - 14 - bw, top + 4, x1 - 14, top + bh - 4, "Turn on") { SoundReplacer.enabled = true }
+            drawButton(g, mx, my, x1 - 14 - bw, top + 4, x1 - 14, top + bh - 4, "Turn on", false, SoulPanel.nested(SoulPanel.SMALL, 4f, SoulPanel.SMALL)) { SoundReplacer.enabled = true }
             drawTextV(g, ellipsize("The replacer is off: these rules do nothing.", x1 - 14 - bw - 8 - (x0 + 18), fBody), x0 + 18, top, top + bh, 0xFFFFCF6B.toInt(), fBody)
             top += bh + 6
         }
@@ -191,7 +192,7 @@ class SoundReplacerScreen(
         var right = x1 - 6
         val delW = 16
         val delHover = mx in (right - delW)..right && my in (cy - 8)..(cy + 8) && within(vp, mx, my)
-        if (delHover) roundRect(g, right - delW, cy - 8, right, cy + 8, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+        if (delHover) panel(g, right - delW, cy - 8, right, cy + 8, Theme.PANEL_HOVER, 0, SoulPanel.nested(SoulPanel.SMALL, 7f, SoulPanel.SMALL))
         drawTextV(g, "×", right - delW + (delW - textWidth("×", fBody)) / 2, cy - 7, cy + 7, if (delHover) 0xFFE05252.toInt() else Theme.TEXT_DIM, fBody)
         clippedRegion(right - delW, cy - 8, right, cy + 8, vp) {
             showConfirm("Delete this rule?", "${ruleTitle(rule)} will sound like normal again.", "Delete") {
@@ -389,7 +390,7 @@ class SoundReplacerScreen(
             val w = textWidth(label, fCaption) + 10
             val hover = mx in (right - w)..right && my in (cy - 7)..(cy + 7) && within(vp, mx, my)
             val bg = if (muted) MUTED_BG else if (hover) Theme.ACCENT else Theme.ACCENT_DIM
-            roundRect(g, right - w, cy - 7, right, cy + 7, bg, SoulRenderPipelines.ROUND_SMALL)
+            panel(g, right - w, cy - 7, right, cy + 7, bg, 0, SoulPanel.nested(SoulPanel.SMALL, 6f, SoulPanel.SMALL))
             drawTextV(g, label, right - w + 5, cy - 7, cy + 7, if (muted) MUTED_TEXT else Theme.TEXT, fCaption)
             clippedRegion(right - w, cy - 7, right, cy + 7, vp) { editing = ruleIndex }
             right -= w + 6
@@ -397,7 +398,7 @@ class SoundReplacerScreen(
             val w = 18
             val token = "add:${sound.id}:${sound.category}"
             val hover = mx in (right - w)..right && my in (cy - 8)..(cy + 8) && within(vp, mx, my)
-            roundRect(g, right - w, cy - 8, right, cy + 8, if (hover || isDropdownOpen(token)) Theme.CONTROL_HOVER else Theme.CONTROL, SoulRenderPipelines.ROUND_SMALL)
+            panel(g, right - w, cy - 8, right, cy + 8, if (hover || isDropdownOpen(token)) Theme.CONTROL_HOVER else Theme.CONTROL, 0, SoulPanel.nested(SoulPanel.SMALL, 5f, SoulPanel.SMALL))
             drawTextV(g, "+", right - w + (w - textWidth("+", fBody)) / 2, cy - 7, cy + 7, Theme.TEXT, fBody)
             val bx1 = right
             clippedRegion(right - w, cy - 8, right, cy + 8, vp) {
@@ -432,14 +433,15 @@ class SoundReplacerScreen(
         val by0 = y0 + 6
         val by1 = y1 - 6
         val dw = buttonW("Done").coerceAtLeast(56)
-        drawButton(g, mx, my, x1 - 8 - dw, by0, x1 - 8, by1, "Done") { onClose() }
+        // The outer buttons sit in the window's bottom corners: 8 px from the right edge, 6 from the left, 6 from the bottom.
+        drawButton(g, mx, my, x1 - 8 - dw, by0, x1 - 8, by1, "Done", false, SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL)) { onClose() }
         val lib = "Sound library"
         val lw = buttonW(lib)
         drawButton(g, mx, my, x1 - 8 - dw - 6 - lw, by0, x1 - 8 - dw - 6, by1, lib) {
             minecraft?.setScreenAndShow(SoundLibraryScreen(this))
         }
         val add = "+ Add rule"
-        drawGhostButton(g, mx, my, x0 + 6, by0, x0 + 6 + buttonW(add), by1, add) { pickMatch() }
+        drawGhostButton(g, mx, my, x0 + 6, by0, x0 + 6 + buttonW(add), by1, add, SoulPanel.nested(SoulPanel.MEDIUM, 6f, SoulPanel.SMALL)) { pickMatch() }
     }
 
     // ---------------------------------------------------------------- actions

@@ -87,7 +87,8 @@ class InventoryInfoScreen(private val parent: Screen? = null) : SoulScreenBase(C
 
         g.fill(x0 + 1, footerTop, x1 - 1, footerTop + 1, Theme.SEPARATOR)
         val half = (x1 - x0 - 22) / 2
-        drawButton(g, mx, my, x0 + 8, footerTop + 7, x0 + 8 + half, footerTop + 29, "Reset") {
+        val footR = SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL)
+        drawButton(g, mx, my, x0 + 8, footerTop + 7, x0 + 8 + half, footerTop + 29, "Reset", false, footR) {
             val defaults = InventoryInfoConfig()
             update {
                 copy(
@@ -96,7 +97,7 @@ class InventoryInfoScreen(private val parent: Screen? = null) : SoulScreenBase(C
                 )
             }
         }
-        drawButton(g, mx, my, x1 - 8 - half, footerTop + 7, x1 - 8, footerTop + 29, "Done") { onClose() }
+        drawButton(g, mx, my, x1 - 8 - half, footerTop + 7, x1 - 8, footerTop + 29, "Done", false, footR) { onClose() }
     }
 
     private fun drawBody(g: GuiGraphicsExtractor, mx: Int, my: Int, top: Int): Int {
@@ -141,14 +142,15 @@ class InventoryInfoScreen(private val parent: Screen? = null) : SoulScreenBase(C
         val shown = config.entries.filter { InventoryInfoEntries.byId(it) != null }
         val fits = InventoryInfo.fitting(shown, config.progressBars)
         val rows = shown.mapNotNull(InventoryInfoEntries::byId) + InventoryInfoEntries.ALL.filter { it.id !in shown }
+        val boxR = SoulPanel.nested(SoulPanel.SMALL, 5f, SoulPanel.SMALL)
         for (entry in rows) {
             val index = shown.indexOf(entry.id)
             val on = index >= 0
             val hovered = within(bodyRect, mx, my) && my in y..y + 20 && mx in left..right
             roundRect(g, left - 2, y, right + 2, y + 20, if (hovered) Theme.PANEL_HOVER else Theme.SECTION, SoulRenderPipelines.ROUND_SMALL)
             // Checkbox.
-            if (on) roundRect(g, left + 3, y + 4, left + 15, y + 16, Theme.ACCENT, SoulRenderPipelines.ROUND_SMALL)
-            else panel(g, left + 3, y + 4, left + 15, y + 16, Theme.FIELD_BG, Theme.FIELD_BORDER, SoulPanel.SMALL)
+            if (on) panel(g, left + 3, y + 4, left + 15, y + 16, Theme.ACCENT, 0, boxR)
+            else panel(g, left + 3, y + 4, left + 15, y + 16, Theme.FIELD_BG, Theme.FIELD_BORDER, boxR)
             val overflow = on && entry.id !in fits
             drawTextV(g, entry.title, left + 21, y, y + 20, if (on) Theme.TEXT else Theme.TEXT_DIM)
             if (overflow) {
@@ -158,16 +160,16 @@ class InventoryInfoScreen(private val parent: Screen? = null) : SoulScreenBase(C
             clippedRegion(left - 2, y, right - 42, y + 20, bodyRect) { toggle(entry.id) }
             if (on) {
                 arrowButton(g, mx, my, right - 40, y + 2, up = true, enabled = index > 0) { move(entry.id, -1) }
-                arrowButton(g, mx, my, right - 20, y + 2, up = false, enabled = index < shown.lastIndex) { move(entry.id, 1) }
+                arrowButton(g, mx, my, right - 20, y + 2, up = false, enabled = index < shown.lastIndex, radius = SoulPanel.nested(SoulPanel.SMALL, 4f, SoulPanel.SMALL)) { move(entry.id, 1) }
             }
             y += 23
         }
         return y
     }
 
-    private fun arrowButton(g: GuiGraphicsExtractor, mx: Int, my: Int, x: Int, y: Int, up: Boolean, enabled: Boolean, action: () -> Unit) {
+    private fun arrowButton(g: GuiGraphicsExtractor, mx: Int, my: Int, x: Int, y: Int, up: Boolean, enabled: Boolean, radius: Float = SoulPanel.SMALL, action: () -> Unit) {
         val hovered = enabled && within(bodyRect, mx, my) && mx in x..x + 18 && my in y..y + 16
-        roundRect(g, x, y, x + 18, y + 16, if (hovered) Theme.CONTROL_HOVER else Theme.CONTROL, SoulRenderPipelines.ROUND_SMALL)
+        panel(g, x, y, x + 18, y + 16, if (hovered) Theme.CONTROL_HOVER else Theme.CONTROL, 0, radius)
         val color = if (enabled) Theme.TEXT else Theme.TEXT_FAINT
         val cx = x + 9
         val cy = y + 6

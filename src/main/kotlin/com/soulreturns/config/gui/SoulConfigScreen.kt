@@ -436,7 +436,8 @@ class SoulConfigScreen(
         endClip(g)
         drawScrollbar(g, mx, my, st, x0, navTop, x1, navBottom)
         val cy0 = y1 - 6 - collapseH
-        if (!collapseForced) navItem(g, mx, my, x0 + 6, cy0, x1 - 6, cy0 + collapseH, if (collapsed) "Expand sidebar" else "Collapse", if (collapsed) "expand" else "collapse", false, narrow, false, null, y0, y1, soft = true) {
+        // Bottom-left corner of the window, 6 px from both edges.
+        if (!collapseForced) navItem(g, mx, my, x0 + 6, cy0, x1 - 6, cy0 + collapseH, if (collapsed) "Expand sidebar" else "Collapse", if (collapsed) "expand" else "collapse", false, narrow, false, null, y0, y1, soft = true, radius = SoulPanel.nested(SoulPanel.MEDIUM, 6f, SoulPanel.SMALL)) {
             MenuState.set { copy(sidebarCollapsed = !sidebarCollapsed) }
             peeking = false
             peekSince = 0L
@@ -445,11 +446,11 @@ class SoulConfigScreen(
 
     private fun navItem(
         g: GuiGraphicsExtractor, mx: Int, my: Int, x0: Int, y0: Int, x1: Int, y1: Int, name: String, icon: String,
-        active: Boolean, narrow: Boolean, hasNew: Boolean, hereWhy: String?, clipY0: Int, clipY1: Int, soft: Boolean, onClick: () -> Unit,
+        active: Boolean, narrow: Boolean, hasNew: Boolean, hereWhy: String?, clipY0: Int, clipY1: Int, soft: Boolean, radius: Float = SoulPanel.SMALL, onClick: () -> Unit,
     ) {
         val hovered = mx in x0..x1 && my in y0..y1 && my in clipY0..clipY1
-        if (active) roundRect(g, x0, y0, x1, y1, Theme.ACCENT, SoulRenderPipelines.ROUND_SMALL)
-        else if (hovered) roundRect(g, x0, y0, x1, y1, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+        if (active) panel(g, x0, y0, x1, y1, Theme.ACCENT, 0, radius)
+        else if (hovered) panel(g, x0, y0, x1, y1, Theme.PANEL_HOVER, 0, radius)
         val color = if (active) 0xFFFFFFFF.toInt() else if (hovered) Theme.TEXT else if (soft) Theme.TEXT_FAINT else Theme.TEXT_DIM
         val ix = x0 + 8
         drawIcon(g, icon, ix, (y0 + y1) / 2 - 8, 16, color)
@@ -495,7 +496,7 @@ class SoulConfigScreen(
         val sHover = mx in sx0..sx1 && my in cy - 12..cy + 12
         panel(g, sx0, cy - 12, sx1, cy + 12, 0xFF222222.toInt(), if (sHover) Theme.ACCENT else 0xFF333333.toInt(), SoulPanel.SMALL)
         drawIcon(g, "search", sx0 + 7, cy - 6, 12, if (sHover) 0xFFFFFFFF.toInt() else Theme.CHIP_TEXT)
-        drawKbd(g, sx0 + 7 + 12 + 6, cy, kbd)
+        drawKbd(g, sx0 + 7 + 12 + 6, cy, kbd, SoulPanel.nested(SoulPanel.SMALL, 6f, SoulPanel.SMALL))
         region(sx0, cy - 12, sx1, cy + 12) { openPalette() }
 
         val advLabel = "Advanced"
@@ -611,9 +612,9 @@ class SoulConfigScreen(
 
     private fun kbdWidth(text: String) = textWidth(text, F_CHIP_SMALL) + 6
 
-    private fun drawKbd(g: GuiGraphicsExtractor, x: Int, cy: Int, text: String): Int {
+    private fun drawKbd(g: GuiGraphicsExtractor, x: Int, cy: Int, text: String, radius: Float = SoulPanel.SMALL): Int {
         val w = kbdWidth(text)
-        panel(g, x, cy - 6, x + w, cy + 6, 0xFF1A1A1A.toInt(), Theme.OUTLINE, SoulPanel.SMALL)
+        panel(g, x, cy - 6, x + w, cy + 6, 0xFF1A1A1A.toInt(), Theme.OUTLINE, radius)
         com.soulreturns.config.gui.render.SoulText.drawCenteredOn(g, text, x + w / 2, cy, F_CHIP_SMALL, Theme.ICON, forceCustom = true, scissor = currentClip)
         return w
     }
@@ -629,7 +630,8 @@ class SoulConfigScreen(
         outlineButton(g, mx, my, x0 + 8, by0, x0 + 8 + moveW, by1, "Move GUI") { open(HudMoveScreen(this)) }
 
         val doneX0 = x1 - 8 - 56
-        drawButton(g, mx, my, doneX0, by0, x1 - 8, by1, "Done") {
+        // Bottom-right corner of the window: 8 px from the right edge, 5 px from the bottom.
+        drawButton(g, mx, my, doneX0, by0, x1 - 8, by1, "Done", false, SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL)) {
             commit()
             applyPending()
             onClose()
@@ -693,7 +695,7 @@ class SoulConfigScreen(
             roundRect(g, x0, y0, x1, y1, if (hovered) 0xFF242424.toInt() else Theme.SECTION, SoulRenderPipelines.ROUND_MEDIUM)
         }
         clippedRegion(x0, y0, x1, y1, viewport, onClick)
-        iconBox(g, card.icon, x0 + 8, (y0 + y1) / 2 - 13, 26, 15, on)
+        iconBox(g, card.icon, x0 + 8, (y0 + y1) / 2 - 13, 26, 15, on, SoulPanel.nested(SoulPanel.MEDIUM, 10f, SoulPanel.SMALL))
         // Right side, right to left: chevron, switch (or Open), pin.
         var right = x1 - 10
         caretRight(g, right - 4, (y0 + y1) / 2, if (sel) Theme.ACCENT else Theme.TEXT_FAINT)
@@ -772,8 +774,8 @@ class SoulConfigScreen(
         return w
     }
 
-    private fun iconBox(g: GuiGraphicsExtractor, icon: String, x: Int, y: Int, size: Int, glyph: Int, on: Boolean) {
-        roundRect(g, x, y, x + size, y + size, if (on) Theme.ACCENT_TINT else Theme.ICON_BOX, SoulRenderPipelines.ROUND_SMALL)
+    private fun iconBox(g: GuiGraphicsExtractor, icon: String, x: Int, y: Int, size: Int, glyph: Int, on: Boolean, radius: Float = SoulPanel.SMALL) {
+        panel(g, x, y, x + size, y + size, if (on) Theme.ACCENT_TINT else Theme.ICON_BOX, 0, radius)
         drawIcon(g, icon, x + (size - glyph) / 2, y + (size - glyph) / 2, glyph, if (on) Theme.ACCENT_LIGHT else Theme.ICON)
     }
 
@@ -955,7 +957,7 @@ class SoulConfigScreen(
         }
         val cy = y + h / 2
         suppressRegions = true
-        drawButton(g, mx, my, x1 - 6 - bw, cy - 9, x1 - 6, cy + 9, button) {}
+        drawButton(g, mx, my, x1 - 6 - bw, cy - 9, x1 - 6, cy + 9, button, false, SoulPanel.nested(SoulPanel.SMALL, maxOf(6, h - h / 2 - 9).toFloat(), SoulPanel.SMALL)) {}
         suppressRegions = false
         clippedRegion(x1 - 6 - bw, cy - 9, x1 - 6, cy + 9, viewport, onClick)
         return y + h + 8
@@ -1269,7 +1271,7 @@ class SoulConfigScreen(
         val kbdW = kbdWidth("Ctrl") + 3 + kbdWidth("K")
         drawTextV(g, ellipsize("Search everything: features, settings, pages. Try \"sprint\", \"implosion\" or \"prices\".", px1 - 10 - kbdW - 8 - (px0 + 31), fBody), px0 + 31, y, y + 32, if (hHover) Theme.TEXT else Theme.TEXT_DIM, fBody)
         val kx = px1 - 10 - kbdW
-        drawKbd(g, kx + drawKbd(g, kx, y + 16, "Ctrl") + 3, y + 16, "K")
+        drawKbd(g, kx + drawKbd(g, kx, y + 16, "Ctrl") + 3, y + 16, "K", SoulPanel.nested(SoulPanel.MEDIUM, 10f, SoulPanel.SMALL))
         clippedRegion(px0, y, px1, y + 32, viewport) { openPalette() }
         y += 32 + 14
 
@@ -1441,7 +1443,7 @@ class SoulConfigScreen(
                 setFlash(card)
             }
         }
-        iconBox(g, card.icon, x0 + 6, (y0 + y1) / 2 - 11, 22, 13, isOn(card))
+        iconBox(g, card.icon, x0 + 6, (y0 + y1) / 2 - 11, 22, 13, isOn(card), SoulPanel.nested(SoulPanel.MEDIUM, 6f, SoulPanel.SMALL))
         var right = x1 - 10
         right = drawCardControl(g, mx, my, card, right, (y0 + y1) / 2, viewport, toggleW, toggleH) - 8
         pinButton(g, mx, my, card, right - 20, (y0 + y1) / 2 - 10, viewport)
@@ -1501,7 +1503,7 @@ class SoulConfigScreen(
             val on = p.id in picks
             val hovered = mx in cx0..cx0 + cw && my in cy0..cy0 + 40
             panel(g, cx0, cy0, cx0 + cw, cy0 + 40, if (on) 0xFF1B2638.toInt() else if (hovered) 0xFF282828.toInt() else 0xFF222222.toInt(), if (on) Theme.ACCENT else 0xFF2C2C2C.toInt())
-            iconBox(g, p.icon, cx0 + 8, cy0 + 7, 26, 15, on)
+            iconBox(g, p.icon, cx0 + 8, cy0 + 7, 26, 15, on, SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL))
             drawTextV(g, ellipsize(p.name, cw - 70, fBody, semi), cx0 + 43, cy0 + 6, cy0 + 21, Theme.TEXT, fBody, semi)
             val n = p.cards.size
             drawTextV(g, "$n feature${if (n == 1) "" else "s"}", cx0 + 43, cy0 + 21, cy0 + 33, Theme.TEXT_DIM, F_9_5)
@@ -1643,7 +1645,7 @@ class SoulConfigScreen(
         val fx1 = x1 - 8
         val fy0 = y0 + 8
         val fy1 = fy0 + 32
-        panel(g, fx0, fy0, fx1, fy1, Theme.PALETTE_FIELD, Theme.ACCENT)
+        panel(g, fx0, fy0, fx1, fy1, Theme.PALETTE_FIELD, Theme.ACCENT, SoulPanel.nested(SoulPanel.LARGE, 9f, SoulPanel.MEDIUM))
         drawIcon(g, "search", fx0 + 10, fy0 + 10, 13, Theme.ACCENT_LIGHT)
         val escW = kbdWidth("esc")
         val escX = fx1 - 6 - escW
@@ -1788,7 +1790,8 @@ class SoulConfigScreen(
 
     private fun paletteRow(g: GuiGraphicsExtractor, it: SearchItem, x0: Int, y0: Int, x1: Int, y1: Int, sel: Boolean, viewport: IntArray) {
         val cy = (y0 + y1) / 2
-        panel(g, x0 + 8, cy - 12, x0 + 32, cy + 12, 0xFF242424.toInt(), 0xFF333333.toInt(), SoulPanel.SMALL)
+        val iconR = if (sel) SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL) else SoulPanel.SMALL
+        panel(g, x0 + 8, cy - 12, x0 + 32, cy + 12, 0xFF242424.toInt(), 0xFF333333.toInt(), iconR)
         drawIcon(g, it.icon, x0 + 14, cy - 6, 13, Theme.CHIP_TEXT)
         var right = x1 - 8
         val kind = it.kind.label

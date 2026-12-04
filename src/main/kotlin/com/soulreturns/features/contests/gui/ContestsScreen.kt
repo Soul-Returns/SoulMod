@@ -482,7 +482,7 @@ class ContestsScreen(override val src: ContestsSource = StoreContestsSource, sta
                 continue
             }
             val hover = !it.disabled && hit(x + 4, iy, x + w - 4, iy + 22)
-            if (hover) rect(x + 4, iy, x + w - 4, iy + 22, 0xFF1E2A40.toInt(), Corner.SMALL)
+            if (hover) rect(x + 4, iy, x + w - 4, iy + 22, 0xFF1E2A40.toInt(), Corner.nested(Corner.MEDIUM, 5, iy - (y - 1), 5, y + h + 1 - (iy + 22), Corner.SMALL))
             val fg = if (it.disabled) Ct.T_55 else if (it.danger) 0xFFFF8A8A.toInt() else Ct.T_DD
             var tx = x + 11
             if (it.icon != null) {

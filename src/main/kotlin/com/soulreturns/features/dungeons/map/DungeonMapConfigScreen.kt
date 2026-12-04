@@ -4,6 +4,7 @@ import com.soulreturns.config.gui.ConfigScreenBase
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.model.ConfigCategory
 import com.soulreturns.config.gui.render.MsdfFonts
+import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.ui.SoulUi
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -97,7 +98,8 @@ class DungeonMapConfigScreen(
         val btnY0 = footerY0 + 5
         val btnY1 = cardY1 - 5
         val doneX0 = cardX1 - 8 - 56
-        drawButton(g, mx, my, doneX0, btnY0, cardX1 - 8, btnY1, "Done") {
+        // Bottom-right corner of the card: 8 px from the right edge, 5 px from the bottom.
+        drawButton(g, mx, my, doneX0, btnY0, cardX1 - 8, btnY1, "Done", false, SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL)) {
             commit()
             applyPending()
             onClose()

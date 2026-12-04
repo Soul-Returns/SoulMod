@@ -2,6 +2,7 @@ package com.soulreturns.features.dev
 
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFonts
+import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.config.gui.render.SoulText
 import com.soulreturns.ui.SoulUi
@@ -113,7 +114,7 @@ class DevOutputScreen private constructor() : SoulScreenBase(Component.literal("
         val closeY0 = y0 + (HEADER_H - CLOSE_SIZE) / 2
         val hovered = mx in closeX0..(closeX0 + CLOSE_SIZE) && my in closeY0..(closeY0 + CLOSE_SIZE)
         if (hovered) {
-            roundRect(g, closeX0, closeY0, closeX0 + CLOSE_SIZE, closeY0 + CLOSE_SIZE, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+            panel(g, closeX0, closeY0, closeX0 + CLOSE_SIZE, closeY0 + CLOSE_SIZE, Theme.PANEL_HOVER, 0, SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL))
         }
         // `×` is U+00D7 — present in every MSDF family, unlike `✕`.
         drawTextV(

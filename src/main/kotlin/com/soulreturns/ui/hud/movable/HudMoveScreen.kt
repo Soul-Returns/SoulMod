@@ -335,6 +335,11 @@ class HudMoveScreen(
         if (!measuring && x1 > x0 && y1 > y0) roundRect(g, x0, y0, x1, y1, c(color), pipe)
     }
 
+    /** [rr] with a corner [radius] of its own, for a shape that takes its radius from the parent it sits in. */
+    private fun rr(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, radius: Float) {
+        if (!measuring && x1 > x0 && y1 > y0) panel(g, x0, y0, x1, y1, c(color), 0, radius)
+    }
+
     private fun fl(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
         if (!measuring) g.fill(x0, y0, x1, y1, c(color))
     }
@@ -963,14 +968,16 @@ class HudMoveScreen(
         // Category segmented control.
         if (cats.isNotEmpty()) {
             val segW = 4 + cats.sumOf { tabW(it) } + (cats.size - 1) + 4
-            rr(g, x, y, x + segW, y + BTN_H, 0x57000000, SoulRenderPipelines.ROUND_MEDIUM)
+            // 4 px inside the bar's corner (3 px plus its ring).
+            val segR = SoulPanel.nested(SoulPanel.MEDIUM, 4f, SoulPanel.MEDIUM)
+            rr(g, x, y, x + segW, y + BTN_H, 0x57000000, segR)
             var tx0 = x + 2
-            for (cat in cats) {
+            for ((i, cat) in cats.withIndex()) {
                 val w = tabW(cat)
                 val on = !showAll && cat.id == activeCat
                 val over = hovered(mx, my, tx0, y + 2, tx0 + w, y + 2 + 14)
                 val bg = if (on) Theme.ACCENT else if (showAll) 0x293B82F6 else if (over) 0x12FFFFFF else 0
-                if (bg != 0) rr(g, tx0, y + 2, tx0 + w, y + 16, bg, SoulRenderPipelines.ROUND_SMALL)
+                if (bg != 0) rr(g, tx0, y + 2, tx0 + w, y + 16, bg, if (i == 0 || i == cats.lastIndex) SoulPanel.nested(segR, 2f, SoulPanel.SMALL) else SoulPanel.SMALL)
                 val fg = if (on) WHITE else if (showAll) 0xFFC7D8FB.toInt() else if (over) Theme.TEXT else Theme.TEXT_DIM
                 txCenter(g, cat.title, tx0, tx0 + w, y + 2, y + 16, fg)
                 val id = cat.id
@@ -988,11 +995,13 @@ class HudMoveScreen(
         }
         // Show all toggle.
         val saW = showAllW()
+        // Alone in the bar (no categories) it sits in the bar's left corners, 4 px from the edges.
+        val showAllR = if (cats.isEmpty()) SoulPanel.nested(SoulPanel.MEDIUM, 4f, SoulPanel.SMALL) else SoulPanel.SMALL
         val saOver = hovered(mx, my, x, y, x + saW, y + BTN_H)
         if (showAll) {
-            panel(g, x, y, x + saW, y + BTN_H, 0xFF1F2B40.toInt(), 0x993B82F6.toInt(), SoulPanel.SMALL)
+            panel(g, x, y, x + saW, y + BTN_H, 0xFF1F2B40.toInt(), 0x993B82F6.toInt(), showAllR)
         } else {
-            rr(g, x, y, x + saW, y + BTN_H, if (saOver) Theme.CONTROL_HOVER else Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+            rr(g, x, y, x + saW, y + BTN_H, if (saOver) Theme.CONTROL_HOVER else Theme.PANEL_HOVER, showAllR)
         }
         val saFg = if (showAll) 0xFFDBE7FF.toInt() else if (saOver) Theme.TEXT else Theme.TEXT_DIM
         iconGrid(g, x + 7f, y + 4f, 10f, saFg)
@@ -1008,7 +1017,7 @@ class HudMoveScreen(
         var right = r[2] - 3
         val cogOn = cogOpen
         val cogOver = hovered(mx, my, right - BTN_H, ay, right, ay + BTN_H)
-        rr(g, right - BTN_H, ay, right, ay + BTN_H, if (cogOn) Theme.CONTROL_HOVER else if (cogOver) Theme.CONTROL_HOVER else Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+        rr(g, right - BTN_H, ay, right, ay + BTN_H, if (cogOn) Theme.CONTROL_HOVER else if (cogOver) Theme.CONTROL_HOVER else Theme.PANEL_HOVER, SoulPanel.nested(SoulPanel.MEDIUM, 4f, SoulPanel.SMALL))
         iconCog(g, right - BTN_H / 2f, ay + BTN_H / 2f, 10f, if (cogOn || cogOver) WHITE else Theme.TEXT)
         hit(right - BTN_H, ay, right, ay + BTN_H) { cogOpen = !cogOpen }
         right -= BTN_H + 4
@@ -1076,12 +1085,13 @@ class HudMoveScreen(
         h: Int = 0,
         y1: Int = 0,
         size: Float = f10,
+        radius: Float = SoulPanel.SMALL,
         onClick: () -> Unit,
     ) {
         val bottom = if (h > 0) y0 + h else y1
         val over = enabled && hovered(mx, my, x0, y0, x1, bottom)
         val bg = if (accent) (if (over) Theme.ACCENT else Theme.ACCENT_DIM) else if (over) Theme.CONTROL_HOVER else Theme.PANEL_HOVER
-        rr(g, x0, y0, x1, bottom, bg, SoulRenderPipelines.ROUND_SMALL)
+        rr(g, x0, y0, x1, bottom, bg, radius)
         txCenter(g, label, x0, x1, y0, bottom, if (enabled) Theme.TEXT else Theme.TEXT_FAINT, size)
         hit(x0, y0, x1, bottom) { if (enabled) onClick() }
     }
@@ -1164,7 +1174,7 @@ class HudMoveScreen(
             y += 6
             tx(g, "Saved for every session", ix0, y, y + 16, Theme.TEXT_FAINT, f9)
             val dw = btnW("Defaults")
-            button(g, mx, my, ix1 - dw, y, ix1, "Defaults", h = 16) {
+            button(g, mx, my, ix1 - dw, y, ix1, "Defaults", h = 16, radius = SoulPanel.nested(SoulPanel.MEDIUM, 10f, SoulPanel.SMALL)) {
                 val d = MoveGuiConfig()
                 updateSettings { copy(edgeSnap = d.edgeSnap, linkGap = d.linkGap, confirmDetach = d.confirmDetach, openOnSelect = d.openOnSelect) }
                 edgeSnapField.text.focused = false
@@ -1279,8 +1289,9 @@ class HudMoveScreen(
             val upOver = hovered(mx, my, ax0, y0 + 1, x1 - 1, mid.toInt())
             val dnOver = hovered(mx, my, ax0, mid.toInt(), x1 - 1, y1 - 1)
             val base = if (over) Theme.TEXT_DIM else 0x8C888888.toInt()
-            if (upOver) rr(g, ax0, y0 + 1, x1 - 1, mid.roundToInt(), Theme.CONTROL, SoulRenderPipelines.ROUND_SMALL)
-            if (dnOver) rr(g, ax0, mid.roundToInt(), x1 - 1, y1 - 1, Theme.CONTROL, SoulRenderPipelines.ROUND_SMALL)
+            val arrowR = SoulPanel.inner(SoulPanel.SMALL, 1f)
+            if (upOver) rr(g, ax0, y0 + 1, x1 - 1, mid.roundToInt(), Theme.CONTROL, arrowR)
+            if (dnOver) rr(g, ax0, mid.roundToInt(), x1 - 1, y1 - 1, Theme.CONTROL, arrowR)
             val acx = (ax0 + x1 - 1) / 2f
             triangle(g, acx, (y0 + 1 + mid) / 2f + 0.25f, 2f, 0, if (upOver) Theme.TEXT else base)
             triangle(g, acx, (mid + y1 - 1) / 2f - 0.25f, 2f, 2, if (dnOver) Theme.TEXT else base)
@@ -1397,7 +1408,8 @@ class HudMoveScreen(
         if (showAll) {
             val cat = catTitle(h.categoryId)
             val cw = textWidth(cat, f9) + 8
-            rr(g, hx1 - cw, r[1] + 7, hx1, r[1] + 19, Theme.CONTROL, SoulRenderPipelines.ROUND_SMALL)
+            // With no × (open on select) the chip sits in the panel's top-right corner: 9 px from the right edge, 8 from the top.
+            rr(g, hx1 - cw, r[1] + 7, hx1, r[1] + 19, Theme.CONTROL, if (settings().openOnSelect) SoulPanel.nested(SoulPanel.MEDIUM, 9f, SoulPanel.SMALL) else SoulPanel.SMALL)
             txCenter(g, cat, hx1 - cw, hx1, r[1] + 7, r[1] + 19, Theme.TEXT_DIM, f9)
             hx1 -= cw + 6
         }
@@ -1550,10 +1562,12 @@ class HudMoveScreen(
         y += 6
         val bw = (x1 - x0 - 6) / 2
         val hasSettings = settingsAvailable.getOrPut(id) { h.settingsScreen(null) != null }
-        button(g, mx, my, x0, y, x0 + bw, "Settings…", enabled = hasSettings, h = ROW_H, size = f11) {
+        // Bottom corners of the panel: 9 px from the side and from the bottom (ring included).
+        val cornerR = SoulPanel.nested(SoulPanel.MEDIUM, 9f, SoulPanel.SMALL)
+        button(g, mx, my, x0, y, x0 + bw, "Settings…", enabled = hasSettings, h = ROW_H, size = f11, radius = cornerR) {
             minecraft?.setScreenAndShow(h.settingsScreen(this) ?: return@button)
         }
-        button(g, mx, my, x1 - bw, y, x1, "Reset", h = ROW_H, size = f11) { edit { store.set(id, h.defaultTransform()) } }
+        button(g, mx, my, x1 - bw, y, x1, "Reset", h = ROW_H, size = f11, radius = cornerR) { edit { store.set(id, h.defaultTransform()) } }
         y += ROW_H
         return y - top
     }
@@ -1775,12 +1789,8 @@ class HudMoveScreen(
         }
         val picking = pick == id
         val pOver = hovered(mx, my, pickX0, y + 1, x1, y + 1 + FIELD_H)
-        if (picking) {
-            rr(g, pickX0, y + 1, x1, y + 1 + FIELD_H, Theme.ACCENT, SoulRenderPipelines.ROUND_SMALL)
-        } else {
-            rr(g, pickX0, y + 1, x1, y + 1 + FIELD_H, Theme.FIELD_BORDER, SoulRenderPipelines.ROUND_SMALL)
-            rr(g, pickX0 + 1, y + 2, x1 - 1, y + FIELD_H, Theme.FIELD_BG, SoulRenderPipelines.ROUND_SMALL)
-        }
+        if (picking) panel(g, pickX0, y + 1, x1, y + 1 + FIELD_H, Theme.ACCENT, 0, SoulPanel.SMALL)
+        else panel(g, pickX0, y + 1, x1, y + 1 + FIELD_H, SoulPanel.over(Theme.FIELD_BG, Theme.FIELD_BORDER), Theme.FIELD_BORDER, SoulPanel.SMALL)
         iconCross(g, (pickX0 + x1) / 2f, y + 1 + FIELD_H / 2f, 10f, if (picking) WHITE else if (pOver) Theme.TEXT else Theme.TEXT_DIM)
         hit(pickX0, y + 1, x1, y + 1 + FIELD_H) {
             pick = if (pick == null) id else null
@@ -1845,7 +1855,8 @@ class HudMoveScreen(
         for (v in 0..2) for (hh in 0..2) {
             val c0 = gx + hh * cell
             val r0 = gy + v * cell
-            if (hovered(mx, my, c0, r0, c0 + cell - 1, r0 + cell - 1)) rr(g, c0 + 1, r0 + 1, c0 + cell - 1, r0 + cell - 1, 0x33FFFFFF, SoulRenderPipelines.ROUND_SMALL)
+            val cornerCell = (hh == 0 || hh == 2) && (v == 0 || v == 2)
+            if (hovered(mx, my, c0, r0, c0 + cell - 1, r0 + cell - 1)) rr(g, c0 + 1, r0 + 1, c0 + cell - 1, r0 + cell - 1, 0x33FFFFFF, if (cornerCell) SoulPanel.inner(SoulPanel.SMALL, 1f) else SoulPanel.SMALL)
             val on = t.hAnchor == hh && t.vAnchor == v
             val rad = if (on) 3f else 2f
             circle(g, c0 + cell / 2f, r0 + cell / 2f, rad, if (on) Theme.ACCENT else Theme.TEXT_DIM)

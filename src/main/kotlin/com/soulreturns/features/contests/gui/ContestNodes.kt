@@ -124,33 +124,33 @@ class Btn(
 
 private fun fade(color: Int, on: Boolean): Int = if (on) color else ((color ushr 24) * 35 / 100 shl 24) or (color and 0xFFFFFF)
 
-/** Paints [b] at (x, y) with width [w] (its own width when -1); returns the width. */
-fun KitCanvas.button(b: Btn, x: Int, y: Int, w: Int = -1): Int {
+/** Paints [b] at (x, y) with width [w] (its own width when -1) and corner shape [corner]; returns the width. */
+fun KitCanvas.button(b: Btn, x: Int, y: Int, w: Int = -1, corner: Int = Corner.SMALL): Int {
     val bw = if (w >= 0) w else b.width(this)
     val bh = b.height()
     val hover = !b.disabled && hovered(x, y, x + bw, y + bh)
     val on = !b.disabled
     var fg = Ct.T_EE
     when (b.style) {
-        Btn.ACCENT -> rect(x, y, x + bw, y + bh, fade(if (hover) Ct.ACCENT else Ct.ACCENT_DIM, on), Corner.SMALL)
+        Btn.ACCENT -> rect(x, y, x + bw, y + bh, fade(if (hover) Ct.ACCENT else Ct.ACCENT_DIM, on), corner)
         Btn.OK -> {
-            rect(x, y, x + bw, y + bh, fade(if (hover) 0xFF267543.toInt() else 0xFF1F5F36.toInt(), on), Corner.SMALL)
+            rect(x, y, x + bw, y + bh, fade(if (hover) 0xFF267543.toInt() else 0xFF1F5F36.toInt(), on), corner)
             fg = 0xFFD6FFE2.toInt()
         }
         Btn.GHOST, Btn.DANGER -> {
             val edge = if (hover) Ct.T_55 else 0xFF3A3A3A.toInt()
-            panel(x, y, x + bw, y + bh, 0xFF1A1A1A.toInt(), fade(edge, on), Corner.SMALL)
+            panel(x, y, x + bw, y + bh, 0xFF1A1A1A.toInt(), fade(edge, on), corner)
             fg = if (b.style == Btn.DANGER) 0xFFFF8A8A.toInt() else if (hover) Ct.T_EE else Ct.T_AA
         }
         Btn.DANGER_SOLID -> {
-            rect(x, y, x + bw, y + bh, fade(if (hover) 0xFFC53A3A.toInt() else 0xFFB03030.toInt(), on), Corner.SMALL)
+            rect(x, y, x + bw, y + bh, fade(if (hover) 0xFFC53A3A.toInt() else 0xFFB03030.toInt(), on), corner)
             fg = Ct.WHITE
         }
         Btn.ICON -> {
-            if (hover) rect(x, y, x + bw, y + bh, Ct.RULE, Corner.SMALL)
+            if (hover) rect(x, y, x + bw, y + bh, Ct.RULE, corner)
             fg = if (hover) Ct.T_EE else Ct.T_88
         }
-        else -> rect(x, y, x + bw, y + bh, fade(if (hover) 0xFF353535.toInt() else 0xE0242424.toInt(), on), Corner.SMALL)
+        else -> rect(x, y, x + bw, y + bh, fade(if (hover) 0xFF353535.toInt() else 0xE0242424.toInt(), on), corner)
     }
     fg = fade(fg, on)
     val size = if (b.small) S.SMALL else S.BODY
@@ -286,8 +286,10 @@ class BannerNode(
         }
         var bx = x + bw - 10
         for (b in buttons.asReversed()) {
-            bx -= b.width(c)
-            c.button(b, bx, y + (h - b.height()) / 2)
+            val bw1 = b.width(c)
+            bx -= bw1
+            val by = y + (h - b.height()) / 2
+            c.button(b, bx, by, corner = Corner.nested(Corner.MEDIUM, bx - x, by - y, x + bw - (bx + bw1), y + h - (by + b.height()), Corner.SMALL))
             bx -= 8
         }
     }

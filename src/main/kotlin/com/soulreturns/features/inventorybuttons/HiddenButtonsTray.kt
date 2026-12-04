@@ -185,7 +185,7 @@ class HiddenButtonsTray {
         SoulText.drawVCentered(g, rest, left + 10 + leadW, cy, SIZE_BODY, Theme.TEXT, MsdfFonts.menuRegular, forceCustom = true)
         val bx = left + w - 4 - moveW
         val button = intArrayOf(bx, y0 + 3, bx + moveW, y1 - 3)
-        rect(g, button[0], button[1], button[2], button[3], if (hit(button, mx, my)) Theme.ACCENT else Theme.ACCENT_DIM, SoulRenderPipelines.ROUND_SMALL)
+        SoulPanel.draw(g, button[0], button[1], button[2], button[3], SoulPanel.nested(SoulPanel.MEDIUM, 4f, SoulPanel.SMALL), if (hit(button, mx, my)) Theme.ACCENT else Theme.ACCENT_DIM)
         SoulText.drawCenteredOn(g, moveLabel, (button[0] + button[2]) / 2, cy, SIZE_BODY, Theme.TEXT, MsdfFonts.menuRegular, forceCustom = true)
         noticeRect = intArrayOf(left, y0, left + w, y1)
         moveRect = button
@@ -238,7 +238,7 @@ class HiddenButtonsTray {
         val cx1 = left + WIDTH - PAD + 2
         closeRect = intArrayOf(cx1 - 14, barCy - 7, cx1, barCy + 7)
         val closeHovered = hit(closeRect, mx, my)
-        if (closeHovered) rect(g, closeRect[0], closeRect[1], closeRect[2], closeRect[3], Theme.CONTROL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+        if (closeHovered) SoulPanel.draw(g, closeRect[0], closeRect[1], closeRect[2], closeRect[3], SoulPanel.nested(SoulPanel.MEDIUM, PAD.toFloat(), SoulPanel.SMALL), Theme.CONTROL_HOVER)
         SoulText.drawCenteredOn(g, "×", (closeRect[0] + closeRect[2]) / 2, barCy, SIZE_BODY, if (closeHovered) Theme.TEXT else MUTED, MsdfFonts.menuRegular, forceCustom = true, tight = true)
 
         // The buttons, nine per row, rows centered.

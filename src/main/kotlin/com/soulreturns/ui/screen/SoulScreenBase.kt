@@ -590,6 +590,21 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
         label: String,
         accent: Boolean = false,
         onClick: () -> Unit,
+    ): Unit = drawButton(g, mx, my, x0, y0, x1, y1, label, accent, SoulPanel.SMALL, onClick)
+
+    /** [drawButton] with its own corner [radius]: a button in a rounded parent's corner passes [SoulPanel.nested]. */
+    protected fun drawButton(
+        g: GuiGraphicsExtractor,
+        mx: Int,
+        my: Int,
+        x0: Int,
+        y0: Int,
+        x1: Int,
+        y1: Int,
+        label: String,
+        accent: Boolean,
+        radius: Float,
+        onClick: () -> Unit,
     ) {
         val hovered = mx in x0..x1 && my in y0..y1
         val bg =
@@ -598,7 +613,7 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
             } else {
                 if (hovered) Theme.CONTROL_HOVER else Theme.PANEL_HOVER
             }
-        roundRect(g, x0, y0, x1, y1, bg, SoulRenderPipelines.ROUND_SMALL)
+        panel(g, x0, y0, x1, y1, bg, 0, radius)
         SoulText.drawCenteredOn(g, label, (x0 + x1) / 2, (y0 + y1) / 2, fBody, Theme.TEXT, forceCustom = true, scissor = clip)
         region(x0, y0, x1, y1, onClick)
     }
@@ -684,10 +699,11 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
         background: Int = Theme.FIELD_BG,
         border: Int = Theme.FIELD_BORDER,
         trailing: Int = 0,
+        radius: Float = SoulPanel.SMALL,
         onFocus: () -> Unit = {},
     ) {
         val text = if (field.masked) "•".repeat(field.text.length) else field.text
-        panel(g, x0, y0, x1, y1, background, if (field.focused) Theme.ACCENT else border, SoulPanel.SMALL)
+        panel(g, x0, y0, x1, y1, background, if (field.focused) Theme.ACCENT else border, radius)
         val available = (x1 - x0 - inset - 6 - trailing).coerceAtLeast(1)
         field.visibleStart = field.visibleStart.coerceIn(0, field.cursor)
         while (field.visibleStart < field.cursor && textWidth(text.substring(field.visibleStart, field.cursor)) > available - 1) {
@@ -1000,10 +1016,11 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
             val iy1 = y + itemH
             val selected = i == dropdownSelected
             val hovered = mx in ax0..ax1 && my in iy0..iy1
-            if (selected) {
-                roundRect(g, ax0 + 1, iy0, ax1 - 1, iy1, Theme.ACCENT, SoulRenderPipelines.ROUND_SMALL)
-            } else if (hovered) {
-                roundRect(g, ax0 + 1, iy0, ax1 - 1, iy1, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+            if (selected || hovered) {
+                // The first and last rows sit in the list's corners; the rows between only touch its sides.
+                val atCorner = i == 0 || i == dropdownLabels.lastIndex
+                val radius = if (atCorner) SoulPanel.nested(SoulPanel.SMALL, 2f, SoulPanel.SMALL) else SoulPanel.SMALL
+                panel(g, ax0 + 1, iy0, ax1 - 1, iy1, if (selected) Theme.ACCENT else Theme.PANEL_HOVER, 0, radius)
             }
             drawTextV(g, label, ax0 + 6, iy0, iy1, if (selected) 0xFFFFFFFF.toInt() else Theme.TEXT, fBody)
             val pick = dropdownOnPick

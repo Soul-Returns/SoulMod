@@ -170,10 +170,15 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
         g.fill(x0 + 1, y0, x1 - 1, y0 + 1, Theme.SEPARATOR)
         val columns = footerColumns(x1 - x0, buttons.size)
         val cellWidth = ((x1 - x0 - 16 - (columns - 1) * 6) / columns).coerceAtLeast(1)
+        val rows = (buttons.size + columns - 1) / columns
+        // The outer buttons of the last row sit in the window's bottom corners: 8 px from the side, 7 from the bottom.
+        val cornerRadius = SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL)
         for ((index, button) in buttons.withIndex()) {
             val bx = x0 + 8 + (index % columns) * (cellWidth + 6)
             val by = y0 + 6 + (index / columns) * 27
-            drawButton(g, mx, my, bx, by, bx + cellWidth, by + 21, button.label, button.accent, button.action)
+            val column = index % columns
+            val atCorner = index / columns == rows - 1 && (column == 0 || column == columns - 1)
+            drawButton(g, mx, my, bx, by, bx + cellWidth, by + 21, button.label, button.accent, if (atCorner) cornerRadius else SoulPanel.SMALL, button.action)
         }
     }
 
@@ -182,7 +187,8 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
         val searchW = ((x1 - x0) * 0.3f).toInt().coerceIn(60, 170)
         val sx1 = x1 - 8
         val sx0 = sx1 - searchW
-        drawTextField(g, sx0, y0 + 7, sx1, y0 + TOP_H - 7, search, "Search…") { edit?.field?.focused = false }
+        // Top-right corner of the window: 8 px from the right edge, 7 from the top.
+        drawTextField(g, sx0, y0 + 7, sx1, y0 + TOP_H - 7, search, "Search…", radius = SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL)) { edit?.field?.focused = false }
 
         val label = if (enabled) "Enabled" else "Paused"
         val tx1 = sx0 - 12
@@ -335,7 +341,7 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
         icon(g, stack, x0 + 6, cy - 8, dim, faint = !bound)
         var rx = x1 - 6
         val chipMax = ((x1 - x0) * 0.5f).toInt()
-        rx -= drawChip(g, rx, cy, ref, key, dim, chipMax, alignRight = true) + 5
+        rx -= drawChip(g, rx, cy, ref, key, dim, chipMax, alignRight = true, lastRadius = SoulPanel.nested(SoulPanel.SMALL, 7f, SoulPanel.SMALL)) + 5
         if (bound) {
             if (toggle != null) {
                 drawMiniToggle(g, rx - TOGGLE_W, cy, on, tip = bindingToggleTooltip(on), action = toggle)
@@ -373,7 +379,7 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
             if (hover) tooltip = presetTooltip(preset, binding)
             roundRect(g, x, y, x + w, y + h, if (hover) TILE_HOVER else Theme.SECTION, SoulRenderPipelines.ROUND_SMALL)
             icon(g, preset.icon, x + 4, y + 4, !binding.enabled)
-            drawChip(g, x + 25, y + h / 2, ref, binding.key, !binding.enabled, w)
+            drawChip(g, x + 25, y + h / 2, ref, binding.key, !binding.enabled, w, lastRadius = SoulPanel.nested(SoulPanel.SMALL, 5f, SoulPanel.SMALL))
             x += w + 6
         }
         return y + h
@@ -396,7 +402,7 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
         icon(g, COMMAND_ICON, left + 6, cy - 8, dim)
 
         // Right to left: remove, edit/save, then the key column (toggle, chip, conflict badge).
-        glyphButton(g, right - 20, cy, if (index == null) "Discard" else "Remove", { g2, cx, c -> drawCross(g2, cx, cy, c) }) {
+        glyphButton(g, right - 20, cy, if (index == null) "Discard" else "Remove", { g2, cx, c -> drawCross(g2, cx, cy, c) }, SoulPanel.nested(SoulPanel.SMALL, 6f, SoulPanel.SMALL)) {
             if (index == null) cancelEdit() else remove(index)
         }
         if (e != null) {
@@ -486,6 +492,7 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
         dimmed: Boolean,
         maxW: Int,
         alignRight: Boolean = false,
+        lastRadius: Float = SoulPanel.SMALL,
     ): Int {
         val capturing = captureTarget == target
         var parts = chipParts(target, key)
@@ -504,13 +511,13 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
             }
             val w = partWidth(part)
             val textColor = if (capturing) {
-                panel(g, cx, top, cx + w, bottom, CAPTURE_BG, Theme.ACCENT, SoulPanel.SMALL)
+                panel(g, cx, top, cx + w, bottom, CAPTURE_BG, Theme.ACCENT, if (i == parts.lastIndex) lastRadius else SoulPanel.SMALL)
                 CAPTURE_TEXT
             } else if (unbound) {
                 dashedRect(g, cx, top, cx + w, bottom, if (hover) Theme.TEXT_DIM else Theme.TEXT_FAINT)
                 if (hover) Theme.TEXT_DIM else Theme.TEXT_FAINT
             } else {
-                panel(g, cx, top, cx + w, bottom, if (dimmed) CHIP_BG_DIM else CHIP_BG, if (hover) Theme.TEXT_DIM else CHIP_BORDER, SoulPanel.SMALL)
+                panel(g, cx, top, cx + w, bottom, if (dimmed) CHIP_BG_DIM else CHIP_BG, if (hover) Theme.TEXT_DIM else CHIP_BORDER, if (i == parts.lastIndex) lastRadius else SoulPanel.SMALL)
                 if (dimmed) Theme.TEXT_FAINT else CHIP_TEXT
             }
             drawTextV(g, part, cx + 5, top, bottom, textColor, fCaption)
@@ -588,11 +595,12 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
         cy: Int,
         tip: String,
         glyph: (GuiGraphicsExtractor, Int, Int) -> Unit,
+        radius: Float = SoulPanel.SMALL,
         action: () -> Unit,
     ) {
         val hover = hot(x, cy - 8, x + 16, cy + 8)
         if (hover) {
-            roundRect(g, x, cy - 8, x + 16, cy + 8, Theme.CONTROL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+            panel(g, x, cy - 8, x + 16, cy + 8, Theme.CONTROL_HOVER, 0, radius)
             tooltip = listOf(line(tip, ChatFormatting.GRAY))
         }
         glyph(g, x + 8, if (hover) Theme.TEXT else Theme.TEXT_DIM)

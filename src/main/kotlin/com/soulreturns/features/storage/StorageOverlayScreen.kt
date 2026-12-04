@@ -656,8 +656,8 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
                     first: Boolean = false, last: Boolean = false, size: Int = 12, action: () -> Unit) {
             val hovered = r.contains(mx.toDouble(), my.toDouble())
             if (accent || hovered) {
-                box(g, StorageOverlayLayout.Rect(r.x + if (first) 2 else 1, r.y + 2, r.width - (if (first) 2 else 1) - (if (last) 2 else 1), r.height - 4),
-                    if (accent) 0xFF3B82F6.toInt() else 0xFF353535.toInt(), true)
+                panel(g, r.x + if (first) 2 else 1, r.y + 2, r.right - if (last) 2 else 1, r.bottom - 2,
+                    if (accent) 0xFF3B82F6.toInt() else 0xFF353535.toInt(), 0, SoulPanel.nested(SoulPanel.SMALL, 2f, SoulPanel.SMALL))
             }
             if (!first) g.fill(r.x, r.y + 1, r.x + 1, r.bottom - 1, 0xFF444444.toInt())
             val shown = shorten(label, r.width - 8, size)

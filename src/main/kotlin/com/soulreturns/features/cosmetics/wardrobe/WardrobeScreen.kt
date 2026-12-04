@@ -345,7 +345,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
             if (on) slice(g, x0, y, x1, y + RAIL_ROW_H, 6f, x0, y, x0 + 3, y + RAIL_ROW_H, Theme.ACCENT)
             val ix = x0 + 8
             val iy = y + 6
-            panel(g, ix, iy, ix + 28, iy + 28, ICON_BG, 0, 5f)
+            panel(g, ix, iy, ix + 28, iy + 28, ICON_BG, 0, SoulPanel.nested(6f, 8f, 5f))
             val wornC = f.look[s].takeIf { f.worn[s] == it?.id } ?: f.worn[s]?.let { Cosmetics.store.cosmetic(it) }?.takeIf { f.show && !f.alpha }
             val iconC = wornC ?: WardrobeModel.entries(f.catalog, s, f.owned).firstOrNull() ?: f.catalog.firstOrNull { it.slot == s }
             if (iconC != null) sample(g, iconC, ix, iy, 28, 28, small = true, dim = wornC == null)
@@ -524,7 +524,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
             val bx1 = x1 - 6
             val by0 = y0 + 6
             val hovered = mx in bx1 - 20..bx1 && my in by0..by0 + 20
-            panel(g, bx1 - 20, by0, bx1, by0 + 20, if (hovered) 0xE0303030.toInt() else 0xB0161616.toInt(), 0, SoulPanel.SMALL)
+            panel(g, bx1 - 20, by0, bx1, by0 + 20, if (hovered) 0xE0303030.toInt() else 0xB0161616.toInt(), 0, SoulPanel.nested(6f, 6f, SoulPanel.SMALL))
             drawIcon(g, "refresh", bx1 - 16, by0 + 4, 12, if (hovered) Theme.TEXT else Theme.TEXT_DIM)
             region(bx1 - 20, by0, bx1, by0 + 20) { resetView() }
             if (hovered) tooltip(bx1 - 20, by0, bx1, by0 + 20, listOf("§fReset view", "§7Or double-click the preview"))
@@ -894,7 +894,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
 
         val tx = x0 + 8
         val ty = y + (CARD_H - TILE_H) / 2
-        panel(g, tx, ty, tx + TILE_W, ty + TILE_H, TILE, 0, 5f)
+        panel(g, tx, ty, tx + TILE_W, ty + TILE_H, TILE, 0, SoulPanel.nested(6f, 8f, 5f))
         sample(g, c, tx, ty, TILE_W, TILE_H, small = false, dim = !owned)
 
         // Action on the right.

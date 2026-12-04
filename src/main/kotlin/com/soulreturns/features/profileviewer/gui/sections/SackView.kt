@@ -465,29 +465,35 @@ internal class SackTilesNode(
         for ((i, g) in gems.withIndex()) {
             val gy = by + (i / cols) * GEM_H
             if (gy + GEM_H < c.viewTop || gy > c.viewBottom) continue
-            paintGem(c, t, g, ix + (i % cols) * (colW + COL_GAP), gy, colW)
+            val gx = ix + (i % cols) * (colW + COL_GAP)
+            paintGem(c, t, g, gx, gy, colW, entryCorner(x, y, w, h, gx, gy, colW, GEM_H))
         }
         val ly = by + lines(gems.size, cols) * GEM_H
         for ((i, r) in t.loose.withIndex()) {
             val ry = ly + (i / cols) * ROW_H
             if (ry + ROW_H < c.viewTop || ry > c.viewBottom) continue
-            paintRow(c, t, r, ix + (i % cols) * (colW + COL_GAP), ry, colW)
+            val rx = ix + (i % cols) * (colW + COL_GAP)
+            paintRow(c, t, r, rx, ry, colW, entryCorner(x, y, w, h, rx, ry, colW, ROW_H))
         }
     }
+
+    /** A drawer entry's corner: [Corner.SMALL] unless it sits in a corner of the drawer's rounded box and its 1 px edge. */
+    private fun entryCorner(x: Int, y: Int, w: Int, h: Int, ex: Int, ey: Int, ew: Int, eh: Int): Int =
+        Corner.nested(Corner.MEDIUM, ex - x + 1, ey - y + 1, x + w - (ex + ew) + 1, y + h - (ey + eh) + 1, Corner.SMALL)
 
     /**
      * One gemstone type: icon of its best shown tier, name, the Rough-equivalent total (amber at ≥95 % of the sack's
      * capacity; `1.9M` when the full number does not fit) and value on the first line; `Rough 160  Flawed 1  Fine 2`
      * under the name, each tier with its own row tooltip.
      */
-    private fun paintGem(c: KitCanvas, t: SackView.Tile, g: SackView.Gem, x: Int, y: Int, w: Int) {
+    private fun paintGem(c: KitCanvas, t: SackView.Tile, g: SackView.Gem, x: Int, y: Int, w: Int, corner: Int) {
         val zero = g.roughEq == 0L
         val f = pulse(c, t.key, g.tiers.map { it.row.id })
         if (f > 0f) {
-            ring(c, x, y, x + w, y + GEM_H, f, 1, DRAWER_BG, Corner.SMALL)
-            c.rect(x, y, x + w, y + GEM_H, alpha(S.ACCENT, 0.25f * f), Corner.SMALL)
+            ring(c, x, y, x + w, y + GEM_H, f, 1, DRAWER_BG, corner)
+            c.rect(x, y, x + w, y + GEM_H, alpha(S.ACCENT, 0.25f * f), corner)
         }
-        if (c.hovered(x, y, x + w, y + GEM_H)) c.rect(x, y, x + w, y + GEM_H, HOVER_BG, Corner.SMALL)
+        if (c.hovered(x, y, x + w, y + GEM_H)) c.rect(x, y, x + w, y + GEM_H, HOVER_BG, corner)
         ItemIcons.icon(g.tiers.last().row.id)?.let { c.item(it, x + 3, y + (ROW_H - MINI_ICON) / 2, MINI_ICON, count = false) }
         var rx = x + w - 3
         val value = if (g.value > 0) coins(g.value) else if (zero) "0" else "—"
@@ -530,14 +536,14 @@ internal class SackTilesNode(
         }
     }
 
-    private fun paintRow(c: KitCanvas, t: SackView.Tile, r: SackView.Row, x: Int, y: Int, w: Int) {
+    private fun paintRow(c: KitCanvas, t: SackView.Tile, r: SackView.Row, x: Int, y: Int, w: Int, corner: Int) {
         val zero = r.count == 0L
         val f = pulse(c, t.key, listOf(r.id))
         if (f > 0f) {
-            ring(c, x, y, x + w, y + ROW_H, f, 1, DRAWER_BG, Corner.SMALL)
-            c.rect(x, y, x + w, y + ROW_H, alpha(S.ACCENT, 0.25f * f), Corner.SMALL)
+            ring(c, x, y, x + w, y + ROW_H, f, 1, DRAWER_BG, corner)
+            c.rect(x, y, x + w, y + ROW_H, alpha(S.ACCENT, 0.25f * f), corner)
         }
-        if (c.hovered(x, y, x + w, y + ROW_H)) c.rect(x, y, x + w, y + ROW_H, HOVER_BG, Corner.SMALL)
+        if (c.hovered(x, y, x + w, y + ROW_H)) c.rect(x, y, x + w, y + ROW_H, HOVER_BG, corner)
         ItemIcons.icon(r.id)?.let { c.item(it, x + 3, y + (ROW_H - MINI_ICON) / 2, MINI_ICON, count = false) }
         var rx = x + w - 3
         val value = if (r.value > 0) coins(r.value) else if (zero) "0" else "—"

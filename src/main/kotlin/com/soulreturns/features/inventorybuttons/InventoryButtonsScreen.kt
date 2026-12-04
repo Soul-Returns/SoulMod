@@ -247,6 +247,9 @@ class InventoryButtonsScreen(
     private var bodyRect = intArrayOf(0, 0, 0, 0)
     private val panelSb = ScrollState()
     private var dry = false
+
+    // A small control 8 px inside a card, the footer or a tab (r6): concentric while close, never below half of it.
+    private val inCorner = SoulPanel.nested(SoulPanel.MEDIUM, 8f, SoulPanel.SMALL)
     private var mx = 0
     private var my = 0
     private var chipsOpen = false
@@ -568,7 +571,7 @@ class InventoryButtonsScreen(
                 val py0 = y0 + 4
                 val shown = px0 >= TABS_X && px0 + 14 <= stripX1
                 overPill = shown && over(px0, py0, px0 + 14, py0 + 10)
-                roundRect(g, px0, py0, px0 + 14, py0 + 10, if (overPill) Theme.CONTROL_HOVER else Theme.CONTROL, SoulRenderPipelines.ROUND_SMALL)
+                panel(g, px0, py0, px0 + 14, py0 + 10, if (overPill) Theme.CONTROL_HOVER else Theme.CONTROL, 0, inCorner)
                 for (d in 0..2) roundRect(g, px0 + 2 + d * 4, py0 + 4, px0 + 4 + d * 4, py0 + 6, if (overPill) Theme.TEXT else 0xFF999999.toInt(), SoulRenderPipelines.ROUND_PILL)
                 if (shown) {
                     region(ox + px0 - 1, oy + py0 - 1, ox + px0 + 15, oy + py0 + 11) {
@@ -842,7 +845,7 @@ class InventoryButtonsScreen(
         val delX = r - 22
         val dupX = delX - 8 - 22
         if (!dry) {
-            panel(g, l, y, l + 26, y + 26, Theme.ICON_BOX, Theme.FIELD_BORDER, SoulPanel.SMALL)
+            panel(g, l, y, l + 26, y + 26, Theme.ICON_BOX, Theme.FIELD_BORDER, inCorner)
             g.fakeItem(InventoryButtonIcons.stack(button), l + 5, y + 5)
             val title = if (button.label.isNotBlank()) button.label else if (command.isNotEmpty()) "/$command" else "New button"
             val where = if (off) "Off: on a screen-edge spot" else if (hidden) "Hidden at GUI scale ${guiScale()}" else InventoryButtonSpots.describe(button.spot)
@@ -850,7 +853,7 @@ class InventoryButtonsScreen(
             drawTextV(g, ellipsize(title, dupX - 8 - tx, F12, MsdfFonts.menuSemibold), tx, y, y + 15, Theme.TEXT, F12, MsdfFonts.menuSemibold)
             drawTextV(g, ellipsize(where, dupX - 8 - tx, fCaption), tx, y + 15, y + 27, if (hidden || off) WARN else Theme.TEXT_DIM, fCaption)
             iconButton(g, dupX, y + 2, "copy", false, listOf("Duplicate", "§7Next free spot along its row or side")) { duplicate() }
-            iconButton(g, delX, y + 2, "trash", true, listOf("Delete", "§7Del, or drag it onto the trash")) { delete() }
+            iconButton(g, delX, y + 2, "trash", true, listOf("Delete", "§7Del, or drag it onto the trash"), SoulPanel.nested(SoulPanel.MEDIUM, 10f, SoulPanel.SMALL)) { delete() }
         }
         y += 27
         if (hidden) y = note(g, l, r, y + 8, "Its spot does not fit at this GUI scale or sits under the equipment display.", "Place…") { tray.show() }
@@ -1041,9 +1044,9 @@ class InventoryButtonsScreen(
         }
         y += 30
         val bw = (r - l - 8) / 3
-        button(g, l, y, l + bw, y + 22, "Rename…", OUTLINE, Theme.SECTION, F105) { renameProfile(tab) }
+        button(g, l, y, l + bw, y + 22, "Rename…", OUTLINE, Theme.SECTION, F105, radius = inCorner) { renameProfile(tab) }
         button(g, l + bw + 4, y, l + 2 * bw + 4, y + 22, "Duplicate", OUTLINE, Theme.SECTION, F105) { duplicateProfile(tab) }
-        button(g, l + 2 * bw + 8, y, r, y + 22, "Delete…", OUTLINE, Theme.SECTION, F105, danger = true) { deleteProfile(tab) }
+        button(g, l + 2 * bw + 8, y, r, y + 22, "Delete…", OUTLINE, Theme.SECTION, F105, danger = true, radius = inCorner) { deleteProfile(tab) }
         return y + 22 + 8
     }
 
@@ -1079,10 +1082,10 @@ class InventoryButtonsScreen(
         val room = x1 - x0 - 16 - doneW - revertW - 12
         // A narrow sidebar keeps the add button as its icon alone.
         val addW = if (addFull <= room) addFull else 26
-        button(g, x0 + 8, by0, x0 + 8 + addW, by1, if (addW == addFull) "Add button" else "", OUTLINE, Theme.TOP_NAV, fBody, icon = "plus", viewport = null) { add() }
+        button(g, x0 + 8, by0, x0 + 8 + addW, by1, if (addW == addFull) "Add button" else "", OUTLINE, Theme.TOP_NAV, fBody, icon = "plus", viewport = null, radius = inCorner) { add() }
         if (addW != addFull && within(intArrayOf(x0 + 8, by0, x0 + 8 + addW, by1), mx, my)) tooltip(x0 + 8, by0, x0 + 8 + addW, by1, "Add button")
         val doneX = x1 - 8 - doneW
-        button(g, doneX, by0, x1 - 8, by1, "Done", ACCENT, Theme.TOP_NAV, fBody, viewport = null) { onClose() }
+        button(g, doneX, by0, x1 - 8, by1, "Done", ACCENT, Theme.TOP_NAV, fBody, viewport = null, radius = inCorner) { onClose() }
         val revertX = doneX - 6 - revertW
         val changed = frame != original
         button(g, revertX, by0, doneX - 6, by1, "Revert", OUTLINE, Theme.TOP_NAV, fBody, enabled = changed, viewport = null) { revert() }
@@ -1114,20 +1117,21 @@ class InventoryButtonsScreen(
         enabled: Boolean = true,
         danger: Boolean = false,
         viewport: IntArray? = bodyRect,
+        radius: Float = SoulPanel.SMALL,
         onClick: () -> Unit,
     ) {
         if (dry) return
         val hover = enabled && (viewport == null || within(viewport, mx, my)) && mx in x0..x1 && my in y0..y1
         val text: Int
         if (variant == ACCENT) {
-            roundRect(g, x0, y0, x1, y1, if (hover) Theme.ACCENT else Theme.ACCENT_DIM, SoulRenderPipelines.ROUND_SMALL)
+            panel(g, x0, y0, x1, y1, if (hover) Theme.ACCENT else Theme.ACCENT_DIM, 0, radius)
             text = if (enabled) Theme.TEXT else 0x66FFFFFF
         } else if (variant == OUTLINE) {
             val edge = if (!enabled) OUTLINE_OFF else if (hover && danger) DANGER_EDGE else if (hover) OUTLINE_HOVER else Theme.OUTLINE
-            panel(g, x0, y0, x1, y1, under, edge, SoulPanel.SMALL)
+            panel(g, x0, y0, x1, y1, under, edge, radius)
             text = if (!enabled) Theme.TEXT_FAINT else if (hover && danger) DANGER_TEXT else if (hover) Theme.TEXT else Theme.CHIP_TEXT
         } else {
-            roundRect(g, x0, y0, x1, y1, if (hover) Theme.CONTROL_HOVER else Theme.FIELD_BG, SoulRenderPipelines.ROUND_SMALL)
+            panel(g, x0, y0, x1, y1, if (hover) Theme.CONTROL_HOVER else Theme.FIELD_BG, 0, radius)
             text = if (enabled) Theme.TEXT else Theme.TEXT_FAINT
         }
         val labelW = if (label.isEmpty()) 0 else textWidth(label, size)
@@ -1145,9 +1149,9 @@ class InventoryButtonsScreen(
     }
 
     /** 22 px square outline button with a 12 px icon and a tooltip (Duplicate / Delete). */
-    private fun iconButton(g: GuiGraphicsExtractor, x: Int, y: Int, icon: String, danger: Boolean, tip: List<String>, onClick: () -> Unit) {
+    private fun iconButton(g: GuiGraphicsExtractor, x: Int, y: Int, icon: String, danger: Boolean, tip: List<String>, radius: Float = SoulPanel.SMALL, onClick: () -> Unit) {
         val hover = inBody(x, y, x + 22, y + 22)
-        panel(g, x, y, x + 22, y + 22, Theme.SECTION, if (hover && danger) DANGER_EDGE else if (hover) OUTLINE_HOVER else Theme.OUTLINE, SoulPanel.SMALL)
+        panel(g, x, y, x + 22, y + 22, Theme.SECTION, if (hover && danger) DANGER_EDGE else if (hover) OUTLINE_HOVER else Theme.OUTLINE, radius)
         drawIcon(g, icon, x + 5, y + 5, 12, if (hover && danger) DANGER_TEXT else if (hover) Theme.TEXT else Theme.TEXT_DIM)
         clippedRegion(x, y, x + 22, y + 22, bodyRect, onClick)
         if (hover) tooltip(x, y, x + 22, y + 22, tip)
@@ -1222,7 +1226,7 @@ class InventoryButtonsScreen(
                 y += 12
             }
             val cy = top + h / 2
-            button(g, r - 5 - bw, cy - 9, r - 5, cy + 9, label, PLAIN, NOTE_BG, fCaption) { action() }
+            button(g, r - 5 - bw, cy - 9, r - 5, cy + 9, label, PLAIN, NOTE_BG, fCaption, radius = SoulPanel.nested(SoulPanel.SMALL, maxOf(5, (h - 18) / 2).toFloat(), SoulPanel.SMALL)) { action() }
         }
         return top + h
     }

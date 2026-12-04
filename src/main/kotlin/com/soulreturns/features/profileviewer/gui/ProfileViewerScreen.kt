@@ -816,7 +816,9 @@ class ProfileViewerScreen private constructor(
             val bw = tw(button, KitStyle.BODY, false) + 18
             val bx = right - bw
             val hover = hit(bx, y0 + 5, right, y1 - 5)
-            rect(bx, y0 + 5, right, y1 - 5, if (hover) Theme.CONTROL_HOVER else Theme.PANEL_HOVER, Corner.SMALL)
+            // The button sits 10 px from the banner's right edge and 5 from its top and bottom.
+            val corner = Corner.nested(Corner.MEDIUM, bx - x0, 5, x1 - right, 5, Corner.SMALL)
+            rect(bx, y0 + 5, right, y1 - 5, if (hover) Theme.CONTROL_HOVER else Theme.PANEL_HOVER, corner)
             txt(button, bx + 9, y0 + 5, y1 - 5, Theme.TEXT, KitStyle.BODY)
             region(bx, y0 + 5, right, y1 - 5) { refresh() }
             right = bx - 8
@@ -838,9 +840,9 @@ class ProfileViewerScreen private constructor(
             val tx = x0 + tracks[i]
             val tw = tracks[i + 1] - KitStyle.GAP - tracks[i]
             rect(tx, y, tx + tw, y + 58, KitStyle.CARD_BG, Corner.MEDIUM)
-            skeleton(tx + 11, y + 10, tx + 11 + tw * 6 / 10, y + 18)
-            skeleton(tx + 11, y + 25, tx + 11 + tw * 4 / 10, y + 37)
-            skeleton(tx + 11, y + 44, tx + tw - 11, y + 52)
+            skeletonIn(tx, y, tx + tw, y + 58, tx + 11, y + 10, tx + 11 + tw * 6 / 10, y + 18)
+            skeletonIn(tx, y, tx + tw, y + 58, tx + 11, y + 25, tx + 11 + tw * 4 / 10, y + 37)
+            skeletonIn(tx, y, tx + tw, y + 58, tx + 11, y + 44, tx + tw - 11, y + 52)
         }
         y += 66
         val gc = com.soulreturns.features.profileviewer.gui.kit.KitLayout.autoFillColumns(w, 300, KitStyle.GAP)
@@ -988,6 +990,10 @@ class ProfileViewerScreen private constructor(
         canvas.panel(x - 1, y - 1, x + w + 1, y + h + 1, Theme.PALETTE, Theme.FIELD_BORDER, Corner.MEDIUM)
     }
 
+    /** The corner of a row ([rx0], [ry])-([rx1], [ry] + [rowH]) in the popover [popBox] drew at ([x], [y0]) of size [w] x [h]. */
+    private fun popRowCorner(x: Int, y0: Int, w: Int, h: Int, rx0: Int, ry: Int, rx1: Int, rowH: Int): Int =
+        Corner.nested(Corner.MEDIUM, rx0 - x + 1, ry - y0 + 1, x + w - rx1 + 1, y0 + h - (ry + rowH) + 1, Corner.SMALL)
+
     private fun popGroupLabel(label: String, x: Int, y: Int) {
         val u = label.uppercase()
         tracked(frame!!, u, x + 6 + trackedW(u, KitStyle.LABEL, KitStyle.CHIP_TRACKING) / 2, y + 12, Theme.TEXT_FAINT, KitStyle.LABEL, KitStyle.CHIP_TRACKING)
@@ -1028,7 +1034,7 @@ class ProfileViewerScreen private constructor(
             val rx0 = x + POP_PAD
             val rx1 = x + w - POP_PAD
             val hover = hit(rx0, y, rx1, y + SEARCH_ROW_H)
-            if (hover || i == searchHl) rect(rx0, y, rx1, y + SEARCH_ROW_H, Theme.PALETTE_SELECTED, Corner.SMALL)
+            if (hover || i == searchHl) rect(rx0, y, rx1, y + SEARCH_ROW_H, Theme.PALETTE_SELECTED, popRowCorner(x, y0, w, h, rx0, y, rx1, SEARCH_ROW_H))
             if (r.uuid != null) face(g, r.uuid, rx0 + 6, y + 6, 16) else drawIcon(g, "pv_user", rx0 + 6, y + 6, 16, Theme.TEXT_DIM)
             txt(r.name, rx0 + 6 + 16 + 7, y, y + SEARCH_ROW_H, Theme.TEXT, KitStyle.BODY)
             var nx = rx0 + 6 + 16 + 7 + tw(r.name, KitStyle.BODY, false)
@@ -1071,11 +1077,12 @@ class ProfileViewerScreen private constructor(
             val rx1 = x + w - POP_PAD
             val on = p.profileId == ctx.profile.profileId
             val hover = hit(rx0, y, rx1, y + PROFILE_ROW_H)
+            val corner = popRowCorner(x, y0, w, h, rx0, y, rx1, PROFILE_ROW_H)
             if (on) {
-                rect(rx0, y, rx1, y + PROFILE_ROW_H, Theme.CARD_SELECTED, Corner.SMALL)
-                slice(g, rx0, y, rx1, y + PROFILE_ROW_H, SoulPanel.SMALL, rx0, y, rx0 + 2, y + PROFILE_ROW_H, Theme.ACCENT)
+                rect(rx0, y, rx1, y + PROFILE_ROW_H, Theme.CARD_SELECTED, corner)
+                slice(g, rx0, y, rx1, y + PROFILE_ROW_H, radius(corner), rx0, y, rx0 + 2, y + PROFILE_ROW_H, Theme.ACCENT)
             } else if (hover) {
-                rect(rx0, y, rx1, y + PROFILE_ROW_H, Theme.PALETTE_SELECTED, Corner.SMALL)
+                rect(rx0, y, rx1, y + PROFILE_ROW_H, Theme.PALETTE_SELECTED, corner)
             }
             var nx = rx0 + 8
             txt(p.cuteName, nx, y + 6, y + 24, Theme.TEXT, KitStyle.BODY, true)
@@ -1158,12 +1165,16 @@ class ProfileViewerScreen private constructor(
         region(x, y, x + size, y + size, onClick)
     }
 
-    private fun skeleton(x0: Int, y0: Int, x1: Int, y1: Int) {
+    private fun skeleton(x0: Int, y0: Int, x1: Int, y1: Int, corner: Int = Corner.SMALL) {
         val t = (now % 2200) / 1100f
         val k = if (t > 1f) 2f - t else t
         val shade = 0x26 + (k * 10).toInt()
-        rect(x0, y0, x1, y1, (0xFF shl 24) or (shade shl 16) or (shade shl 8) or shade, Corner.SMALL)
+        rect(x0, y0, x1, y1, (0xFF shl 24) or (shade shl 16) or (shade shl 8) or shade, corner)
     }
+
+    /** A [skeleton] bar inside the [Corner.MEDIUM] card ([px0], [py0])-([px1], [py1]): its corner follows the card's. */
+    private fun skeletonIn(px0: Int, py0: Int, px1: Int, py1: Int, x0: Int, y0: Int, x1: Int, y1: Int) =
+        skeleton(x0, y0, x1, y1, Corner.nested(Corner.MEDIUM, x0 - px0, y0 - py0, px1 - x1, py1 - y1, Corner.SMALL))
 
     // ------------------------------------------------------------------ input
 

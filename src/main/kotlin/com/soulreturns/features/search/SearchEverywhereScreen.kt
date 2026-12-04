@@ -156,13 +156,14 @@ class SearchEverywhereScreen(private val parent: Screen? = null) : SoulScreenBas
         val widths = tabs.map { textWidth(it.second, em(13)) + 32 }
         val x = right - (8 + widths.sum() + 2)
         panel(g, x, y, right, y + 36, SCOPE_BG, EDGE)
+        val segment = SoulPanel.nested(SoulPanel.MEDIUM, 4f, SoulPanel.SMALL)
         var bx = x + 4
         for ((i, tab) in tabs.withIndex()) {
             val on = mode == tab.first
             val hover = mx in bx until bx + widths[i] && my in y + 4 until y + 32
             if (on) {
-                panel(g, bx, y + 4, bx + widths[i], y + 32, 0xFF202D40.toInt(), 0xFF385A87.toInt(), SoulPanel.SMALL)
-            } else if (hover) roundRect(g, bx, y + 4, bx + widths[i], y + 32, 0xFF252525.toInt(), SoulRenderPipelines.ROUND_SMALL)
+                panel(g, bx, y + 4, bx + widths[i], y + 32, 0xFF202D40.toInt(), 0xFF385A87.toInt(), segment)
+            } else if (hover) panel(g, bx, y + 4, bx + widths[i], y + 32, 0xFF252525.toInt(), 0, segment)
             drawTextV(g, tab.second, bx + 16, y + 4, y + 32, if (on || hover) WHITE else 0xFF999999.toInt(), em(13))
             region(bx, y + 4, bx + widths[i], y + 32) { switchMode(tab.first) }
             bx += widths[i] + 2

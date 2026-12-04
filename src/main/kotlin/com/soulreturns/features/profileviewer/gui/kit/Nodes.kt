@@ -882,7 +882,12 @@ class SegNode(val key: String, val value: String, val options: List<Pair<String,
             val bw = btnW(c, label)
             val on = v == value
             val hover = c.hovered(bx, y + S.SEG_PAD, bx + bw, y + S.SEG_H - S.SEG_PAD)
-            if (on) c.rect(bx, y + S.SEG_PAD, bx + bw, y + S.SEG_H - S.SEG_PAD, S.ACCENT, Corner.SMALL)
+            if (on) {
+                // The frame's 1 px edge plus S.SEG_PAD: only the end buttons sit in its corners.
+                val gap = S.SEG_PAD + 1
+                val corner = Corner.nested(Corner.MEDIUM, bx - x + 1, gap, x + sw - (bx + bw) + 1, gap, Corner.SMALL)
+                c.rect(bx, y + S.SEG_PAD, bx + bw, y + S.SEG_H - S.SEG_PAD, S.ACCENT, corner)
+            }
             c.text(label, bx + S.SEG_BTN_PAD_X, y, y + S.SEG_H, if (on) 0xFFFFFFFF.toInt() else if (hover) S.TEXT else S.TEXT_DIM, S.CAPTION)
             if (!on) c.onClick(bx, y, bx + bw, y + S.SEG_H) { c.state.set(key, v) }
             bx += bw + 1

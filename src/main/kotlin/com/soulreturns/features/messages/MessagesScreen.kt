@@ -657,7 +657,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         val bx1 = px1 - 8
         val bx0 = bx1 - bw
         val hover = mx in bx0..bx1 && my in fy0 + 2..fy1 - 2
-        panel(g, bx0, fy0 + 2, bx1, fy1 - 2, if (n == 0) 0x663B82F6 else if (hover) 0xFF5B9BFF.toInt() else PICK_ON, 0, 6f)
+        panel(g, bx0, fy0 + 2, bx1, fy1 - 2, if (n == 0) 0x663B82F6 else if (hover) 0xFF5B9BFF.toInt() else PICK_ON, 0, SoulPanel.nested(8f, 10f, 6f))
         drawTextCentered(g, label, (bx0 + bx1) / 2, (fy0 + fy1) / 2 - 5, if (n == 0) 0x99FFFFFF.toInt() else TEXT, 11f)
         if (n > 0) {
             region(bx0, fy0 + 2, bx1, fy1 - 2) {

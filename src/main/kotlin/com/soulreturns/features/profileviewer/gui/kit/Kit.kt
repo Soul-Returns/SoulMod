@@ -1,7 +1,11 @@
 package com.soulreturns.features.profileviewer.gui.kit
 
 import com.soulreturns.config.gui.render.Kerning
+import com.soulreturns.config.gui.render.SoulPanel
 import net.minecraft.world.item.ItemStack
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * The Profile Viewer's card toolkit, in one sentence: a section **builds** a small tree of [Node]s
@@ -29,13 +33,53 @@ interface KitMeasure {
     fun trackedWidth(text: String, size: Float, tracking: Float, bold: Boolean = true): Int
 }
 
-/** Corner shapes for [KitCanvas.rect] (named, so no render pipeline leaks into section code). */
+/**
+ * Corner shapes for [KitCanvas.rect] (named, so no render pipeline leaks into section code). A shape drawn with a gap
+ * inside a rounded parent takes [nested]'s code instead of a named one, so its radius follows [SoulPanel.nested].
+ */
 object Corner {
     const val SQUARE = 0
     const val SMALL = 1
     const val MEDIUM = 2
     const val LARGE = 3
     const val PILL = 4
+
+    /** A [nested] radius that is none of the named shapes: `CUSTOM + radius * 4`. */
+    private const val CUSTOM = 16
+
+    /** The corner radius of [corner] in px (a [SoulPanel] radius; [SoulPanel.PILL] for a pill). */
+    fun radius(corner: Int): Float = when {
+        corner == SMALL -> SoulPanel.SMALL
+        corner == MEDIUM -> SoulPanel.MEDIUM
+        corner == LARGE -> SoulPanel.LARGE
+        corner == PILL -> SoulPanel.PILL
+        corner >= CUSTOM -> (corner - CUSTOM) / 4f
+        else -> 0f
+    }
+
+    /**
+     * The shape of a child [own] (a rounded shape drawn with a gap) whose edges lie [left], [top], [right] and [bottom] px
+     * inside a [parent]-rounded box (counting the parent's border). Only the corner the child sits in pairs with the
+     * parent's: the nearer side of each axis gives that corner's two gaps, the larger one is [SoulPanel.nested]'s
+     * distance, and a child whose gaps differ by more than a factor of 2 (or lies in the middle of a side) keeps [own].
+     * Square and pill children keep their shape.
+     */
+    fun nested(parent: Int, left: Int, top: Int, right: Int, bottom: Int, own: Int = parent): Int {
+        if (own == SQUARE || own == PILL) return own
+        val gapX = min(left, right)
+        val gapY = min(top, bottom)
+        if (max(gapX, gapY) > 2 * min(gapX, gapY)) return own
+        val r = SoulPanel.nested(radius(parent), max(gapX, gapY).toFloat(), radius(own))
+        val q = (r * 4f).roundToInt()
+        return when {
+            r < 0f -> PILL
+            q == 0 -> SQUARE
+            q == (SoulPanel.SMALL * 4f).roundToInt() -> SMALL
+            q == (SoulPanel.MEDIUM * 4f).roundToInt() -> MEDIUM
+            q == (SoulPanel.LARGE * 4f).roundToInt() -> LARGE
+            else -> CUSTOM + q
+        }
+    }
 }
 
 /** States of [KitCanvas.playerModel]. */

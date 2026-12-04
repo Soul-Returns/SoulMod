@@ -222,8 +222,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
         g.pose().scale(k, k)
         // Hover from the last frame's hit boxes (same layout every frame).
         hover = lastHits.lastOrNull { lmx >= it.x0 && lmx < it.x1 && lmy >= it.y0 && lmy < it.y1 }?.key
-        rr(-1, -1, pw.toInt() + 1, ph.toInt() + 1, PANEL_EDGE, SoulRenderPipelines.ROUND_MEDIUM)
-        rr(0, 0, pw.toInt(), ph.toInt(), PANEL_BG, SoulRenderPipelines.ROUND_MEDIUM)
+        panel(g, -1, -1, pw.toInt() + 1, ph.toInt() + 1, SoulPanel.over(PANEL_BG, PANEL_EDGE), PANEL_EDGE, SoulPanel.outer(SoulPanel.MEDIUM, 1f))
         if (menu.state == ExpFlow.State.PENDING) {
             header(PAD, CONTENT_W, menu.title, null, 'f') { }
             later { text("Loading…", PAD, PAD + HEADER_H + GAP, PAD + HEADER_H + GAP + 20, F_BODY, DIM) }
@@ -341,13 +340,11 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
         return if (a > 0f) a else 0f
     }
 
-    private fun flashBox(slot: Int, x0: Int, y0: Int, x1: Int, y1: Int, now: Long) {
+    /** The blocked-click flash over a box with corner [radius] (a cell's by default). */
+    private fun flashBox(slot: Int, x0: Int, y0: Int, x1: Int, y1: Int, now: Long, radius: Float = SoulPanel.SMALL) {
         val a = flashOf(slot, now)
         if (a <= 0f) return
-        later {
-            rr(x0, y0, x1, y1, alpha(BLOCK, 0.19f * a))
-            ring(x0, y0, x1, y1, 1, alpha(BLOCK, 0.8f * a))
-        }
+        later { panel(g!!, x0, y0, x1, y1, alpha(BLOCK, 0.19f * a), alpha(BLOCK, 0.8f * a), radius) }
     }
 
     private fun chip(x: Int, y: Int, s: String, color: Int, size: Float = F_SMALL, h: Int = 15): Int {
@@ -419,7 +416,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
         button(PAD + w - 64, y - 3, 64, FOOT_H + 6, "Close · Esc", "esc", "plain") { onClose() }
     }
 
-    private fun button(x: Int, y: Int, w: Int, h: Int, label: String, key: String, kind: String, labelColor: Int? = null, action: (Int) -> Unit) {
+    private fun button(x: Int, y: Int, w: Int, h: Int, label: String, key: String, kind: String, labelColor: Int? = null, radius: Float = SoulPanel.SMALL, action: (Int) -> Unit) {
         val hv = hover == key
         val pressed = press?.let { it.first == key && System.currentTimeMillis() - it.second < PRESS_MS } == true
         val bg = when (kind) {
@@ -435,9 +432,9 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
             "muted" -> DIM
             else -> if (key == "esc") 0xFFBBBBBB.toInt() else TEXT
         }
-        rr(x, y, x + w, y + h, bg)
-        if (kind == "danger") later { ring(x, y, x + w, y + h, 1, 0x8CEF4444.toInt()) }
-        if (pressed) rr(x, y, x + w, y + h, 0x30FFFFFF)
+        panel(g!!, x, y, x + w, y + h, bg, 0, radius)
+        if (kind == "danger") later { ring(x, y, x + w, y + h, 1, 0x8CEF4444.toInt(), radius) }
+        if (pressed) panel(g!!, x, y, x + w, y + h, 0x30FFFFFF, 0, radius)
         later { textC(label, x + w / 2, y + h / 2, if (key == "esc") F_SMALL else F_BODY, fg) }
         hit(key, x, y, x + w, y + h, action)
     }
@@ -653,7 +650,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
                 val stack = Experiments.seen[slot]?.takeIf { it.count == num } ?: Experiments.stacks.getOrNull(slot)
                 item(stack, x + 5, y + 4, 26)
                 later {
-                    if (a < 1f) rr(x + 4, y + 3, x + 32, y + 31, alpha(CELL, 1f - a))
+                    if (a < 1f) panel(g!!, x + 4, y + 3, x + 32, y + 31, alpha(CELL, 1f - a), 0, SoulPanel.nested(SoulPanel.SMALL, 4f))
                     val numColor = alpha(if (state == "next") TURN else 0xFFFFFFFF.toInt(), a)
                     textR(num.toString(), x1 - 5, y1 - 20, y1 - 4, F_BODY + 3, numColor)
                     if (state == "done") drawIcon(g!!, "check", x1 - 13, y + 2, 10, OK_GREEN)
@@ -861,6 +858,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
         val cw = intArrayOf(178, 192, 178)
         val cg = 12
         val ch = 176
+        val btnR = SoulPanel.nested(SoulPanel.MEDIUM, 11f, SoulPanel.SMALL)
         val yH = PAD
         val yC = yH + HEADER_H + GAP
         val yR = yC + ch + GAP
@@ -896,7 +894,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
                     lines(cx + 10, yC + 84, listOf("Find pairs of items on the grid", "to unlock them. Enchanting Exp", "and enchanted books every day."))
                 }
                 val ok = sp.status == "Click to play!"
-                button(x + 10, by, cwid - 20, 24, if (ok) "Play" else sp.status.removeSuffix("!"), "menu:$slot", if (ok) "go" else "muted", action = menuButton(slot, "menu:$slot"))
+                button(x + 10, by, cwid - 20, 24, if (ok) "Play" else sp.status.removeSuffix("!"), "menu:$slot", if (ok) "go" else "muted", radius = btnR, action = menuButton(slot, "menu:$slot"))
             } else {
                 val a = if (game == "chrono") t.chrono else t.ultra
                 chip(x + 10, yC + 48, if (a.done) "Completed · +${a.bonus} clicks" else "Pending", if (a.done) TURN else DIM)
@@ -904,10 +902,10 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
                     lines(cx + 10, yC + 70, if (game == "chrono") listOf("Repeat the musical pattern to", "form the longest chain of notes.", "Extra Enchanting Exp and", "Superpairs clicks.") else listOf("Numbers appear, then all", "disappear: click them in order", "from memory. Extra Exp and", "Superpairs clicks."))
                 }
                 if (a.status == "Click to play!") {
-                    button(x + 10, by, cwid - 20, 24, "Play", "menu:$slot", "go", action = menuButton(slot, "menu:$slot"))
+                    button(x + 10, by, cwid - 20, 24, "Play", "menu:$slot", "go", radius = btnR, action = menuButton(slot, "menu:$slot"))
                 } else {
-                    button(x + 10, by, cwid - 20 - (if (a.practice) 76 else 0), 24, a.status.removeSuffix("!").ifEmpty { "Play" }, "menu:$slot", "muted", action = menuButton(slot, "menu:$slot"))
-                    if (a.practice) button(x + cwid - 82, by, 72, 24, "Practice", "menu:${slot}r", "plain", action = menuButton(slot, "menu:${slot}r", Experiments.PRACTICE_CLICK))
+                    button(x + 10, by, cwid - 20 - (if (a.practice) 76 else 0), 24, a.status.removeSuffix("!").ifEmpty { "Play" }, "menu:$slot", "muted", radius = btnR, action = menuButton(slot, "menu:$slot"))
+                    if (a.practice) button(x + cwid - 82, by, 72, 24, "Practice", "menu:${slot}r", "plain", radius = btnR, action = menuButton(slot, "menu:${slot}r", Experiments.PRACTICE_CLICK))
                 }
             }
             x += cwid + cg
@@ -941,7 +939,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
                 text("${rng.pct}% · ${rng.amount}", px, yA, yA + 30, F_SMALL, 0xFFCCCCCC.toInt())
             }
         }
-        t.bottles?.let { b -> button(PAD + 310, yA, 150, 30, "Experience Bottles", "menu:$b", "plain", mc('3'), menuButton(b, "menu:$b")) }
+        t.bottles?.let { b -> button(PAD + 310, yA, 150, 30, "Experience Bottles", "menu:$b", "plain", mc('3'), action = menuButton(b, "menu:$b")) }
     }
 
     private fun lines(x: Int, y: Int, lines: List<String>, color: Int = 0xFFAAAAAA.toInt(), size: Float = F_SMALL) {
@@ -981,8 +979,10 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
                 textR(req + cost, PAD + w - 12, y + 9, y + 21, F_SMALL, alpha(0xFFAAAAAA.toInt(), dim))
                 if (t.playable) textR("Play ›", PAD + w - 12, y + 27, y + 39, F_SMALL, TURN) else textR(t.status, PAD + w - 12, y + 27, y + 39, F_SMALL, alpha(mc('c'), dim))
             }
-            if (!t.playable) later { rr(PAD, y, PAD + w, y + rowH, 0x55101010, SoulRenderPipelines.ROUND_MEDIUM) }
-            flashBox(t.slot, PAD, y, PAD + w, y + rowH, now)
+            // Inside the card's 1 px edge: its inner shape.
+            val inner = SoulPanel.inner(SoulPanel.MEDIUM, 1f)
+            if (!t.playable) later { panel(g!!, PAD, y, PAD + w, y + rowH, 0x55101010, 0, inner) }
+            flashBox(t.slot, PAD, y, PAD + w, y + rowH, now, inner)
             hit(key, PAD, y, PAD + w, y + rowH, menuButton(t.slot, key))
         }
         v.back?.let { button(PAD, yN, 110, 26, "‹ Go Back", "menu:$it", "plain", action = menuButton(it, "menu:$it")) }

@@ -537,10 +537,11 @@ abstract class SoundScreenBase(title: Component) : SoulScreenBase(title) {
         x1: Int,
         y1: Int,
         label: String,
+        radius: Float = SoulPanel.SMALL,
         onClick: () -> Unit,
     ) {
         val hovered = mx in x0..x1 && my in y0..y1
-        if (hovered) roundRect(g, x0, y0, x1, y1, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+        if (hovered) panel(g, x0, y0, x1, y1, Theme.PANEL_HOVER, 0, radius)
         drawTextV(g, label, x0 + (x1 - x0 - textWidth(label, fBody)) / 2, y0, y1, if (hovered) Theme.TEXT else Theme.TEXT_DIM, fBody)
         region(x0, y0, x1, y1, onClick)
     }

@@ -1,6 +1,7 @@
 package com.soulreturns.sound.gui
 
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.sound.SoundLibrary
 import com.soulreturns.sound.SoundRef
@@ -161,7 +162,8 @@ class SoundPickerScreen(
         val sx1 = x1 - 10
         val sx0 = sx1 - searchW
         drawCrumb(g, pick.purpose, pick.title, x0 + 12, y0, y0 + topH, sx0 - 12 - (x0 + 12))
-        drawTextField(g, sx0, y0 + 7, sx1, y0 + topH - 7, search, "Search…")
+        // Top-right corner of the window (10 px from its right edge, 7 from the top, plus the 1 px ring).
+        drawTextField(g, sx0, y0 + 7, sx1, y0 + topH - 7, search, "Search…", radius = SoulPanel.nested(SoulPanel.MEDIUM, 11f, SoulPanel.SMALL))
 
         // List.
         val ly0 = y0 + topH
@@ -196,17 +198,20 @@ class SoundPickerScreen(
         val useW = buttonW("Use").coerceAtLeast(56)
         val useX0 = x1 - 8 - useW
         val canUse = sel != null || noneSelected
+        // The outer buttons sit in the window's bottom corners (ring included: 9 px from the right, 7 from the left and bottom).
+        val rightR = SoulPanel.nested(SoulPanel.MEDIUM, 9f, SoulPanel.SMALL)
+        val leftR = SoulPanel.nested(SoulPanel.MEDIUM, 7f, SoulPanel.SMALL)
         if (canUse) {
-            drawButton(g, mx, my, useX0, by0, x1 - 8, by1, "Use", accent = true) { use() }
+            drawButton(g, mx, my, useX0, by0, x1 - 8, by1, "Use", true, rightR) { use() }
         } else {
-            roundRect(g, useX0, by0, x1 - 8, by1, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+            panel(g, useX0, by0, x1 - 8, by1, Theme.PANEL_HOVER, 0, rightR)
             drawTextV(g, "Use", useX0 + (useW - textWidth("Use", fBody)) / 2, by0, by1, Theme.TEXT_FAINT, fBody)
         }
         val cancelW = buttonW("Cancel").coerceAtLeast(56)
         drawButton(g, mx, my, useX0 - 6 - cancelW, by0, useX0 - 6, by1, "Cancel") { onClose() }
         if (!pick.minecraftOnly) {
             val fullLabel = "Open full library"
-            drawGhostButton(g, mx, my, x0 + 6, by0, x0 + 6 + buttonW(fullLabel), by1, fullLabel) { openFull() }
+            drawGhostButton(g, mx, my, x0 + 6, by0, x0 + 6 + buttonW(fullLabel), by1, fullLabel, leftR) { openFull() }
         }
 
         drawAlertModal(g, uiW, uiH, mx, my)

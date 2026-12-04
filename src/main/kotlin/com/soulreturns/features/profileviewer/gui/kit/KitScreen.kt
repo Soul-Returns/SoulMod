@@ -96,17 +96,13 @@ abstract class KitScreen(title: Component) : SoulScreenBase(title) {
         val g = frame ?: return
         if (x1 <= x0 || y1 <= y0 || color ushr 24 == 0) return
         val p = pipeline(corner)
-        if (p == null) g.fill(x0, y0, x1, y1, color) else roundRect(g, x0, y0, x1, y1, color, p)
+        if (p != null) roundRect(g, x0, y0, x1, y1, color, p)
+        else if (corner == Corner.SQUARE) g.fill(x0, y0, x1, y1, color)
+        else panel(g, x0, y0, x1, y1, color, 0, radius(corner))
     }
 
-    /** The outer radius of [corner] for [SoulPanel] (the same radii as [pipeline]'s shapes). */
-    protected fun radius(corner: Int): Float = when (corner) {
-        Corner.SMALL -> SoulPanel.SMALL
-        Corner.MEDIUM -> SoulPanel.MEDIUM
-        Corner.LARGE -> SoulPanel.LARGE
-        Corner.PILL -> SoulPanel.PILL
-        else -> 0f
-    }
+    /** The outer radius of [corner] for [SoulPanel]: the same radii as [pipeline]'s shapes, or a [Corner.nested] one. */
+    protected fun radius(corner: Int): Float = Corner.radius(corner)
 
     protected fun weight(bold: Boolean): MsdfFont = if (bold) MsdfFonts.menuSemibold else MsdfFonts.menuRegular
 

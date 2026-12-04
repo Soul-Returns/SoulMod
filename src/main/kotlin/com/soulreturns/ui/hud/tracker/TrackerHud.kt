@@ -4,6 +4,7 @@ import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
+import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.config.gui.render.SoulText
 import com.soulreturns.ui.hud.movable.MovableHud
@@ -1002,7 +1003,10 @@ abstract class TrackerHud<T : Any>(
         if (y + OPTION_ROW_H <= clipTop || y >= clipTop + clipHeight) return
         if (ctx.g != null) {
             if (ctx.hovered(x, y, x + width, y + OPTION_ROW_H)) {
-                roundRect(ctx.g, x, y, x + width, y + OPTION_ROW_H, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+                // The first and last rows sit in the popup's corners (POPUP_PAD_H from the sides, POPUP_PAD_V from the top and bottom).
+                val gapV = minOf(y - clipTop, clipTop + clipHeight - (y + OPTION_ROW_H)).coerceAtLeast(0)
+                val radius = SoulPanel.nested(SoulPanel.SMALL, maxOf(POPUP_PAD_H, gapV).toFloat(), SoulPanel.SMALL)
+                SoulPanel.draw(ctx.g, x, y, x + width, y + OPTION_ROW_H, radius, Theme.PANEL_HOVER)
             }
             draw()
         }

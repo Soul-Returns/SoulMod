@@ -179,7 +179,7 @@ object MeowOverlay : HudElement("meow_reveal") {
         g.pose().translate(-cx.toFloat(), -y1.toFloat())
         SoulPanel.draw(g, x0, y0, x1, y1, SoulPanel.LARGE, fade(0xEB181818.toInt(), a), fade(Theme.ACCENT, a))
         val cy = (y0 + y1) / 2
-        rect(g, x0 + 10, cy - 15, x0 + 40, cy + 15, fade(Theme.ACCENT_TINT, a), SoulRenderPipelines.ROUND_MEDIUM)
+        SoulPanel.draw(g, x0 + 10, cy - 15, x0 + 40, cy + 15, SoulPanel.nested(SoulPanel.LARGE, 10f, SoulPanel.MEDIUM), fade(Theme.ACCENT_TINT, a))
         Shapes(feather / s).also { MeowReveal.paw(it, x0 + 25f, cy.toFloat(), 18f, 0.0, fade(MeowReveal.ACCENT_LIGHT, a)) }.submit(g)
         val semi = MsdfFonts.menuSemibold
         val name = 13f * MsdfFont.LEGACY_EM

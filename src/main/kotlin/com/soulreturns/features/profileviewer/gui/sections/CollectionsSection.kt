@@ -163,7 +163,8 @@ object CollectionsSection : ProfileSection {
                 c.text(p.name, nx, py, py + PILL_H, S.TEXT_MID, S.SMALL)
                 val bx = nx + c.width(p.name, S.SMALL) + 6
                 val bw = tierBoxW(c, p)
-                c.rect(bx, py + 2, bx + bw, py + PILL_H - 2, PILL_BOX_BG, Corner.SMALL)
+                val boxCorner = Corner.nested(Corner.SMALL, bx - px, 2, px + pw - (bx + bw), 2)
+                c.rect(bx, py + 2, bx + bw, py + PILL_H - 2, PILL_BOX_BG, boxCorner)
                 c.text(Format.roman(p.tier), bx + 4, py, py + PILL_H, if (p.tier >= MAX_MINION_TIER) S.MAXED else S.TEXT, S.SMALL, true)
             }
         }

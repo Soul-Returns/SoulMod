@@ -914,7 +914,7 @@ class ToggleSegNode(val options: List<Pair<String, String>>, val value: String, 
             val bw = btnW(c, label)
             val on = v == value
             val hover = c.hovered(bx, y + 2, bx + bw, y + 20)
-            if (on) c.rect(bx, y + 2, bx + bw, y + 20, Ct.ACCENT, Corner.SMALL)
+            if (on) c.rect(bx, y + 2, bx + bw, y + 20, Ct.ACCENT, Corner.nested(Corner.MEDIUM, bx - x, 2, x + sw - (bx + bw), 2, Corner.SMALL))
             c.text(label, bx + 8, y, y + 22, if (on) Ct.WHITE else if (hover) Ct.T_EE else Ct.T_88, S.SMALL)
             if (!on) c.onClick(bx, y, bx + bw, y + 22) { onPick(v) }
             bx += bw + 1

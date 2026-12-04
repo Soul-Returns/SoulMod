@@ -417,14 +417,15 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
             val gather = m.gather.count { it.top.missing > 0 }
             c.panel(g, seg.x, seg.y, seg.right, seg.bottom, 0xFF1D1D1D.toInt(), 0xFF333333.toInt(), SoulPanel.SMALL)
             val half = (seg.width - 8) / 2
+            val segment = SoulPanel.nested(SoulPanel.SMALL, 3f, SoulPanel.SMALL)
             for ((i, tab) in listOf("now" to "Right now $now", "gather" to "Still to gather $gather").withIndex()) {
                 val bx = seg.x + 3 + i * (half + 2)
                 val r = Rect(bx, seg.y + 3, bx + half, seg.bottom - 3)
                 val on = (s.tab == "gather") == (i == 1)
                 val hover = c.hovered(r, segVis)
                 if (on) {
-                    c.panel(g, r.x, r.y, r.right, r.bottom, ForgeColors.SEL_BG, ForgeColors.SEL_EDGE, SoulPanel.SMALL)
-                } else if (hover) c.rrect(g, r.x, r.y, r.right, r.bottom, 0xFF252525.toInt(), SoulRenderPipelines.ROUND_SMALL)
+                    c.panel(g, r.x, r.y, r.right, r.bottom, ForgeColors.SEL_BG, ForgeColors.SEL_EDGE, segment)
+                } else if (hover) c.panel(g, r.x, r.y, r.right, r.bottom, 0xFF252525.toInt(), 0, segment)
                 val count = tab.second.substringAfterLast(' ')
                 val label = tab.second.removeSuffix(" $count")
                 val lw = c.width(label, ui.em(11))

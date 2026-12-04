@@ -425,7 +425,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : ConfigScreenBase(Comp
         var y = py + 8 + 18
         for (a in rest) {
             val hover = mx in px + 4..px + pw - 4 && my in y..y + 20
-            if (hover) roundRect(g, px + 4, y, px + pw - 4, y + 20, CHIP_HOVER, SoulRenderPipelines.ROUND_SMALL)
+            if (hover) panel(g, px + 4, y, px + pw - 4, y + 20, CHIP_HOVER, 0, SoulPanel.nested(SoulPanel.MEDIUM, maxOf(5, minOf(y - (py - 1), py + ph + 1 - (y + 20))).toFloat(), SoulPanel.SMALL))
             drawTextV(g, a.name, px + 10, y, y + 20, Theme.TEXT, fBody)
             region(px + 4, y, px + pw - 4, y + 20) {
                 sessionTabs += a.id
@@ -735,7 +735,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : ConfigScreenBase(Comp
         val ty = y0 + 8
         // Top: search, group jumps, close.
         val fw = min(300, (px1 - px0) / 2)
-        drawTextField(g, px0, ty, px0 + fw, ty + 18, search, "Search ${all.size} lines…", onFocus = { fields.values.forEach { it.focused = false } })
+        drawTextField(g, px0, ty, px0 + fw, ty + 18, search, "Search ${all.size} lines…", radius = SoulPanel.nested(SoulPanel.MEDIUM, 9f, SoulPanel.SMALL), onFocus = { fields.values.forEach { it.focused = false } })
         search.onChange = { pickerSb.pos = 0f }
         val closeX = px1 - 10
         val closeHover = mx in closeX - 4..px1 && my in ty..ty + 18
@@ -796,7 +796,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : ConfigScreenBase(Comp
                 continue
             }
             val hover = mx in px0..px1 && my in iy..iy + it.h - 1 && my in bodyTop..y1 - 8
-            if (hover) roundRect(g, px0, iy, px1, iy + it.h, ROW_HOVER, SoulRenderPipelines.ROUND_SMALL)
+            if (hover) panel(g, px0, iy, px1, iy + it.h, ROW_HOVER, 0, SoulPanel.nested(SoulPanel.MEDIUM, maxOf(9, minOf(iy - (y0 - 1), y1 + 1 - (iy + it.h))).toFloat(), SoulPanel.SMALL))
             val added = !t.repeatable && t.id in present
             val nameW = textWidth(t.name, fBody)
             drawTextV(g, t.name, nameX, iy + 4, iy + 18, if (added) Theme.TEXT_DIM else Theme.TEXT, fBody)
