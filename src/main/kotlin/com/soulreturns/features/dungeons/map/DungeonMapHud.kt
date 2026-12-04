@@ -75,12 +75,12 @@ object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
 
     // Show whenever in a Catacombs instance (incl. before the run starts, to see the entrance).
     // "Hide in boss room" uses the same test the scanner does: the boss arena lies outside the
-    // -200..-10 room grid.
+    // floor's own rooms.
     override fun isEnabled(): Boolean {
         if (!cfg.dungeons.mapEnabled || !LocationApi.inDungeon) return false
         if (!cfg.dungeons.mapHideInBoss) return true
         val player = net.minecraft.client.Minecraft.getInstance().player ?: return true
-        return ComponentPos.fromWorld(player.x, player.z).isValid
+        return ComponentPos.fromWorld(player.x, player.z).inFloor(DungeonRunState.floor)
     }
 
     override fun configuredOn(): Boolean = cfg.dungeons.mapEnabled

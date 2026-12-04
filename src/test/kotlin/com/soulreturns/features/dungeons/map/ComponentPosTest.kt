@@ -33,6 +33,17 @@ class ComponentPosTest {
     }
 
     @Test
+    fun smallerFloorsEndAtTheirOwnRooms() {
+        // M2 (5×5): standing in Scarf's arena at (-11.86, -25.21), live 2026-12-04.
+        val scarf = ComponentPos.fromWorld(-11.86, -25.21)
+        assertTrue(scarf.isValid)
+        assertFalse(scarf.inFloor(com.soulreturns.features.dungeons.DungeonFloor.M2))
+        assertTrue(ComponentPos.fromWorld(-42.0, -42.0).inFloor(com.soulreturns.features.dungeons.DungeonFloor.M2))
+        assertTrue(scarf.inFloor(com.soulreturns.features.dungeons.DungeonFloor.M7))
+        assertTrue(scarf.inFloor(com.soulreturns.features.dungeons.DungeonFloor.NONE))
+    }
+
+    @Test
     fun negativeFractionalPositionsFloor() {
         // -200.5 is outside room 0; truncating toward zero would have put it at -200.
         assertFalse(ComponentPos.fromWorld(-200.5, -100.0).isValid)

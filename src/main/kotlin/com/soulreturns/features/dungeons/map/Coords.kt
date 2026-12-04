@@ -1,5 +1,6 @@
 package com.soulreturns.features.dungeons.map
 
+import com.soulreturns.features.dungeons.DungeonFloor
 import kotlin.math.floor
 
 /**
@@ -26,6 +27,13 @@ object DungeonGeometry {
 /** A cell on the 11×11 component grid. */
 data class ComponentPos(val x: Int, val z: Int) {
     val isValid: Boolean get() = x in 0..10 && z in 0..10
+
+    /**
+     * Inside [floor]'s own rooms: smaller floors use only the grid's north-west part, and their boss arena lies
+     * inside the 6×6 extent (M2's Scarf room at x -12, 2026-12-04). Unknown floor: the whole grid.
+     */
+    fun inFloor(floor: DungeonFloor): Boolean =
+        if (floor == DungeonFloor.NONE) isValid else x in 0..<2 * floor.roomsW - 1 && z in 0..<2 * floor.roomsH - 1
     val isRoomCell: Boolean get() = (x and 1) == 0 && (z and 1) == 0
     val isDoorCell: Boolean get() = ((x and 1) xor (z and 1)) == 1
 

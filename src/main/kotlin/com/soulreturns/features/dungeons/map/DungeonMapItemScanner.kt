@@ -110,9 +110,9 @@ object DungeonMapItemScanner {
         val player = mc.player ?: return
         val level = mc.level ?: return
 
-        // Outside the -200..-10 room grid (boss arena etc.) the slot-8 map no longer shows the
+        // Outside the floor's rooms (boss arena etc.) the slot-8 map no longer shows the
         // clear layout — stop scanning rather than reading garbage.
-        if (!ComponentPos.fromWorld(player.x, player.z).isValid) return
+        if (!ComponentPos.fromWorld(player.x, player.z).inFloor(floor)) return
 
         val mapState = currentMap(player, level) ?: return
         val colors = mapState.colors ?: return
