@@ -289,7 +289,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
 
     /**
      * A rounded outline [w] px wide inside the box ([SoulPanel]) with corner [radius]: a cell's own corners by default;
-     * a ring inside or around a cell passes its concentric radius ([SoulPanel.inner] / [SoulPanel.outer] of the cell's).
+     * a ring inside a cell passes [SoulPanel.nested] of the cell's radius, one around it [SoulPanel.outer].
      */
     private fun ring(x0: Int, y0: Int, x1: Int, y1: Int, w: Int, color: Int, radius: Float = SoulPanel.SMALL) =
         panel(g!!, x0, y0, x1, y1, 0, color, radius, w.toFloat())
@@ -657,7 +657,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
                     val numColor = alpha(if (state == "next") TURN else 0xFFFFFFFF.toInt(), a)
                     textR(num.toString(), x1 - 5, y1 - 20, y1 - 4, F_BODY + 3, numColor)
                     if (state == "done") drawIcon(g!!, "check", x1 - 13, y + 2, 10, OK_GREEN)
-                    if (state == "sent") ring(x + 2, y + 2, x1 - 2, y1 - 2, 1, 0xB3FFFFFF.toInt(), SoulPanel.inner(SoulPanel.SMALL, 2f))
+                    if (state == "sent") ring(x + 2, y + 2, x1 - 2, y1 - 2, 1, 0xB3FFFFFF.toInt(), SoulPanel.nested(SoulPanel.SMALL, 2f))
                     if (state == "next") { ring(x - 4, y - 4, x1 + 4, y1 + 4, 3, TURN, SoulPanel.outer(SoulPanel.SMALL, 4f)); ring(x - 6, y - 6, x1 + 6, y1 + 6, 2, alpha(TURN, 0.35f * pulse), SoulPanel.outer(SoulPanel.SMALL, 6f)) }
                     if (state == "next2") dashed(x - 3, y - 3, x1 + 3, y1 + 3, alpha(TURN, 0.5f))
                 }
@@ -794,7 +794,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
                     later { ring(x, y, x1, y1, 2, alpha(pc, 0.85f)) }
                     badge(x1 - 2, y + 2, ('A' + pj).toString(), pc, 0xFF111111.toInt(), right = true)
                 }
-                if (slot in sentAt) later { ring(x + 3, y + 3, x1 - 3, y1 - 3, 1, 0xB3FFFFFF.toInt(), SoulPanel.inner(SoulPanel.SMALL, 3f)) }
+                if (slot in sentAt) later { ring(x + 3, y + 3, x1 - 3, y1 - 3, 1, 0xB3FFFFFF.toInt(), SoulPanel.nested(SoulPanel.SMALL, 3f)) }
                 if (isPartner) {
                     later { ring(x - 4, y - 4, x1 + 4, y1 + 4, 3, TURN, SoulPanel.outer(SoulPanel.SMALL, 4f)); ring(x - 6, y - 6, x1 + 6, y1 + 6, 2, alpha(TURN, 0.35f * pulse), SoulPanel.outer(SoulPanel.SMALL, 6f)) }
                     pj?.let { badge(x1 - 2, y + 2, ('A' + it).toString(), PAIR_COLORS[it % PAIR_COLORS.size], 0xFF111111.toInt(), right = true) }

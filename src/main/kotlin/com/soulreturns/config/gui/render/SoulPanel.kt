@@ -44,10 +44,26 @@ object SoulPanel {
     const val MAX_WIDTH = 31f
 
     /**
-     * The radius of a shape [inset] inside one of [radius], sharing its corner: concentric (same arc center), so
-     * `radius - inset`, never below 0; a pill stays a pill. Nested rounding goes through this (rule://render-layer).
+     * The radius of the same surface's shape [inset] inside one of [radius] (a fill under a ring, a stripe flush along
+     * a border's inner edge): the exact inner offset, same arc center, `radius - inset`, never below 0; a pill stays a
+     * pill. A separate shape with a gap to the outer edge goes through [nested] instead (rule://render-layer).
      */
     fun inner(radius: Float, inset: Float): Float = if (radius < 0f) PILL else (radius - inset).coerceAtLeast(0f)
+
+    /**
+     * The radius of a separate shape [distance] inside one of [radius] (a marker ring in a cell, a button in a card;
+     * [distance] counts padding and border), whose own radius is [own]. While the two corners read as a pair it is
+     * concentric (`radius - distance`), but never below half the outer radius (or [own], if smaller), so a roomy gap
+     * does not leave a sharp corner; from a gap of half the outer radius a line rises to [own] at twice the outer
+     * radius, where the corners no longer pair. Ariakit's nested-frame rule (ariakit issue 8629). A pill stays a pill;
+     * in a square box the shape keeps [own].
+     */
+    fun nested(radius: Float, distance: Float, own: Float = radius): Float {
+        if (radius < 0f) return PILL
+        if (radius == 0f) return own
+        val line = own * (2f * distance / radius - 1f).coerceAtLeast(0f) / 3f
+        return maxOf(radius - distance, minOf(own, maxOf(radius / 2f, line)))
+    }
 
     /** The radius of a shape [outset] around one of [radius] (a halo, an outer ring): concentric, `radius + outset`. */
     fun outer(radius: Float, outset: Float): Float = if (radius < 0f) PILL else radius + outset
