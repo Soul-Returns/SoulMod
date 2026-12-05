@@ -119,6 +119,10 @@ endif
 # the notes are release-notes/<V>.md as committed at the tag (`make notes`; `CHANGELOG=file` overrides);
 # `BACKEND=` and `ADMIN_PASSWORD=` point publish at a
 # local backend. Contract: docs/research/auto-updater-2026-11-10.md §API.
+# The admin password (item `main-vps/sky/secret.env`, field ADMIN_PASSWORD, vault Agents) comes from
+# ADMIN_PASSWORD; agents get it with
+#     secret run --env "ADMIN_PASSWORD=main-vps/sky/secret.env/ADMIN_PASSWORD" -- make publish V=…
+# By hand it is read from vault Agents with your own 1Password app.
 
 SIGNING_VAULT   ?= Personal
 SIGNING_ITEM    ?= SoulMod release signing key
@@ -127,8 +131,8 @@ SIGNING_REF     := op://$(SIGNING_VAULT)/$(SIGNING_ITEM)/$(SIGNING_FIELD)
 TRUSTED_KEYS    := src/main/kotlin/com/soulreturns/platform/updater/TrustedKeys.kt
 BACKEND         ?= https://sky.soulreturns.com
 ADMIN_USER      ?= soul
-ADMIN_ENV_DOC   ?= main-vps/sky/secret.env
-ADMIN_ENV_VAULT ?= server
+ADMIN_ITEM      ?= main-vps/sky/secret.env
+ADMIN_VAULT     ?= Agents
 ROLLOUT         ?= 100
 # Test releases always reach every tester; the backend stores 100 for them anyway.
 UPLOAD_ROLLOUT   = $(if $(filter test,$(CHANNEL)),100,$(ROLLOUT))
@@ -186,9 +190,8 @@ publish: notes sign
 		ls -l "$(RELEASE_DIR)"/soul-$(V).jar "$(RELEASE_DIR)"/soul-$(V).manifest.json "$(RELEASE_DIR)"/soul-$(V).manifest.sig "$(RELEASE_DIR)/changelog.md"; \
 		exit 0; \
 	fi; \
-	pw="$${ADMIN_PASSWORD:-$$($(OP) document get "$(ADMIN_ENV_DOC)" --vault "$(ADMIN_ENV_VAULT)" \
-		| sed -n 's/^ADMIN_PASSWORD=//p' | sed -e "s/^'\(.*\)'\$$/\1/" -e 's/^"\(.*\)"$$/\1/')}"; \
-	[ -n "$$pw" ] || { echo "error: no ADMIN_PASSWORD (env or $(ADMIN_ENV_DOC))" >&2; exit 1; }; \
+	pw="$${ADMIN_PASSWORD:-$$($(OP) item get "$(ADMIN_ITEM)" --vault "$(ADMIN_VAULT)" --fields label=ADMIN_PASSWORD --reveal)}"; \
+	[ -n "$$pw" ] || { echo "error: no ADMIN_PASSWORD (env, or $(ADMIN_ITEM) in vault $(ADMIN_VAULT))" >&2; exit 1; }; \
 	curl --fail-with-body -sS -K <(printf 'user = "%s:%s"\n' "$(ADMIN_USER)" "$$pw") \
 		-F "jar=@$(RELEASE_DIR)/soul-$(V).jar;type=application/java-archive" \
 		-F "manifest=@$(RELEASE_DIR)/soul-$(V).manifest.json;type=application/json" \
