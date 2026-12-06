@@ -1,5 +1,6 @@
 package com.soulreturns.ui.hud.movable
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.MoveGuiConfig
 import com.soulreturns.config.cfg
@@ -12,13 +13,13 @@ import com.soulreturns.features.inventory.InventoryPreview
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField
+import com.soulreturns.util.WindowSystem
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
@@ -2262,8 +2263,8 @@ class HudMoveScreen(
         val my = fy.roundToInt()
         lastMouseX = mx
         lastMouseY = my
-        val right = click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
-        val left = click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT
+        val right = click.button() == InputConstants.MOUSE_BUTTON_RIGHT
+        val left = click.button() == InputConstants.MOUSE_BUTTON_LEFT
 
         if (!alertModalOpen) {
             focused()?.let { f -> if (!(mx in f.rect[0]..f.rect[2] && my in f.rect[1]..f.rect[3])) commit(f) }
@@ -2412,17 +2413,6 @@ class HudMoveScreen(
         touchUntil = System.currentTimeMillis() + KEYS_LINGER_MS
     }
 
-    /** The layout-mapped letter of a key, so Ctrl+Z/Y follow the player's keyboard layout. */
-    private fun keyLetter(event: KeyEvent): Char? {
-        val name = GLFW.glfwGetKeyName(event.key(), event.scancode())
-        if (name != null && name.length == 1) return name[0].lowercaseChar()
-        return when (event.key()) {
-            GLFW.GLFW_KEY_Z -> 'z'
-            GLFW.GLFW_KEY_Y -> 'y'
-            else -> null
-        }
-    }
-
     override fun keyPressed(event: KeyEvent): Boolean {
         if (alertModalOpen) {
             // Enter confirms a confirm modal too.
@@ -2432,9 +2422,9 @@ class HudMoveScreen(
         val field = focused()
         if (field != null) {
             when (key) {
-                GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> commit(field)
-                GLFW.GLFW_KEY_ESCAPE -> field.text.focused = false // the next frame re-syncs the live value
-                GLFW.GLFW_KEY_TAB -> {
+                InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> commit(field)
+                InputConstants.KEY_ESCAPE -> field.text.focused = false // the next frame re-syncs the live value
+                InputConstants.KEY_TAB -> {
                     val order = shownFields.filter { it in inspectorFields == (field in inspectorFields) }
                     commit(field)
                     if (order.isNotEmpty()) {
@@ -2449,7 +2439,7 @@ class HudMoveScreen(
             }
             return true
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE) {
+        if (key == InputConstants.KEY_ESCAPE) {
             when {
                 popup != null -> popup = null
                 pick != null -> pick = null
@@ -2459,7 +2449,7 @@ class HudMoveScreen(
             }
             return true
         }
-        if (key == GLFW.GLFW_KEY_TAB && press == null) {
+        if (key == InputConstants.KEY_TAB && press == null) {
             val ids = visibleIds()
             if (ids.isNotEmpty()) {
                 val i = ids.indexOf(sel)
@@ -2470,7 +2460,8 @@ class HudMoveScreen(
             return true
         }
         if (event.hasControlDownWithQuirk()) {
-            val letter = keyLetter(event)
+            // The layout-mapped letter, so Ctrl+Z/Y follow the player's keyboard layout.
+            val letter = WindowSystem.keyLetter(event)
             if (letter == 'z') {
                 if (event.hasShiftDown()) redo() else undo()
                 return true
@@ -2485,10 +2476,10 @@ class HudMoveScreen(
             val step = if (event.hasShiftDown()) 10f else 1f
             val d =
                 when (key) {
-                    GLFW.GLFW_KEY_LEFT -> floatArrayOf(-step, 0f)
-                    GLFW.GLFW_KEY_RIGHT -> floatArrayOf(step, 0f)
-                    GLFW.GLFW_KEY_UP -> floatArrayOf(0f, -step)
-                    GLFW.GLFW_KEY_DOWN -> floatArrayOf(0f, step)
+                    InputConstants.KEY_LEFT -> floatArrayOf(-step, 0f)
+                    InputConstants.KEY_RIGHT -> floatArrayOf(step, 0f)
+                    InputConstants.KEY_UP -> floatArrayOf(0f, -step)
+                    InputConstants.KEY_DOWN -> floatArrayOf(0f, step)
                     else -> null
                 }
             if (d != null) {

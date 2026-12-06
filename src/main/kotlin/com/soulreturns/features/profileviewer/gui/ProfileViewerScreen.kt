@@ -1,6 +1,7 @@
 package com.soulreturns.features.profileviewer.gui
 
 import com.mojang.blaze3d.pipeline.RenderPipeline
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFont
@@ -53,7 +54,6 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ResolvableProfile
-import org.lwjgl.glfw.GLFW
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
@@ -1243,20 +1243,20 @@ class ProfileViewerScreen private constructor(
         if (alertModalOpen) return super.keyPressed(event)
         val key = event.key()
         if (event.hasControlDown()) {
-            if (key == GLFW.GLFW_KEY_F) {
+            if (key == InputConstants.KEY_F) {
                 openSearch()
                 return true
             }
-            if (key == GLFW.GLFW_KEY_M) {
+            if (key == InputConstants.KEY_M) {
                 lookup(selfName())
                 return true
             }
-            if (key == GLFW.GLFW_KEY_P && view != null) {
+            if (key == InputConstants.KEY_P && view != null) {
                 popover = if (popover == POP_PROFILE) null else POP_PROFILE
                 return true
             }
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE) {
+        if (key == InputConstants.KEY_ESCAPE) {
             // Clear the focused field's text, then blur it (and close a popover), then close the viewer.
             val field = if (search.focused) search else viewState.focusedField()
             if (field != null && field.text.isNotEmpty()) {
@@ -1274,12 +1274,12 @@ class ProfileViewerScreen private constructor(
             return true
         }
         if (search.focused) {
-            if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_UP) {
+            if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_UP) {
                 val n = searchRows().size
-                if (n > 0) searchHl = ((searchHl + (if (key == GLFW.GLFW_KEY_DOWN) 1 else -1)) % n + n) % n
+                if (n > 0) searchHl = ((searchHl + (if (key == InputConstants.KEY_DOWN) 1 else -1)) % n + n) % n
                 return true
             }
-            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
                 val rows = searchRows()
                 val pick = rows.getOrNull(searchHl)?.name ?: search.text.trim()
                 lookup(pick)
@@ -1288,11 +1288,11 @@ class ProfileViewerScreen private constructor(
             search.keyPressed(event, minecraft?.keyboardHandler)
             return true
         }
-        if (key == GLFW.GLFW_KEY_PAGE_DOWN || (key == GLFW.GLFW_KEY_DOWN && event.hasAltDown())) {
+        if (key == InputConstants.KEY_PAGEDOWN || (key == InputConstants.KEY_DOWN && event.hasAltDown())) {
             stepSection(1)
             return true
         }
-        if (key == GLFW.GLFW_KEY_PAGE_UP || (key == GLFW.GLFW_KEY_UP && event.hasAltDown())) {
+        if (key == InputConstants.KEY_PAGEUP || (key == InputConstants.KEY_UP && event.hasAltDown())) {
             stepSection(-1)
             return true
         }
@@ -1300,7 +1300,7 @@ class ProfileViewerScreen private constructor(
             it.keyPressed(event, minecraft?.keyboardHandler)
             return true
         }
-        if (key == GLFW.GLFW_KEY_F5) {
+        if (key == InputConstants.KEY_F5) {
             refresh()
             return true
         }

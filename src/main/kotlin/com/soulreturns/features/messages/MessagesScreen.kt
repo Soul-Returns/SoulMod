@@ -1,5 +1,6 @@
 package com.soulreturns.features.messages
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFonts
@@ -11,6 +12,7 @@ import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField
+import com.soulreturns.util.WindowSystem
 import kotlinx.coroutines.launch
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -19,13 +21,8 @@ import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
-import net.minecraft.util.Util
 import net.minecraft.world.item.component.ResolvableProfile
 import org.joml.Matrix3x2f
-import org.lwjgl.glfw.GLFW
-import org.lwjgl.system.MemoryStack
-import org.lwjgl.util.tinyfd.TinyFileDialogs
-import java.io.File
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -557,7 +554,7 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         } catch (_: Exception) {
             return
         }
-        Util.getPlatform().openUri(uri)
+        WindowSystem.openUri(uri)
     }
 
     // ---------------------------------------------------------------- picker
@@ -669,25 +666,11 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         }
     }
 
-    /** The system file dialog (PNG/JPEG), off the client thread; the chosen file becomes a chip. */
+    /** The system file dialog (PNG/JPEG); the chosen file becomes a chip. */
     private fun otherFile() {
-        val start = shotsDir().toAbsolutePath().toString() + File.separator
-        SoulScope.io.launch {
-            val chosen = try {
-                MemoryStack.stackPush().use { stack ->
-                    val filters = stack.mallocPointer(3)
-                    filters.put(stack.UTF8("*.png")).put(stack.UTF8("*.jpg")).put(stack.UTF8("*.jpeg")).flip()
-                    TinyFileDialogs.tinyfd_openFileDialog("Attach an image", start, filters, "PNG or JPEG", false)
-                }
-            } catch (_: Throwable) {
-                null
-            }
-            if (chosen == null) return@launch
-            Minecraft.getInstance().execute {
-                val path = Path.of(chosen)
-                if (path !in attached && attached.size < MessagesApi.MAX_ATTACHMENTS) attached.add(path)
-                pickerOpen = false
-            }
+        WindowSystem.pickFile("Attach an image", shotsDir(), listOf("png", "jpg", "jpeg"), "PNG or JPEG") { path ->
+            if (path !in attached && attached.size < MessagesApi.MAX_ATTACHMENTS) attached.add(path)
+            pickerOpen = false
         }
     }
 
@@ -758,11 +741,11 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
 
     override fun keyPressed(event: KeyEvent): Boolean {
         val key = event.key()
-        if (key == GLFW.GLFW_KEY_ESCAPE) {
+        if (key == InputConstants.KEY_ESCAPE) {
             if (pickerOpen) pickerOpen = false else onClose()
             return true
         }
-        val enter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER
+        val enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
         if (showLock()) {
             if (enter) submitPin() else pin.keyPressed(event, minecraft?.keyboardHandler)
             return true

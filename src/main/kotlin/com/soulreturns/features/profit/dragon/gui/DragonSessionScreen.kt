@@ -1,5 +1,6 @@
 package com.soulreturns.features.profit.dragon.gui
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFonts
@@ -20,7 +21,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -329,7 +329,7 @@ class DragonSessionScreen(private val parent: Screen?) : SoulScreenBase(Componen
 
     override fun keyPressed(event: KeyEvent): Boolean {
         // One Escape per thing to leave: the dropdown first, then the screen.
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE && dropdownOpen) {
+        if (event.key() == InputConstants.KEY_ESCAPE && dropdownOpen) {
             closeDropdown()
             return true
         }

@@ -1,5 +1,6 @@
 package com.soulreturns.features.inventory
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.features.darkui.DarkUi
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -94,7 +95,7 @@ object InventoryCleanup {
                 ScreenMouseEvents.allowMouseClick(screen).register(
                     ScreenMouseEvents.AllowMouseClick { _, click ->
                         val carrying = Minecraft.getInstance().player?.containerMenu?.carried?.isEmpty == false
-                        !(click.button() == 0 && !carrying && InventoryInfo.active() && InventoryInfo.click(click.x(), click.y()))
+                        !(click.button() == InputConstants.MOUSE_BUTTON_LEFT && !carrying && InventoryInfo.active() && InventoryInfo.click(click.x(), click.y()))
                     },
                 )
             },

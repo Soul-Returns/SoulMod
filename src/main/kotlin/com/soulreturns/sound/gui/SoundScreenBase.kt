@@ -1,5 +1,6 @@
 package com.soulreturns.sound.gui
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.SoulPanel
@@ -11,13 +12,13 @@ import com.soulreturns.sound.SoundRef
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField
+import com.soulreturns.util.WindowSystem
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import java.nio.file.Path
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
@@ -136,13 +137,13 @@ abstract class SoundScreenBase(title: Component) : SoulScreenBase(title) {
         val field = focusedField()
         if (field != null) {
             val key = event.key()
-            if (key == GLFW.GLFW_KEY_ESCAPE) {
+            if (key == InputConstants.KEY_ESCAPE) {
                 field.focused = false
                 return true
             }
-            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) {
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
                 if (handleKey(event)) return true
-                if (key != GLFW.GLFW_KEY_UP && key != GLFW.GLFW_KEY_DOWN) field.focused = false
+                if (key != InputConstants.KEY_UP && key != InputConstants.KEY_DOWN) field.focused = false
                 return true
             }
             field.keyPressed(event, minecraft?.keyboardHandler)
@@ -221,7 +222,7 @@ abstract class SoundScreenBase(title: Component) : SoulScreenBase(title) {
         ) {
             val dir = SoundLibrary.dir
             runCatching { java.nio.file.Files.createDirectories(dir) }
-            net.minecraft.util.Util.getPlatform().openPath(dir)
+            WindowSystem.openPath(dir)
         }
     }
 

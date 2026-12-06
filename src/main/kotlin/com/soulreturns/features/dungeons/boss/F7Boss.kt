@@ -370,7 +370,11 @@ object F7Boss {
                 }
                 if (e !is WitherBoss) continue
                 val h = e.interpolation
+                //? if >=26.3 {
+                /*val pos = (if (h != null && h.hasActiveInterpolation()) h.target()?.position() else null) ?: e.position()
+                *///?} else {
                 val pos = if (h != null && h.hasActiveInterpolation()) h.position() else e.position()
+                //?}
                 seen += e.id
                 m.wither(e.id, pos.x, pos.y, pos.z, tick)
             }

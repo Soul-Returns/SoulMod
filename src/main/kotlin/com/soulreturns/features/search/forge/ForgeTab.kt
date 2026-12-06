@@ -1,5 +1,6 @@
 package com.soulreturns.features.search.forge
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.data.recipes.RecipeCatalogClient
 import com.soulreturns.data.skyblock.ProfileType
@@ -15,7 +16,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
-import org.lwjgl.glfw.GLFW
 
 /**
  * The Forge tab of Search everywhere (`mocks/search-everywhere/forge.js`): the scope line, the body (catalog
@@ -230,18 +230,18 @@ internal class ForgeTab(private val canvas: ForgeCanvas, showInSearch: (SearchRo
         if (editing != null) {
             val model = data.model
             if (model == null || picking()) { MarkEditor.cancel(); return false }
-            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) MarkEditor.commit(model)
-            else if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) {
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) MarkEditor.commit(model)
+            else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
                 val step = if (event.hasShiftDown()) 10 else 1
-                MarkEditor.step(model, editing, if (key == GLFW.GLFW_KEY_UP) step else -step)
+                MarkEditor.step(model, editing, if (key == InputConstants.KEY_UP) step else -step)
             } else s.markField.keyPressed(event, Minecraft.getInstance().keyboardHandler)
             return true
         }
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
             if (field.focused && picking()) picker.previewFirst()
             return true
         }
-        if (key == GLFW.GLFW_KEY_SLASH && !field.focused && picking()) { field.focused = true; return true }
+        if (key == InputConstants.KEY_SLASH && !field.focused && picking()) { field.focused = true; return true }
         if (field.focused && picking()) return field.keyPressed(event, Minecraft.getInstance().keyboardHandler)
         return false
     }

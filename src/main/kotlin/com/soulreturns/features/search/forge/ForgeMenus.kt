@@ -1,5 +1,6 @@
 package com.soulreturns.features.search.forge
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.data.items.ItemCatalogClient
 import com.soulreturns.data.recipes.RecipeCatalogClient
 import com.soulreturns.data.skyblock.SkyblockProfileState
@@ -124,7 +125,7 @@ object ForgeMenus {
 
     /** A click on the Confirm button of the Confirm Process menu starts the process we saw there. Never consumed. */
     private fun onConfirmClick(screen: AbstractContainerScreen<*>, x: Double, y: Double, button: Int) {
-        if (button != 0) return
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return
         val p = pending ?: return
         val slot = screen.menu.slots.firstOrNull { it.index == CONFIRM_SLOT } ?: return
         val left = x - screen.leftPos

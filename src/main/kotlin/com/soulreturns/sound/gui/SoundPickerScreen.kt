@@ -1,5 +1,6 @@
 package com.soulreturns.sound.gui
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
@@ -10,7 +11,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import java.nio.file.Path
 import kotlin.math.roundToInt
 
@@ -344,18 +344,18 @@ class SoundPickerScreen(
 
     override fun handleKey(event: KeyEvent): Boolean {
         val key = event.key()
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
             if (selected != null || noneSelected) use()
             return true
         }
-        if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) {
+        if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
             val selectable = entries().filter { it is Entry.Item || it is Entry.None }
             if (selectable.isEmpty()) return true
             val at =
                 selectable.indexOfFirst {
                     (it is Entry.Item && selected?.ref?.sameSound(it.item.ref) == true) || (it is Entry.None && noneSelected)
                 }
-            val next = selectable[(if (at < 0) 0 else at + if (key == GLFW.GLFW_KEY_UP) -1 else 1).coerceIn(0, selectable.size - 1)]
+            val next = selectable[(if (at < 0) 0 else at + if (key == InputConstants.KEY_UP) -1 else 1).coerceIn(0, selectable.size - 1)]
             if (next is Entry.Item) {
                 select(next.item)
             } else {

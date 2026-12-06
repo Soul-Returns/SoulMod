@@ -1,5 +1,6 @@
 package com.soulreturns.features.scoreboard.gui
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.ChromaColor
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.ScoreboardConfig
@@ -53,7 +54,6 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import org.joml.Matrix3x2f
-import org.lwjgl.glfw.GLFW
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -1750,7 +1750,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : ConfigScreenBase(Comp
     override fun keyPressed(event: KeyEvent): Boolean {
         if (alertModalOpen) return super.keyPressed(event)
         val key = event.key()
-        val esc = key == GLFW.GLFW_KEY_ESCAPE
+        val esc = key == InputConstants.KEY_ESCAPE
         if (esc && colorPickerOpen) {
             closeColorPicker()
             return true
@@ -1769,7 +1769,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : ConfigScreenBase(Comp
             if (field === search && esc) {
                 pickerOpen = false
                 search.focused = false
-            } else if (esc || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+            } else if (esc || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
                 field.focused = false
             } else {
                 field.keyPressed(event, minecraft?.keyboardHandler)
@@ -1780,13 +1780,13 @@ class ScoreboardSetupScreen(private val parent: Screen?) : ConfigScreenBase(Comp
             pickerOpen = false
             return true
         }
-        if (key == GLFW.GLFW_KEY_DELETE && selected >= 0) {
+        if (key == InputConstants.KEY_DELETE && selected >= 0) {
             removeSelected()
             return true
         }
-        if ((key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) && editable(cfg.scoreboard) && rows.isNotEmpty()) {
+        if ((key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) && editable(cfg.scoreboard) && rows.isNotEmpty()) {
             val r = rows.indexOf(selected)
-            val next = if (r < 0) (if (key == GLFW.GLFW_KEY_DOWN) 0 else rows.size - 1) else (r + if (key == GLFW.GLFW_KEY_DOWN) 1 else -1).coerceIn(0, rows.size - 1)
+            val next = if (r < 0) (if (key == InputConstants.KEY_DOWN) 0 else rows.size - 1) else (r + if (key == InputConstants.KEY_DOWN) 1 else -1).coerceIn(0, rows.size - 1)
             select(rows[next])
             revealSelected = true
             return true

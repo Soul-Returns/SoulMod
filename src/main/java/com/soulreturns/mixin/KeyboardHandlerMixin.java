@@ -1,5 +1,6 @@
 package com.soulreturns.mixin;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.soulreturns.features.keybinds.SoulKeyConsumer;
 import com.soulreturns.features.search.SearchEverywhere;
 import net.minecraft.client.KeyboardHandler;
@@ -14,11 +15,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class KeyboardHandlerMixin {
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void soul$consumeSoulKeybind(long window, int action, KeyEvent event, CallbackInfo ci) {
-        if (action == org.lwjgl.glfw.GLFW.GLFW_PRESS && com.soulreturns.features.contests.hud.ContestEndReveal.INSTANCE.handleKey(event)) {
+        if (action == InputConstants.PRESS && com.soulreturns.features.contests.hud.ContestEndReveal.INSTANCE.handleKey(event)) {
             ci.cancel();
             return;
         }
-        if (action == org.lwjgl.glfw.GLFW.GLFW_PRESS && SearchEverywhere.INSTANCE.handleKey(event)) {
+        if (action == InputConstants.PRESS && SearchEverywhere.INSTANCE.handleKey(event)) {
             ci.cancel();
             return;
         }

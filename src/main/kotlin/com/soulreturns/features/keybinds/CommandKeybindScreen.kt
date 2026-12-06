@@ -1,5 +1,6 @@
 package com.soulreturns.features.keybinds
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.CommandBinding
 import com.soulreturns.config.CommandKeybindsConfig
 import com.soulreturns.config.ConfigManager
@@ -25,7 +26,6 @@ import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
-import org.lwjgl.glfw.GLFW
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -850,7 +850,7 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
     override fun keyPressed(event: KeyEvent): Boolean {
         if (alertModalOpen) return super.keyPressed(event)
         if (importReview != null) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) cancelImport()
+            if (event.key() == InputConstants.KEY_ESCAPE) cancelImport()
             return true
         }
         if (captureTarget != null) {
@@ -858,17 +858,17 @@ class CommandKeybindScreen(private val parent: Screen? = null) : SoulScreenBase(
             return true
         }
         val key = event.key()
-        val enter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER
+        val enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
         val e = edit
         if (e != null && e.field.focused) {
-            if (enter) commitEdit() else if (key == GLFW.GLFW_KEY_ESCAPE) cancelEdit() else e.field.keyPressed(event, minecraft?.keyboardHandler)
+            if (enter) commitEdit() else if (key == InputConstants.KEY_ESCAPE) cancelEdit() else e.field.keyPressed(event, minecraft?.keyboardHandler)
             return true
         }
         if (search.focused) {
-            if (enter || key == GLFW.GLFW_KEY_ESCAPE) search.focused = false else search.keyPressed(event, minecraft?.keyboardHandler)
+            if (enter || key == InputConstants.KEY_ESCAPE) search.focused = false else search.keyPressed(event, minecraft?.keyboardHandler)
             return true
         }
-        if (e != null && key == GLFW.GLFW_KEY_ESCAPE) {
+        if (e != null && key == InputConstants.KEY_ESCAPE) {
             cancelEdit()
             return true
         }

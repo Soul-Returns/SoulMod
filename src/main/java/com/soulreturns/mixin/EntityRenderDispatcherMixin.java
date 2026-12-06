@@ -28,6 +28,9 @@ public class EntityRenderDispatcherMixin {
         double camX,
         double camY,
         double camZ,
+        //? if >=26.3 {
+        /*float partialTick,
+        *///?}
         CallbackInfoReturnable<Boolean> cir
     ) {
         if (HideStuckDianaMobs.isHidden(entity) || HideSoulweaverSkulls.isHidden(entity)) cir.setReturnValue(false);

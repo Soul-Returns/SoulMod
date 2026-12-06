@@ -36,15 +36,33 @@ public class EquipmentLayerRendererCapeMixin {
         return animated != null ? animated : original.call(texture);
     }
 
+    // 26.3 draws with a UvMapping instead of the atlas sprite and without the crumbling overlay.
     @SuppressWarnings({"rawtypes", "unchecked"})
     @WrapOperation(
         method = RENDER_LAYERS,
         at = @At(
             value = "INVOKE",
+            //? if >=26.3 {
+            /*target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V",
+            *///?} else {
             target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V",
+            //?}
             ordinal = 0
         )
     )
+    //? if >=26.3 {
+    /*private void soul$blendCapeElytra(
+        OrderedSubmitNodeCollector collector, Model model, Object state, PoseStack pose, RenderType type, int light,
+        int overlay, int color, net.minecraft.client.renderer.texture.UvMapping sprite, int outline, Operation<Void> original
+    ) {
+        original.call(collector, model, state, pose, type, light, overlay, color, sprite, outline);
+        RenderType blend = CapeTextures.elytraBlend(type);
+        if (blend != null) {
+            int alpha = CapeTextures.elytraBlendAlpha(type);
+            original.call(collector, model, state, pose, blend, light, overlay, alpha | (color & 0xFFFFFF), sprite, 0);
+        }
+    }
+    *///?} else {
     private void soul$blendCapeElytra(
         OrderedSubmitNodeCollector collector, Model model, Object state, PoseStack pose, RenderType type, int light,
         int overlay, int color, TextureAtlasSprite sprite, int outline, ModelFeatureRenderer.CrumblingOverlay crumbling,
@@ -57,4 +75,5 @@ public class EquipmentLayerRendererCapeMixin {
             original.call(collector, model, state, pose, blend, light, overlay, alpha | (color & 0xFFFFFF), sprite, 0, null);
         }
     }
+    //?}
 }

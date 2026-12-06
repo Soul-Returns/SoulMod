@@ -1,5 +1,6 @@
 package com.soulreturns.config.gui
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.Soul
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.menu.MenuRules
@@ -50,6 +51,7 @@ import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.hud.movable.HudMoveScreen
 import com.soulreturns.ui.screen.SoulTextField
 import com.soulreturns.ui.screen.RichText
+import com.soulreturns.util.WindowSystem
 import kotlinx.coroutines.launch
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -58,8 +60,6 @@ import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import net.minecraft.util.Util
-import org.lwjgl.glfw.GLFW
 import kotlin.math.roundToInt
 
 /**
@@ -663,7 +663,7 @@ class SoulConfigScreen(
             if (url != null) {
                 val uy = (y0 + y1) / 2 + 5
                 g.fill(x, uy, x + sw, uy + 1, if (hovered) Theme.ACCENT else 0xFF444444.toInt())
-                region(x, by0, x + sw, by1) { Util.getPlatform().openUri(url) }
+                region(x, by0, x + sw, by1) { WindowSystem.openUri(url) }
             }
             x += sw
             if (shown != text) break
@@ -1059,7 +1059,7 @@ class SoulConfigScreen(
         drawTextV(g, "Soul", x0 + 58, y + 9, y + 27, Theme.ACCENT, fTitle, MsdfFonts.menuSemibold)
         val ver = "v${Soul.version}"
         val loader = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("fabricloader").map { it.metadata.version.friendlyString }.orElse("?")
-        drawTextV(g, "$ver · Minecraft 26.2 · Fabric Loader $loader · GPL-3.0-or-later", x0 + 58, y + 27, y + 39, Theme.TEXT_DIM, fCaption)
+        drawTextV(g, "$ver · Minecraft ${net.minecraft.SharedConstants.getCurrentVersion().name()} · Fabric Loader $loader · GPL-3.0-or-later", x0 + 58, y + 27, y + 39, Theme.TEXT_DIM, fCaption)
         // No hover, cursor or hint: the developer unlock is deliberately undiscoverable.
         if (!DevAccess.unlocked) clippedRegion(x0 + 58, y + 27, x0 + 58 + textWidth(ver, fCaption), y + 39, viewport) { onVersionClick() }
         // Update status (spec mocks/updater/ About): a colored dot and one line.
@@ -1072,7 +1072,7 @@ class SoulConfigScreen(
             suppressRegions = true
             drawButton(g, mx, my, bx - bw, y + h / 2 - 10, bx, y + h / 2 + 10, label) {}
             suppressRegions = false
-            clippedRegion(bx - bw, y + h / 2 - 10, bx, y + h / 2 + 10, viewport) { Util.getPlatform().openUri(url) }
+            clippedRegion(bx - bw, y + h / 2 - 10, bx, y + h / 2 + 10, viewport) { WindowSystem.openUri(url) }
             bx -= bw + 6
         }
         return y + h
@@ -1169,7 +1169,7 @@ class SoulConfigScreen(
             if (inc != null) {
                 stripe = UPD_ORANGE; kickerColor = UPD_ORANGE; icon = "warn"; iconColor = UPD_ORANGE
                 kicker = "Can't install"; title = "Soul v${r.version}"; sub = "$inc. Update it in your launcher."
-                btn = UpdBtn("Download page", false) { Util.getPlatform().openUri(UpdateNotices.DOWNLOAD_PAGE) }
+                btn = UpdBtn("Download page", false) { WindowSystem.openUri(UpdateNotices.DOWNLOAD_PAGE) }
             } else {
                 kicker = "Update available"; title = "Soul v${r.version}"
                 sub = "$sizeText · ${ReleaseVersions.label(r.channel)}" + (r.publishedAt?.let { " · released ${it.take(10)}" } ?: "")
@@ -1195,7 +1195,7 @@ class SoulConfigScreen(
             } else if (s.errorKind == UpdateError.INCOMPATIBLE) {
                 stripe = UPD_ORANGE; kickerColor = UPD_ORANGE; icon = "warn"; iconColor = UPD_ORANGE
                 kicker = "Can't install"; sub = "${s.error}. Update it in your launcher."
-                btn = UpdBtn("Download page", false) { Util.getPlatform().openUri(UpdateNotices.DOWNLOAD_PAGE) }
+                btn = UpdBtn("Download page", false) { WindowSystem.openUri(UpdateNotices.DOWNLOAD_PAGE) }
             } else {
                 kicker = if (s.errorKind == UpdateError.DOWNLOAD) "Download failed" else "Update failed"
                 sub = "${s.error}. Nothing changed."
@@ -2046,21 +2046,21 @@ class SoulConfigScreen(
     override fun keyPressed(event: KeyEvent): Boolean {
         if (alertModalOpen || capturingKeybind != null) return super.keyPressed(event)
         val key = event.key()
-        if (key == GLFW.GLFW_KEY_K && event.hasControlDown()) {
+        if (key == InputConstants.KEY_K && event.hasControlDown()) {
             if (onboardingOpen) return true
             if (paletteOpen) closePalette() else openPalette()
             return true
         }
         if (paletteOpen) {
             val flat = paletteFlat()
-            if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_UP) {
-                if (flat.isNotEmpty()) paletteSel = (paletteSel + (if (key == GLFW.GLFW_KEY_DOWN) 1 else -1) + flat.size) % flat.size
+            if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_UP) {
+                if (flat.isNotEmpty()) paletteSel = (paletteSel + (if (key == InputConstants.KEY_DOWN) 1 else -1) + flat.size) % flat.size
                 paletteReveal = true
-            } else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+            } else if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
                 flat.getOrNull(paletteSel)?.let { choose(it) }
-            } else if (key == GLFW.GLFW_KEY_TAB) {
+            } else if (key == InputConstants.KEY_TAB) {
                 flipFeature(flat.getOrNull(paletteSel))
-            } else if (key == GLFW.GLFW_KEY_ESCAPE) {
+            } else if (key == InputConstants.KEY_ESCAPE) {
                 closePalette()
             } else {
                 val before = paletteField.text
@@ -2069,7 +2069,7 @@ class SoulConfigScreen(
             }
             return true
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE && focusedText == null && editingSlider == null && !colorPickerOpen && !dropdownOpen) {
+        if (key == InputConstants.KEY_ESCAPE && focusedText == null && editingSlider == null && !colorPickerOpen && !dropdownOpen) {
             if (onboardingOpen) return true
             if (selected != null && page != "start" && page != "settings") {
                 selected = null

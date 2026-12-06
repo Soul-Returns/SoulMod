@@ -1,28 +1,13 @@
-import com.soulreturns.buildlogic.ModVersion
-import java.io.File
-import java.util.Properties
-
+// One build of the mod for one Minecraft version: Stonecutter applies this script to every
+// `versions/<mc>` subproject (settings.gradle.kts). Shared settings, the version name and the source
+// replacement rules live in stonecutter.gradle.kts; per-version dependency pins in
+// versions/<mc>/gradle.properties.
 plugins {
-    kotlin("jvm") version "2.4.0"
-    kotlin("plugin.serialization") version "2.4.0"
-    // 26.1+ uses the NEW no-remap Loom plugin id `net.fabricmc.fabric-loom` (the old `fabric-loom`
-    // id is the legacy remapping plugin that requires a `mappings` dependency — wrong for the
-    // unobfuscated era). With this plugin there is no `mappings` line and deps use plain
-    // `implementation` instead of `modImplementation`.
-    id("net.fabricmc.fabric-loom") version "1.17-SNAPSHOT"
+    kotlin("jvm")
+    kotlin("plugin.serialization")
+    // No `mappings` line and plain `implementation` deps: see the plugin note in stonecutter.gradle.kts.
+    id("net.fabricmc.fabric-loom")
 }
-
-// `mod_version` in gradle.properties is the LAST RELEASE. A build given an explicit version
-// (`-Pmod_version=<tag version>`, as release.yml and tools/release/build-jar.sh do) is named exactly
-// that; every other build is named after the next version, `x.y.(z+1)-beta.0.dev` (rule `build-run`,
-// "Build version"). Read from the start parameters because gradle.properties itself also defines
-// `mod_version`, which would make `-Pmod_version=<same value>` indistinguishable from "not given".
-val explicitModVersion: String? =
-    gradle.startParameter.projectProperties["mod_version"]
-        ?: System.getenv("ORG_GRADLE_PROJECT_mod_version")
-        ?: System.getProperty("org.gradle.project.mod_version")
-version = ModVersion.resolve(property("mod_version").toString(), explicitModVersion)
-group = property("maven_group").toString()
 
 base {
     archivesName.set(property("archives_base_name").toString())
@@ -60,14 +45,14 @@ dependencies {
     // the Fabric mod's nested jar, which the compile classpath can't see) and the Fabric
     // integration mod from Modrinth, bundled jar-in-jar via `include` so users don't have to
     // install it separately.
-    compileOnly("net.hypixel:mod-api:1.0.2")
-    implementation("maven.modrinth:hypixel-mod-api:1.0.2+build.1+mc26.1")
-    include("maven.modrinth:hypixel-mod-api:1.0.2+build.1+mc26.1")
+    compileOnly("net.hypixel:mod-api:${property("hypixel_mod_api_version")}")
+    implementation("maven.modrinth:hypixel-mod-api:${property("hypixel_mod_api_fabric_version")}")
+    include("maven.modrinth:hypixel-mod-api:${property("hypixel_mod_api_fabric_version")}")
 
     // Roughly Enough Items API (MIT) and the cloth basic-math `Rectangle` its exclusion zones use
     // (Unlicense): compile-only, never bundled. The `rei_client` entrypoint that needs them only
     // loads when the player has REI installed (which brings both at runtime).
-    compileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:26.2.820") { isTransitive = false }
+    compileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:${property("rei_version")}") { isTransitive = false }
     compileOnly("me.shedaniel.cloth:basic-math:0.6.1") { isTransitive = false }
 
     // JLayer (LGPL-2.0-or-later) decodes imported .mp3 files for the sound library; Minecraft only ships an
@@ -89,62 +74,14 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    inputs.files(fileTree("release-notes")).withPropertyName("releaseNotes")
+    // Tests read repository files (sources, release notes, build.gradle.kts) by relative path.
+    workingDir = rootDir
+    inputs.files(rootProject.fileTree("release-notes")).withPropertyName("releaseNotes")
 }
 
 // The version rule lives in buildSrc (build logic); compile it into the test classpath too so its
 // tests (src/test/.../buildlogic/ModVersionTest.kt) run with the normal `./gradlew test`.
-sourceSets.test { kotlin.srcDir("buildSrc/src/main/kotlin") }
-
-/**
- * Dev backend URL for the client run — see the `soul.backendUrl` property below.
- * Read at configure time, so changing local.properties takes effect on the next
- * `runClient` with no edit to a tracked file.
- */
-val soulBackendUrl: String = run {
-    val fromEnv = System.getenv("SOUL_BACKEND_URL")?.takeIf { it.isNotBlank() }
-    val fromLocal = rootProject.file("local.properties")
-        .takeIf { it.isFile }
-        ?.let { f -> Properties().also { p -> f.inputStream().use(p::load) } }
-        ?.getProperty("soul.backendUrl")
-        ?.takeIf { it.isNotBlank() }
-    (fromEnv ?: fromLocal ?: "http://localhost:29500").trimEnd('/')
-}
-
-/** Print the backend URL `runClient` will use — the check before launching a client
- *  against a paired backend lane. `./gradlew -q soulBackendUrl` */
-tasks.register("soulBackendUrl") {
-    group = "soul"
-    description = "Print the dev backend URL runClient will use."
-    val resolved = soulBackendUrl
-    doLast { println(resolved) }
-}
-
-/** Print the version this build carries, the one in the jar name and fabric.mod.json (scripts use it). */
-tasks.register("soulVersion") {
-    group = "soul"
-    description = "Print the version this build is named (explicit -Pmod_version, else the next beta.0.dev)."
-    val resolved = project.version.toString()
-    doLast { println(resolved) }
-}
-
-/**
- * The Wayland socket this session is using, or null when there is none.
- *
- * Read from `XDG_RUNTIME_DIR` (falling back to `/run/user/<uid>`) rather than from
- * `WAYLAND_DISPLAY`, because the whole point is to work when that variable is missing — which is
- * the case for any client launched from a supervised dev stack rather than from a login shell.
- */
-val waylandDisplay: String? by lazy {
-    if (System.getenv("WAYLAND_DISPLAY")?.isNotBlank() == true) return@lazy System.getenv("WAYLAND_DISPLAY")
-    // No XDG_RUNTIME_DIR means no user session to find a socket in — null, rather than a guess.
-    val runtimeDir = System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } ?: return@lazy null
-    // `java.io.File` needs the import above: bare `java` resolves to the Java plugin extension here.
-    File(runtimeDir).listFiles()
-        ?.map { it.name }
-        ?.filter { it.matches(Regex("wayland-\\d+")) }
-        ?.minOrNull()
-}
+sourceSets.test { kotlin.srcDir(rootProject.file("buildSrc/src/main/kotlin")) }
 
 // Dev-only companion mod `soul-devbridge` (src/devbridge): a loopback event stream + snapshot server
 // for live research (tools/devbridge/listen). On the runClient classpath and packaged by
@@ -169,6 +106,12 @@ loom {
     }
 
     runs {
+        // Only the active Stonecutter version gets run configurations, so `./gradlew runClient`
+        // starts one client. Run another version by making it active (`./gradlew "Set active project to 26.3"`).
+        if (!stonecutter.current.isActive) {
+            removeIf { true }
+            return@runs
+        }
         // Share the launch configuration between CLI and IDE runs.
         named("client") {
             source(devbridge)
@@ -184,7 +127,7 @@ loom {
             property("MC_DEBUG_ENABLED", "true")
             property("MC_DEBUG_PREFER_WAYLAND", "true")
             // Resolve the backend per checkout, allowing local.properties overrides.
-            property("soul.backendUrl", soulBackendUrl)
+            property("soul.backendUrl", rootProject.extra["soulBackendUrl"].toString())
 
             // Pin the game directory to the PRIMARY checkout's run/ so Minecraft settings
             // (options.txt, servers.dat, saves, resourcepacks, config) persist no matter which
@@ -194,7 +137,8 @@ loom {
             programArgs("--gameDir", "/home/soul/projects/SoulMod/run")
 
             // Gradle daemons may predate the desktop session; pass the discovered display explicitly.
-            waylandDisplay?.let { environmentVariable("WAYLAND_DISPLAY", it) }
+            rootProject.extra["waylandDisplay"].toString().takeIf { it.isNotEmpty() }
+                ?.let { environmentVariable("WAYLAND_DISPLAY", it) }
         }
     }
 }
@@ -213,15 +157,21 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(25)
 }
 
+val minecraftDependency = property("minecraft_dependency").toString()
+
 tasks.processResources {
-    inputs.property("version", project.version)
+    val expansions = mapOf(
+        "version" to project.version,
+        "minecraft_dependency" to minecraftDependency,
+    )
+    inputs.properties(expansions)
     filesMatching("fabric.mod.json") {
-        expand("version" to project.version)
+        expand(expansions)
     }
 }
 
 tasks.jar {
-    from("LICENSE") {
+    from(rootProject.file("LICENSE")) {
         rename { "${it}_${base.archivesName.get()}" }
     }
 }
@@ -229,7 +179,7 @@ tasks.jar {
 tasks.named<ProcessResources>("processDevbridgeResources") {
     // The Soul bridge API this bridge is built for, from the one constant in DevBridgeApi.kt.
     val bridgeApi = Regex("const val VERSION = (\\d+)")
-        .find(file("src/main/kotlin/com/soulreturns/features/dev/DevBridgeApi.kt").readText())!!.groupValues[1]
+        .find(rootProject.file("src/main/kotlin/com/soulreturns/features/dev/DevBridgeApi.kt").readText())!!.groupValues[1]
     inputs.property("version", project.version)
     inputs.property("bridgeApi", bridgeApi)
     filesMatching("fabric.mod.json") {
@@ -240,13 +190,8 @@ tasks.named<ProcessResources>("processDevbridgeResources") {
 /** The dev bridge mod for the agent test client (`tools/testclient/c install|update`). Outside build/libs on purpose. */
 tasks.register<Jar>("devbridgeJar") {
     group = "soul"
-    description = "Package the dev-only soul-devbridge mod into build/devbridge/."
+    description = "Package the dev-only soul-devbridge mod into versions/<mc>/build/devbridge/."
     from(devbridge.output)
     archiveBaseName.set("soul-devbridge")
     destinationDirectory.set(layout.buildDirectory.dir("devbridge"))
-}
-
-/** Diagnostic: what the client run will set WAYLAND_DISPLAY to (blank = nothing found). */
-tasks.register("soulWaylandDisplay") {
-    doLast { println(waylandDisplay ?: "") }
 }

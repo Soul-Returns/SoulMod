@@ -1,5 +1,6 @@
 package com.soulreturns.features.cosmetics.wardrobe
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.HypixelNetwork
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
@@ -29,7 +30,6 @@ import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Util
-import org.lwjgl.glfw.GLFW
 import com.soulreturns.features.cosmetics.cape.CapeLab
 import com.soulreturns.features.cosmetics.cape.CapeSpec
 import com.soulreturns.features.cosmetics.cape.ClothKey
@@ -150,7 +150,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
     private var turning = false
     private var turned = false
     private var pressDouble = false
-    private var pressButton = 0
+    private var pressButton = InputConstants.MOUSE_BUTTON_LEFT
     private var dragX = 0.0
     private var dragY = 0.0
 
@@ -482,7 +482,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         )
         // Press anywhere on the stage to turn the player; a double-click returns to the default view.
         region(x0, y0, x1, y1) {
-            if (pressButton != 0) return@region
+            if (pressButton != InputConstants.MOUSE_BUTTON_LEFT) return@region
             if (pressDouble) {
                 resetView()
             } else {
@@ -1102,7 +1102,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
 
     override fun keyPressed(event: KeyEvent): Boolean {
         if (search.focused) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == InputConstants.KEY_ESCAPE) {
                 search.focused = false
                 return true
             }

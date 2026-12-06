@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import com.soulreturns.features.inventory.KeepCursor;
 import com.soulreturns.features.search.SearchEverywhere;
+import com.soulreturns.util.WindowSystem;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.input.MouseButtonInfo;
 import org.objectweb.asm.Opcodes;
@@ -13,7 +14,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Lets {@link KeepCursor} keep the cursor in place when one container menu replaces another. */
@@ -27,7 +27,7 @@ public abstract class MouseHandlerMixin {
 
     @Inject(method = "onButton", at = @At("HEAD"), cancellable = true)
     private void soul$searchEverywhereKey(long window, MouseButtonInfo button, int action, CallbackInfo ci) {
-        if (action == GLFW.GLFW_PRESS && SearchEverywhere.INSTANCE.handleMouse(button.button())) ci.cancel();
+        if (action == InputConstants.PRESS && SearchEverywhere.INSTANCE.handleMouse(button.button())) ci.cancel();
     }
 
     /** Just before grabMouse overwrites the position with the window center. */
@@ -39,8 +39,23 @@ public abstract class MouseHandlerMixin {
     /**
      * The position goes into the release (Wayland can only place the cursor through the pointer-lock
      * hint while it is still locked) and is set again afterwards: on X11, GLFW restores the position it
-     * saved when the cursor was disabled, which is the center the grab warped to.
+     * saved when the cursor was disabled, which is the center the grab warped to. 26.3 (SDL) releases
+     * through its own method without the mode argument.
      */
+    //? if >=26.3 {
+    /*@WrapOperation(method = "releaseMouse", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/InputConstants;releaseMouse(Lcom/mojang/blaze3d/platform/Window;DD)V"))
+    private void soul$keepCursor(Window window, double x, double y, Operation<Void> original) {
+        double[] kept = KeepCursor.releasePosition();
+        if (kept == null) {
+            original.call(window, x, y);
+            return;
+        }
+        this.xpos = kept[0];
+        this.ypos = kept[1];
+        original.call(window, kept[0], kept[1]);
+        WindowSystem.INSTANCE.setCursorPos(window, kept[0], kept[1]);
+    }
+    *///?} else {
     @WrapOperation(method = "releaseMouse", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/InputConstants;grabOrReleaseMouse(Lcom/mojang/blaze3d/platform/Window;IDD)V"))
     private void soul$keepCursor(Window window, int mode, double x, double y, Operation<Void> original) {
         double[] kept = KeepCursor.releasePosition();
@@ -51,6 +66,7 @@ public abstract class MouseHandlerMixin {
         this.xpos = kept[0];
         this.ypos = kept[1];
         original.call(window, mode, kept[0], kept[1]);
-        GLFW.glfwSetCursorPos(window.handle(), kept[0], kept[1]);
+        WindowSystem.INSTANCE.setCursorPos(window, kept[0], kept[1]);
     }
+    //?}
 }

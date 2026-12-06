@@ -1,5 +1,6 @@
 package com.soulreturns.features.sacks
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.TrackedSackItem
 import com.soulreturns.config.cfg
@@ -21,7 +22,6 @@ import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
-import org.lwjgl.glfw.GLFW
 import java.util.Locale
 
 /**
@@ -129,7 +129,7 @@ object SackMenus {
 
     /** @return true when the click toggled a tracked item and must not reach the screen. */
     private fun click(screen: AbstractContainerScreen<*>, click: MouseButtonEvent): Boolean {
-        if (click.button() != GLFW.GLFW_MOUSE_BUTTON_MIDDLE || InventoryButtons.picking) return false
+        if (click.button() != InputConstants.MOUSE_BUTTON_MIDDLE || InventoryButtons.picking) return false
         // Tracking is the Sack tracker's own UX: other count consumers never take the middle click.
         if (!cfg.sacks.hud || active() !== screen) return false
         val slot = screen.hoveredSlot ?: return false

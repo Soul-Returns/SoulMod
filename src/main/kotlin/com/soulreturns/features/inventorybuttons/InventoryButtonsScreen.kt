@@ -1,5 +1,6 @@
 package com.soulreturns.features.inventorybuttons
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.ButtonProfile
 import com.soulreturns.config.ConfigManager
@@ -34,7 +35,6 @@ import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.Slot
-import org.lwjgl.glfw.GLFW
 import java.util.UUID
 import kotlin.math.floor
 import kotlin.math.max
@@ -1711,7 +1711,7 @@ class InventoryButtonsScreen(
 
     private fun previewClick(click: MouseButtonEvent, doubleClick: Boolean): Boolean {
         fields.forEach { it.focused = false }
-        if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true
+        if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) return true
         val vx = virtualX(click.x())
         val vy = virtualY(click.y())
         val hit = buttonAt(vx, vy)
@@ -1746,7 +1746,7 @@ class InventoryButtonsScreen(
         val smx = (click.x() / f).roundToInt()
         val smy = (click.y() / f).roundToInt()
         val modal = alertModalOpen || dropdownOpen || pickerOpen
-        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && !modal) {
+        if (click.button() == InputConstants.MOUSE_BUTTON_LEFT && !modal) {
             if (undo != null && undoRect.size == 4 && within(undoRect, smx, smy)) {
                 undoTrash()
                 return true
@@ -1762,7 +1762,7 @@ class InventoryButtonsScreen(
         }
         if (!modal && overToast(click.x(), click.y())) return true
         if (overPreview(click.x(), click.y())) return previewClick(click, doubleClick)
-        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && !alertModalOpen && !pickerOpen) {
+        if (click.button() == InputConstants.MOUSE_BUTTON_RIGHT && !alertModalOpen && !pickerOpen) {
             val rect = tabRects.firstOrNull { smx in it[0]..it[2] && smy in it[1]..it[3] }
             if (rect != null) {
                 closeDropdown()
@@ -1833,15 +1833,15 @@ class InventoryButtonsScreen(
     override fun keyPressed(event: KeyEvent): Boolean {
         if (alertModalOpen) return super.keyPressed(event)
         if (pickerOpen) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE || event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) closePicker()
+            if (event.key() == InputConstants.KEY_ESCAPE || event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) closePicker()
             return true
         }
         val field = fields.firstOrNull { it.focused }
         if (field != null) {
             val key = event.key()
-            if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+            if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
                 field.focused = false
-            } else if (key == GLFW.GLFW_KEY_TAB) {
+            } else if (key == InputConstants.KEY_TAB) {
                 val next = fields[(fields.indexOf(field) + if (event.hasShiftDown()) fields.size - 1 else 1) % fields.size]
                 field.focused = false
                 next.focused = true
@@ -1850,7 +1850,7 @@ class InventoryButtonsScreen(
             }
             return true
         }
-        if (selected in buttons.indices && !dropdownOpen && (event.key() == GLFW.GLFW_KEY_DELETE || event.key() == GLFW.GLFW_KEY_BACKSPACE)) {
+        if (selected in buttons.indices && !dropdownOpen && (event.key() == InputConstants.KEY_DELETE || event.key() == InputConstants.KEY_BACKSPACE)) {
             delete()
             return true
         }

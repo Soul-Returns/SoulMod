@@ -1,9 +1,9 @@
 package com.soulreturns.ui.screen
 
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.KeyboardHandler
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
-import org.lwjgl.glfw.GLFW
 import kotlin.math.max
 import kotlin.math.min
 
@@ -55,22 +55,22 @@ class SoulTextField(text: String = "") {
             if (event.isCut) replaceSelection("")
         } else if (event.isPaste) {
             replaceSelection(keyboard?.clipboard.orEmpty())
-        } else if (event.key() == GLFW.GLFW_KEY_BACKSPACE || event.key() == GLFW.GLFW_KEY_DELETE) {
+        } else if (event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE) {
             if (start == end) {
-                if (event.key() == GLFW.GLFW_KEY_BACKSPACE && cursor > 0) anchor = movePosition(-1, event.hasControlDown())
-                if (event.key() == GLFW.GLFW_KEY_DELETE && cursor < text.length) anchor = movePosition(1, event.hasControlDown())
+                if (event.key() == InputConstants.KEY_BACKSPACE && cursor > 0) anchor = movePosition(-1, event.hasControlDown())
+                if (event.key() == InputConstants.KEY_DELETE && cursor < text.length) anchor = movePosition(1, event.hasControlDown())
             }
             replaceSelection("")
-        } else if (event.key() == GLFW.GLFW_KEY_LEFT || event.key() == GLFW.GLFW_KEY_RIGHT) {
-            val direction = if (event.key() == GLFW.GLFW_KEY_LEFT) -1 else 1
+        } else if (event.key() == InputConstants.KEY_LEFT || event.key() == InputConstants.KEY_RIGHT) {
+            val direction = if (event.key() == InputConstants.KEY_LEFT) -1 else 1
             cursor = if (!event.hasShiftDown() && start != end) {
                 if (direction < 0) start else end
             } else {
                 movePosition(direction, event.hasControlDown())
             }
             if (!event.hasShiftDown()) anchor = cursor
-        } else if (event.key() == GLFW.GLFW_KEY_HOME || event.key() == GLFW.GLFW_KEY_END) {
-            cursor = if (event.key() == GLFW.GLFW_KEY_HOME) 0 else text.length
+        } else if (event.key() == InputConstants.KEY_HOME || event.key() == InputConstants.KEY_END) {
+            cursor = if (event.key() == InputConstants.KEY_HOME) 0 else text.length
             if (!event.hasShiftDown()) anchor = cursor
         } else {
             return false

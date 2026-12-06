@@ -1,6 +1,7 @@
 package com.soulreturns.ui.screen
 
 import com.mojang.blaze3d.pipeline.RenderPipeline
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
@@ -19,7 +20,6 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import org.joml.Matrix3x2f
-import org.lwjgl.glfw.GLFW
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -197,10 +197,10 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
         if (alertOpen) {
             val field = promptField
             if (alertBusy) return true
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == InputConstants.KEY_ESCAPE) {
                 closeAlert()
             } else if (field != null) {
-                if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
+                if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
                     submitPrompt()
                 } else {
                     field.keyPressed(event, minecraft?.keyboardHandler)

@@ -108,7 +108,10 @@ JBR_SHA512 = ("d7e61f7057d4d464a5a8f85c4c830cd7b66e54bbef6080deb0d0b17d817cc0d6"
               "5b0c8b3cf7c89406ad8d2f1be83738497e1535a92c0eeb6f0d203723604b53f6")
 JBR_HOME = Path.home() / ".cache/soulmod/jbr" / JBR_BUILD
 HOTSWAP = CACHE / "hotswap"
-CLASS_DIRS = (REPO / "build/classes/kotlin/main", REPO / "build/classes/java/main")
+# Stonecutter builds one subproject per Minecraft version; this instance runs the 26.2 one.
+MC = "26.2"
+BUILD = REPO / "versions" / MC / "build"
+CLASS_DIRS = (BUILD / "classes/kotlin/main", BUILD / "classes/java/main")
 LIVE = HOTSWAP / "live"   # the Soul classes the game runs: the jar's at launch, then each c reload's
 WATCHER_PID = HOTSWAP / "watcher.pid"
 LAST_RUN = HOTSWAP / "last_run"   # the last `c run` command, for c reload --reopen
@@ -199,10 +202,10 @@ def modrinth_jar(project, version):
 def soul_jar(build=True):
     """The Soul jar plus the dev-only bridge jar (tools/devbridge), which only this instance gets."""
     if build:
-        subprocess.run(["./gradlew", "build", "devbridgeJar", "-q"], cwd=REPO, check=True)
+        subprocess.run(["./gradlew", ":%s:build" % MC, ":%s:devbridgeJar" % MC, "-q"], cwd=REPO, check=True)
     # The jar names carry the build's version (the next beta.0.dev, not gradle.properties' last release).
     ver = subprocess.run(["./gradlew", "-q", "soulVersion"], cwd=REPO, check=True, capture_output=True, text=True).stdout.strip().splitlines()[-1]
-    jars = [REPO / ("build/libs/soul-%s.jar" % ver), REPO / ("build/devbridge/soul-devbridge-%s.jar" % ver)]
+    jars = [BUILD / ("libs/soul-%s.jar" % ver), BUILD / ("devbridge/soul-devbridge-%s.jar" % ver)]
     for jar in jars:
         if not jar.exists():
             sys.exit("missing %s" % jar)
@@ -599,7 +602,7 @@ def reload_classes():
     redefine them. Returns (redefined, changed); raises ReloadError with the game left as it was."""
     with open(HOTSWAP / "reload.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)   # c reload and the watch loop never overlap
-        r = subprocess.run(["./gradlew", "compileKotlin", "compileJava", "-q"], cwd=REPO, capture_output=True, text=True)
+        r = subprocess.run(["./gradlew", ":%s:compileKotlin" % MC, ":%s:compileJava" % MC, "-q"], cwd=REPO, capture_output=True, text=True)
         if r.returncode:
             raise ReloadError("compile failed, nothing reloaded:\n" + (r.stdout + r.stderr).strip())
         changed, undo = [], {}

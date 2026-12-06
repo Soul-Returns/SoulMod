@@ -1,5 +1,6 @@
 package com.soulreturns.features.messages
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import net.minecraft.client.Minecraft
@@ -7,7 +8,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -44,7 +44,7 @@ class ImageViewerScreen private constructor(private val parent: Screen?, private
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (event.key() == InputConstants.KEY_ESCAPE) {
             onClose()
             return true
         }

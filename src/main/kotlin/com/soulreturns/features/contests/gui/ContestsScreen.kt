@@ -1,5 +1,6 @@
 package com.soulreturns.features.contests.gui
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.features.contests.ActionResult
@@ -22,7 +23,6 @@ import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -537,7 +537,7 @@ class ContestsScreen(override val src: ContestsSource = StoreContestsSource, sta
         if (alertModalOpen) return super.keyPressed(event)
         val key = event.key()
         val field = viewState.focusedField()
-        if (key == GLFW.GLFW_KEY_ESCAPE) {
+        if (key == InputConstants.KEY_ESCAPE) {
             if (field != null || popover != null) {
                 viewState.blurFields()
                 popover = null
@@ -547,14 +547,14 @@ class ContestsScreen(override val src: ContestsSource = StoreContestsSource, sta
             return true
         }
         if (field != null) {
-            if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) && field === viewState.field(ContestsPages.ADD_KEY)) {
+            if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) && field === viewState.field(ContestsPages.ADD_KEY)) {
                 ContestsPages.sendFriendRequest(this)
                 return true
             }
             field.keyPressed(event, minecraft?.keyboardHandler)
             return true
         }
-        if (key == GLFW.GLFW_KEY_F5) {
+        if (key == InputConstants.KEY_F5) {
             refetch()
             return true
         }

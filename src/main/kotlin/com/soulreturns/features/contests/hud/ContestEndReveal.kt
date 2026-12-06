@@ -1,5 +1,6 @@
 package com.soulreturns.features.contests.hud
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.render.MsdfFonts
@@ -28,7 +29,6 @@ import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.world.item.component.ResolvableProfile
 import org.joml.Matrix3x2f
-import org.lwjgl.glfw.GLFW
 import kotlin.math.roundToInt
 
 /**
@@ -93,7 +93,7 @@ object ContestEndReveal : HudElement("contest_end_reveal") {
     /** Esc while the reveal shows and no screen is open: skip, then close. True = consumed. */
     fun handleKey(event: KeyEvent): Boolean {
         val p = playing ?: return false
-        if (event.key() != GLFW.GLFW_KEY_ESCAPE || Minecraft.getInstance().gui.screen() != null) return false
+        if (event.key() != InputConstants.KEY_ESCAPE || Minecraft.getInstance().gui.screen() != null) return false
         val t = t(p)
         if (t < p.sch.settled) skew += p.sch.settled - t
         else if (t < p.sch.close) skew += p.sch.close - t

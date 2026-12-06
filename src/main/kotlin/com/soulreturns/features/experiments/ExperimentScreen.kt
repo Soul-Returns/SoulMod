@@ -1,5 +1,6 @@
 package com.soulreturns.features.experiments
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.SoulPanel
@@ -14,7 +15,6 @@ import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.world.item.ItemStack
-import org.lwjgl.glfw.GLFW
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -159,7 +159,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE || minecraft.options.keyInventory.matches(event)) onClose()
+        if (event.key() == InputConstants.KEY_ESCAPE || minecraft.options.keyInventory.matches(event)) onClose()
         return true
     }
 
@@ -183,7 +183,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
 
     /** A menu control: a left press (or a right press on Practice) sends [click] on [slot]. */
     private fun menuButton(slot: Int, key: String, click: Experiments.Click = Experiments.MENU_CLICK): (Int) -> Unit = { button ->
-        if (button == 0 || click === Experiments.PRACTICE_CLICK && button == 1) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT || click === Experiments.PRACTICE_CLICK && button == InputConstants.MOUSE_BUTTON_RIGHT) {
             press = key to System.currentTimeMillis()
             Experiments.press(menu, slot, click, judge = false)
         }
@@ -191,7 +191,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
 
     /** Games: only a left press sends (as the terminals: middle, right and shift send nothing). */
     private fun gamePress(slot: Int, click: Experiments.Click): (Int) -> Unit = { button ->
-        if (button == 0 && Experiments.press(menu, slot, click, judge = true) && click === Experiments.SUPERPAIRS_CLICK) sentAt[slot] = System.currentTimeMillis()
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && Experiments.press(menu, slot, click, judge = true) && click === Experiments.SUPERPAIRS_CLICK) sentAt[slot] = System.currentTimeMillis()
     }
 
     // ---------------------------------------------------------------- render

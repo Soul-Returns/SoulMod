@@ -60,7 +60,12 @@ class SectionBuildTest {
 
     internal companion object {
         val bindItemComponents: Unit by lazy {
-            BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createLookup()).forEach { it.apply() }
+            //? if >=26.3 {
+            /*val lookup = VanillaRegistries.createReloadableLookup(VanillaRegistries.createWorldLookup())
+            *///?} else {
+            val lookup = VanillaRegistries.createLookup()
+            //?}
+            BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup).forEach { it.apply() }
         }
     }
 

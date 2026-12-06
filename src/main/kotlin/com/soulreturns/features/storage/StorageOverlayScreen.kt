@@ -1,5 +1,6 @@
 package com.soulreturns.features.storage
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
@@ -24,7 +25,6 @@ import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
-import org.lwjgl.glfw.GLFW
 import java.util.IdentityHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -532,7 +532,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             for (i in cards.indices) if (cards[i].bounds.contains(x, y)) {
                 if (!visiblePages[i].open) {
                     if (!menu.carried.isEmpty) message = "Place the held item before switching pages."
-                    else if (click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) { message = ""; StorageOverlay.requestOpen(visiblePages[i].id) }
+                    else if (click.button() == InputConstants.MOUSE_BUTTON_LEFT) { message = ""; StorageOverlay.requestOpen(visiblePages[i].id) }
                     return true
                 }
                 break
@@ -580,13 +580,13 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
 
     override fun keyPressed(event: KeyEvent): Boolean {
         suppressSearchSlash = false
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (event.key() == InputConstants.KEY_ESCAPE) {
             if (state.search.text.isNotEmpty()) { state.search.set(""); state.search.focused = false; state.vertical.pos = 0f; return true }
             onClose(); return true
         }
         if (!cfg.storageOverlay.enabled) return true
         if (state.search.focused) { state.search.keyPressed(event, minecraft.keyboardHandler); state.vertical.pos = 0f; return true }
-        if (event.key() == GLFW.GLFW_KEY_SLASH) { state.search.focused = true; suppressSearchSlash = true; return true }
+        if (event.key() == InputConstants.KEY_SLASH) { state.search.focused = true; suppressSearchSlash = true; return true }
         if (searchMark != null && SearchEverywhere.matchesBinding(event)) {
             onClose()
             if (minecraft.player?.containerMenu !== menu) SearchEverywhere.requestFromScreen()

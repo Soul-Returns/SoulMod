@@ -1,5 +1,6 @@
 package com.soulreturns.features.inventorybuttons
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.InventoryButton
@@ -23,7 +24,6 @@ import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.world.item.ItemStack
-import org.lwjgl.glfw.GLFW
 import kotlin.math.roundToInt
 
 /**
@@ -216,11 +216,11 @@ object InventoryButtons {
 
     /** True when the click hit a button and must not reach the screen. */
     private fun click(screen: AbstractContainerScreen<*>, click: MouseButtonEvent): Boolean {
-        if (screen is InventoryScreen && click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (screen is InventoryScreen && click.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             val f = SoulUi.factor()
             if (tray.click((click.x() / f).roundToInt(), (click.y() / f).roundToInt())) return true
         }
-        if (pickTarget >= 0 && click.button() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+        if (pickTarget >= 0 && click.button() == InputConstants.MOUSE_BUTTON_MIDDLE) {
             val stack = screen.hoveredSlot?.item
             if (stack != null && !stack.isEmpty) {
                 pick(screen, stack)
@@ -231,14 +231,14 @@ object InventoryButtons {
         val index = hit(screen, layout(screen), buttons, click.x(), click.y())
         if (index < 0) return false
         val mc = Minecraft.getInstance()
-        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (click.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             val command = buttons[index].command.trim().removePrefix("/").trimStart()
             val connection = mc.connection
             if (command.isNotEmpty() && connection != null && !DungeonCommandGuard.blocks(command)) {
                 AbstractWidget.playButtonClickSound(mc.soundManager)
                 connection.sendCommand(command)
             }
-        } else if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+        } else if (click.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             openEditor(screen, activeId, index)
         }
         return true

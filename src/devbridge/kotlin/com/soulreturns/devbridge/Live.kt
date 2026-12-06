@@ -16,7 +16,6 @@ import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
-import org.lwjgl.glfw.GLFW
 
 /**
  * The enabled bridge's wiring: client commands (`/soul dev bridge|mark|record`, client-side
@@ -25,8 +24,8 @@ import org.lwjgl.glfw.GLFW
  */
 object Live {
     private val category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("soul-devbridge", "dev"))
-    private val markKey = KeyMapping("key.soul-devbridge.mark", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category)
-    private val recordKey = KeyMapping("key.soul-devbridge.record", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category)
+    private val markKey = KeyMapping("key.soul-devbridge.mark", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.value, category)
+    private val recordKey = KeyMapping("key.soul-devbridge.record", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.value, category)
 
     fun install(server: BridgeServer) {
         port = server.port

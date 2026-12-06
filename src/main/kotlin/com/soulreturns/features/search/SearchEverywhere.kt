@@ -12,7 +12,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
-import org.lwjgl.glfw.GLFW
 
 /**
  * Search everywhere (`mocks/search-everywhere/`): one search over every item source Soul remembers.
@@ -83,7 +82,7 @@ object SearchEverywhere {
     fun handleKey(event: KeyEvent): Boolean {
         val mc = Minecraft.getInstance()
         if (mc.player == null || mc.level == null || mc.gui.screen() != null || !mc.isWindowActive) return false
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE && IslandChestDisplay.cancelLocating()) return true
+        if (event.key() == InputConstants.KEY_ESCAPE && IslandChestDisplay.cancelLocating()) return true
         return handleBinding(InputConstants.getKey(event), mc)
     }
 

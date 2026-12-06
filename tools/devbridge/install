@@ -74,10 +74,11 @@ def main():
     if who:
         sys.exit("refusing: that game is running (%s). Close it first; jars must not change under a running client." % who)
     if not args.no_build:
-        subprocess.run([str(REPO / "gradlew"), "-p", str(REPO), "devbridgeJar", "-q"], check=True)
-    jars = sorted((REPO / "build/devbridge").glob("soul-devbridge-*.jar"), key=lambda p: p.stat().st_mtime)
+        subprocess.run([str(REPO / "gradlew"), "-p", str(REPO), ":26.2:devbridgeJar", "-q"], check=True)
+    out = REPO / "versions/26.2/build/devbridge"
+    jars = sorted(out.glob("soul-devbridge-*.jar"), key=lambda p: p.stat().st_mtime)
     if not jars:
-        sys.exit("no build/devbridge/soul-devbridge-*.jar (run without --no-build)")
+        sys.exit("no %s/soul-devbridge-*.jar (run without --no-build)" % out)
     jar = jars[-1]
     with zipfile.ZipFile(jar) as z:
         meta = json.loads(z.read("fabric.mod.json"))

@@ -34,11 +34,19 @@ public class GuiGraphicsExtractorMixin {
     /**
      * "Hide crafting grid / off-hand slot / recipe book" and the SkyBlock info display: a tooltip asked
      * for over something Soul covers in the player inventory is dropped (Soul's own are let through).
+     * 26.3 adds an overload with one more flag; the short one delegates to it.
      */
+    //? if >=26.3 {
+    /*@Inject(method = "setTooltipForNextFrameInternal(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;ZZ)V", at = @At("HEAD"), cancellable = true)
+    private void soul$hiddenElementTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y,
+                                           ClientTooltipPositioner positioner, Identifier style, boolean replace,
+                                           boolean flag, CallbackInfo ci) {
+    *///?} else {
     @Inject(method = "setTooltipForNextFrameInternal", at = @At("HEAD"), cancellable = true)
     private void soul$hiddenElementTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y,
                                            ClientTooltipPositioner positioner, Identifier style, boolean replace,
                                            CallbackInfo ci) {
+    //?}
         if (InventoryCleanup.INSTANCE.hidesVanillaTooltip(x, y)) {
             ci.cancel();
         }
@@ -49,8 +57,13 @@ public class GuiGraphicsExtractorMixin {
      * click-area "View Recipes for Crafting" under the info display, from its late overlay render).
      */
     @Inject(method = "tooltip", at = @At("HEAD"), cancellable = true)
+    //? if >=26.3 {
+    /*private void soul$hiddenElementDirectTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y,
+                                                 ClientTooltipPositioner positioner, Identifier style, boolean flag, CallbackInfo ci) {
+    *///?} else {
     private void soul$hiddenElementDirectTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y,
                                                  ClientTooltipPositioner positioner, Identifier style, CallbackInfo ci) {
+    //?}
         if (!soul$deferred && InventoryCleanup.INSTANCE.hidesVanillaTooltip(x, y)) {
             ci.cancel();
         }

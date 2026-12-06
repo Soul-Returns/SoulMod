@@ -1,5 +1,6 @@
 package com.soulreturns.config.gui
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.model.ActionOption
 import com.soulreturns.config.gui.model.CheckboxGroupOption
 import com.soulreturns.config.gui.model.CheckboxItem
@@ -23,12 +24,12 @@ import com.soulreturns.sound.gui.SoundPick
 import com.soulreturns.sound.gui.SoundPickerScreen
 import com.soulreturns.util.KeyCombo
 import com.soulreturns.util.KeyComboCapture
+import com.soulreturns.util.WindowSystem
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -174,15 +175,15 @@ abstract class ConfigScreenBase(title: Component) : SoulScreenBase(title) {
         if (handleExtraKey(event)) return true
         if (focusedText != null || editingSlider != null) {
             when (event.key()) {
-                GLFW.GLFW_KEY_BACKSPACE -> {
+                InputConstants.KEY_BACKSPACE -> {
                     editBuffer = editBuffer.dropLast(1)
                     return true
                 }
-                GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+                InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
                     commit()
                     return true
                 }
-                GLFW.GLFW_KEY_ESCAPE -> {
+                InputConstants.KEY_ESCAPE -> {
                     focusedText = null
                     editingSlider = null
                     return true
@@ -251,7 +252,7 @@ abstract class ConfigScreenBase(title: Component) : SoulScreenBase(title) {
             val bx1 = if (rowDescriptions) rowRight - resetW - 6 else rowRight
             drawButton(g, mx, my, bx1 - bw, cy - 9, bx1, cy + 9, opt.buttonLabel) {
                 val url = opt.url
-                if (url != null) net.minecraft.util.Util.getPlatform().openUri(url) else onAction(opt.actionId)
+                if (url != null) WindowSystem.openUri(url) else onAction(opt.actionId)
             }
             if (dis) drawDisabledScrim(g, x0, y0, x1, y1)
             suppressRegions = false

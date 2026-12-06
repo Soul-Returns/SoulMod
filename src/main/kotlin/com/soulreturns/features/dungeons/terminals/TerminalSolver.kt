@@ -5,6 +5,7 @@ import com.soulreturns.config.cfg
 import com.soulreturns.core.events.Events
 import com.soulreturns.data.model.ChatMessage
 import com.soulreturns.util.MessageDetector
+import com.soulreturns.util.WindowSystem
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
@@ -104,14 +105,15 @@ object TerminalSolver {
         ScreenMouseEvents.allowMouseClick(screen).register(
             ScreenMouseEvents.AllowMouseClick { _, click ->
                 val slot = slotAt(screen, click)
-                if (slot >= 0 && click.button() == LEFT && s.state == TerminalSession.ACTIVE && cfg.dungeons.terminals.leftAsMiddle) {
+                val button = WindowSystem.containerButton(click.button())
+                if (slot >= 0 && button == LEFT && s.state == TerminalSession.ACTIVE && cfg.dungeons.terminals.leftAsMiddle) {
                     // Sent by us as a middle click (or blocked); vanilla must not also send its left click.
                     s.click(slot, LEFT)
                     blockedButton = LEFT
                     return@AllowMouseClick false
                 }
-                if (slot >= 0 && !s.allowVanillaClick(slot, click.button())) {
-                    blockedButton = click.button()
+                if (slot >= 0 && !s.allowVanillaClick(slot, button)) {
+                    blockedButton = button
                     return@AllowMouseClick false
                 }
                 blockedButton = -1
@@ -122,7 +124,7 @@ object TerminalSolver {
         ScreenMouseEvents.afterMouseClick(screen).register(ScreenMouseEvents.AfterMouseClick { _, _, consumed -> s.endVanillaClick(); consumed })
         ScreenMouseEvents.allowMouseRelease(screen).register(
             ScreenMouseEvents.AllowMouseRelease { _, click ->
-                if (click.button() == blockedButton) {
+                if (WindowSystem.containerButton(click.button()) == blockedButton) {
                     blockedButton = -1
                     return@AllowMouseRelease false
                 }

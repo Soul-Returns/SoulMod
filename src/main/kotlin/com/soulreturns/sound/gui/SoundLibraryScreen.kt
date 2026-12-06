@@ -1,5 +1,6 @@
 package com.soulreturns.sound.gui
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.SoulPanel
@@ -13,7 +14,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import java.nio.file.Path
 import kotlin.math.roundToInt
 
@@ -486,16 +486,16 @@ class SoundLibraryScreen(
 
     override fun handleKey(event: KeyEvent): Boolean {
         val key = event.key()
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
             val item = selected ?: return false
             if (pick != null) use() else preview(item.ref.copy(volume = volume, pitch = pitch))
             return true
         }
-        if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) {
+        if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
             val rows = rows()
             if (rows.isEmpty()) return true
             val at = rows.indexOfFirst { selected?.ref?.sameSound(it.ref) == true }
-            val next = if (at < 0) 0 else (at + if (key == GLFW.GLFW_KEY_UP) -1 else 1).coerceIn(0, rows.size - 1)
+            val next = if (at < 0) 0 else (at + if (key == InputConstants.KEY_UP) -1 else 1).coerceIn(0, rows.size - 1)
             select(rows[next])
             scrollToSelection = true
             return true

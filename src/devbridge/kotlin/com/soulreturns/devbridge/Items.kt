@@ -40,7 +40,7 @@ object Items {
         if (stack.hasFoil()) out["glint"] = JsonPrimitive(true)
         stack.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE)?.let { out["glint_override"] = JsonPrimitive(it) }
         // Every item has a default model; only a replaced one says anything.
-        if (stack.componentsPatch.entrySet().any { it.key == DataComponents.ITEM_MODEL && it.value.isPresent }) {
+        if (stack.componentsPatch.split().added().has(DataComponents.ITEM_MODEL)) {
             stack.get(DataComponents.ITEM_MODEL)?.let { out["model"] = JsonPrimitive(it.toString()) }
         }
         stack.get(DataComponents.CUSTOM_MODEL_DATA)?.let { cmd ->
@@ -66,10 +66,17 @@ object Items {
         headTexture(stack)?.let { out["texture"] = JsonPrimitive(it) }
         val patch = ArrayList<JsonElement>()
         var more = 0
-        for ((type, value) in stack.componentsPatch.entrySet()) {
+        // The patch's components, true when set and false when removed (26.3 only lists them split up).
+        //? if >=26.3 {
+        /*val split = stack.componentsPatch.split()
+        val entries = split.added().map { it.type() to true } + split.removed().map { it to false }
+        *///?} else {
+        val entries = stack.componentsPatch.entrySet().map { it.key to it.value.isPresent }
+        //?}
+        for ((type, present) in entries) {
             val id = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type)?.path ?: continue
             if (id in SHOWN_ELSEWHERE) continue
-            if (patch.size < MAX_PATCH) patch += JsonPrimitive(if (value.isPresent) id else "-$id") else more++
+            if (patch.size < MAX_PATCH) patch += JsonPrimitive(if (present) id else "-$id") else more++
         }
         if (more > 0) patch += JsonPrimitive("… $more more")
         if (patch.isNotEmpty()) out["patch"] = JsonArray(patch)

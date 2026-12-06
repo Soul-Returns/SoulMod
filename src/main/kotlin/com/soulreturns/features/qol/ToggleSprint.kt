@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.minecraft.client.Minecraft
 import com.soulreturns.util.KeyCombo
+import com.soulreturns.util.WindowSystem
 
 /**
  * Toggle sprint: holds the sprint key down every tick so sprinting never drops (vanilla sprint
@@ -105,6 +106,6 @@ object ToggleSprint {
         val key = KeyMappingHelper.getBoundKeyOf(mc.options.keySprint)
         // Only keyboard bindings are queryable this way; a mouse-bound sprint just reads released.
         if (key.type != InputConstants.Type.KEYSYM) return false
-        return InputConstants.isKeyDown(mc.window, key.value)
+        return WindowSystem.isKeyDown(mc.window, key.value)
     }
 }

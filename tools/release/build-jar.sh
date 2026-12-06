@@ -43,8 +43,12 @@ git worktree add --detach -q "$wt" "$commit"
     JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" ./gradlew build "-Pmod_version=$version" --no-daemon --console=plain -q
 )
 
-built="$wt/build/libs/soul-$version.jar"
-[ -f "$built" ] || die "expected $built; got: $(ls "$wt/build/libs" 2>&1)"
+# Stonecutter builds one jar per Minecraft version; the release ships the 26.2 one (tags before
+# the multi-version build have it in build/libs).
+libs="$wt/versions/26.2/build/libs"
+[ -d "$libs" ] || libs="$wt/build/libs"
+built="$libs/soul-$version.jar"
+[ -f "$built" ] || die "expected $built; got: $(ls "$libs" 2>&1)"
 mkdir -p "$(dirname "$out")"
 cp "$built" "$out"
 echo "Built $out (sha256 $(sha256sum "$out" | cut -d' ' -f1))"

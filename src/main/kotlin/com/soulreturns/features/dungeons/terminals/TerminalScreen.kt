@@ -1,5 +1,6 @@
 package com.soulreturns.features.dungeons.terminals
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.render.MsdfFonts
@@ -7,11 +8,11 @@ import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.config.gui.render.SoulText
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
+import com.soulreturns.util.WindowSystem
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
-import org.lwjgl.glfw.GLFW
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -63,7 +64,7 @@ class TerminalScreen(private val vanilla: ContainerScreen, private val session: 
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE || minecraft?.options?.keyInventory?.matches(event) == true) onClose()
+        if (event.key() == InputConstants.KEY_ESCAPE || minecraft?.options?.keyInventory?.matches(event) == true) onClose()
         return true
     }
 
@@ -72,7 +73,7 @@ class TerminalScreen(private val vanilla: ContainerScreen, private val session: 
         val mx = click.x() / s
         val my = click.y() / s
         val hit = hits.lastOrNull { mx >= it.x0 && mx < it.x1 && my >= it.y0 && my < it.y1 } ?: return true
-        session.click(hit.slot, click.button())
+        session.click(hit.slot, WindowSystem.containerButton(click.button()))
         return true
     }
 

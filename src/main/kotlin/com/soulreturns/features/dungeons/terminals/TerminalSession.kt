@@ -44,7 +44,7 @@ class TerminalSession(val menu: ChestMenu, val spec: TerminalSpec) {
 
         fun termItem(stack: ItemStack): TermItem? {
             if (stack.isEmpty) return null
-            val patch = stack.componentsPatch.entrySet().any { it.key === DataComponents.ENCHANTMENT_GLINT_OVERRIDE && it.value.orElse(null) == true }
+            val patch = stack.componentsPatch.split().added().get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) == true
             val intrinsic = stack.item.components().has(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) || (stack.hasFoil() && !patch)
             return TermItem(
                 BuiltInRegistries.ITEM.getKey(stack.item).path,

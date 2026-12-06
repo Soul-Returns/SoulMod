@@ -1,5 +1,6 @@
 package com.soulreturns.features.dungeons.leap
 
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
@@ -21,7 +22,6 @@ import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
-import org.lwjgl.glfw.GLFW
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -145,11 +145,11 @@ class LeapScreen(private val vanilla: ContainerScreen?, private val session: Lea
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE || minecraft?.options?.keyInventory?.matches(event) == true) {
+        if (event.key() == InputConstants.KEY_ESCAPE || minecraft?.options?.keyInventory?.matches(event) == true) {
             onClose()
             return true
         }
-        val k = event.key() - GLFW.GLFW_KEY_1
+        val k = event.key() - InputConstants.KEY_1
         if (cfg.dungeons.leap.numberKeys && k in 0..3) pick(k, "key ${k + 1}")
         return true
     }

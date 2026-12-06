@@ -1,0 +1,126 @@
+import com.soulreturns.buildlogic.ModVersion
+import java.io.File
+import java.util.Properties
+
+// Stonecutter controller (the root project). Every Minecraft version is a subproject `versions/<mc>`
+// configured by build.gradle.kts; this file holds what is shared: the active version, the version
+// name, the dev settings the client run reads, and the source replacement rules.
+plugins {
+    kotlin("jvm") version "2.4.0" apply false
+    kotlin("plugin.serialization") version "2.4.0" apply false
+    // 26.1+ uses the NEW no-remap Loom plugin id `net.fabricmc.fabric-loom` (the old `fabric-loom`
+    // id is the legacy remapping plugin that requires a `mappings` dependency — wrong for the
+    // unobfuscated era). With this plugin there is no `mappings` line and deps use plain
+    // `implementation` instead of `modImplementation`.
+    id("net.fabricmc.fabric-loom") version "1.17-SNAPSHOT" apply false
+    id("dev.kikugie.stonecutter")
+}
+
+stonecutter active "26.2"
+
+// `mod_version` in gradle.properties is the LAST RELEASE. A build given an explicit version
+// (`-Pmod_version=<tag version>`, as release.yml and tools/release/build-jar.sh do) is named exactly
+// that; every other build is named after the next version, `x.y.(z+1)-beta.0.dev` (rule `build-run`,
+// "Build version"). Read from the start parameters because gradle.properties itself also defines
+// `mod_version`, which would make `-Pmod_version=<same value>` indistinguishable from "not given".
+val explicitModVersion: String? =
+    gradle.startParameter.projectProperties["mod_version"]
+        ?: System.getenv("ORG_GRADLE_PROJECT_mod_version")
+        ?: System.getProperty("org.gradle.project.mod_version")
+val modVersion = ModVersion.resolve(property("mod_version").toString(), explicitModVersion)
+
+allprojects {
+    version = modVersion
+    group = property("maven_group").toString()
+}
+
+/**
+ * Dev backend URL for the client run, read at configure time so changing local.properties takes
+ * effect on the next `runClient` with no edit to a tracked file. build.gradle.kts reads it from here.
+ */
+val soulBackendUrl: String = run {
+    val fromEnv = System.getenv("SOUL_BACKEND_URL")?.takeIf { it.isNotBlank() }
+    val fromLocal = file("local.properties")
+        .takeIf { it.isFile }
+        ?.let { f -> Properties().also { p -> f.inputStream().use(p::load) } }
+        ?.getProperty("soul.backendUrl")
+        ?.takeIf { it.isNotBlank() }
+    (fromEnv ?: fromLocal ?: "http://localhost:29500").trimEnd('/')
+}
+extra["soulBackendUrl"] = soulBackendUrl
+
+/**
+ * The Wayland socket this session is using, or "" when there is none.
+ *
+ * Read from `XDG_RUNTIME_DIR` rather than from `WAYLAND_DISPLAY`, because the whole point is to work
+ * when that variable is missing — which is the case for any client launched from a supervised dev
+ * stack rather than from a login shell.
+ */
+val waylandDisplay: String = run {
+    System.getenv("WAYLAND_DISPLAY")?.takeIf { it.isNotBlank() }?.let { return@run it }
+    // No XDG_RUNTIME_DIR means no user session to find a socket in — nothing, rather than a guess.
+    val runtimeDir = System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } ?: return@run ""
+    // `java.io.File` needs the import above: bare `java` resolves to the Java plugin extension here.
+    File(runtimeDir).listFiles()
+        ?.map { it.name }
+        ?.filter { it.matches(Regex("wayland-\\d+")) }
+        ?.minOrNull() ?: ""
+}
+extra["waylandDisplay"] = waylandDisplay
+
+/** Print the backend URL `runClient` will use — the check before launching a client
+ *  against a paired backend lane. `./gradlew -q soulBackendUrl` */
+tasks.register("soulBackendUrl") {
+    group = "soul"
+    description = "Print the dev backend URL runClient will use."
+    doLast { println(soulBackendUrl) }
+}
+
+/** Print the version this build carries, the one in the jar name and fabric.mod.json (scripts use it). */
+tasks.register("soulVersion") {
+    group = "soul"
+    description = "Print the version this build is named (explicit -Pmod_version, else the next beta.0.dev)."
+    doLast { println(modVersion) }
+}
+
+/** Diagnostic: what the client run will set WAYLAND_DISPLAY to (blank = nothing found). */
+tasks.register("soulWaylandDisplay") {
+    doLast { println(waylandDisplay) }
+}
+
+// Source differences between Minecraft versions. The committed sources are written for the vcs
+// version (26.2); a rule's direction is true for the versions that need the right-hand side.
+// Prefer a rule (a pure rename) or a seam in shared code over a `//? if` in feature code.
+stonecutter parameters {
+    replacements {
+        // 26.3 moved the GPU abstraction out of com.mojang.blaze3d into com.mojang.renderpearl.api
+        // (dotted for imports, slashed for mixin descriptors).
+        string(current.parsed >= "26.3") {
+            listOf(
+                "pipeline/RenderPipeline", "pipeline/BlendFunction", "pipeline/ColorTargetState", "GpuFormat",
+                "textures/AddressMode", "textures/FilterMode", "textures/GpuTextureView", "vertex/VertexFormat",
+            ).forEach { path ->
+                replace("com/mojang/blaze3d/$path", "com/mojang/renderpearl/api/$path")
+                val dotted = path.replace('/', '.')
+                replace("com.mojang.blaze3d.$dotted", "com.mojang.renderpearl.api.$dotted")
+            }
+        }
+        // 26.3 replaced GLFW with SDL3: keyboard keys are one type (SDL scancodes), Super is "GUI".
+        // Everything else that differs there lives in util/WindowSystem.kt.
+        string(current.parsed >= "26.3") {
+            replace("InputConstants.Type.KEYSYM", "InputConstants.Type.KEYBOARD")
+            replace("InputConstants.KEY_LSUPER", "InputConstants.KEY_LGUI")
+            replace("InputConstants.KEY_RSUPER", "InputConstants.KEY_RGUI")
+        }
+        // 26.3 renames: particle packets carry a speed per axis (a legacy packet sets all three alike),
+        // PoseStack rotates by quaternion with rotate(), Monitor.monitorName() is name(), the chunk
+        // packet is a record.
+        string(current.parsed >= "26.3") {
+            replace("packet.maxSpeed", "packet.xMaxSpeed")
+            replace("packet.isOverrideLimiter", "packet.overrideLimiter")
+            replace(".mulPose(Axis.", ".rotate(Axis.")
+            replace("monitor.monitorName()", "monitor.name()")
+            replace("onChunk(packet.getX(), packet.getZ())", "onChunk(packet.x(), packet.z())")
+        }
+    }
+}

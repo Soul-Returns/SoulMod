@@ -1,6 +1,7 @@
 package com.soulreturns.features.search
 
 import com.mojang.blaze3d.pipeline.RenderPipeline
+import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
@@ -27,7 +28,6 @@ import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -642,29 +642,29 @@ class SearchEverywhereScreen(private val parent: Screen? = null) : SoulScreenBas
 
     override fun keyPressed(event: KeyEvent): Boolean {
         val key = event.key()
-        if (key == GLFW.GLFW_KEY_TAB && event.hasControlDown() && Forge.enabled()) {
+        if (key == InputConstants.KEY_TAB && event.hasControlDown() && Forge.enabled()) {
             switchMode(if (mode == MODE_FORGE) MODE_SEARCH else MODE_FORGE)
             return true
         }
         if (mode == MODE_FORGE) {
-            if (key == GLFW.GLFW_KEY_ESCAPE) {
+            if (key == InputConstants.KEY_ESCAPE) {
                 if (!forge.escape()) onClose()
                 return true
             }
             return forge.keyPressed(event) || super.keyPressed(event)
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE) {
+        if (key == InputConstants.KEY_ESCAPE) {
             if (selectedKey != null) selectedKey = null else onClose()
             return true
         }
-        if (key == GLFW.GLFW_KEY_TAB) {
+        if (key == InputConstants.KEY_TAB) {
             val ids = listOf("all") + SearchEverywhere.active().map { it.id }
-            val shift = event.modifiers() and GLFW.GLFW_MOD_SHIFT != 0
+            val shift = event.modifiers() and InputConstants.MOD_SHIFT != 0
             filter = ids[(ids.indexOf(filter).coerceAtLeast(0) + if (shift) ids.size - 1 else 1) % ids.size]
             listScroll.pos = 0f
             return true
         }
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
             val active = SearchEverywhere.active()
             SearchEverywhere.rows(active)
             SearchEverywhere.index.search(search.text, filtered(active).map { it.id }).firstOrNull()?.let {
@@ -673,7 +673,7 @@ class SearchEverywhereScreen(private val parent: Screen? = null) : SoulScreenBas
             }
             return true
         }
-        if (key == GLFW.GLFW_KEY_SLASH && !search.focused) { search.focused = true; return true }
+        if (key == InputConstants.KEY_SLASH && !search.focused) { search.focused = true; return true }
         if (search.focused) return search.keyPressed(event, Minecraft.getInstance().keyboardHandler)
         return super.keyPressed(event)
     }

@@ -64,11 +64,17 @@ class CustomSoundInstance(
     private val attenuationDistance: Int,
     private val subtitleKey: String?,
 ) : SoulSoundInstance(identifierFor(customId), source, vol, pit, px, py, pz, att, rel) {
+    //? if >=26.3 {
+    /*override fun getOrResolve(manager: SoundManager): WeighedSoundEvents {
+    *///?} else {
     override fun resolve(manager: SoundManager): WeighedSoundEvents {
+    //?}
         val events = WeighedSoundEvents(identifier, subtitleKey)
         val s = Sound(identifier, ConstantFloat.of(1f), ConstantFloat.of(1f), 1, Sound.Type.FILE, true, false, attenuationDistance)
         events.addSound(s)
         sound = s
+        //? if >=26.3
+        //soundEvent = events
         return events
     }
 

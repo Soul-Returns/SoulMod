@@ -3,7 +3,6 @@ package com.soulreturns.util
 import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.platform.Window
 import net.minecraft.client.input.KeyEvent
-import org.lwjgl.glfw.GLFW
 
 /**
  * A key or mouse button plus the modifier keys held with it, as every Soul keybind stores it:
@@ -32,7 +31,7 @@ data class KeyCombo(val key: InputConstants.Key, val modifiers: Set<InputConstan
         if (modifiers.isEmpty()) return true
         for (code in MODIFIER_CODES) {
             if (code == key.value && key.type == InputConstants.Type.KEYSYM) continue
-            if (modifiers.none { it.value == code } && InputConstants.isKeyDown(window, code)) return false
+            if (modifiers.none { it.value == code } && WindowSystem.isKeyDown(window, code)) return false
         }
         return true
     }
@@ -50,17 +49,22 @@ data class KeyCombo(val key: InputConstants.Key, val modifiers: Set<InputConstan
         /** `LCtrl`, `RShift`, … for modifiers; the key's display name otherwise. */
         fun shortName(key: InputConstants.Key): String {
             if (!isModifier(key)) return key.displayName.string
-            val side = if (key.value >= GLFW.GLFW_KEY_RIGHT_SHIFT) "R" else "L"
+            val side = if (key.value in RIGHT_MODIFIER_CODES) "R" else "L"
             return side + when (key.value) {
-                GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT -> "Shift"
-                GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL -> "Ctrl"
-                GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_KEY_RIGHT_ALT -> "Alt"
+                InputConstants.KEY_LSHIFT, InputConstants.KEY_RSHIFT -> "Shift"
+                InputConstants.KEY_LCONTROL, InputConstants.KEY_RCONTROL -> "Ctrl"
+                InputConstants.KEY_LALT, InputConstants.KEY_RALT -> "Alt"
                 else -> "Super"
             }
         }
 
         const val SEPARATOR = "+"
-        private val MODIFIER_CODES = GLFW.GLFW_KEY_LEFT_SHIFT..GLFW.GLFW_KEY_RIGHT_SUPER
+        private val RIGHT_MODIFIER_CODES = setOf(
+            InputConstants.KEY_RSHIFT, InputConstants.KEY_RCONTROL, InputConstants.KEY_RALT, InputConstants.KEY_RSUPER,
+        )
+        private val MODIFIER_CODES = setOf(
+            InputConstants.KEY_LSHIFT, InputConstants.KEY_LCONTROL, InputConstants.KEY_LALT, InputConstants.KEY_LSUPER,
+        ) + RIGHT_MODIFIER_CODES
 
         fun isModifier(key: InputConstants.Key): Boolean =
             key.type == InputConstants.Type.KEYSYM && key.value in MODIFIER_CODES
@@ -90,9 +94,9 @@ data class KeyCombo(val key: InputConstants.Key, val modifiers: Set<InputConstan
 
         private fun isDown(window: Window, key: InputConstants.Key): Boolean =
             if (key.type == InputConstants.Type.MOUSE) {
-                GLFW.glfwGetMouseButton(window.handle(), key.value) == GLFW.GLFW_PRESS
+                WindowSystem.isMouseDown(window, key.value)
             } else {
-                InputConstants.isKeyDown(window, key.value)
+                WindowSystem.isKeyDown(window, key.value)
             }
 
         private fun pollable(name: String): InputConstants.Key? {
@@ -103,29 +107,8 @@ data class KeyCombo(val key: InputConstants.Key, val modifiers: Set<InputConstan
             } catch (_: IndexOutOfBoundsException) {
                 return null
             }
-            if (key.type == InputConstants.Type.KEYSYM) return if (keyboardCode(key.value)) key else null
-            if (key.type == InputConstants.Type.MOUSE) {
-                return if (key.value in GLFW.GLFW_MOUSE_BUTTON_1..GLFW.GLFW_MOUSE_BUTTON_LAST) key else null
-            }
-            if (key.type == InputConstants.Type.SCANCODE && key.value >= 0) {
-                // Polling is keysym-based; resolve layout-specific scancodes once, when parsed.
-                for (code in GLFW.GLFW_KEY_SPACE..GLFW.GLFW_KEY_LAST) {
-                    if (keyboardCode(code) && GLFW.glfwGetKeyScancode(code) == key.value) {
-                        return InputConstants.Type.KEYSYM.getOrCreate(code)
-                    }
-                }
-            }
-            return null
+            return WindowSystem.pollable(key)
         }
-
-        private fun keyboardCode(code: Int): Boolean =
-            code == GLFW.GLFW_KEY_SPACE || code == GLFW.GLFW_KEY_APOSTROPHE ||
-                code in GLFW.GLFW_KEY_COMMA..GLFW.GLFW_KEY_9 || code == GLFW.GLFW_KEY_SEMICOLON ||
-                code == GLFW.GLFW_KEY_EQUAL || code in GLFW.GLFW_KEY_A..GLFW.GLFW_KEY_RIGHT_BRACKET ||
-                code == GLFW.GLFW_KEY_GRAVE_ACCENT || code in GLFW.GLFW_KEY_WORLD_1..GLFW.GLFW_KEY_WORLD_2 ||
-                code in GLFW.GLFW_KEY_ESCAPE..GLFW.GLFW_KEY_END || code in GLFW.GLFW_KEY_CAPS_LOCK..GLFW.GLFW_KEY_PAUSE ||
-                code in GLFW.GLFW_KEY_F1..GLFW.GLFW_KEY_F25 || code in GLFW.GLFW_KEY_KP_0..GLFW.GLFW_KEY_KP_EQUAL ||
-                code in GLFW.GLFW_KEY_LEFT_SHIFT..GLFW.GLFW_KEY_MENU
     }
 }
 
@@ -147,7 +130,7 @@ class KeyComboCapture {
 
     /** A key went down. Returns `""` to clear the binding, or null to keep capturing. */
     fun keyPressed(event: KeyEvent): String? {
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) return ""
+        if (event.key() == InputConstants.KEY_ESCAPE) return ""
         pressed.add(InputConstants.getKey(event))
         return null
     }

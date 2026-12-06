@@ -7,7 +7,6 @@ import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.util.KeyCombo
 import net.minecraft.client.Minecraft
 import net.minecraft.client.input.KeyEvent
-import org.lwjgl.glfw.GLFW
 
 /**
  * Keeps Soul's keybinds from also doing their vanilla job: a press that completes a Soul binding is
@@ -30,7 +29,7 @@ import org.lwjgl.glfw.GLFW
 object SoulKeyConsumer {
     @JvmStatic
     fun consumes(action: Int, event: KeyEvent): Boolean {
-        if (action == GLFW.GLFW_RELEASE) return false
+        if (action == InputConstants.RELEASE) return false
         val mc = Minecraft.getInstance()
         val screen = mc.gui.screen()
         if (screen is SoulScreenBase) return false

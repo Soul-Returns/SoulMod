@@ -18,11 +18,11 @@ import com.soulreturns.platform.updater.UpdateService
 import com.soulreturns.platform.updater.UpdateSnapshot
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.RichText
+import com.soulreturns.util.WindowSystem
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
-import net.minecraft.util.Util
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -286,7 +286,7 @@ class UpdateScreen(
                 info("The downloaded file **does not match Soul's signed release**, so it was deleted and nothing was installed. You keep $running.", RED),
                 msg("This should never happen. Please tell us on Discord. Soul tries again at the next check. `$err`"),
                 buttons(
-                    Btn("Report on Discord") { Util.getPlatform().openUri(ConfigRegistry.DISCORD_URL) },
+                    Btn("Report on Discord") { WindowSystem.openUri(ConfigRegistry.DISCORD_URL) },
                     Btn("OK", accent = true, right = true) { later() },
                 ),
             )
@@ -296,7 +296,7 @@ class UpdateScreen(
                 header("warn", ORANGE, "Can't install $v", Theme.TEXT, "Your launcher setup is too old for it"),
                 info("**$err.** Update it in your launcher (Prism: Edit › Version › Fabric Loader › Change version), then check again.", ORANGE),
                 buttons(
-                    Btn("Download page") { Util.getPlatform().openUri(UpdateNotices.DOWNLOAD_PAGE) },
+                    Btn("Download page") { WindowSystem.openUri(UpdateNotices.DOWNLOAD_PAGE) },
                     Btn("OK", accent = true, right = true) { later() },
                 ),
             )
@@ -312,7 +312,7 @@ class UpdateScreen(
             msg("If this keeps happening, get the jar from the **download page** and replace it by hand."),
             buttons(
                 Btn("Later") { later() },
-                Btn("Download page") { Util.getPlatform().openUri(UpdateNotices.DOWNLOAD_PAGE) },
+                Btn("Download page") { WindowSystem.openUri(UpdateNotices.DOWNLOAD_PAGE) },
                 Btn("Retry", accent = true, right = true) { UpdateService.install() },
             ),
         )
