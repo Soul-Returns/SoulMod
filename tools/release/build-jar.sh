@@ -45,7 +45,10 @@ echo "Building $tag ($commit) in a temporary worktree with $("$jdk/bin/java" -ve
 git worktree add --detach -q "$wt" "$commit"
 (
     cd "$wt"
-    JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" ./gradlew build "-Pmod_version=$version" --no-daemon --console=plain -q
+    # Kotlin compiles inside this one Gradle JVM with a heap for every version at once: a release
+    # build must not depend on a Kotlin daemon some other build left running.
+    JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" ./gradlew build "-Pmod_version=$version" --no-daemon --console=plain -q \
+        -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx8g
 )
 
 mkdir -p "$out"
