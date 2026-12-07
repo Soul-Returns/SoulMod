@@ -3,10 +3,12 @@ package com.soulreturns.features.dungeons.boss
 /**
  * F3/M3: when to cast the Fire Freeze Staff so its freeze lands one tick after the Professor's barrier falls.
  *
- * Measured on the server clock at netty arrival (two M3 runs, 2026-12-07): the barrier column around the Professor
- * turns to air [BARRIER] ticks after `Oh? You found my Guardians' one weakness?` (161 and 161), and a cast freezes
- * [FREEZE] ticks after its first charge sound (102 and 102), which arrives one round trip after the click. Every
- * arrival shares the same downlink, so the click goes at line + [BARRIER] + 1 − [FREEZE] − round trip.
+ * Measured on the server clock at netty arrival (three M3 runs, 2026-12-07): the barrier column around the Professor
+ * turns to air 161, 161 and 157 ticks after `Oh? You found my Guardians' one weakness?` (both the line and the fall
+ * sit on one 4-tick grid with the Professor's spawn; nothing the client sees predicts which), and a cast freezes
+ * [FREEZE] ticks after its first charge sound (102 in all three), which arrives one round trip after the click. Every
+ * arrival shares the same downlink, so the click goes at line + [BARRIER] + 1 − [FREEZE] − round trip. [BARRIER] is
+ * the latest fall seen, so the freeze never lands before the barrier (at worst 4 ticks after it).
  */
 class FireFreezeTiming {
     companion object {
