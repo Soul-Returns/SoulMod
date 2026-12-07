@@ -1,3 +1,5 @@
+import com.soulreturns.buildlogic.ModVersion
+
 // One build of the mod for one Minecraft version: Stonecutter applies this script to every
 // `versions/<mc>` subproject (settings.gradle.kts). Shared settings, the version name and the source
 // replacement rules live in stonecutter.gradle.kts; per-version dependency pins in
@@ -12,6 +14,9 @@ plugins {
 base {
     archivesName.set(property("archives_base_name").toString())
 }
+
+// The jar's version (file name, fabric.mod.json): the mod version plus `+mc<minecraft>`.
+version = ModVersion.forMinecraft(rootProject.version.toString(), stonecutter.current.version)
 
 repositories {
     maven("https://maven.fabricmc.net/") { name = "Fabric" }
@@ -77,6 +82,10 @@ tasks.test {
     // Tests read repository files (sources, release notes, build.gradle.kts) by relative path.
     workingDir = rootDir
     inputs.files(rootProject.fileTree("release-notes")).withPropertyName("releaseNotes")
+    // Some write reports to build/ (CapeMotionTest: build/cape-motion*.txt), which a fresh checkout
+    // lacks: the root project builds nothing itself.
+    val reports = rootProject.layout.buildDirectory.get().asFile
+    doFirst { reports.mkdirs() }
 }
 
 // The version rule lives in buildSrc (build logic); compile it into the test classpath too so its

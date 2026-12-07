@@ -1,10 +1,11 @@
-# Publish a GitHub release on a version tag: the signed jar players get from the updater, its
-# manifest and signature, and the committed notes (release-notes/<version>.md) as the body.
+# Publish a GitHub release on a version tag: the signed jars players get from the updater (one per
+# Minecraft version, `soul-<version>+mc<minecraft>.jar`), their manifests and signatures, and the
+# committed notes (release-notes/<version>.md) as the body.
 #
 # Trigger: pushing a tag like `v0.1.0` (prerelease suffixes such as `v0.2.0-beta.3` work too).
 # Test-channel tags (`v0.3.5-beta.5.test.1`, `make test-release`) are local only and never
 # published here: the push filter skips them and both jobs refuse them on a manual run too.
-# Run `make publish` BEFORE pushing the tag: the jar attached here is the one the backend serves,
+# Run `make publish` BEFORE pushing the tag: the jars attached here are the ones the backend serves,
 # fetched and verified against TrustedKeys.kt (tools/release/fetch-signed.sh). The job builds the
 # tag too, but only as a check: two machines never produce the same jar bytes, so a second build
 # would give the public download a different hash than the signed one.
@@ -88,10 +89,15 @@ jobs:
             echo "::warning file=gradle.properties::mod_version is '$declared' but the tag is '$tag'; building as '$version'. Bump gradle.properties to match."
           fi
 
+          # One jar per Minecraft version the tag builds (settings.gradle.kts); tags before the
+          # multi-version build have one jar named after the plain version.
+          jars="$(python3 .release-tools/tools/release/versions.py jars "$version" | tr '\n' ' ')"
+
           {
             echo "tag=$tag"
             echo "version=$version"
             echo "notes=$notes"
+            echo "jars=$jars"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v5
@@ -110,17 +116,19 @@ jobs:
       - name: Fetch and verify the signed release
         id: signed
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          JARS: ${{ steps.version.outputs.jars }}
         run: |
-          bash .release-tools/tools/release/fetch-signed.sh "$VERSION" signed
+          for v in $JARS; do
+            bash .release-tools/tools/release/fetch-signed.sh "$v" signed
+            echo "\`soul-$v.jar\` sha256 \`$(sha256sum "signed/soul-$v.jar" | cut -d' ' -f1)\` (signed, as served by the updater)" >> "$GITHUB_STEP_SUMMARY"
+          done
           echo "dir=signed" >> "$GITHUB_OUTPUT"
-          echo "\`soul-$VERSION.jar\` sha256 \`$(sha256sum "signed/soul-$VERSION.jar" | cut -d' ' -f1)\` (signed, as served by the updater)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore Loom's project cache
         uses: actions/cache/restore@v4
         with:
           path: .gradle/loom-cache
-          key: loom-project-${{ hashFiles('gradle.properties', 'build.gradle.kts', 'settings.gradle.kts', 'src/main/resources/soul.accesswidener') }}
+          key: loom-project-${{ hashFiles('gradle.properties', 'build.gradle.kts', 'settings.gradle.kts', 'stonecutter.gradle.kts', 'versions/*/gradle.properties', 'src/main/resources/soul.accesswidener') }}
           restore-keys: loom-project-
 
       - name: Build
@@ -128,20 +136,24 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: ./gradlew build "-Pmod_version=$VERSION" --no-daemon --stacktrace
 
-      - name: Compare the signed jar with this build
+      - name: Compare the signed jars with this build
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          JARS: ${{ steps.version.outputs.jars }}
         run: |
           # Informational: a different compiler patch level may change class bytes, and that must
           # not block a release that is already live for players.
-          built="versions/26.2/build/libs/soul-$VERSION.jar"
-          [ -f "$built" ] || built="build/libs/soul-$VERSION.jar"
-          if python3 .release-tools/tools/release/compare-jars.py "signed/soul-$VERSION.jar" "$built" > compare.txt; then
-            echo "Signed jar content matches a fresh build of this tag: $(cat compare.txt)" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::the signed jar's content differs from a fresh build of this tag; see the job log"
-            cat compare.txt
-          fi
+          for v in $JARS; do
+            case "$v" in
+              *+mc*) built="versions/${v##*+mc}/build/libs/soul-$v.jar" ;;
+              *) built="build/libs/soul-$v.jar" ;;
+            esac
+            if python3 .release-tools/tools/release/compare-jars.py "signed/soul-$v.jar" "$built" > compare.txt; then
+              echo "Signed soul-$v.jar matches a fresh build of this tag: $(cat compare.txt)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::the content of signed soul-$v.jar differs from a fresh build of this tag; see the job log"
+              cat compare.txt
+            fi
+          done
 
       - name: Publish the release
         env:
@@ -150,6 +162,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           NOTES: ${{ steps.version.outputs.notes }}
           DIR: ${{ steps.signed.outputs.dir }}
+          JARS: ${{ steps.version.outputs.jars }}
         run: |
           # `x.y.z-suffix` tags are the updater's Beta channel; mark them as prereleases.
           prerelease=false
@@ -164,14 +177,17 @@ jobs:
           else
             gh release create "$TAG" --verify-tag --draft --title "$TAG" --notes-file "$NOTES" "--prerelease=$prerelease"
           fi
-          gh release upload "$TAG" --clobber \
-            "$DIR/soul-$VERSION.jar" "$DIR/soul-$VERSION.manifest.json" "$DIR/soul-$VERSION.manifest.sig"
+          files=()
+          for v in $JARS; do
+            files+=("$DIR/soul-$v.jar" "$DIR/soul-$v.manifest.json" "$DIR/soul-$v.manifest.sig")
+          done
+          gh release upload "$TAG" --clobber "${files[@]}"
           gh release edit "$TAG" --draft=false
 
           # Prove what the public now sees.
           state="$(gh release view "$TAG" --json isDraft,isPrerelease,assets \
             -q '"\(.isDraft) \(.isPrerelease) \([.assets[].name] | sort | join(","))"')"
-          want="false $prerelease soul-$VERSION.jar,soul-$VERSION.manifest.json,soul-$VERSION.manifest.sig"
+          want="false $prerelease $(for f in "${files[@]}"; do basename "$f"; done | LC_ALL=C sort | paste -sd, -)"
           if [ "$state" != "$want" ]; then
             echo "::error::release $TAG is '$state', expected '$want'"
             exit 1
@@ -198,14 +214,19 @@ jobs:
           path: .release-tools
           sparse-checkout: tools/release
 
-      - name: Fetch, verify and upload the signed release
+      - name: Fetch, verify and upload the signed jars
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          # Minecraft versions the jar runs on, space-separated; extend when 26.2.x patches appear.
-          MODRINTH_GAME_VERSIONS: "26.2"
         run: |
           version="${TAG#v}"
-          MODRINTH_TOKEN= bash .release-tools/tools/release/fetch-signed.sh "$version" signed
-          bash .release-tools/tools/release/modrinth-upload.sh "$version" "signed/soul-$version.jar" "release-notes/$version.md" \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+          for v in $(python3 .release-tools/tools/release/versions.py jars "$version"); do
+            # Minecraft versions each jar runs on, space-separated; add patch releases here (26.2.1 …).
+            case "$v" in
+              *+mc*) games="${v##*+mc}" ;;
+              *) games="26.2" ;;  # tags before the multi-version build
+            esac
+            MODRINTH_TOKEN= bash .release-tools/tools/release/fetch-signed.sh "$v" signed
+            MODRINTH_GAME_VERSIONS="$games" bash .release-tools/tools/release/modrinth-upload.sh "$v" "signed/soul-$v.jar" "release-notes/$version.md" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          done

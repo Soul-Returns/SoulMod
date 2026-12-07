@@ -113,6 +113,7 @@ import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.platform.http.BackendAuth
 import com.soulreturns.platform.presence.PresenceService
 import com.soulreturns.platform.realtime.RealtimeClient
+import com.soulreturns.platform.updater.ReleaseVersions
 import com.soulreturns.platform.updater.UpdateService
 import com.soulreturns.features.updater.UpdateNotices
 import com.soulreturns.features.updater.UpdateTitlePrompt
@@ -137,11 +138,15 @@ import net.minecraft.SharedConstants
 object Soul : ClientModInitializer {
     private val logger = SoulLogger("Soul")
 
+    /** The running jar's full version, `<mod version>+mc<minecraft>`: what the updater compares and the backend sees. */
     val version: String by lazy {
         FabricLoader.getInstance().getModContainer("soul")
             .map { it.metadata.version.friendlyString }
             .orElse("Unknown")
     }
+
+    /** The mod version without `+mc<minecraft>`: what players read and release notes are keyed by. */
+    val modVersion: String by lazy { ReleaseVersions.withoutBuild(version) }
 
     override fun onInitializeClient() {
         logger.info("Soul initializing on Minecraft {}", SharedConstants.getCurrentVersion().name())

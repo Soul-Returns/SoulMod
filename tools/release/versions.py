@@ -1,22 +1,34 @@
 #!/usr/bin/env python3
-"""Release version rules shared by the Makefile and manifest.py (rule updater, "Release-tool contracts").
+"""Release version rules shared by the Makefile, the release scripts and manifest.py (rule updater,
+"Release-tool contracts").
 
-usage: versions.py channel <version>        print stable, beta or test (exit 1 when not x.y.z[-pre])
-       versions.py next-test <last-release> print the next free test version for that base, from `git tag`
+usage: versions.py channel <version>         print stable, beta or test (exit 1 when not x.y.z[-pre][+build])
+       versions.py next-test <last-release>  print the next free test version for that base, from `git tag`
+       versions.py jars <version> [<ref>]    print the version of every jar of release <version>, one per line
+       versions.py jar <path>                print the version in a jar's fabric.mod.json
 
 Channel rule (the backend's upload validation and the mod's ReleaseVerifier enforce the same):
 `test` iff the prerelease part has the identifier `test`, `beta` for any other prerelease, else
-`stable`.
+`stable`. Build metadata (`+mc26.3`) is ignored, as SemVer, Fabric and the backend ignore it.
+
+A release is one mod version with one jar per Minecraft version, `<version>+mc<minecraft>`
+(`soul-0.3.6-beta.1+mc26.3.jar`). The Minecraft versions are the Stonecutter `versions(...)` in
+settings.gradle.kts, the one list to edit when a version is added or dropped; `jars` reads it from
+git ref <ref> (the release tag) or from ./settings.gradle.kts. A tree without that list (tags before
+S-114) built one jar named after the plain version.
 
 A test build is `<base>.test.M` (M >= 1) on top of the last release, the base the dev builds use
 (buildSrc ModVersion): after a beta `x.y.z-beta.N` the base is that beta, after a stable `x.y.z` it is
 `x.y.(z+1)-beta.0`. M is one above the highest `v<base>.test.M` tag (1 when there is none).
 """
+import json
 import re
 import subprocess
 import sys
+import zipfile
 
-VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
+VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
+STONECUTTER_VERSIONS = re.compile(r"\bversions\(([^)]*)\)")
 
 
 def fail(msg: str) -> None:
@@ -34,10 +46,15 @@ def channel(version: str) -> str:
     return "test" if "test" in pre.split(".") else "beta"
 
 
+def without_build(version: str) -> str:
+    """The mod version of a jar version: `0.3.6-beta.1+mc26.3` -> `0.3.6-beta.1`."""
+    return version.split("+", 1)[0]
+
+
 def test_base(last_release: str) -> str:
     """The version a test build is a prerelease of: the last beta itself, or the next patch's beta.0."""
     m = VERSION.match(last_release)
-    if not m:
+    if not m or "+" in last_release:
         raise ValueError(f"mod_version '{last_release}' is not x.y.z or x.y.z-<prerelease>")
     major, minor, patch, pre = m.groups()
     if pre is None:
@@ -55,17 +72,52 @@ def next_test(last_release: str, tags: list[str]) -> str:
     return f"{base}.test.{max(used, default=0) + 1}"
 
 
+def minecraft_versions(settings: str) -> list[str]:
+    """The Stonecutter versions listed in a settings.gradle.kts; empty for a tree without them."""
+    m = STONECUTTER_VERSIONS.search(settings)
+    return re.findall(r'"([^"]+)"', m.group(1)) if m else []
+
+
+def jar_versions(version: str, settings: str) -> list[str]:
+    """Every jar of release `version`: `<version>+mc<minecraft>` per listed Minecraft version."""
+    if not VERSION.match(version) or "+" in version:
+        raise ValueError(f"'{version}' is not x.y.z or x.y.z-<prerelease>")
+    return [f"{version}+mc{mc}" for mc in minecraft_versions(settings)] or [version]
+
+
+def jar_version(path: str) -> str:
+    with zipfile.ZipFile(path) as z:
+        mod = json.loads(z.read("fabric.mod.json"))
+    if mod.get("id") != "soul":
+        raise ValueError(f"{path} is mod '{mod.get('id')}', not soul")
+    return str(mod.get("version"))
+
+
 def main() -> None:
-    if len(sys.argv) != 3 or sys.argv[1] not in ("channel", "next-test"):
-        fail("usage: versions.py channel <version> | versions.py next-test <last-release>")
-    command, value = sys.argv[1:]
+    args = sys.argv[1:]
+    usage = "usage: versions.py channel <version> | next-test <last-release> | jars <version> [<ref>] | jar <path>"
+    if not args or (args[0], len(args)) not in {("channel", 2), ("next-test", 2), ("jars", 2), ("jars", 3), ("jar", 2)}:
+        fail(usage)
+    command, value = args[0], args[1]
     try:
         if command == "channel":
             print(channel(value))
-        else:
+        elif command == "next-test":
             tags = subprocess.run(["git", "tag", "-l", "v*"], check=True, capture_output=True, text=True).stdout.splitlines()
             print(next_test(value, tags))
-    except ValueError as e:
+        elif command == "jars":
+            if len(args) == 3:
+                shown = subprocess.run(["git", "show", f"{args[2]}:settings.gradle.kts"], capture_output=True, text=True)
+                if shown.returncode != 0:
+                    fail(f"no settings.gradle.kts at {args[2]}: {shown.stderr.strip()}")
+                settings = shown.stdout
+            else:
+                with open("settings.gradle.kts", encoding="utf-8") as f:
+                    settings = f.read()
+            print("\n".join(jar_versions(value, settings)))
+        else:
+            print(jar_version(value))
+    except (ValueError, OSError, KeyError, zipfile.BadZipFile) as e:
         fail(str(e))
 
 

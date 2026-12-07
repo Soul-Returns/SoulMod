@@ -3,6 +3,8 @@
 
 usage: manifest.py <jar> <version> <out>
 
+<version> is the jar's own version, `<mod version>+mc<minecraft>` (one manifest per jar).
+
 The manifest is signed as exact bytes and never re-serialized, so the layout here is free; it is
 compact and in a fixed key order so the same jar always yields the same bytes.
 """
@@ -13,7 +15,7 @@ import re
 import sys
 import zipfile
 
-from versions import channel as channel_of
+from versions import channel as channel_of, without_build
 
 
 def fail(msg: str) -> None:
@@ -32,7 +34,7 @@ def main() -> None:
         fail(f"{jar} is mod '{mod.get('id')}', not soul")
     if mod.get("version") != version:
         fail(f"{jar} says version {mod.get('version')}, expected {version}")
-    if re.search(r"(^|[.-])dev$", version):
+    if re.search(r"(^|[.-])dev$", without_build(version)):
         fail(f"{version} is a local build name (.dev); releases never carry it")
     depends = mod.get("depends") or {}
     minecraft = depends.get("minecraft")

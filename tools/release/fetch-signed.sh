@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Fetch the published release <version> from the backend and prove it is the maintainer's:
+# Fetch one published jar <jar-version> from the backend and prove it is the maintainer's:
 # the manifest signature must verify against a key in TrustedKeys.kt, and the jar must match the
-# signed size and sha256. Writes soul-<version>.jar, .manifest.json and .manifest.sig to <out-dir>.
+# signed size and sha256. Writes soul-<jar-version>.jar, .manifest.json and .manifest.sig to <out-dir>.
+# A release has one jar per Minecraft version: run it for each `tools/release/versions.py jars` line
+# (`0.3.6-beta.1+mc26.3`).
 #
-# usage: fetch-signed.sh <version> <out-dir> [backend-url]
+# usage: fetch-signed.sh <jar-version> <out-dir> [backend-url]
 #
 # Used by .github/workflows/release.yml so the GitHub release carries the exact jar players get.
 # Needs only public data: no credentials, no signing key.
@@ -30,7 +32,7 @@ for attempt in 1 2 3 4 5 6; do
 done
 case "$status" in
     200) ;;
-    404) die "the backend has no release $version. Run 'make publish V=$version', then re-run this job" ;;
+    404) die "the backend has no release $version. Run 'make publish V=${version%%+*}', then re-run this job" ;;
     410) die "release $version is revoked on the backend" ;;
     *) die "$backend/mod/update/$version/manifest answered HTTP $status" ;;
 esac

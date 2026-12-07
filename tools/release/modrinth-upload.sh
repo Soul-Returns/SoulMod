@@ -1,30 +1,37 @@
 #!/usr/bin/env bash
-# Upload a release jar to Modrinth as version <version>, with the release notes as changelog.
+# Upload one release jar to Modrinth as version <jar-version>, with the release notes as changelog.
+# A release has one jar per Minecraft version (`0.3.6-beta.1+mc26.3`); call this once per jar.
 # Does nothing when Modrinth already has that version number, so it is safe to re-run.
 #
-# usage: MODRINTH_TOKEN=… modrinth-upload.sh <version> <jar> <notes.md>
+# usage: MODRINTH_TOKEN=… modrinth-upload.sh <jar-version> <jar> <notes.md>
 #
 # Environment:
 #   MODRINTH_TOKEN          personal access token with the "Create versions" scope
 #   MODRINTH_PROJECT        project id (default: SoulMod's)
-#   MODRINTH_GAME_VERSIONS  space-separated Minecraft versions the jar runs on (default: 26.2)
+#   MODRINTH_GAME_VERSIONS  space-separated Minecraft versions the jar runs on (default: the
+#                           version in its `+mc<minecraft>` suffix)
 #
 # Pass only a jar that fetch-signed.sh verified: Modrinth downloads are not signature-checked by
 # anyone, so this upload is where a wrong file would reach new players.
 set -euo pipefail
 
-version="${1:?usage: modrinth-upload.sh <version> <jar> <notes.md>}"
-jar="${2:?usage: modrinth-upload.sh <version> <jar> <notes.md>}"
-notes="${3:?usage: modrinth-upload.sh <version> <jar> <notes.md>}"
+version="${1:?usage: modrinth-upload.sh <jar-version> <jar> <notes.md>}"
+jar="${2:?usage: modrinth-upload.sh <jar-version> <jar> <notes.md>}"
+notes="${3:?usage: modrinth-upload.sh <jar-version> <jar> <notes.md>}"
 project="${MODRINTH_PROJECT:-x73d15rL}"
-game_versions="${MODRINTH_GAME_VERSIONS:-26.2}"
 api="https://api.modrinth.com/v2"
 agent="Soul-Returns/SoulMod/$version (release workflow)"
 
 die() { echo "error: $*" >&2; exit 1; }
 
 [ -n "${MODRINTH_TOKEN:-}" ] || die "MODRINTH_TOKEN is not set"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "'$version' is not a release version"
+# Jars of tags before the multi-version build (S-114) have no suffix; those need MODRINTH_GAME_VERSIONS.
+[[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)(\+mc([0-9][0-9A-Za-z.-]*))?$ ]] \
+    || die "'$version' is not a release jar version (<x.y.z[-pre]>+mc<minecraft>)"
+mod_version="${BASH_REMATCH[1]}"
+minecraft="${BASH_REMATCH[4]}"
+game_versions="${MODRINTH_GAME_VERSIONS:-$minecraft}"
+[ -n "$game_versions" ] || die "'$version' names no Minecraft version; set MODRINTH_GAME_VERSIONS"
 [ -s "$jar" ] || die "no jar at $jar"
 [ -s "$notes" ] || die "no release notes at $notes"
 
@@ -47,15 +54,15 @@ if jq -e --arg v "$version" 'any(.[]; .version_number == $v)' "$tmp/versions.jso
 fi
 
 # `x.y.z-suffix` is the updater's Beta channel.
-case "$version" in
+case "$mod_version" in
     *-*) type=beta ;;
     *) type=release ;;
 esac
 
 # Fabric API and Fabric Language Kotlin must be installed; the Hypixel Mod API ships inside the jar.
-jq -n --arg version "$version" --arg type "$type" --arg project "$project" \
+jq -n --arg version "$version" --arg name "Soul $mod_version for Minecraft ${minecraft:-$game_versions}" --arg type "$type" --arg project "$project" \
     --rawfile changelog "$notes" --arg games "$game_versions" '{
-        name: ("Soul " + $version),
+        name: $name,
         version_number: $version,
         changelog: $changelog,
         version_type: $type,

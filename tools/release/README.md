@@ -1,7 +1,8 @@
 # Release tooling
 
-`make publish V=<x.y.z>` builds, signs and uploads a release (see the Makefile's
-"auto updater releases" block for every option).
+`make publish V=<x.y.z>` builds, signs and uploads a release: one jar per Minecraft version in
+`settings.gradle.kts` at the tag (`soul-<x.y.z>+mc<mc>.jar`, `python3 versions.py jars <x.y.z>`), each
+with its own manifest and signature (see the Makefile's "auto updater releases" block for every option).
 
 Secrets:
 

@@ -39,9 +39,9 @@ help:
 	@echo "  make bump V=<x.y.z>   bump the version, commit it, tag the commit v<x.y.z> (needs the release notes, see skill release-notes)"
 	@echo "  make version          print the current version"
 	@echo "  make keygen           create the release signing key in your 1Password (once)"
-	@echo "  make sign V=<x.y.z>   build tag v<x.y.z> locally (temporary git worktree, JDK 25), write + sign its manifest"
+	@echo "  make sign V=<x.y.z>   build tag v<x.y.z> locally (temporary git worktree, JDK 25), write + sign a manifest per jar"
 	@echo "  make notes V=<x.y.z>  write the changelog from release-notes/<x.y.z>.md as committed at the tag"
-	@echo "  make publish V=<x.y.z> [ROLLOUT=100]   check the notes, sign, then upload to the backend"
+	@echo "  make publish V=<x.y.z> [ROLLOUT=100]   check the notes, sign, then upload every jar to the backend"
 	@echo "  make test-release [NOTES=\"…\" | NOTES_FILE=<f>]   tag HEAD as the next <last release>.test.M for"
 	@echo "                        the Test channel (local tag only); then make publish V=<that version>"
 	@echo
@@ -49,7 +49,7 @@ help:
 	@echo "    GITHUB=1       use the CI release's jar (digest-checked) instead of a local build; needs the"
 	@echo "                   tag pushed and its workflow finished first"
 	@echo "    DRY_RUN=1      build + sign, stop before the upload (publish only)"
-	@echo "    JAR=<path>     sign this jar instead of building (its fabric.mod.json must say <x.y.z>)"
+	@echo "    JAR=\"<path> …\"  sign these jars instead of building (each fabric.mod.json must say <x.y.z>+mc<minecraft>)"
 	@echo "    CHANGELOG=<f>  use this notes file instead of release-notes/<x.y.z>.md at the tag"
 	@echo "    NOTES=\"…\" / NOTES_FILE=<f>   test builds: the changelog (default: the notes in the tag message)"
 	@echo "    BACKEND=<url> ADMIN_PASSWORD=<pw>   target another backend (default $(BACKEND))"
@@ -102,6 +102,10 @@ endif
 
 # ---------------------------------------------------------------- auto updater releases
 #
+# A release is one mod version with one jar per Minecraft version (the Stonecutter `versions(...)`
+# in settings.gradle.kts at the tag): `soul-<V>+mc<minecraft>.jar`, each with its own signed manifest
+# and its own upload. Notes, tags and `make bump` stay keyed by the plain <V>.
+#
 # Installed mods take an update only if its manifest is signed by a key listed in TrustedKeys.kt.
 # The private key lives only in your own 1Password (base64 of the Ed25519 PKCS#8 DER, one line) and
 # is read into memory at signing time: never a file, never GitHub, never the backend. Every `op` call
@@ -109,15 +113,15 @@ endif
 # `server`, which server tooling can read, so the key must not live there.
 #
 #     make keygen                      once; prints the public key for TrustedKeys.kt + the backend
-#     make sign V=0.2.0                build tag v0.2.0 locally → build/release/0.2.0/soul-0.2.0.{jar,manifest.json,manifest.sig}
-#     make publish V=0.2.0 ROLLOUT=10  sign, upload to the backend
+#     make sign V=0.2.0                build tag v0.2.0 locally → build/release/0.2.0/soul-0.2.0+mc<mc>.{jar,manifest.json,manifest.sig}
+#     make publish V=0.2.0 ROLLOUT=10  sign, upload every jar to the backend
 #
-# The jar is built from tag `v<V>` in a temporary `git worktree` (tools/release/build-jar.sh; JDK 25,
+# The jars are built from tag `v<V>` in a temporary `git worktree` (tools/release/build-jar.sh; JDK 25,
 # `./gradlew build -Pmod_version=<V>`), never the working tree; a missing tag is an error. GitHub is
-# optional: `GITHUB=1` takes the CI release's jar instead (asset digest checked; tag pushed and
-# workflow finished first). `DRY_RUN=1` stops publish before the upload. `JAR=path` signs a given jar;
-# the notes are release-notes/<V>.md as committed at the tag (`make notes`; `CHANGELOG=file` overrides);
-# `BACKEND=` and `ADMIN_PASSWORD=` point publish at a
+# optional: `GITHUB=1` takes the CI release's jars instead (asset digests checked; tag pushed and
+# workflow finished first). `DRY_RUN=1` stops publish before the upload. `JAR="a.jar b.jar"` signs
+# given jars; the notes are release-notes/<V>.md as committed at the tag (`make notes`; `CHANGELOG=file`
+# overrides); `BACKEND=` and `ADMIN_PASSWORD=` point publish at a
 # local backend. Contract: docs/research/auto-updater-2026-11-10.md §API.
 # The admin password (item `main-vps/sky/secret.env`, field ADMIN_PASSWORD, vault Agents) comes from
 # ADMIN_PASSWORD; agents get it with
@@ -157,52 +161,69 @@ keygen:
 .PHONY: sign
 sign:
 ifndef V
-	$(error usage: make sign V=0.2.0 [GITHUB=1] [JAR=path/to/soul-0.2.0.jar])
+	$(error usage: make sign V=0.2.0 [GITHUB=1] [JAR="path/to/soul-0.2.0+mc26.2.jar …"])
 endif
 	@[ "$(CHANNEL)" != test ] || [ "$(GITHUB)" != 1 ] \
 		|| { echo "error: test builds have no GitHub release (their tags are never pushed); drop GITHUB=1" >&2; exit 1; }
-	@set -euo pipefail; mkdir -p "$(RELEASE_DIR)"; \
-	jar="$(RELEASE_DIR)/soul-$(V).jar"; \
-	if [ -n "$(JAR)" ]; then cp "$(JAR)" "$$jar"; \
+	@set -euo pipefail; shopt -s nullglob; mkdir -p "$(RELEASE_DIR)"; \
+	rm -f "$(RELEASE_DIR)"/soul-*.jar "$(RELEASE_DIR)"/soul-*.manifest.json "$(RELEASE_DIR)"/soul-*.manifest.sig; \
+	if [ -n "$(JAR)" ]; then \
+		for given in $(JAR); do \
+			v="$$(python3 tools/release/versions.py jar "$$given")"; \
+			[ "$${v%%+*}" = "$(V)" ] || { echo "error: $$given is Soul $$v, not $(V)" >&2; exit 1; }; \
+			cp "$$given" "$(RELEASE_DIR)/soul-$$v.jar"; \
+		done; \
 	elif [ "$(GITHUB)" = 1 ]; then \
-		gh release download "v$(V)" -p "soul-$(V).jar" -D "$(RELEASE_DIR)" --clobber; \
-		want="$$(gh release view "v$(V)" --json assets -q '.assets[] | select(.name=="soul-$(V).jar") | .digest')"; \
-		have="sha256:$$(sha256sum "$$jar" | cut -d' ' -f1)"; \
-		[ "$$want" = "$$have" ] || { echo "error: downloaded $$have but the release asset says $$want" >&2; exit 1; }; \
-	else bash tools/release/build-jar.sh "$(V)" "$$jar"; fi; \
-	python3 tools/release/manifest.py "$$jar" "$(V)" "$(RELEASE_DIR)/soul-$(V).manifest.json"; \
+		for v in $$(python3 tools/release/versions.py jars "$(V)" "v$(V)"); do \
+			gh release download "v$(V)" -p "soul-$$v.jar" -D "$(RELEASE_DIR)" --clobber; \
+			want="$$(gh release view "v$(V)" --json assets -q ".assets[] | select(.name==\"soul-$$v.jar\") | .digest")"; \
+			have="sha256:$$(sha256sum "$(RELEASE_DIR)/soul-$$v.jar" | cut -d' ' -f1)"; \
+			[ "$$want" = "$$have" ] || { echo "error: downloaded soul-$$v.jar is $$have but the release asset says $$want" >&2; exit 1; }; \
+		done; \
+	else bash tools/release/build-jar.sh "$(V)" "$(RELEASE_DIR)"; fi; \
+	jars=("$(RELEASE_DIR)"/soul-*.jar); \
+	[ "$${#jars[@]}" -gt 0 ] || { echo "error: no jars for $(V) in $(RELEASE_DIR)" >&2; exit 1; }; \
 	key="$$($(OP) read "$(SIGNING_REF)")"; \
 	pub="$$(printf '%s' "$$key" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0)"; \
 	grep -qF "\"$$pub\"" "$(TRUSTED_KEYS)" \
 		|| { echo "error: signing key $$pub is not in $(TRUSTED_KEYS); installed mods would refuse this release" >&2; exit 1; }; \
-	printf '%s' "$$key" | base64 -d | openssl pkeyutl -sign -rawin -keyform DER -inkey /dev/stdin \
-		-in "$(RELEASE_DIR)/soul-$(V).manifest.json" -out "$(RELEASE_DIR)/soul-$(V).manifest.sig"; \
-	unset key; \
-	printf '%s' "$$pub" | base64 -d | openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey /dev/stdin \
-		-in "$(RELEASE_DIR)/soul-$(V).manifest.json" -sigfile "$(RELEASE_DIR)/soul-$(V).manifest.sig" >/dev/null; \
-	echo "Signed $(RELEASE_DIR)/soul-$(V).manifest.json"
+	for jar in "$${jars[@]}"; do \
+		v="$$(basename "$$jar" .jar)"; v="$${v#soul-}"; \
+		manifest="$(RELEASE_DIR)/soul-$$v.manifest.json"; \
+		python3 tools/release/manifest.py "$$jar" "$$v" "$$manifest"; \
+		printf '%s' "$$key" | base64 -d | openssl pkeyutl -sign -rawin -keyform DER -inkey /dev/stdin \
+			-in "$$manifest" -out "$(RELEASE_DIR)/soul-$$v.manifest.sig"; \
+		printf '%s' "$$pub" | base64 -d | openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey /dev/stdin \
+			-in "$$manifest" -sigfile "$(RELEASE_DIR)/soul-$$v.manifest.sig" >/dev/null; \
+		echo "Signed $$manifest"; \
+	done; \
+	unset key
 
 .PHONY: publish
 publish: notes sign
-	@set -euo pipefail; \
+	@set -euo pipefail; shopt -s nullglob; \
+	jars=("$(RELEASE_DIR)"/soul-*.jar); \
 	if [ "$(DRY_RUN)" = 1 ]; then \
-		echo "DRY_RUN: stopping before upload. Would POST to $(BACKEND)/admin/api/mod-releases (rollout $(UPLOAD_ROLLOUT)%):"; \
-		ls -l "$(RELEASE_DIR)"/soul-$(V).jar "$(RELEASE_DIR)"/soul-$(V).manifest.json "$(RELEASE_DIR)"/soul-$(V).manifest.sig "$(RELEASE_DIR)/changelog.md"; \
+		echo "DRY_RUN: stopping before upload. Would POST each jar to $(BACKEND)/admin/api/mod-releases (rollout $(UPLOAD_ROLLOUT)%):"; \
+		for jar in "$${jars[@]}"; do ls -l "$$jar" "$${jar%.jar}.manifest.json" "$${jar%.jar}.manifest.sig"; done; \
+		ls -l "$(RELEASE_DIR)/changelog.md"; \
 		exit 0; \
 	fi; \
 	pw="$${ADMIN_PASSWORD:-$$($(OP) item get "$(ADMIN_ITEM)" --vault "$(ADMIN_VAULT)" --fields label=ADMIN_PASSWORD --reveal)}"; \
 	[ -n "$$pw" ] || { echo "error: no ADMIN_PASSWORD (env, or $(ADMIN_ITEM) in vault $(ADMIN_VAULT))" >&2; exit 1; }; \
-	curl --fail-with-body -sS -K <(printf 'user = "%s:%s"\n' "$(ADMIN_USER)" "$$pw") \
-		-F "jar=@$(RELEASE_DIR)/soul-$(V).jar;type=application/java-archive" \
-		-F "manifest=@$(RELEASE_DIR)/soul-$(V).manifest.json;type=application/json" \
-		-F "signature=@$(RELEASE_DIR)/soul-$(V).manifest.sig;type=application/octet-stream" \
-		-F "changelog=<$(RELEASE_DIR)/changelog.md" \
-		-F "rolloutPercent=$(UPLOAD_ROLLOUT)" \
-		"$(BACKEND)/admin/api/mod-releases"; \
-	echo; \
+	for jar in "$${jars[@]}"; do \
+		curl --fail-with-body -sS -K <(printf 'user = "%s:%s"\n' "$(ADMIN_USER)" "$$pw") \
+			-F "jar=@$$jar;type=application/java-archive" \
+			-F "manifest=@$${jar%.jar}.manifest.json;type=application/json" \
+			-F "signature=@$${jar%.jar}.manifest.sig;type=application/octet-stream" \
+			-F "changelog=<$(RELEASE_DIR)/changelog.md" \
+			-F "rolloutPercent=$(UPLOAD_ROLLOUT)" \
+			"$(BACKEND)/admin/api/mod-releases"; \
+		echo; \
+	done; \
 	unset pw; \
 	if [ "$(GITHUB)" = 1 ] && gh release view "v$(V)" >/dev/null 2>&1; then gh release edit "v$(V)" --draft=false --notes-file "$(RELEASE_DIR)/changelog.md" >/dev/null; echo "GitHub release v$(V) published"; fi; \
-	echo "Uploaded v$(V) to $(BACKEND) (rollout $(UPLOAD_ROLLOUT)%)"
+	echo "Uploaded v$(V) ($${#jars[@]} jars) to $(BACKEND) (rollout $(UPLOAD_ROLLOUT)%)"
 
 # release-notes/<V>.md as committed at tag v<V> (never the working tree) becomes the changelog that
 # publish uploads; CHANGELOG=<file> overrides. Runs before sign so a missing file fails in seconds.

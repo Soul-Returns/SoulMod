@@ -1,6 +1,6 @@
 # SoulMod
 
-Client-side Fabric mod for **Minecraft 26.2**, written in **Kotlin**, providing Hypixel SkyBlock features. Mod id: `soul`; package root: `com.soulreturns`.
+Client-side Fabric mod for **Minecraft 26.2 and 26.3** (one jar each), written in **Kotlin**, providing Hypixel SkyBlock features. Mod id: `soul`; package root: `com.soulreturns`.
 
 ## License and attribution
 
@@ -13,7 +13,7 @@ Install **JDK 25**; the repository pins Gradle and Fabric dependencies. Use the 
 ```bash
 ./gradlew compileKotlin compileJava  # compile main sources
 ./gradlew test                      # JVM tests
-./gradlew build                     # build/libs/soul-<version>.jar
+./gradlew build                     # versions/<mc>/build/libs/soul-<version>+mc<mc>.jar per Minecraft version
 ./gradlew processResources          # copy changed shaders, atlases and textures
 ```
 

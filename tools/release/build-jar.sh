@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# Build the release jar for tag v<version> from a clean, temporary `git worktree` (never the
+# Build the release jars for tag v<version> from a clean, temporary `git worktree` (never the
 # working tree, so local edits and untracked files cannot leak into a signed release).
 #
-# usage: build-jar.sh <version> <out-jar>
+# usage: build-jar.sh <version> <out-dir>
 #
+# Writes one jar per Minecraft version the tag builds, `soul-<version>+mc<minecraft>.jar`, to
+# <out-dir> (the list: tools/release/versions.py jars, from the tag's settings.gradle.kts).
 # Same recipe as .github/workflows/release.yml: JDK 25, `./gradlew build -Pmod_version=<version>`.
 # JAVA25_HOME overrides the JDK location. The worktree lives under ~/.cache/soulmod/ (disk, not
 # tmpfs; Loom unpacks a Minecraft jar per fresh checkout, so the first build takes a few minutes)
 # and is removed on exit.
 set -euo pipefail
 
-version="${1:?usage: build-jar.sh <version> <out-jar>}"
-out="${2:?usage: build-jar.sh <version> <out-jar>}"
+version="${1:?usage: build-jar.sh <version> <out-dir>}"
+out="${2:?usage: build-jar.sh <version> <out-dir>}"
 tag="v$version"
+versions_py="$(cd "$(dirname "$0")" && pwd)/versions.py"
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -43,12 +46,14 @@ git worktree add --detach -q "$wt" "$commit"
     JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" ./gradlew build "-Pmod_version=$version" --no-daemon --console=plain -q
 )
 
-# Stonecutter builds one jar per Minecraft version; the release ships the 26.2 one (tags before
-# the multi-version build have it in build/libs).
-libs="$wt/versions/26.2/build/libs"
-[ -d "$libs" ] || libs="$wt/build/libs"
-built="$libs/soul-$version.jar"
-[ -f "$built" ] || die "expected $built; got: $(ls "$libs" 2>&1)"
-mkdir -p "$(dirname "$out")"
-cp "$built" "$out"
-echo "Built $out (sha256 $(sha256sum "$out" | cut -d' ' -f1))"
+mkdir -p "$out"
+for jar_version in $(cd "$wt" && python3 "$versions_py" jars "$version"); do
+    case "$jar_version" in
+        *+mc*) built="$wt/versions/${jar_version##*+mc}/build/libs/soul-$jar_version.jar" ;;
+        # Tags before the multi-version build: one jar in build/libs.
+        *) built="$wt/build/libs/soul-$jar_version.jar" ;;
+    esac
+    [ -f "$built" ] || die "expected $built; got: $(ls "$(dirname "$built")" 2>&1)"
+    cp "$built" "$out/"
+    echo "Built $out/$(basename "$built") (sha256 $(sha256sum "$built" | cut -d' ' -f1))"
+done

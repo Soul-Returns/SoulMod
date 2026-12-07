@@ -163,6 +163,32 @@ class ReleaseVerifierTest {
         assertIs<OfferVerdict.Accepted>(evaluate(manifest(minecraft = ">=26.2 <26.3")))
     }
 
+    /**
+     * S-114: one jar per Minecraft version, `<mod version>+mc<minecraft>`. ReleaseVerifier and
+     * ReleaseVersions are unchanged since 0.3.5-beta.7, so this is what released 26.2 clients accept.
+     */
+    @Test
+    fun aJarPerMinecraftVersionPassesTheReleasedChecks() {
+        val on262 = "0.3.6-beta.1+mc26.2"
+        val on263 = "0.3.6-beta.1+mc26.3"
+        fun offer(version: String, running: String, minecraft: String = "~26.2", file: String = "soul-$version.jar") =
+            evaluate(manifest(version = version, minecraft = minecraft, file = file), offered = version, running = running, channel = ReleaseVersions.BETA)
+
+        val accepted = assertIs<OfferVerdict.Accepted>(offer(on262, running = "0.3.5-beta.7"))
+        assertEquals("beta", accepted.manifest.channel)
+        val meta = JarMetadata("soul", on262, mapOf("fabric-api" to listOf("*")), emptyMap(), emptyMap())
+        val installed = { id: String -> if (id == "fabric-api") Version.parse("0.153.0+26.2") else null }
+        assertNull(ReleaseVerifier.checkJar(accepted.manifest, accepted.manifest.size, sha, meta, installed))
+        // A newer 26.2 build moves on to the next release the same way.
+        assertIs<OfferVerdict.Accepted>(offer("0.3.6-beta.2+mc26.2", running = on262))
+
+        // The 26.3 jar never installs on 26.2, and the same mod version for another Minecraft is no update.
+        assertTrue("Minecraft ~26.3" in rejected(offer(on263, running = "0.3.5-beta.7", minecraft = "~26.3")))
+        assertTrue("not newer" in rejected(offer(on262, running = on263)))
+        // The suffix is part of the signed file name.
+        assertTrue("file name" in rejected(offer(on262, running = "0.3.5-beta.7", file = "soul-0.3.6-beta.1.jar")))
+    }
+
     @Test
     fun downloadedJarMustMatchTheManifest() {
         val m = assertIs<OfferVerdict.Accepted>(evaluate(manifest())).manifest

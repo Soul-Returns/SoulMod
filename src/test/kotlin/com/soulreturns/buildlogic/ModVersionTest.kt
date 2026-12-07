@@ -43,6 +43,28 @@ class ModVersionTest {
         assertFailsWith<IllegalStateException> { ModVersion.dev("") }
     }
 
+    @Test
+    fun everyJarCarriesItsMinecraftAsBuildMetadata() {
+        assertEquals("0.3.6-beta.1+mc26.3", ModVersion.forMinecraft("0.3.6-beta.1", "26.3"))
+        assertEquals("0.3.7-beta.0.dev+mc26.2", ModVersion.forMinecraft(ModVersion.resolve("0.3.6", null), "26.2"))
+        // The build adds the suffix; a release version given with one would get two.
+        assertFailsWith<IllegalStateException> { ModVersion.resolve("0.3.6", "0.3.6+mc26.2") }
+        assertFailsWith<IllegalStateException> { ModVersion.forMinecraft("0.3.6+mc26.2", "26.3") }
+        assertFailsWith<IllegalStateException> { ModVersion.forMinecraft("0.3.6", "26.3 ") }
+    }
+
+    /** Jars of one mod version for different Minecraft versions are equal; neither is an update of the other. */
+    @Test
+    fun theMinecraftSuffixDoesNotChangeTheOrder() {
+        val on262 = ModVersion.forMinecraft("0.3.6-beta.1", "26.2")
+        val on263 = ModVersion.forMinecraft("0.3.6-beta.1", "26.3")
+        assertEquals(0, ReleaseVersions.parse(on262)!!.compareTo(ReleaseVersions.parse(on263)!!))
+        assertTrue(!ReleaseVersions.isNewer(on263, on262) && !ReleaseVersions.isNewer(on262, on263))
+        assertTrue(ReleaseVersions.isNewer(on262, "0.3.5-beta.7"))
+        assertTrue(ReleaseVersions.isNewer("0.3.6-beta.2+mc26.2", on263))
+        assertTrue(ReleaseVersions.isNewer(ModVersion.forMinecraft(ModVersion.dev("0.3.6-beta.1"), "26.3"), on262))
+    }
+
     /** The point of the `.dev` name, in the order the loader and the updater use. */
     @Test
     fun aDevBuildSortsAboveItsReleaseAndBelowTheNextOnes() {

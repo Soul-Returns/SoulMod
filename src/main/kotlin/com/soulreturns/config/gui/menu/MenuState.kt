@@ -251,7 +251,7 @@ object MenuRules {
 
 /** The live menu state in `config.json` (`menu`), changed through [MenuRules]. */
 object MenuState {
-    val version: String get() = com.soulreturns.Soul.version
+    val version: String get() = com.soulreturns.Soul.modVersion
 
     private fun update(block: (ConfigMenuState) -> ConfigMenuState) {
         val now = cfg.menu

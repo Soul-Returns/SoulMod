@@ -23,14 +23,15 @@ stonecutter active "26.2"
 // that; every other build is named after the next version, `x.y.(z+1)-beta.0.dev` (rule `build-run`,
 // "Build version"). Read from the start parameters because gradle.properties itself also defines
 // `mod_version`, which would make `-Pmod_version=<same value>` indistinguishable from "not given".
+// This is the mod version (release notes, tags); each jar adds `+mc<minecraft>` (build.gradle.kts).
 val explicitModVersion: String? =
     gradle.startParameter.projectProperties["mod_version"]
         ?: System.getenv("ORG_GRADLE_PROJECT_mod_version")
         ?: System.getProperty("org.gradle.project.mod_version")
 val modVersion = ModVersion.resolve(property("mod_version").toString(), explicitModVersion)
+version = modVersion
 
 allprojects {
-    version = modVersion
     group = property("maven_group").toString()
 }
 
@@ -76,10 +77,10 @@ tasks.register("soulBackendUrl") {
     doLast { println(soulBackendUrl) }
 }
 
-/** Print the version this build carries, the one in the jar name and fabric.mod.json (scripts use it). */
+/** Print the mod version this build carries; each jar is `soul-<it>+mc<minecraft>.jar` (scripts use it). */
 tasks.register("soulVersion") {
     group = "soul"
-    description = "Print the version this build is named (explicit -Pmod_version, else the next beta.0.dev)."
+    description = "Print the mod version (explicit -Pmod_version, else the next beta.0.dev), without the +mc<minecraft> of the jars."
     doLast { println(modVersion) }
 }
 

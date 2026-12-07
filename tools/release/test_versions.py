@@ -4,14 +4,17 @@
 The Makefile cases run in a throwaway git repository (a copy of the Makefile and tools/release/), so
 no tag is ever created in this checkout.
 """
+import base64
+import json
 import os
 import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
-from versions import channel, next_test, test_base
+from versions import channel, jar_versions, minecraft_versions, next_test, test_base
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -26,6 +29,10 @@ class VersionRuleTest(unittest.TestCase):
         self.assertEqual("beta", channel("0.3.5-beta.5.testing.1"))
         with self.assertRaises(ValueError):
             channel("0.3")
+        # Build metadata (the jars' +mc<minecraft>) does not change the channel.
+        self.assertEqual("beta", channel("0.3.6-beta.1+mc26.3"))
+        self.assertEqual("stable", channel("0.3.6+mc26.2"))
+        self.assertEqual("test", channel("0.3.6-beta.1.test.2+mc26.3"))
 
     def test_base_is_the_dev_builds_base(self):
         self.assertEqual("0.3.5-beta.5", test_base("0.3.5-beta.5"))
@@ -42,6 +49,16 @@ class VersionRuleTest(unittest.TestCase):
         self.assertEqual("0.3.5-beta.5.test.11", next_test("0.3.5-beta.5", ["v0.3.5-beta.5.test.9", "v0.3.5-beta.5.test.10"]))
         self.assertEqual("0.3.6-beta.0.test.1", next_test("0.3.5", ["v0.3.5", "v0.3.5-beta.5.test.3"]))
         self.assertEqual("0.3.6-beta.0.test.3", next_test("0.3.5", ["v0.3.6-beta.0.test.2"]))
+
+    def test_one_jar_per_stonecutter_version(self):
+        settings = 'stonecutter {\n    create(rootProject) {\n        versions("26.2", "26.3")\n        vcsVersion = "26.2"\n    }\n}\n'
+        self.assertEqual(["26.2", "26.3"], minecraft_versions(settings))
+        self.assertEqual(["0.3.6-beta.1+mc26.2", "0.3.6-beta.1+mc26.3"], jar_versions("0.3.6-beta.1", settings))
+        # A tree before the multi-version build had one jar under the plain version.
+        self.assertEqual(["0.3.5-beta.7"], jar_versions("0.3.5-beta.7", 'rootProject.name = "soul"\n'))
+        self.assertEqual(["26.2", "26.3"], minecraft_versions((ROOT / "settings.gradle.kts").read_text()))
+        with self.assertRaises(ValueError):
+            jar_versions("0.3.6+mc26.2", settings)
 
 
 class TestReleaseTargetTest(unittest.TestCase):
@@ -117,6 +134,42 @@ class TestReleaseTargetTest(unittest.TestCase):
         self.assertIn("make test-release", r.stderr)
         r = self.make("sign", "V=0.3.5-beta.5.test.1", "GITHUB=1", ok=False)
         self.assertIn("drop GITHUB=1", r.stderr)
+
+    def test_sign_writes_a_signed_manifest_per_jar(self):
+        """make publish DRY_RUN=1 with given jars and a throwaway key: one manifest + signature per jar."""
+        version = "0.3.6-beta.1"
+        key = subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-outform", "DER"], check=True, capture_output=True).stdout
+        pub = subprocess.run(["openssl", "pkey", "-inform", "DER", "-pubout", "-outform", "DER"], input=key, check=True, capture_output=True).stdout
+        op = self.repo / "op.sh"
+        op.write_text("#!/bin/sh\nbase64 -w0 \"$(dirname \"$0\")/key.der\"\n")
+        op.chmod(0o755)
+        (self.repo / "key.der").write_bytes(key)
+        (self.repo / "trusted.kt").write_text(f'val keys = listOf("{base64.b64encode(pub).decode()}")\n')
+        (self.repo / "notes.md").write_text("## New\n- Minecraft 26.3\n")
+        jars = []
+        for mc in ("26.2", "26.3"):
+            path = self.repo / f"built-{mc}.jar"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("fabric.mod.json", json.dumps({"id": "soul", "version": f"{version}+mc{mc}", "depends": {"minecraft": f"~{mc}"}}))
+            jars.append(str(path))
+
+        args = [f"V={version}", "DRY_RUN=1", f"JAR={' '.join(jars)}", "CHANGELOG=notes.md", f"OP={op}", "TRUSTED_KEYS=trusted.kt"]
+        out = self.make("publish", *args).stdout
+        release = self.repo / "build/release" / version
+        for mc in ("26.2", "26.3"):
+            name = f"soul-{version}+mc{mc}"
+            manifest = json.loads((release / f"{name}.manifest.json").read_text())
+            self.assertEqual((f"{version}+mc{mc}", f"{name}.jar", "beta", f"~{mc}"),
+                             (manifest["version"], manifest["file"], manifest["channel"], manifest["minecraft"]))
+            (self.repo / "pub.der").write_bytes(pub)
+            subprocess.run(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER", "-inkey", "pub.der",
+                            "-in", str(release / f"{name}.manifest.json"), "-sigfile", str(release / f"{name}.manifest.sig")],
+                           cwd=self.repo, check=True, capture_output=True)
+            self.assertIn(f"{name}.manifest.sig", out)
+
+        # A jar of another version is refused before anything is signed.
+        r = self.make("sign", "V=0.3.6-beta.2", f"JAR={jars[0]}", f"OP={op}", "TRUSTED_KEYS=trusted.kt", ok=False)
+        self.assertIn("not 0.3.6-beta.2", r.stderr)
 
 
 if __name__ == "__main__":

@@ -380,7 +380,7 @@ class SoulConfigScreen(
         var dy = y0 + (TOP_NAV_H - 18) / 2 - 2
         if (!narrow) {
             drawTextV(g, "Soul", x0 + 13 + 18 + 7, y0, topY1, Theme.ACCENT, fTitle, MsdfFonts.menuSemibold)
-            val ver = "v${Soul.version}"
+            val ver = "v${Soul.modVersion}"
             val vx = x1 - 12 - textWidth(ver, fCaption) - if (dot != null) 10 else 0
             drawTextV(g, ver, vx, y0 + 2, topY1 + 2, Theme.TEXT_DIM, fCaption)
             dx = x1 - 12 - 6
@@ -1057,7 +1057,7 @@ class SoulConfigScreen(
         roundRect(g, x0, y, x1, y + h, Theme.SECTION, SoulRenderPipelines.ROUND_MEDIUM)
         drawIcon(g, "flame", x0 + 12, y + 15, 34, -1)
         drawTextV(g, "Soul", x0 + 58, y + 9, y + 27, Theme.ACCENT, fTitle, MsdfFonts.menuSemibold)
-        val ver = "v${Soul.version}"
+        val ver = "v${Soul.modVersion}"
         val loader = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("fabricloader").map { it.metadata.version.friendlyString }.orElse("?")
         drawTextV(g, "$ver · Minecraft ${net.minecraft.SharedConstants.getCurrentVersion().name()} · Fabric Loader $loader · GPL-3.0-or-later", x0 + 58, y + 27, y + 39, Theme.TEXT_DIM, fCaption)
         // No hover, cursor or hint: the developer unlock is deliberately undiscoverable.
@@ -1348,18 +1348,18 @@ class SoulConfigScreen(
         }
 
         // What's new: every line of the running version, always; seen lines only lose the NEW accent.
-        val news = Releases.of(Soul.version)
+        val news = Releases.of(Soul.modVersion)
         if (news.isNotEmpty()) {
             yy += 8
             val semi = MsdfFonts.menuSemibold
             drawTextV(g, "New in ", x0 + 2, yy + 4, yy + 18, Theme.TEXT_DIM, fBody)
-            drawTextV(g, "v${Soul.version}", x0 + 2 + textWidth("New in ", fBody), yy + 4, yy + 18, Theme.TEXT, fBody, semi)
+            drawTextV(g, "v${Soul.modVersion}", x0 + 2 + textWidth("New in ", fBody), yy + 4, yy + 18, Theme.TEXT, fBody, semi)
             yy += 24
             for (n in news) {
                 val lines = wrapText(n.text, x1 - x0 - 26, F_10_5)
                 val h = lines.size * 13 + 10
                 val hovered = mx in x0..x1 && my in yy..yy + h
-                val fresh = MenuRules.isNoteNew(cfg.menu, Soul.version, n)
+                val fresh = MenuRules.isNoteNew(cfg.menu, Soul.modVersion, n)
                 if (hovered) roundRect(g, x0, yy, x1, yy + h, Theme.SECTION, SoulRenderPipelines.ROUND_SMALL)
                 drawTextV(g, "•", x0 + 8, yy + 5, yy + 18, if (fresh) Theme.ACCENT else Theme.TEXT_FAINT, F_10_5)
                 var ly = yy + 5
@@ -1367,7 +1367,7 @@ class SoulConfigScreen(
                     drawTextV(g, line, x0 + 18, ly, ly + 13, if (hovered) 0xFFFFFFFF.toInt() else if (fresh) 0xFFCCCCCC.toInt() else 0xFF9A9A9A.toInt(), F_10_5)
                     ly += 13
                 }
-                val target = MenuRules.noteTarget(cfg.menu, Soul.version, n)
+                val target = MenuRules.noteTarget(cfg.menu, Soul.modVersion, n)
                 clippedRegion(x0, yy, x1, yy + h, viewport) { jump(target) }
                 yy += h + 1
             }

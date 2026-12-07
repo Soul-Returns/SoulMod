@@ -33,6 +33,14 @@ object ReleaseVersions {
     }
 
     /**
+     * The mod version without SemVer build metadata: every jar is `<mod version>+mc<minecraft>`
+     * (`0.3.6-beta.1+mc26.3`), while release notes, What's new and the version players read are the
+     * mod version (`0.3.6-beta.1`). Build metadata takes no part in the order, so comparisons keep
+     * the full string.
+     */
+    fun withoutBuild(version: String): String = version.substringBefore('+')
+
+    /**
      * The backend's channel rule: `test` when the prerelease part has the identifier `test`, `beta`
      * for any other prerelease, else `stable`.
      */

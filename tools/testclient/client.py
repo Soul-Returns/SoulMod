@@ -239,8 +239,10 @@ def soul_jar(build=True):
     """The Soul jar plus the dev-only bridge jar (tools/devbridge), which only this instance gets."""
     if build:
         subprocess.run(["./gradlew", ":%s:build" % MC, ":%s:devbridgeJar" % MC, "-q"], cwd=REPO, check=True)
-    # The jar names carry the build's version (the next beta.0.dev, not gradle.properties' last release).
+    # The jar names carry the build's version (the next beta.0.dev, not gradle.properties' last
+    # release) plus +mc<minecraft>.
     ver = subprocess.run(["./gradlew", "-q", "soulVersion"], cwd=REPO, check=True, capture_output=True, text=True).stdout.strip().splitlines()[-1]
+    ver = "%s+mc%s" % (ver, MC)
     jars = [BUILD / ("libs/soul-%s.jar" % ver), BUILD / ("devbridge/soul-devbridge-%s.jar" % ver)]
     for jar in jars:
         if not jar.exists():
