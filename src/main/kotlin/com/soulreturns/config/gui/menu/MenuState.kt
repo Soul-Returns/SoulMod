@@ -16,6 +16,11 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.6-beta.1" to
+                listOf(
+                    ReleaseNote("Ghost Vision: see the invisible ghosts in The Mist as a glowing model", listOf("f:ghostvision")),
+                    ReleaseNote("Dark Mist: the bright floor of The Mist turns black", listOf("f:darkmist")),
+                ),
             "0.3.5" to
                 listOf(
                     ReleaseNote("Show cosmetics: a wardrobe, glints, badges, companions and capes that move with you", listOf("f:cosmetics")),
