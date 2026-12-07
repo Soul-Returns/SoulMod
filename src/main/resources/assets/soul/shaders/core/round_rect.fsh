@@ -1,4 +1,6 @@
 #version 330
+#moj_import <soul:compat.glsl>
+#moj_import <minecraft:dynamictransforms.glsl>
 
 // SDF rounded-rectangle fill with anti-aliased edges + optional per-corner masking and soft-shadow
 // mode. Ported from the legacy round_rect.fsh (Odin, BSD-3). Works entirely in COMPOSABLE units:
@@ -6,22 +8,15 @@
 // composable half-extent (both forwarded from the vertex shader). RADIUS / SPREAD are therefore in
 // composable units too, so corners scale with the UI (matching the legacy NanoVG renderer).
 // RoundRectRenderState snaps the quad to whole physical pixels, so a straight edge lies on a pixel boundary.
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
+LOC(0) in vec2 texCoord0;
+LOC(1) flat in vec2 halfSize;
+LOC(2) in vec4 vertexColor;
 
-in vec2 texCoord0;
-flat in vec2 halfSize;
-in vec4 vertexColor;
-
-out vec4 fragColor;
+LOC(0) out vec4 fragColor;
 #ifdef CHROMA
 // Screen-space chroma (config/gui/render/Chroma.kt): the hue parameter (x + y) * slope - phase, interpolated
 // exactly (it is linear in screen position); the color is the chroma palette at its fractional part.
-in float chromaHue;
+LOC(3) in float chromaHue;
 
 // Chroma palette of mocks/scoreboard: FF5555 FFFF55 55FF55 55FFFF 5555FF FF55FF, linear between stops, wrapping.
 // Identical in every Soul shader and equal to Kotlin's Chroma.rainbow (ChromaTest checks both).

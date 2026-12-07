@@ -11,6 +11,7 @@ import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.config.gui.render.SoulText
 import com.soulreturns.ui.SoulUi
+import com.soulreturns.util.WindowSystem
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.render.TextureSetup
@@ -108,6 +109,12 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
 
     /** While true, [region] drops registrations — used to make a disabled row non-interactive. */
     protected var suppressRegions = false
+
+    /** Soul screens take typed text without vanilla's EditBox; from 26.3 that needs text input on. */
+    override fun added() {
+        super.added()
+        WindowSystem.startTextInput(this)
+    }
 
     // Shared typography: the legacy 16/13/11/10 em sizes in SoulText's vanilla-relative scale, so
     // the default family (Baloo 2) keeps the size these layouts were tuned on.

@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""SoulMod test client: Prism instance "soulmod-test" (group "SoulMod Test"; Minecraft 26.2, Fabric, the
+"""SoulMod test client: Prism instance "soulmod-test" (group "SoulMod Test"; Minecraft 26.2 or 26.3, Fabric, the
 Soul jar from this checkout), started directly with Prism's libraries as the offline account SoulTester
 in a headless gamescope on the desktop GPU, driven with xdotool. It only ever joins the local test
 server 127.0.0.1:25590 (tools/testserver/s).
 
-  c install            create/refresh the instance (builds the Soul + dev bridge jars, downloads Fabric API + FLK)
+  c install [--mc V]   create/refresh the instance for Minecraft V (default 26.2; builds the Soul + dev bridge jars
+                       of that version, downloads Fabric API + FLK). Every other command uses the installed version;
+                       `--mc V` there only asserts it. The test server must run the same version (s --mc V up).
   c update             rebuild the Soul + dev bridge jars and replace them in the instance (client must be down)
   c up [--no-join] [--backend local] [--hot[=watch]] [--window]
                        launch, join 127.0.0.1:25590, wait until in the world (--no-join: title screen;
                        --backend local: talk to the local dev SkyBackend with a pre-issued test bearer;
-                       --hot: UI hot reload, see below; --window: visible on the desktop, see below)
+                       --hot: UI hot reload, see below; --window: visible on the desktop, see below; both 26.2 only:
+                       the test agent sends GLFW key and button codes)
   c down               quit the client
   c status             running? joined? test server port open? hot reload, window, frame size
   c size               the game frame in pixels (1708 x 960 headless; the window's current size with --window)
@@ -99,8 +102,7 @@ SOUL_UI_SCALE = float(os.environ.get("SOUL_TEST_UI_SCALE", "1.3333"))   # overri
 W, H = 1708, 960
 SHOTS = HERE / "shots"
 CACHE = HERE / "cache"
-MC, LOADER = "26.2", "0.19.3"
-MODS = (("fabric-api", "0.153.0+26.2"), ("fabric-language-kotlin", "1.13.12+kotlin.2.4.0"))
+DEFAULT_MC = "26.2"
 OPTIONS_BASE = PRISM / "instances/26.2 mod testing/minecraft/options.txt"
 # `c up --hot`: JetBrains Runtime (GPLv2 + Classpath Exception, like OpenJDK) can redefine classes structurally
 JBR_BUILD = "jbrsdk-25.0.5.1-linux-x64-b635.102"
@@ -108,10 +110,10 @@ JBR_SHA512 = ("d7e61f7057d4d464a5a8f85c4c830cd7b66e54bbef6080deb0d0b17d817cc0d6"
               "5b0c8b3cf7c89406ad8d2f1be83738497e1535a92c0eeb6f0d203723604b53f6")
 JBR_HOME = Path.home() / ".cache/soulmod/jbr" / JBR_BUILD
 HOTSWAP = CACHE / "hotswap"
-# Stonecutter builds one subproject per Minecraft version; this instance runs the 26.2 one.
-MC = "26.2"
-BUILD = REPO / "versions" / MC / "build"
-CLASS_DIRS = (BUILD / "classes/kotlin/main", BUILD / "classes/java/main")
+# Set by use_mc() from the installed instance (or `c install --mc`): Stonecutter builds one subproject per
+# Minecraft version, and the loader, Fabric API and FLK pins are the build's own.
+MC = LOADER = BUILD = None
+MODS = CLASS_DIRS = ()
 LIVE = HOTSWAP / "live"   # the Soul classes the game runs: the jar's at launch, then each c reload's
 WATCHER_PID = HOTSWAP / "watcher.pid"
 LAST_RUN = HOTSWAP / "last_run"   # the last `c run` command, for c reload --reopen
@@ -168,6 +170,40 @@ exec gamescope --backend headless -W %d -H %d -- "$@"
 def refuse_hypixel(text):
     if re.search(r"hypixel\.(?:net|io)|mc\.hypixel", text, re.I) or re.match(r"/?(?:connect|server|transfer)\b", text.strip(), re.I):
         sys.exit("refused: the test client only talks to %s, never Hypixel or another server" % SERVER)
+
+
+# ---------- Minecraft version ----------
+
+def gradle_props(path):
+    return dict(l.split("=", 1) for l in path.read_text().splitlines() if "=" in l and not l.lstrip().startswith("#"))
+
+
+def installed_mc():
+    try:
+        pack = json.loads((INSTANCE / "mmc-pack.json").read_text())
+        return next(c["version"] for c in pack["components"] if c["uid"] == "net.minecraft")
+    except (OSError, ValueError, KeyError, StopIteration):
+        return None
+
+
+def use_mc(mc):
+    """Points every path and pin at Minecraft `mc`: versions/<mc>/build and the build's own gradle properties."""
+    global MC, LOADER, BUILD, MODS, CLASS_DIRS
+    per_version = REPO / "versions" / mc / "gradle.properties"
+    if not per_version.exists():
+        sys.exit("no Minecraft %s build: %s missing (versions: %s)" % (mc, per_version, ", ".join(
+            sorted(p.name for p in (REPO / "versions").iterdir() if (p / "gradle.properties").exists()))))
+    shared, own = gradle_props(REPO / "gradle.properties"), gradle_props(per_version)
+    MC, LOADER = mc, shared["loader_version"]
+    MODS = (("fabric-api", own["fabric_api_version"]), ("fabric-language-kotlin", shared["fabric_kotlin_version"]))
+    BUILD = REPO / "versions" / mc / "build"
+    CLASS_DIRS = (BUILD / "classes/kotlin/main", BUILD / "classes/java/main")
+
+
+def lwjgl_version():
+    """The LWJGL Prism pairs with this Minecraft (3.4.1 for 26.2, 3.4.3 for 26.3)."""
+    meta = json.loads((META / "net.minecraft" / ("%s.json" % MC)).read_text())
+    return next(r["suggests"] for r in meta["requires"] if r["uid"] == "org.lwjgl3")
 
 
 # ---------- install ----------
@@ -280,7 +316,7 @@ def launch_files():
     """Classpath and asset index from Prism's meta for the same components as mmc-pack.json.
     Prism itself cannot launch an offline account without a Microsoft account that owns Minecraft in
     the same launcher, so the game is started directly; missing libraries are fetched (sha1-checked)."""
-    comps = (("org.lwjgl3", "3.4.1"), ("net.minecraft", MC), ("net.fabricmc.intermediary", MC),
+    comps = (("org.lwjgl3", lwjgl_version()), ("net.minecraft", MC), ("net.fabricmc.intermediary", MC),
              ("net.fabricmc.fabric-loader", LOADER))
     cp, asset_index = {}, None
     for uid, ver in comps:
@@ -316,7 +352,7 @@ def cmd_install(_):
     jars = soul_jar()
     GAME.mkdir(parents=True, exist_ok=True)
     pack = {"formatVersion": 1, "components": [
-        {"uid": "org.lwjgl3", "version": "3.4.1", "dependencyOnly": True},
+        {"uid": "org.lwjgl3", "version": lwjgl_version(), "dependencyOnly": True},
         {"uid": "net.minecraft", "version": MC, "important": True},
         {"uid": "net.fabricmc.intermediary", "version": MC, "dependencyOnly": True},
         {"uid": "net.fabricmc.fabric-loader", "version": LOADER}]}
@@ -865,6 +901,9 @@ def cmd_up(args):
         else:
             refuse_hypixel(a)
             sys.exit("unknown argument %s (the server is always %s; --backend local|off, --hot[=watch], --window)" % (a, SERVER))
+    if (hot or window) and MC != DEFAULT_MC:
+        sys.exit("--hot and --window drive the game through the test agent, which sends GLFW codes: %s only "
+                 "(this instance runs %s)" % (DEFAULT_MC, MC))
     if java_pid():
         if join and not joined(log_text() or ""):
             sys.exit("client is running but not joined to %s: c down first" % SERVER)
@@ -1072,9 +1111,19 @@ def run_command(text):
 
 
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
+    argv, wanted = sys.argv[1:], None
+    if argv[:1] == ["--mc"] and len(argv) > 1:
+        wanted, argv = argv[1], argv[2:]
+    if not argv or argv[0] in ("-h", "--help", "help"):
         sys.exit(__doc__)
-    c, args = sys.argv[1], sys.argv[2:]
+    c, args = argv[0], argv[1:]
+    if c in ("install", "update", "up") and "--mc" in args[:-1]:
+        i = args.index("--mc")
+        wanted, args = args[i + 1], args[:i] + args[i + 2:]
+    have = installed_mc()
+    if c != "install" and wanted and have and wanted != have:
+        sys.exit("the instance runs Minecraft %s: c install --mc %s first" % (have, wanted))
+    use_mc((wanted or DEFAULT_MC) if c == "install" else (have or wanted or DEFAULT_MC))
     t0 = time.time()
     if c == "install":
         cmd_install(args)

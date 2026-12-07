@@ -1,17 +1,12 @@
 #version 330
+#moj_import <soul:compat.glsl>
+#moj_import <minecraft:dynamictransforms.glsl>
 
 // The chroma variant of vanilla core/gui.fsh: the rainbow at the interpolated hue parameter, alpha from the vertex.
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
+LOC(0) in vec4 vertexColor;
+LOC(1) in float chromaHue;
 
-in vec4 vertexColor;
-in float chromaHue;
-
-out vec4 fragColor;
+LOC(0) out vec4 fragColor;
 
 // Chroma palette of mocks/scoreboard: FF5555 FFFF55 55FF55 55FFFF 5555FF FF55FF, linear between stops, wrapping.
 // Identical in every Soul shader and equal to Kotlin's Chroma.rainbow (ChromaTest checks both).

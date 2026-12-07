@@ -1,25 +1,20 @@
 #version 330
+#moj_import <soul:compat.glsl>
+#moj_import <minecraft:dynamictransforms.glsl>
 
 // The Pet HUD's level-up glow: CSS `box-shadow: 0 0 0 RING rc, 0 0 BLUR BLUR_SPREAD rc` around a
 // rounded card (mocks/pet-hud/mock.css `ph-glow`). Like a box-shadow it paints only OUTSIDE the card.
 // The quad is the card expanded by SPREAD on every side; texCoord0/halfSize are composable units from
 // the quad center (core/round_rect.vsh), so the card box is halfSize - SPREAD with corner RADIUS.
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
+LOC(0) in vec2 texCoord0;
+LOC(1) flat in vec2 halfSize;
+LOC(2) in vec4 vertexColor;
 
-in vec2 texCoord0;
-flat in vec2 halfSize;
-in vec4 vertexColor;
-
-out vec4 fragColor;
+LOC(0) out vec4 fragColor;
 #ifdef CHROMA
 // Screen-space chroma (config/gui/render/Chroma.kt): the hue parameter (x + y) * slope - phase, interpolated
 // exactly (it is linear in screen position); the color is the chroma palette at its fractional part.
-in float chromaHue;
+LOC(3) in float chromaHue;
 
 // Chroma palette of mocks/scoreboard: FF5555 FFFF55 55FF55 55FFFF 5555FF FF55FF, linear between stops, wrapping.
 // Identical in every Soul shader and equal to Kotlin's Chroma.rainbow (ChromaTest checks both).

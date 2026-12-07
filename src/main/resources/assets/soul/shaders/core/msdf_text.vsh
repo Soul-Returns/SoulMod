@@ -1,25 +1,18 @@
 #version 330
+#moj_import <soul:compat.glsl>
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:projection.glsl>
 
 // Copy of core/position_tex_color.vsh — POSITION_TEX_COLOR, passes atlas UV + color through.
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
-layout(std140) uniform Projection {
-    mat4 ProjMat;
-};
+LOC(0) in vec3 Position;
+LOC(1) in vec2 UV0;
+LOC(2) in vec4 Color;
 
-in vec3 Position;
-in vec2 UV0;
-in vec4 Color;
-
-out vec2 texCoord0;
-out vec4 vertexColor;
+LOC(0) out vec2 texCoord0;
+LOC(1) out vec4 vertexColor;
 #ifdef CHROMA
 // Screen-space chroma (config/gui/render/Chroma.kt): Position.z carries the hue parameter, not depth.
-out float chromaHue;
+LOC(2) out float chromaHue;
 #endif
 
 void main() {

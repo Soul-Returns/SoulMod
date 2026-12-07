@@ -43,7 +43,8 @@ final class TerminalItems {
         if (!lore.equals(cell.lore().stream().map(l -> Txt.item(Terminals.wire(l))).toList())) out.add("lore " + lore + " != " + cell.lore());
         var nms = CraftItemStack.asNMSCopy(item);
         if (nms.hasFoil() != cell.glows()) out.add("glint " + nms.hasFoil() + " != " + cell.glows());
-        boolean glintPatch = nms.getComponentsPatch().entrySet().stream().anyMatch(e -> e.getKey() == DataComponents.ENCHANTMENT_GLINT_OVERRIDE);
+        var patch = nms.getComponentsPatch().split();
+        boolean glintPatch = patch.added().has(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) || patch.removed().contains(DataComponents.ENCHANTMENT_GLINT_OVERRIDE);
         if (glintPatch != (cell.selected() && !cell.intrinsicGlint())) out.add("glint override patch " + glintPatch);
         return out;
     }

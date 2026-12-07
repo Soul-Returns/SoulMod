@@ -180,6 +180,8 @@ object UsedSoftware {
         "assets/soul/shaders/core/chroma_gui.fsh",
         "assets/soul/shaders/core/chroma_gui.vsh",
         "assets/soul/shaders/core/chroma_textured.fsh",
+        // The 26.2/26.3 bridge every Soul shader imports (shader interface locations).
+        "assets/soul/shaders/include/compat.glsl",
         // The license and notice texts themselves.
         "assets/soul/licenses",
         "assets/soul/fonts/OFL-",

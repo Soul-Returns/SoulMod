@@ -3,7 +3,7 @@
   "id": "soul",
   "version": "${version}",
   "name": "Soul",
-  "description": "Client-side Hypixel SkyBlock features. Fresh 26.2 baseline.",
+  "description": "Client-side Hypixel SkyBlock features.",
   "authors": [
     "Soul-Returns"
   ],

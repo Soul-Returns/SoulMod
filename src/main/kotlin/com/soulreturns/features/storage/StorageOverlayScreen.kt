@@ -14,6 +14,7 @@ import com.soulreturns.features.islandchests.groupKey
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.util.KeyCombo
+import com.soulreturns.util.WindowSystem
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.input.CharacterEvent
@@ -123,6 +124,12 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         super.init()
         ui.init(width, height)
         layout()
+    }
+
+    /** The search field takes typed text without vanilla's EditBox; from 26.3 that needs text input on. */
+    override fun added() {
+        super.added()
+        WindowSystem.startTextInput(this)
     }
 
     private fun coordinateKey(x: Int, y: Int) = (x.toLong() shl 32) xor (y.toLong() and 0xffffffffL)

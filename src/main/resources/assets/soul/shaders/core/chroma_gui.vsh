@@ -1,22 +1,15 @@
 #version 330
+#moj_import <soul:compat.glsl>
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:projection.glsl>
 
-// The chroma variant of vanilla core/gui.vsh (POSITION_COLOR; inlined UBOs, as vanilla's own copy): Soul's shapes and
-// fills in a chroma color (config/gui/render/Chroma.kt). Position.z carries the hue parameter, not depth.
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
-layout(std140) uniform Projection {
-    mat4 ProjMat;
-};
+// The chroma variant of vanilla core/gui.vsh (POSITION_COLOR): Soul's shapes and fills in a chroma color
+// (config/gui/render/Chroma.kt). Position.z carries the hue parameter, not depth.
+LOC(0) in vec3 Position;
+LOC(1) in vec4 Color;
 
-in vec3 Position;
-in vec4 Color;
-
-out vec4 vertexColor;
-out float chromaHue;
+LOC(0) out vec4 vertexColor;
+LOC(1) out float chromaHue;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position.xy, 0.0, 1.0);

@@ -1,4 +1,6 @@
 #version 330
+#moj_import <soul:compat.glsl>
+#moj_import <minecraft:dynamictransforms.glsl>
 
 // Soul's rounded panel (config/gui/render/SoulPanel.kt): a fill and a ring inside the quad's edge, concentric by
 // construction. Both come from one distance field d of the outer shape: the ring covers -width < d < 0, the fill
@@ -6,25 +8,18 @@
 // width passes the radius). Their coverages add up to the shape's own, so no seam, no fill outside the ring and no
 // ring color under the fill. The ring can blend two colors around its centerline (gradient), moving with the phase.
 // Without a ring the fill is cut to a clip box (SoulPanel.slice: a stripe as a slice of its card's shape).
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
+LOC(0) in vec2 texCoord0;
+LOC(1) in float chromaHue;
+LOC(2) flat in vec2 halfSize;
+LOC(3) flat in vec4 fillColor;
+LOC(4) flat in vec4 ringColor;
+LOC(5) flat in vec4 ringColor2;
+LOC(6) flat in vec3 chromaOn;
+LOC(7) flat in vec3 shape;
+LOC(8) flat in int corners;
+LOC(9) flat in vec4 clipBox;
 
-in vec2 texCoord0;
-in float chromaHue;
-flat in vec2 halfSize;
-flat in vec4 fillColor;
-flat in vec4 ringColor;
-flat in vec4 ringColor2;
-flat in vec3 chromaOn;
-flat in vec3 shape;
-flat in int corners;
-flat in vec4 clipBox;
-
-out vec4 fragColor;
+LOC(0) out vec4 fragColor;
 
 // Chroma palette of mocks/scoreboard: FF5555 FFFF55 55FF55 55FFFF 5555FF FF55FF, linear between stops, wrapping.
 // Identical in every Soul shader and equal to Kotlin's Chroma.rainbow (ChromaTest checks both).

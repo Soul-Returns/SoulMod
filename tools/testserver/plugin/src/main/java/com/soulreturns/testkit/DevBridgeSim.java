@@ -118,7 +118,7 @@ final class DevBridgeSim {
             double a = (t[0]++) * 0.05;
             double x = npc.cx + Math.cos(a) * npc.radius, z = npc.cz + Math.sin(a) * npc.radius;
             float yaw = (float) Math.toDegrees(a); // facing the direction of travel (-sin a, cos a)
-            send(npc.viewer, new ClientboundEntityPositionSyncPacket(npc.id, new PositionMoveRotation(new Vec3(x, npc.cy, z), Vec3.ZERO, yaw, 0f), true));
+            send(npc.viewer, positionSync(npc.id, new Vec3(x, npc.cy, z), yaw));
             send(npc.viewer, headRotation(npc.id, yaw));
         }, 1L, 1L);
         return true;
@@ -151,9 +151,27 @@ final class DevBridgeSim {
     boolean face(String name, float yaw) {
         Npc npc = npcs.get(name.toLowerCase());
         if (npc == null) return false;
-        send(npc.viewer, new ClientboundEntityPositionSyncPacket(npc.id, new PositionMoveRotation(new Vec3(npc.cx, npc.cy, npc.cz), Vec3.ZERO, yaw, 0f), true));
+        send(npc.viewer, positionSync(npc.id, new Vec3(npc.cx, npc.cy, npc.cz), yaw));
         send(npc.viewer, headRotation(npc.id, yaw));
         return true;
+    }
+
+    private static final java.lang.reflect.Constructor<?> POSITION_SYNC = ClientboundEntityPositionSyncPacket.class.getConstructors()[0];
+
+    /**
+     * The position sync for a ground-standing npc. Reflective so one source builds against both servers:
+     * 26.2 takes (id, PositionMoveRotation, onGround), 26.3 (id, PositionPath, yRot, xRot, onGround).
+     */
+    private static ClientboundEntityPositionSyncPacket positionSync(int id, Vec3 pos, float yaw) {
+        try {
+            if (POSITION_SYNC.getParameterCount() == 3) {
+                return (ClientboundEntityPositionSyncPacket) POSITION_SYNC.newInstance(id, new PositionMoveRotation(pos, Vec3.ZERO, yaw, 0f), true);
+            }
+            Object path = Class.forName("net.minecraft.world.entity.PositionPath").getMethod("of", Vec3.class).invoke(null, pos);
+            return (ClientboundEntityPositionSyncPacket) POSITION_SYNC.newInstance(id, path, yaw, 0f, true);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("ClientboundEntityPositionSyncPacket changed", e);
+        }
     }
 
     private static ClientboundRotateHeadPacket headRotation(int id, float yaw) {

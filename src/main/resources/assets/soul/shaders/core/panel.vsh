@@ -1,4 +1,7 @@
 #version 330
+#moj_import <soul:compat.glsl>
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:projection.glsl>
 
 // Soul's rounded panel (config/gui/render/SoulPanel.kt): a fill and an optional ring of any radius in one quad, every
 // parameter per vertex so panels of any shape batch in one draw. Vertex format SoulPanel.FORMAT:
@@ -11,36 +14,25 @@
 //   Normal    x = radius * 2 (127 = pill), y = ring width * 4, z = rounded corners (1 TL, 2 TR, 4 BR, 8 BL), each a
 //             whole number over 127
 //   LineWidth ring gradient phase in turns, negative = one ring color
-// Inlined UBOs: shaders compile before resource packs exist, so they cannot #moj_import.
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
-layout(std140) uniform Projection {
-    mat4 ProjMat;
-};
+LOC(0) in vec3 Position;
+LOC(1) in vec2 UV0;
+LOC(2) in vec4 Color;
+LOC(3) in ivec2 UV1;
+LOC(4) in ivec2 UV2;
+LOC(5) in vec3 Normal;
+LOC(6) in float LineWidth;
 
-in vec3 Position;
-in vec2 UV0;
-in vec4 Color;
-in ivec2 UV1;
-in ivec2 UV2;
-in vec3 Normal;
-in float LineWidth;
-
-out vec2 texCoord0;
-out float chromaHue;
-flat out vec2 halfSize;
-flat out vec4 fillColor;
-flat out vec4 ringColor;
-flat out vec4 ringColor2;
+LOC(0) out vec2 texCoord0;
+LOC(1) out float chromaHue;
+LOC(2) flat out vec2 halfSize;
+LOC(3) flat out vec4 fillColor;
+LOC(4) flat out vec4 ringColor;
+LOC(5) flat out vec4 ringColor2;
 // x = fill, y = ring, z = second ring color: 1 when that color is chroma (Chroma.MARK).
-flat out vec3 chromaOn;
-flat out vec3 shape; // radius (negative = pill), ring width, gradient phase (negative = none)
-flat out int corners;
-flat out vec4 clipBox;
+LOC(6) flat out vec3 chromaOn;
+LOC(7) flat out vec3 shape; // radius (negative = pill), ring width, gradient phase (negative = none)
+LOC(8) flat out int corners;
+LOC(9) flat out vec4 clipBox;
 
 vec4 unpack(ivec2 v) {
     ivec2 u = v & 0xFFFF;

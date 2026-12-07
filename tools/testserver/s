@@ -1,14 +1,28 @@
 #!/usr/bin/env bash
-# Local Paper 26.2 test server that imitates Hypixel SkyBlock for SoulMod (README.md next to this file).
+# Local Paper test server that imitates Hypixel SkyBlock for SoulMod (README.md next to this file).
 # Offline mode, bound to 127.0.0.1:25590 only. Everything it generates lives in run/ and cache/ (gitignored).
-#   s up | down | restart | status | build | cmd "<console command>" | log [lines]
+#   s [--mc V] up | down | restart | status | build | cmd "<console command>" | log [lines]
 #   s world install FILE [NAME] | list | rm NAME   dev bridge world captures for /hx world load (plugins/SoulTestKit/worlds/)
 #   s marks install FILE                           marks.ndjson / spots JSON for /hx marks show (plugins/SoulTestKit/marks/)
+# --mc V: Minecraft version (default: 26.2 for up/restart/build, else the version last started). Each version has
+# its own run dir (run/ for 26.2, run-V/ otherwise), so a world is never converted to another version.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-MC_VERSION=26.2
+DEFAULT_MC=26.2
+MC_VERSION=
+if [[ ${1:-} == --mc ]]; then
+    MC_VERSION=${2:?usage: s --mc VERSION ...}
+    shift 2
+fi
+if [[ -z $MC_VERSION ]]; then
+    case ${1:-} in
+        up | restart | build) MC_VERSION=$DEFAULT_MC ;;
+        *) MC_VERSION=$(cat "$HERE/cache/active-mc" 2>/dev/null || echo "$DEFAULT_MC") ;;
+    esac
+fi
+[[ $MC_VERSION =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "s: bad --mc $MC_VERSION" >&2; exit 2; }
 HOST=127.0.0.1
 PORT=25590
 TESTER=SoulTester
@@ -16,6 +30,9 @@ TESTER=SoulTester
 OPS=("$TESTER" SoulReturns)
 JAVA=${SOUL_TESTSERVER_JAVA:-/usr/lib/jvm/java-25-openjdk/bin/java}
 RUN=$HERE/run
+[[ $MC_VERSION == "$DEFAULT_MC" ]] || RUN=$HERE/run-$MC_VERSION
+PAPER=$HERE/cache/paper.jar
+[[ $MC_VERSION == "$DEFAULT_MC" ]] || PAPER=$HERE/cache/paper-$MC_VERSION.jar
 CACHE=$HERE/cache
 PLUGIN=$HERE/plugin
 FIFO=$RUN/console.in
@@ -55,8 +72,8 @@ fetch_paper() {
     local meta name sha url tmp
     if ! meta=$(curl -fsS --max-time 20 -A "$UA" \
         "https://fill.papermc.io/v3/projects/paper/versions/$MC_VERSION/builds/latest"); then
-        [[ -e $CACHE/paper.jar ]] || die "PaperMC API unreachable and no cached jar"
-        say "PaperMC API unreachable, using cached $(readlink "$CACHE/paper.jar")"
+        [[ -e $PAPER ]] || die "PaperMC API unreachable and no cached jar"
+        say "PaperMC API unreachable, using cached $(readlink "$PAPER")"
         return
     fi
     name=$(jq -r '.downloads["server:default"].name' <<<"$meta")
@@ -70,14 +87,14 @@ fetch_paper() {
         echo "$sha  $tmp" | sha256sum -c --quiet - || { rm -f "$tmp"; die "checksum mismatch for $name"; }
         mv "$tmp" "$CACHE/$name"
     fi
-    ln -sfn "$name" "$CACHE/paper.jar"
+    ln -sfn "$name" "$PAPER"
 }
 
 # Paperclip unpacks the patched server and its libraries into run/ (versions/, libraries/);
 # the plugin compiles against exactly those jars.
 unpack_paper() {
     mkdir -p "$RUN"
-    (cd "$RUN" && "$JAVA" -Dpaperclip.patchonly=true -jar "$CACHE/paper.jar" >"$RUN/paperclip.log" 2>&1) \
+    (cd "$RUN" && "$JAVA" -Dpaperclip.patchonly=true -jar "$PAPER" >"$RUN/paperclip.log" 2>&1) \
         || { cat "$RUN/paperclip.log" >&2; die "paperclip failed"; }
 }
 
@@ -145,7 +162,8 @@ start() {
     rm -f "$FIFO"
     mkfifo "$FIFO"
     : >"$CONSOLE"
-    say "starting Paper $(readlink "$CACHE/paper.jar") on $HOST:$PORT"
+    echo "$MC_VERSION" >"$CACHE/active-mc"
+    say "starting Paper $(readlink "$PAPER") on $HOST:$PORT"
     # setsid -f detaches at once; no process of this script keeps the caller's stdout/stderr or the lock.
     # Opening the FIFO read-write keeps a writer alive, so stdin never hits EOF between `s cmd` calls.
     rm -f "$PIDFILE"
@@ -154,7 +172,7 @@ start() {
         exec 3<>"$2"
         exec "$3" -Xms1G -Xmx2G -Dterminal.jline=false -Dterminal.ansi=false \
             -jar "$4" nogui <&3 >>"$5" 2>&1
-    ' _ "$PIDFILE" "$FIFO" "$JAVA" "$CACHE/paper.jar" "$CONSOLE") </dev/null >/dev/null 2>&1 9<&-
+    ' _ "$PIDFILE" "$FIFO" "$JAVA" "$PAPER" "$CONSOLE") </dev/null >/dev/null 2>&1 9<&-
     for _ in $(seq 50); do [[ -s $PIDFILE ]] && break; sleep 0.1; done
     wait_ready
 }
@@ -182,7 +200,7 @@ stop() {
 }
 
 status() {
-    if ready; then echo "ready  pid $(pid)  $HOST:$PORT  $(readlink "$CACHE/paper.jar" 2>/dev/null)"
+    if ready; then echo "ready  pid $(pid)  $HOST:$PORT  $(readlink "$PAPER" 2>/dev/null)"
     elif running; then echo "starting  pid $(pid)"
     else echo "stopped"; return 3; fi
 }

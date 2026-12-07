@@ -182,8 +182,9 @@ tasks.named<ProcessResources>("processDevbridgeResources") {
         .find(rootProject.file("src/main/kotlin/com/soulreturns/features/dev/DevBridgeApi.kt").readText())!!.groupValues[1]
     inputs.property("version", project.version)
     inputs.property("bridgeApi", bridgeApi)
+    inputs.property("minecraftDependency", minecraftDependency)
     filesMatching("fabric.mod.json") {
-        expand("version" to project.version, "bridgeApi" to bridgeApi)
+        expand("version" to project.version, "bridgeApi" to bridgeApi, "minecraft_dependency" to minecraftDependency)
     }
 }
 

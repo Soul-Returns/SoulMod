@@ -39,6 +39,9 @@ import org.lwjgl.util.tinyfd.TinyFileDialogs
  *   2 middle); 26.3 numbers mouse buttons from 1, as SDL does.
  * - `setCursorPos`, `openUri`, `openPath`, and `pickFile`: the system file picker, whose callback runs
  *   on the client thread and only when a file was chosen.
+ * - `startTextInput`: typed characters (`charTyped`) for a screen that takes text without vanilla's
+ *   EditBox. SDL delivers them only while text input is on; vanilla turns it off on every screen
+ *   change. GLFW always delivers them.
  */
 object WindowSystem {
     //? if >=26.3 {
@@ -119,6 +122,8 @@ object WindowSystem {
         }
         SDLDialog.SDL_ShowOpenFileDialog(callback, 0L, mc.window.handle(), filters, location, false)
     }
+
+    fun startTextInput(owner: Any) = Minecraft.getInstance().textInputManager().startTextInput(owner)
     *///?} else {
     fun isKeyDown(window: Window, key: Int): Boolean = InputConstants.isKeyDown(window, key)
 
@@ -189,5 +194,7 @@ object WindowSystem {
             Minecraft.getInstance().execute { onPicked(Path.of(chosen)) }
         }
     }
+
+    fun startTextInput(owner: Any) {}
     //?}
 }

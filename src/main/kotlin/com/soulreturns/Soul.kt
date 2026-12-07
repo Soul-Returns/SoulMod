@@ -125,6 +125,7 @@ import com.soulreturns.sound.SoundLibrary
 import com.soulreturns.util.SoulLogger
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.SharedConstants
 
 /**
  * Client entrypoint. Init order matters:
@@ -143,7 +144,7 @@ object Soul : ClientModInitializer {
     }
 
     override fun onInitializeClient() {
-        logger.info("Soul initializing (26.2 baseline)")
+        logger.info("Soul initializing on Minecraft {}", SharedConstants.getCurrentVersion().name())
 
         ConfigManager.init()
         MsdfFonts.init()

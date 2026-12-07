@@ -1,25 +1,20 @@
 #version 330
+#moj_import <soul:compat.glsl>
+#moj_import <minecraft:dynamictransforms.glsl>
 
 // MSDF text: reconstruct a crisp glyph edge from a multi-channel signed-distance-field atlas at ANY
 // scale (Chlumsky median-of-3 + screen-space range from the UV derivative). DISTANCE_RANGE must
 // match the atlas's distanceRange (see msdf-atlas-gen -pxrange).
-layout(std140) uniform DynamicTransforms {
-    mat4 ModelViewMat;
-    vec4 ColorModulator;
-    vec3 ModelOffset;
-    mat4 TextureMat;
-};
-
 uniform sampler2D Sampler0;
 
-in vec2 texCoord0;
-in vec4 vertexColor;
+LOC(0) in vec2 texCoord0;
+LOC(1) in vec4 vertexColor;
 
-out vec4 fragColor;
+LOC(0) out vec4 fragColor;
 #ifdef CHROMA
 // Screen-space chroma (config/gui/render/Chroma.kt): the hue parameter (x + y) * slope - phase, interpolated
 // exactly (it is linear in screen position); the color is the chroma palette at its fractional part.
-in float chromaHue;
+LOC(2) in float chromaHue;
 
 // Chroma palette of mocks/scoreboard: FF5555 FFFF55 55FF55 55FFFF 5555FF FF55FF, linear between stops, wrapping.
 // Identical in every Soul shader and equal to Kotlin's Chroma.rainbow (ChromaTest checks both).
