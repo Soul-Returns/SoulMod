@@ -95,4 +95,21 @@ class ForgeCompactedTest {
         assertTrue(iron.forms.isEmpty())
         assertNull(covered.steps["IRON_INGOT"])
     }
+
+    @Test
+    fun theBarCountsLowerFormsInTheTopsUnits() {
+        val need = run(emptyMap()).byTop.getValue("ENCHANTED_MITHRIL").top.need
+        assertTrue(need >= 4)
+        val row = run(mapOf("ENCHANTED_MITHRIL" to 1L, "MITHRIL_ORE" to 400L)).byTop.getValue("ENCHANTED_MITHRIL")
+        assertEquals(1.0, row.found.getValue("ENCHANTED_MITHRIL"))
+        assertEquals(2.5, row.found.getValue("MITHRIL_ORE"), 1e-9)
+        assertEquals(2.5, row.lower, 1e-9)
+        // Enough ore for every missing one fills the row, never more.
+        val full = run(mapOf("ENCHANTED_MITHRIL" to 1L, "MITHRIL_ORE" to 160 * need * 2)).byTop.getValue("ENCHANTED_MITHRIL")
+        assertEquals(need.toDouble(), full.found.values.sum(), 1e-9)
+        // Two forms down: 160 × 160 Diamond make one Enchanted Diamond Block.
+        val diamond = run(mapOf("DIAMOND" to 160L * 160)).byTop.getValue("ENCHANTED_DIAMOND_BLOCK")
+        assertEquals(1.0, diamond.found.getValue("DIAMOND"), 1e-9)
+        assertEquals(0.0, diamond.found.getValue("ENCHANTED_DIAMOND"), 1e-9)
+    }
 }

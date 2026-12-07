@@ -730,12 +730,15 @@ internal class ForgeGoalView(private val ui: ForgeUi, private val showInSearch: 
             if (note != null) c.text(g, note, cx.toInt() + 7, nameTop, nameTop + 15, color, ui.em(9), false)
         }
         val owned = d.owned.have(a.id)
-        val pct = if (a.need <= 0) 100L else minOf(100L, (a.found + a.marked) * 100 / a.need)
-        val pc = "${ui.amt(owned + a.marked)} of ${ui.amt(a.need)} · $pct%"
+        // Lower forms count toward the bar in the row's units (owner 2026-12-07); Have and Missing stay the top's own.
+        val lower = row.lower
+        val have = row.found.values.sum() + row.marked
+        val pct = if (a.need <= 0) 100L else minOf(100L, Math.floor(have * 100 / a.need + 1e-9).toLong())
+        val pc = "${ui.amt(owned + Math.floor(lower + row.marked + 1e-9).toLong())} of ${ui.amt(a.need)} · $pct%"
         val pcW = c.width(pc, ui.em(9))
         val barW = minOf(ForgeLayout.GATHER_BAR_W, nameW - pcW - 6).coerceAtLeast(20)
         val barTop = r.y + 26
-        ui.haveBar(g, Rect(cells.nameX, barTop, cells.nameX + barW, barTop + ForgeLayout.GATHER_BAR_H), a.id, a.found, a.marked, a.need)
+        ui.haveBar(g, Rect(cells.nameX, barTop, cells.nameX + barW, barTop + ForgeLayout.GATHER_BAR_H), row.found, row.marked, a.need)
         c.text(g, c.fit(pc, cells.nameRight - (cells.nameX + barW + 6), ui.em(9)), cells.nameX + barW + 6, barTop - 5, barTop + ForgeLayout.GATHER_BAR_H + 5, 0xFF999999.toInt(), ui.em(9), false)
         val need = ui.amt(a.need)
         c.text(g, need, cells.columns.need.right - c.width(need, ui.em(12)), r.y, r.bottom, ForgeColors.TEXT, ui.em(12), false)

@@ -260,23 +260,31 @@ internal class ForgeUi(val c: ForgeCanvas) {
      * Mock `srcBar` / `bar`: a pill track [bar], one segment per source sized by its share of what Soul [found], then
      * the [marked] part striped teal (`.hatch`), each as a slice of the track so the ends follow its round caps.
      */
-    fun haveBar(g: GuiGraphicsExtractor, bar: Rect, id: String, found: Long, marked: Long, need: Long) {
+    fun haveBar(g: GuiGraphicsExtractor, bar: Rect, id: String, found: Long, marked: Long, need: Long) =
+        haveBar(g, bar, mapOf(id to found.toDouble()), marked.toDouble(), need)
+
+    /** [haveBar] over several ids ([found] per id in the row's units, Still to gather's forms): their segments in order. */
+    fun haveBar(g: GuiGraphicsExtractor, bar: Rect, found: Map<String, Double>, marked: Double, need: Long) {
         c.rrect(g, bar.x, bar.y, bar.right, bar.bottom, ForgeColors.BAR_TRACK, SoulRenderPipelines.ROUND_PILL)
         if (need <= 0) return
         val w = bar.width
-        val parts = d.owned.bySource(id)
-        val total = parts.sumOf { it.count }
-        val share = minOf(1.0, found.toDouble() / need)
         var acc = 0.0
         var left = bar.x
-        if (total > 0) for (p in parts) {
-            acc += p.count.toDouble() / total * share
-            val right = bar.x + Math.round(acc * w).toInt()
-            if (right > left) c.slice(g, bar, SoulPanel.PILL, Rect(left, bar.y, right, bar.bottom), sourceColor(p.source))
-            left = right
+        for ((id, count) in found) {
+            if (count <= 0) continue
+            val parts = d.owned.bySource(id)
+            val total = parts.sumOf { it.count }
+            if (total <= 0) continue
+            val share = count / need
+            for (p in parts) {
+                acc = minOf(1.0, acc + p.count.toDouble() / total * share)
+                val right = bar.x + Math.round(acc * w).toInt()
+                if (right > left) c.slice(g, bar, SoulPanel.PILL, Rect(left, bar.y, right, bar.bottom), sourceColor(p.source))
+                left = right
+            }
         }
         if (marked <= 0) return
-        val right = bar.x + Math.round(minOf(1.0, (found + marked).toDouble() / need) * w).toInt()
+        val right = bar.x + Math.round(minOf(1.0, acc + marked / need) * w).toInt()
         if (right > left) hatch(g, bar, Rect(left, bar.y, right, bar.bottom))
     }
 
