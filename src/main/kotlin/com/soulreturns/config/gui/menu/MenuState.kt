@@ -16,6 +16,16 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.5" to
+                listOf(
+                    ReleaseNote("Show cosmetics: a wardrobe, glints, badges, companions and capes that move with you", listOf("f:cosmetics")),
+                    ReleaseNote("Soul messages and Chat: direct messages between SoulMod players, chat with Guild, Party and Messages tabs", listOf("f:messages", "f:chat")),
+                    ReleaseNote("Profile Viewer: a Loadouts browser on the Gear page, skill icons", listOf("s:profile")),
+                    ReleaseNote("Pangolin waypoints: marks every Pangolin you see in Torrhus Canyon, with optional party share", listOf("f:pangolin")),
+                    ReleaseNote("Party coordinate waypoints: coordinates in party chat mark a waypoint", listOf("f:partywaypoints")),
+                    ReleaseNote("Flyer bonus reminder: an alert when your Trial of Scorpius +10 Magic Find runs out", listOf("f:flyerbonus")),
+                    ReleaseNote("Forge planner: mark parts as done, and Still to gather leads with what the recipes take", listOf("f:searcheverywhere")),
+                ),
             "0.3.5-beta.7" to
                 listOf(
                     ReleaseNote("Party coordinate waypoints: coordinates in party chat mark a waypoint", listOf("f:partywaypoints")),
