@@ -34,6 +34,7 @@ import com.soulreturns.features.dungeons.terminals.TerminalSolver
 import com.soulreturns.features.dungeons.leap.LeapMenu
 import com.soulreturns.features.dungeons.devices.DeviceSolvers
 import com.soulreturns.features.dungeons.boss.DragonCountdown
+import com.soulreturns.features.dungeons.boss.ProfessorFireFreeze
 import com.soulreturns.features.dungeons.boss.F7Boss
 import com.soulreturns.features.dungeons.boss.SectionWarning
 import com.soulreturns.features.dungeons.boss.CrosshairHud
@@ -320,6 +321,7 @@ object Soul : ClientModInitializer {
         F7Boss.register()
         SectionWarning.register()
         DragonCountdown.register()
+        ProfessorFireFreeze.register()
         ArcherRoles.register()
         ArcherRoleDisplay.register()
 

@@ -422,6 +422,17 @@ object ConfigRegistry {
                     synonyms = listOf("dragon", "dragons", "p5", "wither king", "spawn", "timer", "m7", "relics"),
                 )
             },
+            card("firefreeze") {
+                val b = { cfg.dungeons.boss }
+                val db = d.dungeons.boss
+                FeatureCard(
+                    "firefreeze", "Fire Freeze timer", "The Professor (F3/M3): when to cast the Fire Freeze Staff", "dungeons", "bosses", "target",
+                    "When the last Guardian falls, a countdown above the crosshair (the boss timers' phase place) shows when to right-click the Fire Freeze Staff so the freeze lands one tick after the Professor's barrier drops, then NOW. Your ping is taken from your own casts. After your freeze lands it shows how far after the barrier it hit. On the server's clock. Display only.",
+                    master = toggle("Fire Freeze timer", null, { b().fireFreeze }, { v -> boss { copy(fireFreeze = v) } }, db.fireFreeze),
+                    where = listOf("Dungeon"), contexts = listOf(Detector.DUNGEON),
+                    synonyms = listOf("fire freeze", "freeze", "staff", "professor", "guardians", "barrier", "f3", "m3", "timer"),
+                )
+            },
             // Mining › Crystal Hollows
             card("nucleus") {
                 val alert = toggle("Rare drop alert", "A chat line for a bundle item worth at least the threshold; those rows turn gold on the panel",

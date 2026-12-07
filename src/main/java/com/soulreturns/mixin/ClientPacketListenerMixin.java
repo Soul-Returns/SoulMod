@@ -3,6 +3,7 @@ package com.soulreturns.mixin;
 import com.soulreturns.features.dungeons.boss.DragonCountdown;
 import com.soulreturns.features.dungeons.boss.EntityAdds;
 import com.soulreturns.features.dungeons.boss.F7Boss;
+import com.soulreturns.features.dungeons.boss.ProfessorFireFreeze;
 import com.soulreturns.features.dungeons.devices.GoldorPhase;
 import com.soulreturns.features.dungeons.devices.SimonSays;
 import com.soulreturns.features.dungeons.terminals.TerminalSolver;
@@ -70,6 +71,7 @@ public abstract class ClientPacketListenerMixin {
         GoldorPhase.onSound(packet);
         SimonSays.onSound(packet);
         TerminalSolver.onSound(packet);
+        ProfessorFireFreeze.onSound(packet);
         Experiments.onSound(packet);
         if (muteCorpseDing) ci.cancel();
     }
@@ -93,6 +95,7 @@ public abstract class ClientPacketListenerMixin {
     private void soul$chatArrived(ClientboundSystemChatPacket packet, CallbackInfo ci) {
         F7Boss.onSystemChat(packet);
         GoldorPhase.onSystemChat(packet);
+        ProfessorFireFreeze.onSystemChat(packet);
     }
 
     @Inject(method = "handleBossUpdate", at = @At("HEAD"))

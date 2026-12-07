@@ -1000,6 +1000,8 @@ data class BossHelpersConfig(
     val sectionWarningSound: SoundRef? = SoundRef(id = "minecraft:block.note_block.bass", pitch = 0.8f),
     /** M7 P5: each dragon's spawn countdown at its spawn and the next one in the phase place. */
     val dragonCountdown: Boolean = false,
+    /** F3/M3: the countdown to the Fire Freeze Staff click that freezes the Professor as his barrier falls, in the phase place. */
+    val fireFreeze: Boolean = false,
 )
 
 /** The F7/M7 Goldor-phase device solvers; each device has its own switch under the card's master. */

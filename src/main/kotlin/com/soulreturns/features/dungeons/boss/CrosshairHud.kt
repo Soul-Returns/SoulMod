@@ -16,6 +16,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sin
+import java.util.Locale
 
 /**
  * The boss timers at the crosshair (spec and reference: `mocks/boss-timers/`, layout A): four fixed
@@ -37,7 +38,7 @@ object CrosshairHud : HudElement("boss_timers") {
     private const val TRACK_LIGHT = 0x38FFFFFF
     private const val HOT_SCALE = 1.14f
 
-    override fun isEnabled(): Boolean = (cfg.dungeons.boss.crushWindow && F7Boss.model != null) || DragonCountdown.next() != null
+    override fun isEnabled(): Boolean = (cfg.dungeons.boss.crushWindow && F7Boss.model != null) || DragonCountdown.next() != null || ProfessorFireFreeze.view() != null
 
     fun options(b: BossHelpersConfig = cfg.dungeons.boss) = CrosshairOptions(
         ticks = b.units == 1, pad = b.showPad, goldor = b.showGoldor, action = b.showAction, purple = b.showPurple, arm = b.showArm,
@@ -69,6 +70,9 @@ object CrosshairHud : HudElement("boss_timers") {
         if (dragon != null && v.phase == null) {
             v = PlacesView(v.pad, v.action, v.window, PhaseView("${dragon.first.name.uppercase()} DRAGON", CrosshairTimers.number(dragon.second, o), null, dragon.first.color), v.title)
         }
+        // F3/M3: the Fire Freeze click, then where the own freeze landed (the F7 places are empty there).
+        val freeze = ProfessorFireFreeze.view()
+        if (freeze != null && v.phase == null) v = PlacesView(v.pad, v.action, v.window, freezePhase(freeze, o), v.title)
         if (v.empty) return
         val font = MsdfFonts.semiboldFor(MsdfFonts.BALOO2)
         if (!font.loaded) return
@@ -100,6 +104,25 @@ object CrosshairHud : HudElement("boss_timers") {
         v.phase?.let { phase(g, it, cx, cy - lift - 1.04f * d, 0.46f * d, font) }
         v.action?.let { action(g, it, cx, cy + top, 0.54f * d, font) }
         v.window?.let { block(g, it, cx, cy + top + 0.66f * d, b.digitSize * 0.55f, px, font) }
+    }
+
+    private const val FREEZE_WAIT = 0xFF7DD3FC.toInt()
+    private const val FREEZE_NOW = 0xFF4ADE80.toInt()
+    private const val FREEZE_LATE = 0xFFFBBF24.toInt()
+    private const val FREEZE_EARLY = 0xFFF87171.toInt()
+
+    /** `FIRE FREEZE 2.9`, `FIRE FREEZE NOW`, then `FROZE +0.05` (seconds or ticks after the barrier fell). */
+    private fun freezePhase(f: FireFreezeTiming.View, o: CrosshairOptions): PhaseView {
+        val left = f.left
+        if (left != null) {
+            return if (left > 0) PhaseView("FIRE FREEZE", CrosshairTimers.number(left, o), null, FREEZE_WAIT)
+            else PhaseView("FIRE FREEZE", "NOW", null, FREEZE_NOW)
+        }
+        val after = f.landed ?: 0.0
+        val ticks = Math.round(after)
+        val digits = if (o.ticks) String.format(Locale.ROOT, "%+d", ticks) else String.format(Locale.ROOT, "%+.2f", ticks / 20.0)
+        val color = if (ticks < 1) FREEZE_EARLY else if (ticks <= 2) FREEZE_NOW else FREEZE_LATE
+        return PhaseView("FROZE", digits, null, color)
     }
 
     private fun ring(g: GuiGraphicsExtractor, v: PadView, cx: Float, cy: Float, r: Float, px: Float) {
