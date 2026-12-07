@@ -35,6 +35,7 @@ import com.soulreturns.config.gui.model.ToggleOption
 import com.soulreturns.features.inventory.InventoryInfo
 import com.soulreturns.features.keybinds.CommandKeybinds
 import com.soulreturns.features.qol.HideFoliage
+import com.soulreturns.features.mining.DarkMist
 import com.soulreturns.features.sacks.SackState
 import com.soulreturns.platform.devaccess.DevAccess
 import com.soulreturns.platform.presence.PresenceService
@@ -560,6 +561,27 @@ object ConfigRegistry {
                     "In the Commissions menu, every commission that reads COMPLETED gets a green mark, however many commission slots you have.",
                     master = toggle("Highlight completed commissions", null, { cfg.mining.commissions.highlightCompleted }, { v -> commissions { copy(highlightCompleted = v) } }, d.mining.commissions.highlightCompleted),
                     where = COMMISSION_AREAS, synonyms = listOf("commissions", "comms", "claim", "completed", "highlight"),
+                )
+            },
+            card("ghostvision") {
+                FeatureCard(
+                    "ghostvision", "Ghost Vision", "See the invisible ghosts in The Mist", "mining", "dwarven", "eye",
+                    "Draws every ghost in The Mist as a glowing model instead of the faint charge swirl, so you see them from afar. Ghosts behind blocks stay hidden.",
+                    master = toggle("Ghost Vision", null, { cfg.mining.ghostVision }, { v -> ConfigManager.update { copy(mining = mining.copy(ghostVision = v)) } }, d.mining.ghostVision),
+                    simple = listOf(
+                        cycle("Look", "Spectral: a see-through glowing creeper. Sheet: a floating sheet ghost. Lost miner: a dwarf miner's ghost with a helmet lamp", { cfg.mining.ghostLook }, { v -> ConfigManager.update { copy(mining = mining.copy(ghostLook = v)) } }, listOf("Spectral", "Sheet", "Lost miner"), d.mining.ghostLook),
+                    ),
+                    where = listOf("Dwarven Mines"),
+                    synonyms = listOf("ghost", "ghosts", "mist", "the mist", "creeper", "sorrow", "invisible", "highlight"),
+                )
+            },
+            card("darkmist") {
+                FeatureCard(
+                    "darkmist", "Dark Mist", "The bright floor of The Mist turns black", "mining", "dwarven", "moon",
+                    "Shows the white glass and carpet floor of The Mist as black stained glass and black carpet. Only you see it; walking and mining stay the same.",
+                    master = toggle("Dark Mist", null, { cfg.mining.darkMist }, { v -> DarkMist.setEnabled(v) }, d.mining.darkMist),
+                    where = listOf("Dwarven Mines"),
+                    synonyms = listOf("mist", "the mist", "floor", "bright", "glass", "dark", "black", "ghost"),
                 )
             },
             // Mining › Powder & pickaxe

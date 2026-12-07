@@ -92,6 +92,7 @@ import com.soulreturns.features.profileviewer.SpvCommand
 import com.soulreturns.features.profileviewer.gui.ProfileViewerScreen
 import com.soulreturns.features.qol.HideEffects
 import com.soulreturns.features.qol.HideFoliage
+import com.soulreturns.features.mining.DarkMist
 import com.soulreturns.features.qol.HideHeldItemTooltip
 import com.soulreturns.features.qol.HideStuckDianaMobs
 import com.soulreturns.features.qol.ImplosionHider
@@ -235,6 +236,7 @@ object Soul : ClientModInitializer {
         Scoreboard.register()
         HideHeldItemTooltip.register()
         HideFoliage.register()
+        DarkMist.register()
         DevKeybindHandler.register()
         CommandKeybinds.register()
         // Before the buttons: both draw at afterBackground, and a button must land on top.

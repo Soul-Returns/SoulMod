@@ -77,7 +77,7 @@ object UsedSoftware {
             Kind.BUNDLED_CODE, covers = listOf("res:assets/soul/shaders/core/round_rect", "res:assets/soul/shaders/core/panel"),
         ),
         Entry(
-            "NoFrills", "Reference for device solvers and inventory buttons, no code copied", "https://github.com/WhatYouThing/NoFrills", "GPL-3.0",
+            "NoFrills", "Reference for device solvers, inventory buttons and which creepers Ghost Vision treats as ghosts, no code copied", "https://github.com/WhatYouThing/NoFrills", "GPL-3.0",
             Kind.REFERENCE,
         ),
         Entry(
@@ -175,6 +175,8 @@ object UsedSoftware {
         "assets/soul/textures/gui/icons",
         "assets/soul/textures/gui/combo_wisdom.png",
         "assets/soul/textures/gui/map_arrow.png",
+        // Plain white 16x16 the Ghost Vision models tint per vertex (features/mining/GhostVision.kt).
+        "assets/soul/textures/entity/ghost.png",
         "assets/soul/shaders/core/pet_glow.fsh",
         // Screen-space chroma variants of vanilla's GUI shaders (config/gui/render/Chroma.kt).
         "assets/soul/shaders/core/chroma_gui.fsh",

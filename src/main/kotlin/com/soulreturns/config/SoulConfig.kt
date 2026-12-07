@@ -1094,6 +1094,12 @@ data class MiningConfig(
     val hideHollowsWeatherVisuals: Boolean = false,
     /** Drop Divan's Powder Coating dust around players (`PowderCoatingParticles`). */
     val hidePowderCoatingParticles: Boolean = false,
+    /** Draw the Mist's invisible ghosts as a model (`GhostVision`); their charge swirl is hidden. */
+    val ghostVision: Boolean = false,
+    /** Ghost Vision's model: 0 Spectral, 1 Sheet, 2 Lost miner (`GhostVision.SPECTRAL`…). */
+    val ghostLook: Int = 0,
+    /** Draw the Mist's white floor black (`DarkMist`, render only). */
+    val darkMist: Boolean = false,
 )
 
 /** Dwarven Mines / Crystal Hollows commissions (`com.soulreturns.features.mining.commissions`). */
