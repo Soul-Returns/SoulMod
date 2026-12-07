@@ -9,6 +9,7 @@ import com.soulreturns.features.dungeons.DungeonFloor
 import com.soulreturns.features.dungeons.DungeonRunState
 import com.soulreturns.features.dungeons.map.DungeonGrid
 import com.soulreturns.features.dungeons.map.DungeonRoom
+import com.soulreturns.ui.VanillaGui
 import com.soulreturns.util.MessageDetector
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
@@ -93,7 +94,7 @@ object LeapMenu {
         // Not inside init: the vanilla screen finishes opening first, then ours replaces it in the same task run, before
         // the next frame (the timing log counts vanilla frames: 0 on the test server).
         val mc = Minecraft.getInstance()
-        ScreenEvents.beforeExtract(screen).register(ScreenEvents.BeforeExtract { _, _, _, _, _ -> if (session === s) s.vanillaFrames++ })
+        VanillaGui.beforeExtract(screen) { _, _, _, _, _ -> if (session === s) s.vanillaFrames++ }
         mc.execute {
             if (mc.gui.screen() === screen && s.live) {
                 s.screenAt = System.currentTimeMillis()

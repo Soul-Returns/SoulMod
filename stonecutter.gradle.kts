@@ -12,7 +12,9 @@ plugins {
     // id is the legacy remapping plugin that requires a `mappings` dependency — wrong for the
     // unobfuscated era). With this plugin there is no `mappings` line and deps use plain
     // `implementation` instead of `modImplementation`.
-    id("net.fabricmc.fabric-loom") version "1.17-SNAPSHOT" apply false
+    // 1.19.7 is the first Loom that reads Minecraft 26.4's LWJGL version ("3.4.3-mojang"; older Loom fails at
+    // configure with NumberFormatException "3-mojang"). It needs Gradle 9.8+ running on Java 25.
+    id("net.fabricmc.fabric-loom") version "1.19.7" apply false
     id("dev.kikugie.stonecutter")
 }
 
@@ -102,16 +104,24 @@ stonecutter parameters {
             replace("#moj_import <", "#include <")
         }
         // 26.3 moved the GPU abstraction out of com.mojang.blaze3d into com.mojang.renderpearl.api
-        // (dotted for imports, slashed for mixin descriptors).
-        string(current.parsed >= "26.3") {
-            listOf(
-                "pipeline/RenderPipeline", "pipeline/BlendFunction", "pipeline/ColorTargetState", "GpuFormat",
-                "textures/AddressMode", "textures/FilterMode", "textures/GpuTextureView", "vertex/VertexFormat",
-            ).forEach { path ->
-                replace("com/mojang/blaze3d/$path", "com/mojang/renderpearl/api/$path")
-                val dotted = path.replace('/', '.')
-                replace("com.mojang.blaze3d.$dotted", "com.mojang.renderpearl.api.$dotted")
+        // (dotted for imports, slashed for mixin descriptors); 26.4 moved RenderPipeline and VertexFormat back.
+        val renderpearl = { stable: Boolean ->
+            if (stable) listOf("pipeline/BlendFunction", "pipeline/ColorTargetState", "GpuFormat", "textures/AddressMode", "textures/FilterMode", "textures/GpuTextureView")
+            else listOf("pipeline/RenderPipeline", "vertex/VertexFormat")
+        }
+        for (stable in listOf(true, false)) {
+            string(current.parsed >= "26.3" && (stable || current.parsed < "26.4")) {
+                renderpearl(stable).forEach { path ->
+                    replace("com/mojang/blaze3d/$path", "com/mojang/renderpearl/api/$path")
+                    val dotted = path.replace('/', '.')
+                    replace("com.mojang.blaze3d.$dotted", "com.mojang.renderpearl.api.$dotted")
+                }
             }
+        }
+        // 26.4 moved vanilla's pipelines into a package of their own (GUI pipelines: config/gui/render/GuiPipelines.kt).
+        string(current.parsed >= "26.4") {
+            replace("net.minecraft.client.renderer.RenderPipelines", "net.minecraft.client.renderer.pipeline.RenderPipelines")
+            replace("RenderSetup.builder(", "RenderSetup.nonOitBuilder(")
         }
         // 26.3 replaced GLFW with SDL3: keyboard keys are one type (SDL scancodes), Super is "GUI".
         // Everything else that differs there lives in util/WindowSystem.kt.
@@ -129,6 +139,16 @@ stonecutter parameters {
             replace(".mulPose(Axis.", ".rotate(Axis.")
             replace("monitor.monitorName()", "monitor.name()")
             replace("onChunk(packet.getX(), packet.getZ())", "onChunk(packet.x(), packet.z())")
+        }
+        // 26.4: container slots are widgets wrapping the Slot; Component.visit is visitUnbounded (visit
+        // now takes a default result); widgets lost visible/isHoveredOrFocused and extractContents its
+        // pointer arguments. (HUD elements: SoulHud.showVanillaWhen; screens: SoulScreenBase.)
+        string(current.parsed >= "26.4") {
+            replace("screen.hoveredSlot", "screen.hoveredSlot?.slot()")
+            listOf("component", "name", "this").forEach { replace("$it.visit(", "$it.visitUnbounded(") }
+            replace("isHoveredOrFocused", "isHighlighted")
+            replace("!other.visible", "!other.isVisible")
+            replace("extractContents(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float)", "extractContents(g: GuiGraphicsExtractor)")
         }
     }
 }

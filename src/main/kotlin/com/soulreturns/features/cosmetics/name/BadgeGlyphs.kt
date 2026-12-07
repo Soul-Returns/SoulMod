@@ -1,11 +1,12 @@
 package com.soulreturns.features.cosmetics.name
 
 import com.mojang.blaze3d.font.GlyphInfo
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTextureView
 import com.mojang.blaze3d.vertex.VertexConsumer
+import com.soulreturns.config.gui.render.GuiRenderPipeline
+import com.soulreturns.config.gui.render.SoulTextures
 import com.soulreturns.features.cosmetics.Cosmetic
 import com.soulreturns.features.cosmetics.CosmeticKinds
 import com.soulreturns.features.cosmetics.Cosmetics
@@ -19,7 +20,6 @@ import net.minecraft.client.gui.font.SingleSpriteSource
 import net.minecraft.client.gui.font.TextRenderable
 import net.minecraft.client.gui.font.glyphs.BakedGlyph
 import net.minecraft.client.renderer.rendertype.RenderType
-import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.network.chat.FontDescription
 import net.minecraft.network.chat.Style
 import net.minecraft.resources.Identifier
@@ -101,7 +101,7 @@ object BadgeGlyphs {
         val pixels = BadgeBake.resample(source.argb, source.width, source.height, size, size)
         val image = NativeImage(size, size, false)
         for (i in pixels.indices) image.setPixel(i % size, i / size, pixels[i])
-        Minecraft.getInstance().textureManager.register(id, DynamicTexture({ "Soul badge $id" }, image))
+        SoulTextures.upload(id, { "Soul badge $id" }, image)
         source.bakedScale = scale
     }
 
@@ -109,7 +109,7 @@ object BadgeGlyphs {
     private fun textureView(id: Identifier): GpuTextureView {
         val source = images[id]
         if (source != null && source.bakedScale != guiScale()) bake(id, source)
-        return Minecraft.getInstance().textureManager.getTexture(id).textureView
+        return SoulTextures.view(id)
     }
 
     /** Glyph source for a [BadgeFont]: one glyph for every codepoint. */
@@ -164,7 +164,7 @@ object BadgeGlyphs {
         }
 
         override fun renderType(displayMode: Font.DisplayMode): RenderType = types.select(displayMode)
-        override fun guiPipeline(): RenderPipeline = types.guiPipeline()
+        override fun guiPipeline(): GuiRenderPipeline = types.guiPipeline()
         override fun textureView(): GpuTextureView = BadgeGlyphs.textureView(texture)
     }
 }

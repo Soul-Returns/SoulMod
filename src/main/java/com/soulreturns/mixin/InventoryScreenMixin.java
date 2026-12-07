@@ -14,7 +14,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class InventoryScreenMixin {
     /** "Hide crafting grid": the inventory's only label is the "Crafting" title, so skip it. */
     @Inject(method = "extractLabels", at = @At("HEAD"), cancellable = true)
+    //? if >=26.4 {
+    /*private void soul$hideCraftingLabel(GuiGraphicsExtractor g, CallbackInfo ci) {
+    *///?} else {
     private void soul$hideCraftingLabel(GuiGraphicsExtractor g, int mouseX, int mouseY, CallbackInfo ci) {
+    //?}
         if (ConfigManagerKt.getCfg().getGeneral().getCraftingGridHidden()) {
             ci.cancel();
         }

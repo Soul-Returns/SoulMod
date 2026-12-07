@@ -1,6 +1,7 @@
 package com.soulreturns.features.updater
 
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.GuiPipelines
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
@@ -13,7 +14,6 @@ import com.soulreturns.ui.screen.SoulScreenBase
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.resources.Identifier
 import org.joml.Matrix3x2f
 
@@ -85,7 +85,7 @@ object UpdateToastHud : HudElement("update_toast") {
         val icon = if (t.kind == OK) "ok_circle" else if (t.kind == BAD) "warn" else "flame"
         val iconColor = if (t.kind == OK) GREEN else if (t.kind == BAD) 0xFFFF6B6B.toInt() else -1
         val id = icons.getOrPut(icon) { Identifier.fromNamespaceAndPath("soul", "textures/gui/icons/$icon.png") }
-        g.blit(RenderPipelines.GUI_TEXTURED, id, x0 + PAD_L, y0 + PAD_Y + 1, 0f, 0f, ICON, ICON, 64, 64, 64, 64, iconColor)
+        g.blit(GuiPipelines.GUI_TEXTURED, id, x0 + PAD_L, y0 + PAD_Y + 1, 0f, 0f, ICON, ICON, 64, 64, 64, 64, iconColor)
 
         SoulText.drawVCentered(g, t.title, textX, y0 + PAD_Y + LINE / 2, F_TITLE, 0xFFFFFFFF.toInt(), MsdfFonts.menuSemibold, forceCustom = true)
         var y = y0 + PAD_Y + LINE

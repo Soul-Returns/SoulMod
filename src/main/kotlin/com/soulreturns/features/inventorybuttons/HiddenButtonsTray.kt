@@ -2,6 +2,7 @@ package com.soulreturns.features.inventorybuttons
 
 import com.soulreturns.config.InventoryButton
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
@@ -9,7 +10,6 @@ import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.config.gui.render.SoulText
 import com.soulreturns.ui.SoulUi
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
@@ -291,7 +291,7 @@ class HiddenButtonsTray {
 
     private fun hit(r: IntArray, x: Int, y: Int): Boolean = r.size == 4 && x >= r[0] && x < r[2] && y >= r[1] && y < r[3]
 
-    private fun rect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: RenderPipeline) {
+    private fun rect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: GuiRenderPipeline) {
         g.guiRenderState.addGuiElement(RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, null))
     }
 }

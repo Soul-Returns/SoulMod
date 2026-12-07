@@ -2,10 +2,10 @@ package com.soulreturns.features.darkui
 
 import com.mojang.blaze3d.platform.NativeImage
 import com.soulreturns.config.cfg
+import com.soulreturns.config.gui.render.SoulTextures
 import com.soulreturns.util.SoulLogger
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener
@@ -82,7 +82,7 @@ object DarkUi {
                 }
             }
             val target = Identifier.fromNamespaceAndPath("soul", "dark_ui/${id.namespace}/${id.path}")
-            mc.textureManager.register(target, DynamicTexture({ "Soul dark UI $id" }, image))
+            SoulTextures.upload(target, { "Soul dark UI $id" }, image)
             target
         } catch (e: Exception) {
             logger.warn("Dark UI could not recolor $id: ${e.message}")
@@ -91,8 +91,7 @@ object DarkUi {
     }
 
     private fun clear() {
-        val textures = Minecraft.getInstance().textureManager
-        for (target in remapped.values) if (target.namespace == "soul") textures.release(target)
+        for (target in remapped.values) if (target.namespace == "soul") SoulTextures.release(target)
         remapped.clear()
     }
 }

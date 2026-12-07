@@ -5,6 +5,7 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.MoveGuiConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.SoulPanel
@@ -332,7 +333,7 @@ class HudMoveScreen(
 
     private fun c(color: Int): Int = if (alpha >= 1f) color else (((color ushr 24) * alpha).toInt() shl 24) or (color and 0xFFFFFF)
 
-    private fun rr(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipe: com.mojang.blaze3d.pipeline.RenderPipeline = SoulRenderPipelines.ROUND_SMALL) {
+    private fun rr(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipe: GuiRenderPipeline = SoulRenderPipelines.ROUND_SMALL) {
         if (!measuring && x1 > x0 && y1 > y0) roundRect(g, x0, y0, x1, y1, c(color), pipe)
     }
 

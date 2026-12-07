@@ -2,6 +2,7 @@ package com.soulreturns.features.pets
 
 import com.soulreturns.config.cfg
 import com.soulreturns.ui.SlotMark
+import com.soulreturns.ui.VanillaGui
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.toLegacyText
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -37,7 +38,7 @@ object ActivePetMark {
         registered = true
         ScreenEvents.AFTER_INIT.register { _, s, _, _ ->
             if (s is AbstractContainerScreen<*>) {
-                ScreenEvents.afterBackground(s).register { _, g, _, _, _ -> draw(s, g) }
+                VanillaGui.afterBackground(s) { _, g, _, _, _ -> draw(s, g) }
             }
         }
     }

@@ -7,6 +7,8 @@ import net.minecraft.client.sounds.AudioStream
 import net.minecraft.client.sounds.SoundBufferLibrary
 import net.minecraft.client.sounds.SoundManager
 import net.minecraft.client.sounds.WeighedSoundEvents
+//? if >=26.4
+//import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.sounds.SoundSource
 import net.minecraft.util.valueproviders.ConstantFloat
@@ -64,18 +66,26 @@ class CustomSoundInstance(
     private val attenuationDistance: Int,
     private val subtitleKey: String?,
 ) : SoulSoundInstance(identifierFor(customId), source, vol, pit, px, py, pz, att, rel) {
-    //? if >=26.3 {
+    //? if >=26.4 {
+    /*override fun resolveAndSelectSound(manager: SoundManager): Boolean {
+        val events = WeighedSoundEvents(subtitleKey?.let { Component.translatable(it) })
+    *///?} else if >=26.3 {
     /*override fun getOrResolve(manager: SoundManager): WeighedSoundEvents {
+        val events = WeighedSoundEvents(identifier, subtitleKey)
     *///?} else {
     override fun resolve(manager: SoundManager): WeighedSoundEvents {
-    //?}
         val events = WeighedSoundEvents(identifier, subtitleKey)
+    //?}
         val s = Sound(identifier, ConstantFloat.of(1f), ConstantFloat.of(1f), 1, Sound.Type.FILE, true, false, attenuationDistance)
         events.addSound(s)
         sound = s
         //? if >=26.3
         //soundEvent = events
+        //? if >=26.4 {
+        /*return true
+        *///?} else {
         return events
+        //?}
     }
 
     override fun getAudioStream(

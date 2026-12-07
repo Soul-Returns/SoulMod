@@ -128,7 +128,7 @@ class SoundPickerScreen(
         partialTick: Float,
     ) {
         // The settings stay visible (and untouched) behind the window; they get no hover.
-        parent.extractRenderState(g, -10_000, -10_000, partialTick)
+        extractUnder(parent, g, partialTick)
         g.nextStratum()
         regions.clear()
 

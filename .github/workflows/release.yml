@@ -128,7 +128,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .gradle/loom-cache
-          key: loom-project-${{ hashFiles('gradle.properties', 'build.gradle.kts', 'settings.gradle.kts', 'stonecutter.gradle.kts', 'versions/*/gradle.properties', 'src/main/resources/soul.accesswidener') }}
+          key: loom-project-${{ hashFiles('gradle.properties', 'build.gradle.kts', 'settings.gradle.kts', 'stonecutter.gradle.kts', 'versions/*/gradle.properties', 'src/main/resources/soul.accesswidener', 'versions/*/soul.accesswidener') }}
           restore-keys: loom-project-
 
       - name: Build

@@ -23,6 +23,9 @@ if [[ -z $MC_VERSION ]]; then
     esac
 fi
 [[ $MC_VERSION =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "s: bad --mc $MC_VERSION" >&2; exit 2; }
+# The game the mod's build pins for that version (26.4-rc-1 before 26.4's release); Paper's builds use the same name.
+GAME_VERSION=$(sed -n 's/^minecraft_version=//p' "$REPO/versions/$MC_VERSION/gradle.properties" 2>/dev/null || true)
+GAME_VERSION=${GAME_VERSION:-$MC_VERSION}
 HOST=127.0.0.1
 PORT=25590
 TESTER=SoulTester
@@ -65,13 +68,13 @@ take_lock() {
     flock -w 300 9 || die "another s up/down holds $RUN/.s.lock for 300 s"
 }
 
-# Latest Paper build for $MC_VERSION from the PaperMC (Fill v3) downloads API, sha256 verified.
+# Latest Paper build for $GAME_VERSION from the PaperMC (Fill v3) downloads API, sha256 verified.
 # Offline with a cached jar: keep using the cached one.
 fetch_paper() {
     mkdir -p "$CACHE"
     local meta name sha url tmp
     if ! meta=$(curl -fsS --max-time 20 -A "$UA" \
-        "https://fill.papermc.io/v3/projects/paper/versions/$MC_VERSION/builds/latest"); then
+        "https://fill.papermc.io/v3/projects/paper/versions/$GAME_VERSION/builds/latest"); then
         [[ -e $PAPER ]] || die "PaperMC API unreachable and no cached jar"
         say "PaperMC API unreachable, using cached $(readlink "$PAPER")"
         return

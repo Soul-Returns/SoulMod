@@ -4,12 +4,12 @@ import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
+import com.soulreturns.config.gui.render.SoulTextures
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.util.SoulLogger
 import kotlinx.coroutines.launch
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.resources.Identifier
 import org.lwjgl.stb.STBImage
 import org.lwjgl.system.MemoryUtil
@@ -30,7 +30,7 @@ object DmImages {
     private val logger = SoulLogger("Soul/Messages")
 
     /** A picture ready to draw: its texture and its size as uploaded. */
-    class Picture(val id: Identifier, val width: Int, val height: Int, val texture: DynamicTexture)
+    class Picture(val id: Identifier, val width: Int, val height: Int)
 
     class Entry {
         @Volatile var picture: Picture? = null
@@ -137,9 +137,8 @@ object DmImages {
                 return@execute
             }
             val id = Identifier.fromNamespaceAndPath("soul", "messages/image_${counter.incrementAndGet()}")
-            val texture = DynamicTexture({ "Soul message image" }, image)
-            Minecraft.getInstance().textureManager.register(id, texture)
-            entry.picture = Picture(id, image.width, image.height, texture)
+            SoulTextures.upload(id, { "Soul message image" }, image)
+            entry.picture = Picture(id, image.width, image.height)
         }
     }
 
@@ -205,7 +204,7 @@ object DmImages {
     fun draw(g: GuiGraphicsExtractor, entry: Entry, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
         val picture = entry.picture ?: return false
         val sampler = RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, false)
-        g.blit(picture.texture.textureView, sampler, x0, y0, x1, y1, 0f, 1f, 0f, 1f)
+        g.blit(SoulTextures.view(picture.id), sampler, x0, y0, x1, y1, 0f, 1f, 0f, 1f)
         return true
     }
 
@@ -218,7 +217,6 @@ object DmImages {
     fun releaseAll() {
         val all = entries.values.toList()
         entries.clear()
-        val manager = Minecraft.getInstance().textureManager
-        for (entry in all) entry.picture?.let { manager.release(it.id) }
+        for (entry in all) entry.picture?.let { SoulTextures.release(it.id) }
     }
 }

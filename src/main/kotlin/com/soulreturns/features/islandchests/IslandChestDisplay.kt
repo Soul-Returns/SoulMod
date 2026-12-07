@@ -9,6 +9,7 @@ import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.ui.SlotMark
 import com.soulreturns.ui.SoulUi
+import com.soulreturns.ui.VanillaGui
 import com.soulreturns.ui.hud.HudElement
 import com.soulreturns.ui.hud.SoulHud
 import com.soulreturns.util.KeyCombo
@@ -73,7 +74,7 @@ object IslandChestDisplay {
         LevelRenderEvents.BEFORE_GIZMOS.register { renderWorld() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*>) {
-                ScreenEvents.afterBackground(screen).register { _, g, _, _, _ -> highlightSlots(screen, g) }
+                VanillaGui.afterBackground(screen) { _, g, _, _, _ -> highlightSlots(screen, g) }
             }
         }
         SoulHud.add(LocatorHud)

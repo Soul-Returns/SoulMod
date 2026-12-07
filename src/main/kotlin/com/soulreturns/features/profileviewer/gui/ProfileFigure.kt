@@ -2,10 +2,10 @@ package com.soulreturns.features.profileviewer.gui
 
 import com.mojang.authlib.GameProfile
 import com.soulreturns.features.profileviewer.gui.kit.PlayerModel
+import com.soulreturns.ui.VanillaGui
 import com.soulreturns.util.MojangUuid
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.RemotePlayer
 import net.minecraft.client.renderer.PlayerSkinRenderCache
@@ -70,7 +70,7 @@ class ProfileFigure(val uuidUndashed: String, private val name: String) {
         val scale = ((y1 - y0) / 2.05f).roundToInt().coerceAtLeast(1)
         // Room for the head when it tilts toward the pointer; the box is what the model is clipped to.
         val pad = (y1 - y0) / 20
-        InventoryScreen.extractEntityInInventoryFollowsMouse(g, x0, y0 - pad, x1, y1 + pad, scale, 0.0625f, mouseX, mouseY, p)
+        VanillaGui.entityFollowsMouse(g, x0, y0 - pad, x1, y1 + pad, scale, 0.0625f, mouseX, mouseY, p)
         return state
     }
 

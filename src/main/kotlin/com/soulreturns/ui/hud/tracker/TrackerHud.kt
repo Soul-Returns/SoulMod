@@ -1,6 +1,7 @@
 package com.soulreturns.ui.hud.tracker
 
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
@@ -9,7 +10,6 @@ import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.config.gui.render.SoulText
 import com.soulreturns.ui.hud.movable.MovableHud
 import com.soulreturns.config.cfg
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
@@ -1204,7 +1204,7 @@ abstract class TrackerHud<T : Any>(
         x1: Int,
         y1: Int,
         color: Int,
-        pipeline: RenderPipeline,
+        pipeline: GuiRenderPipeline,
     ) {
         g.guiRenderState.addGuiElement(
             RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, null),

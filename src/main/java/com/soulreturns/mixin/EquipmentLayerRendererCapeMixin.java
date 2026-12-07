@@ -21,8 +21,13 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(EquipmentLayerRenderer.class)
 public class EquipmentLayerRendererCapeMixin {
+    // 26.4 returns the next submit order instead of void.
     private static final String RENDER_LAYERS =
+        //? if >=26.4 {
+        /*"renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)I";
+        *///?} else {
         "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V";
+        //?}
 
     @WrapOperation(
         method = RENDER_LAYERS,

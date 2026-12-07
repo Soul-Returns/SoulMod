@@ -15,6 +15,11 @@ import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.util.KeyCombo
 import com.soulreturns.util.WindowSystem
+//? if >=26.4 {
+/*import com.soulreturns.config.gui.render.GuiPipelines
+import com.soulreturns.features.darkui.DarkUi
+import net.minecraft.client.gui.components.inventory.SlotWidget
+*///?}
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.input.CharacterEvent
@@ -252,6 +257,21 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         occupy(occupiedPill)
     }
 
+    //? if >=26.4 {
+    /*override fun extractBackground(graphics: GuiGraphicsExtractor) {
+        extractTransparentBackground(graphics)
+    }
+
+    override fun extractContents(graphics: GuiGraphicsExtractor) {
+        val g = graphics
+        val mouseX = g.mouseX()
+        val mouseY = g.mouseY()
+        layout()
+        val scale = SoulUi.factor()
+        mx = mouseX / scale.toDouble(); my = mouseY / scale.toDouble()
+        // Runs vanilla's drag-split preview into the slot widgets; they draw nothing themselves ([drawSlot] does).
+        if (ready()) extractSlots(g)
+    *///?} else {
     override fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
         extractTransparentBackground(g)
     }
@@ -261,6 +281,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         val scale = SoulUi.factor()
         mx = mouseX / scale.toDouble(); my = mouseY / scale.toDouble()
         hoveredSlot = if (ready()) menu.slots.firstOrNull { it.isActive && isHovering(it.x, it.y, 16, 16, mouseX.toDouble(), mouseY.toDouble()) } else null
+    //?}
         ui.start()
         g.pose().pushMatrix()
         g.pose().scale(scale, scale)
@@ -434,8 +455,12 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         g.pose().pushMatrix()
         g.pose().translate(1f, 1f)
         if (realSlot != null) {
+            //? if >=26.4 {
+            /*drawSlot(g, realSlot)
+            *///?} else {
             g.pose().translate(-realSlot.x.toFloat(), -realSlot.y.toFloat())
             super.extractSlot(g, realSlot, mouseX, mouseY)
+            //?}
         } else if (!stack.isEmpty) {
             g.fakeItem(stack, 0, 0)
             g.itemDecorations(font, stack, 0, 0)
@@ -492,6 +517,21 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         ui.dockBar(g, mx.roundToInt(), my.roundToInt(), state.dock, frame.dockArea)
     }
 
+    //? if >=26.4 {
+    /*override fun extractCarriedItem(graphics: GuiGraphicsExtractor) {
+        if (ready()) super.extractCarriedItem(graphics)
+    }
+
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+        super.extractRenderState(graphics)
+        extractTooltip(graphics, graphics.mouseX(), graphics.mouseY())
+    }
+
+    // 26.4 draws slot tooltips from the slot widgets, which sit where vanilla would put them; Soul's cells are elsewhere.
+    private fun extractTooltip(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+        val hovered = if (ready()) hoveredSlot?.slot() else null
+        if (hovered != null && hovered.hasItem() && menu.carried.isEmpty) g.setTooltipForNextFrame(font, hovered.item, mouseX, mouseY)
+    *///?} else {
     override fun extractCarriedItem(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         if (!ready()) return
         super.extractCarriedItem(g, mouseX, mouseY)
@@ -499,6 +539,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
 
     override fun extractTooltip(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         if (ready()) super.extractTooltip(g, mouseX, mouseY)
+    //?}
         if (hoveredSlot != null || !menu.carried.isEmpty || !frame.storageContains(mx.toDouble(), my.toDouble())) return
         for (i in cards.indices) {
             val page = visiblePages[i]
@@ -523,7 +564,59 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         return rect.contains(px, py)
     }
 
+    //? if >=26.4 {
+    /*// 26.4 finds the hovered slot through slot widgets: theirs follows [isHovering], so clicks, drags and keys hit the
+    // cell Soul draws. They draw nothing; they only carry vanilla's drag-split preview to [drawSlot].
+    private inner class StorageSlotWidget(slot: Slot) : SlotWidget(slot, minecraft, imageWidth, leftPos, topPos, SlotWidget.defaultTooltip(minecraft)) {
+        var shown: ItemStack? = null
+        var shownCount: String? = null
+
+        override fun overrideItemToRender(overrideItemStack: ItemStack?, overrideItemCount: String?) {
+            super.overrideItemToRender(overrideItemStack, overrideItemCount)
+            shown = overrideItemStack
+            shownCount = overrideItemCount
+        }
+
+        override fun isMouseOver(mouseX: Double, mouseY: Double): Boolean = slot().isActive && isHovering(slot().x, slot().y, 16, 16, mouseX, mouseY)
+
+        override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor) {}
+
+        override fun extractTooltipForNextRenderPass(graphics: GuiGraphicsExtractor) {}
+    }
+
+    private val slotWidgets = IdentityHashMap<Slot, StorageSlotWidget>()
+
+    override fun updateSlotWidgets() {
+        slotWidgets.clear()
+        val widgets = menu.slots.map { StorageSlotWidget(it).also { w -> slotWidgets[it] = w } }
+        setSlotWidgets(widgets)
+    }
+
+    // 26.3's extractSlot at the origin (with Dark UI's filler hook): the drag-split preview when there is one, else
+    // the slot's item.
+    private fun drawSlot(g: GuiGraphicsExtractor, slot: Slot) {
+        if (DarkUi.isFiller(slot.item)) {
+            g.fill(-1, -1, 17, 17, DarkUi.BACKGROUND)
+            return
+        }
+        val widget = slotWidgets[slot]
+        val stack = widget?.shown ?: slot.item
+        if (stack.isEmpty) slot.noItemIcon?.let {
+            g.blitSprite(GuiPipelines.GUI_TEXTURED, it, 0, 0, 16, 16)
+            return
+        }
+        if (widget?.shown != null) g.fill(0, 0, 16, 16, 0x80FFFFFF.toInt())
+        val seed = slot.x + slot.y * imageWidth
+        if (slot.isFake) g.fakeItem(stack, 0, 0, seed) else g.item(stack, 0, 0, seed)
+        g.itemDecorations(font, stack, 0, 0, widget?.shownCount)
+    }
+    *///?}
+
+    //? if >=26.4 {
+    /*override fun hasClickedOutside(mouseX: Double, mouseY: Double): Boolean =
+    *///?} else {
     override fun hasClickedOutside(mouseX: Double, mouseY: Double, left: Int, top: Int): Boolean =
+    //?}
         !frame.panel.contains(mouseX / SoulUi.factor(), mouseY / SoulUi.factor())
 
     override fun mouseClicked(click: MouseButtonEvent, doubleClick: Boolean): Boolean {

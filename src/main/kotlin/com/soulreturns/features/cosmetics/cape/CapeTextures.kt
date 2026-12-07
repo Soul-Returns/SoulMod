@@ -5,18 +5,21 @@ import com.mojang.blaze3d.pipeline.ColorTargetState
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
+import com.soulreturns.config.gui.render.SoulTextures
 import com.soulreturns.features.cosmetics.Cosmetic
 import com.soulreturns.features.cosmetics.CosmeticKinds
 import com.soulreturns.features.cosmetics.Cosmetics
 import com.soulreturns.util.SoulLogger
-import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.rendertype.LayeringTransform
 import net.minecraft.client.renderer.rendertype.RenderSetup
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.client.renderer.rendertype.TextureTransform
-import net.minecraft.client.renderer.texture.DynamicTexture
+//? if >=26.4 {
+/*import com.mojang.renderpearl.api.pipeline.DepthStencilState
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant
+*///?}
 import net.minecraft.core.ClientAsset
 import net.minecraft.resources.Identifier
 import net.minecraft.util.Util
@@ -52,7 +55,7 @@ class CapeLook(val cosmeticId: String, val spec: CapeSpec, val texture: CapeText
 /**
  * Cape images as textures, render thread only. Loaded from [Cosmetics.assetFile] once per asset hash, checked here
  * whatever the backend allowed (a PNG, frames of 64x32, 128x64 or 256x128, the strip matching the frame count), released
- * a minute after the last frame that drew it. NEAREST sampling like vanilla capes ([DynamicTexture]'s default).
+ * a minute after the last frame that drew it. NEAREST sampling like vanilla capes.
  * An animation is one strip on the GPU; the frame is picked by UV (the cloth, the wardrobe) or by a texture matrix
  * (the elytra, [elytraType]), never by uploading.
  */
@@ -112,7 +115,7 @@ object CapeTextures {
                 error("decoded ${image.width}x${image.height}, header said ${w}x$h")
             }
             val id = Identifier.fromNamespaceAndPath("soul", "cosmetics/cape/${asset.sha256}")
-            Minecraft.getInstance().textureManager.register(id, DynamicTexture({ "Soul cape ${asset.sha256.take(12)}" }, image))
+            SoulTextures.upload(id, { "Soul cape ${asset.sha256.take(12)}" }, image)
             CapeTexture(asset.sha256, id, w, h).also { textures.put(asset.sha256, it, now) }
         } catch (e: Exception) {
             failed[asset.sha256] = Cosmetics.revision
@@ -125,7 +128,7 @@ object CapeTextures {
         texture.released = true
         animations.remove(texture.id)
         elytraTypes.remove(texture.id)?.let { elytraBlends.remove(it.solid) }
-        Minecraft.getInstance().textureManager.release(texture.id)
+        SoulTextures.release(texture.id)
     }
 
     /** Releases textures nothing drew for a minute. Client tick (the render thread). */
@@ -192,6 +195,9 @@ object CapeTextures {
 
     // Vanilla's armor_cutout_no_cull plus the texture matrix the entity shader already supports (APPLY_TEXTURE_MATRIX).
     private val elytraPipeline: RenderPipeline by lazy {
+        //? if >=26.4 {
+        /*elytraVariant("soul_cape_elytra_animated", ColorTargetState.DEFAULT)
+        *///?} else {
         RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
                 .withLocation(Identifier.fromNamespaceAndPath("soul", "pipeline/cape_elytra_animated"))
@@ -202,10 +208,14 @@ object CapeTextures {
                 .withCull(false)
                 .build(),
         )
+        //?}
     }
 
     // The same as vanilla's armor_translucent: the next frame fades in over the current one.
     private val elytraBlendPipeline: RenderPipeline by lazy {
+        //? if >=26.4 {
+        /*elytraVariant("soul_cape_elytra_animated_blend", ColorTargetState(BlendFunction.TRANSLUCENT))
+        *///?} else {
         RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
                 .withLocation(Identifier.fromNamespaceAndPath("soul", "pipeline/cape_elytra_animated_blend"))
@@ -217,7 +227,23 @@ object CapeTextures {
                 .withCull(false)
                 .build(),
         )
+        //?}
     }
+
+    //? if >=26.4 {
+    /*// 26.4 builds entity pipelines from a variant (the same defines as above, compiled on first use). Arguments:
+    // depth, lighting, OIT, overlay, alpha cutout, back-face culling, glint, emissive, texture matrix, dissolve, additive.
+    private fun elytraVariant(name: String, color: ColorTargetState): RenderPipeline =
+        RenderPipelines.entity(
+            RenderPipelines.EntityParameters(
+                EntityRenderPipelineVariant(
+                    name, color, DepthStencilState.DEFAULT, EntityRenderPipelineVariant.Lighting.PER_FACE,
+                    false, false, true, false, false, false, true, false, false,
+                ),
+                null,
+            ),
+        )
+    *///?}
 
     fun clear() {
         textures.clear()

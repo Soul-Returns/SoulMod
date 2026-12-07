@@ -2,6 +2,7 @@ package com.soulreturns.features.inventory
 
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
+import com.soulreturns.config.gui.render.GuiPipelines
 import com.soulreturns.core.events.Events
 import com.soulreturns.data.hypixel.LegacyItemDecoder
 import com.soulreturns.data.hypixel.path
@@ -14,6 +15,7 @@ import com.soulreturns.data.skyblock.SkyblockSelfProfile
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.stats.PlayerDataset
+import com.soulreturns.ui.VanillaGui
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.SkyblockItemUtils
 import kotlinx.coroutines.launch
@@ -23,7 +25,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
@@ -94,9 +95,7 @@ object EquipmentDisplay {
             ScreenEvents.AfterInit { _, screen, _, _ ->
                 if (screen is InventoryScreen) {
                     SkyblockSelfProfile.snapshot?.let(::prefill)
-                    ScreenEvents.afterBackground(screen).register(
-                        ScreenEvents.AfterBackground { _, g, mouseX, mouseY, _ -> draw(g, screen, mouseX, mouseY) },
-                    )
+                    VanillaGui.afterBackground(screen) { _, g, mouseX, mouseY, _ -> draw(g, screen, mouseX, mouseY) }
                     // Vanilla drops the carried stack on a click outside the frame; the panel is not outside.
                     ScreenMouseEvents.allowMouseClick(screen).register(
                         ScreenMouseEvents.AllowMouseClick { _, click -> !inPanel(click.x(), click.y()) },
@@ -223,13 +222,13 @@ object EquipmentDisplay {
             val sx = x0 + 1
             val sy = y0 + 1 + i * 18
             val hovered = mouseX >= sx && mouseX < sx + 16 && mouseY >= sy && mouseY < sy + 16
-            if (hovered) g.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_BACK, sx - 4, sy - 4, 24, 24)
+            if (hovered) g.blitSprite(GuiPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_BACK, sx - 4, sy - 4, 24, 24)
             val stack = items?.get(i) ?: ItemStack.EMPTY
             if (!stack.isEmpty) {
                 g.item(stack, sx, sy)
                 g.itemDecorations(mc.font, stack, sx, sy)
             }
-            if (hovered) g.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_FRONT, sx - 4, sy - 4, 24, 24)
+            if (hovered) g.blitSprite(GuiPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_FRONT, sx - 4, sy - 4, 24, 24)
             if (hovered && !stack.isEmpty && !carrying) g.setTooltipForNextFrame(mc.font, stack, mouseX, mouseY)
         }
     }
@@ -237,7 +236,7 @@ object EquipmentDisplay {
     /** Four vanilla slot backgrounds (inventory.png's armor slots, u 7 v 7, 18 px pitch) at (x, y). */
     private fun drawSlots(g: GuiGraphicsExtractor, x: Int, y: Int) {
         for (k in 0 until SIZE) {
-            g.blit(RenderPipelines.GUI_TEXTURED, InventoryScreen.INVENTORY_LOCATION, x, y + k * 18, 7f, 7f + k * 18, 18, 18, 256, 256)
+            g.blit(GuiPipelines.GUI_TEXTURED, InventoryScreen.INVENTORY_LOCATION, x, y + k * 18, 7f, 7f + k * 18, 18, 18, 256, 256)
         }
     }
 
@@ -249,7 +248,7 @@ object EquipmentDisplay {
      */
     private fun drawFrame(g: GuiGraphicsExtractor, left: Int, top: Int) {
         val tex = InventoryScreen.INVENTORY_LOCATION
-        val p = RenderPipelines.GUI_TEXTURED
+        val p = GuiPipelines.GUI_TEXTURED
         val x = left - FRAME_EXTENSION
         val bottom = top + FRAME_HEIGHT - CORNER
         val bv = (INVENTORY_HEIGHT - CORNER).toFloat()

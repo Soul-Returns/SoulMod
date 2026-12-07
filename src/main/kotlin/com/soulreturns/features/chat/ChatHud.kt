@@ -16,8 +16,7 @@ import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.hud.movable.HudLayouts
 import com.soulreturns.ui.hud.movable.HudTransform
 import com.soulreturns.ui.hud.movable.MovableHud
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import com.soulreturns.ui.hud.SoulHud
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
@@ -131,11 +130,7 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
     }
 
     fun register() {
-        HudElementRegistry.replaceElement(VanillaHudElements.CHAT) { vanilla ->
-            HudElement { g, tickCounter ->
-                if (!SoulChat.enabled()) vanilla.extractRenderState(g, tickCounter)
-            }
-        }
+        SoulHud.showVanillaWhen(VanillaHudElements.CHAT) { !SoulChat.enabled() }
         SoulChat.register()
     }
 

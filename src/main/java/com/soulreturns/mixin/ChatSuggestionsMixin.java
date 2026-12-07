@@ -26,8 +26,13 @@ public abstract class ChatSuggestionsMixin {
         return ChatHud.INSTANCE.suggestionsBottom(input, height);
     }
 
+    // 26.4 measures both in getScreenX.
     @ModifyExpressionValue(
+        //? if >=26.4 {
+        /*method = "getScreenX(II)I",
+        *///?} else {
         method = {"showSuggestions", "updateUsageInfo"},
+        //?}
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/EditBox;getInnerWidth()I")
     )
     private int soul$roomRightOfSoulChatInput(int width) {

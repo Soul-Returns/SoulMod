@@ -1,9 +1,9 @@
 package com.soulreturns.features.cosmetics.wardrobe
 
+import com.soulreturns.config.gui.render.GuiPipelines
 import com.soulreturns.features.cosmetics.Cosmetic
 import com.soulreturns.features.cosmetics.cape.CapeCosmetic
 import com.soulreturns.features.cosmetics.cape.CapeTextures
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.entity.state.AvatarRenderState
 import com.soulreturns.features.cosmetics.companion.HeadChainCompanion
 import com.soulreturns.features.cosmetics.companion.HeadChainSpec
@@ -91,7 +91,7 @@ internal object WardrobeRender {
         g.pose().translate(x, y)
         g.pose().scale(s, s)
         fun face(f: Int, a: Int) = g.blit(
-            RenderPipelines.GUI_TEXTURED, t.id, 0, 0, 1f * k, (f * frameH + k).toFloat(), 10 * k, 16 * k, 10 * k, 16 * k,
+            GuiPipelines.GUI_TEXTURED, t.id, 0, 0, 1f * k, (f * frameH + k).toFloat(), 10 * k, 16 * k, 10 * k, 16 * k,
             t.width, t.height, (a shl 24) or 0xFFFFFF,
         )
         face(frame, alpha)

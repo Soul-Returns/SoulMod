@@ -1,6 +1,5 @@
 package com.soulreturns.config.gui.render
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.navigation.ScreenRectangle
@@ -18,7 +17,7 @@ import kotlin.math.ceil
  * pipeline's chroma variant, or flattened at the quad's center when the pipeline has none.
  */
 class RoundRectRenderState(
-    private val pipeline: RenderPipeline,
+    private val pipeline: GuiRenderPipeline,
     private val textureSetup: TextureSetup,
     private val pose: Matrix3x2fc,
     private val x0: Int,
@@ -29,7 +28,7 @@ class RoundRectRenderState(
     private val scissor: ScreenRectangle?,
 ) : GuiElementRenderState {
     /** The chroma variant, when [color] is chroma and [pipeline] has one. */
-    private val chromaPipeline: RenderPipeline? = if (Chroma.isChroma(color)) SoulRenderPipelines.chroma(pipeline) else null
+    private val chromaPipeline: GuiRenderPipeline? = if (Chroma.isChroma(color)) SoulRenderPipelines.chroma(pipeline) else null
 
     private val bounds: ScreenRectangle? =
         run {
@@ -66,7 +65,7 @@ class RoundRectRenderState(
         vertexConsumer.addVertexWith2DPose(pose, ax1, ay0).setUv(hw, -hh).setColor(c)
     }
 
-    override fun pipeline(): RenderPipeline = chromaPipeline ?: pipeline
+    override fun pipeline(): GuiRenderPipeline = chromaPipeline ?: pipeline
 
     override fun textureSetup(): TextureSetup = textureSetup
 

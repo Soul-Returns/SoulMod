@@ -40,13 +40,28 @@ public abstract class ChatScreenMixin {
         if (!SoulChat.INSTANCE.enabled()) original.call(graphics, x0, y0, x1, y1, color);
     }
 
+    // 26.4's chat reads the pointer from the extractor.
     @WrapOperation(
         method = "extractRenderState",
         at = @At(
             value = "INVOKE",
+            //? if >=26.4 {
+            /*target = "Lnet/minecraft/client/gui/components/ChatComponent;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V"
+            *///?} else {
             target = "Lnet/minecraft/client/gui/components/ChatComponent;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V"
+            //?}
         )
     )
+    //? if >=26.4 {
+    /*private void soul$drawChat(ChatComponent chat, GuiGraphicsExtractor graphics, Font font, int ticks,
+                               ChatComponent.DisplayMode mode, boolean insertions, Operation<Void> original) {
+        if (SoulChat.INSTANCE.enabled()) {
+            ChatHud.INSTANCE.drawOpen(graphics, (ChatScreen) (Object) this, graphics.mouseX(), graphics.mouseY());
+        } else {
+            original.call(chat, graphics, font, ticks, mode, insertions);
+        }
+    }
+    *///?} else {
     private void soul$drawChat(ChatComponent chat, GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
                                ChatComponent.DisplayMode mode, boolean insertions, Operation<Void> original) {
         if (SoulChat.INSTANCE.enabled()) {
@@ -55,6 +70,7 @@ public abstract class ChatScreenMixin {
             original.call(chat, graphics, font, ticks, mouseX, mouseY, mode, insertions);
         }
     }
+    //?}
 
     @Inject(
         method = "mouseClicked",

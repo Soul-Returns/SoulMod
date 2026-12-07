@@ -4,6 +4,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
@@ -18,7 +19,6 @@ import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.hud.HudElement
 import com.soulreturns.ui.hud.SoulHud
 import com.soulreturns.util.MessageDetector
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
@@ -205,7 +205,7 @@ object MeowOverlay : HudElement("meow_reveal") {
         SoulText.drawCenteredTracked(g, "SECRET", x0 + 16 + textW / 2, cy, CHIP_SIZE, fade(MeowReveal.ACCENT_LIGHT, a), semi, CHIP_TRACKING, shadow = false)
     }
 
-    private fun rect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: RenderPipeline) {
+    private fun rect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: GuiRenderPipeline) {
         if (color ushr 24 == 0) return
         g.guiRenderState.addGuiElement(RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, null))
     }

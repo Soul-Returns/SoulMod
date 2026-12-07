@@ -1,6 +1,7 @@
 package com.soulreturns.ui.hud.tracker
 
 import com.soulreturns.ui.SoulUi
+import com.soulreturns.ui.VanillaGui
 import com.soulreturns.ui.hud.movable.HudLayouts
 import com.soulreturns.util.SoulLogger
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -82,9 +83,7 @@ object TrackerHudHost {
             ScreenEvents.AfterInit { _, screen, _, _ ->
                 if (screen !is InventoryScreen) return@AfterInit
 
-                ScreenEvents.afterBackground(screen).register(
-                    ScreenEvents.AfterBackground { s, g, mouseX, mouseY, _ -> draw(s, g, mouseX, mouseY) },
-                )
+                VanillaGui.afterBackground(screen) { s, g, mouseX, mouseY, _ -> draw(s, g, mouseX, mouseY) }
                 ScreenEvents.remove(screen).register(
                     ScreenEvents.Remove { _ ->
                         // The screen is going away: forget the cursor and close any popup, or the

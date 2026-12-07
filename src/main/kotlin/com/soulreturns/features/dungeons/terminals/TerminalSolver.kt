@@ -4,6 +4,7 @@ import com.soulreturns.config.TerminalSolverConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.core.events.Events
 import com.soulreturns.data.model.ChatMessage
+import com.soulreturns.ui.VanillaGui
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.WindowSystem
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -100,7 +101,7 @@ object TerminalSolver {
 
     private fun attachHighlights(screen: ContainerScreen, s: TerminalSession) {
         highlighted = screen
-        ScreenEvents.afterBackground(screen).register(ScreenEvents.AfterBackground { _, _, _, _, _ -> s.poll() })
+        VanillaGui.afterBackground(screen) { _, _, _, _, _ -> s.poll() }
         ScreenEvents.remove(screen).register(ScreenEvents.Remove { if (highlighted === screen) highlighted = null })
         ScreenMouseEvents.allowMouseClick(screen).register(
             ScreenMouseEvents.AllowMouseClick { _, click ->

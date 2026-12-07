@@ -18,7 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(EditBox.class)
 public abstract class ChatInputMixin {
     @Inject(method = "extractWidgetRenderState", at = @At("HEAD"), cancellable = true)
+    //? if >=26.4 {
+    /*private void soul$drawnBySoulChat(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+    *///?} else {
     private void soul$drawnBySoulChat(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a, CallbackInfo ci) {
+    //?}
         if (ChatHud.INSTANCE.owns((EditBox) (Object) this)) ci.cancel();
     }
 

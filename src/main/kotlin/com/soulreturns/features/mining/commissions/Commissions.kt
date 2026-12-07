@@ -7,6 +7,7 @@ import com.soulreturns.data.skyblock.SkyblockLocation
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.data.skyblock.TabWidgets
 import com.soulreturns.ui.SlotMark
+import com.soulreturns.ui.VanillaGui
 import com.soulreturns.util.toLegacyText
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -45,7 +46,7 @@ object Commissions {
         ClientTickEvents.END_CLIENT_TICK.register { scanMenu(); scanPigeon() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*>) {
-                ScreenEvents.afterBackground(screen).register { _, g, _, _, _ -> highlight(screen, g) }
+                VanillaGui.afterBackground(screen) { _, g, _, _, _ -> highlight(screen, g) }
             }
         }
         Events.subscribe<ProfileChanged> {

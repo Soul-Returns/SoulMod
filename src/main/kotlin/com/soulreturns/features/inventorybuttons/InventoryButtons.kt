@@ -14,6 +14,7 @@ import com.soulreturns.features.dungeons.DungeonCommandGuard
 import com.soulreturns.features.inventory.EquipmentDisplay
 import com.soulreturns.stats.PlayerDataset
 import com.soulreturns.ui.SoulUi
+import com.soulreturns.ui.VanillaGui
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
@@ -105,9 +106,7 @@ object InventoryButtons {
             ScreenEvents.AfterInit { _, screen, _, _ ->
                 if (screen !is AbstractContainerScreen<*> || screen is CreativeModeInventoryScreen) return@AfterInit
                 activeId = liveProfileId()
-                ScreenEvents.afterBackground(screen).register(
-                    ScreenEvents.AfterBackground { _, g, mouseX, mouseY, _ -> draw(screen, g, mouseX, mouseY) },
-                )
+                VanillaGui.afterBackground(screen) { _, g, mouseX, mouseY, _ -> draw(screen, g, mouseX, mouseY) }
                 ScreenMouseEvents.allowMouseClick(screen).register(
                     ScreenMouseEvents.AllowMouseClick { _, click -> !click(screen, click) },
                 )
@@ -118,9 +117,7 @@ object InventoryButtons {
 
     private fun registerTray(screen: InventoryScreen) {
         tray.reset()
-        ScreenEvents.afterExtract(screen).register(
-            ScreenEvents.AfterExtract { _, g, mouseX, mouseY, _ -> drawTray(screen, g, mouseX, mouseY) },
-        )
+        VanillaGui.afterExtract(screen) { _, g, mouseX, mouseY, _ -> drawTray(screen, g, mouseX, mouseY) }
         ScreenEvents.remove(screen).register(ScreenEvents.Remove { _ -> tray.reset() })
         ScreenMouseEvents.allowMouseDrag(screen).register(ScreenMouseEvents.AllowMouseDrag { _, _, _, _ -> !tray.busy })
         ScreenMouseEvents.allowMouseRelease(screen).register(

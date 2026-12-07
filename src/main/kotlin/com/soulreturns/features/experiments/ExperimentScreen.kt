@@ -2,6 +2,7 @@ package com.soulreturns.features.experiments
 
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
@@ -9,7 +10,6 @@ import com.soulreturns.config.gui.render.SoulText
 import com.soulreturns.features.experiments.ExpMenus.Kind
 import com.soulreturns.ui.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.input.KeyEvent
@@ -282,7 +282,7 @@ class ExperimentScreen(private val vanilla: ContainerScreen, private val menu: E
 
     // ---------------------------------------------------------------- primitives (local px)
 
-    private fun rr(x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipe: RenderPipeline = SoulRenderPipelines.ROUND_SMALL) = roundRect(g!!, x0, y0, x1, y1, color, pipe)
+    private fun rr(x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipe: GuiRenderPipeline = SoulRenderPipelines.ROUND_SMALL) = roundRect(g!!, x0, y0, x1, y1, color, pipe)
 
     private fun fill(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) = g!!.fill(x0, y0, x1, y1, color)
 

@@ -17,7 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(EffectsInInventory.class)
 public class EffectsInInventoryMixin {
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
+    //? if >=26.4 {
+    /*private void soul$hideEffects(GuiGraphicsExtractor g, CallbackInfo ci) {
+    *///?} else {
     private void soul$hideEffects(GuiGraphicsExtractor g, int mouseX, int mouseY, CallbackInfo ci) {
+    //?}
         if (ConfigManagerKt.getCfg().getGeneral().getEffectsInventoryHidden()) {
             ci.cancel();
         }

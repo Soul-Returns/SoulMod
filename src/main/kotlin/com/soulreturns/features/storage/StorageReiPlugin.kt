@@ -1,5 +1,6 @@
 package com.soulreturns.features.storage
 
+import com.soulreturns.ui.VanillaGui
 import me.shedaniel.math.Rectangle
 import me.shedaniel.rei.api.client.gui.compat.GuiGraphics
 import me.shedaniel.rei.api.client.overlay.ScreenOverlay
@@ -88,15 +89,15 @@ private object StorageOverlayRenderer : OverlayRendererProvider {
         installed = true
         ScreenEvents.AFTER_INIT.register(ScreenEvents.AfterInit { _, screen, _, _ ->
             if (screen !is StorageOverlayScreen) return@AfterInit
-            ScreenEvents.afterExtract(screen).register(ScreenEvents.AfterExtract { s, g, mouseX, mouseY, delta ->
-                val sink = sink ?: return@AfterExtract
-                if (s !== Minecraft.getInstance().gui.screen()) return@AfterExtract
+            VanillaGui.afterExtract(screen) { s, g, mouseX, mouseY, delta ->
+                val sink = sink ?: return@afterExtract
+                if (s !== Minecraft.getInstance().gui.screen()) return@afterExtract
                 val graphics = GuiGraphics.of(g)
                 unfocusOverlay(s)
                 sink.render(graphics, mouseX, mouseY, delta)
                 sink.lateRender(graphics, mouseX, mouseY, delta)
                 unfocusOverlay(s)
-            })
+            }
         })
     }
 

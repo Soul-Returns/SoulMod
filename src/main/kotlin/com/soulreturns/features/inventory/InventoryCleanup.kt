@@ -3,6 +3,7 @@ package com.soulreturns.features.inventory
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.features.darkui.DarkUi
+import com.soulreturns.ui.VanillaGui
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
@@ -88,9 +89,9 @@ object InventoryCleanup {
             ScreenEvents.AfterInit { _, screen, _, _ ->
                 if (screen !is InventoryScreen) return@AfterInit
                 InventoryInfo.onInventoryOpened()
-                ScreenEvents.afterBackground(screen).register(
-                    ScreenEvents.AfterBackground { _, g, mouseX, mouseY, _ -> draw(g, screen.leftPos, screen.topPos, preview = false, mouseX = mouseX, mouseY = mouseY) },
-                )
+                VanillaGui.afterBackground(screen) { _, g, mouseX, mouseY, _ ->
+                    draw(g, screen.leftPos, screen.topPos, preview = false, mouseX = mouseX, mouseY = mouseY)
+                }
                 // A left click on the info display's "Profile" link opens /sp and is consumed.
                 ScreenMouseEvents.allowMouseClick(screen).register(
                     ScreenMouseEvents.AllowMouseClick { _, click ->

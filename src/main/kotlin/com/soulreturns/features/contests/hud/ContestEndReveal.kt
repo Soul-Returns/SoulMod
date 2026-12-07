@@ -3,6 +3,7 @@ package com.soulreturns.features.contests.hud
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
+import com.soulreturns.config.gui.render.GuiPipelines
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
 import com.soulreturns.config.gui.render.SoulPanel
@@ -176,7 +177,7 @@ object ContestEndReveal : HudElement("contest_end_reveal") {
 
     private fun icon(g: GuiGraphicsExtractor, name: String, x: Double, y: Double, size: Int, color: Int) {
         val id = net.minecraft.resources.Identifier.fromNamespaceAndPath("soul", "textures/gui/icons/$name.png")
-        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, id, x.roundToInt(), y.roundToInt(), 0f, 0f, size, size, 64, 64, 64, 64, color)
+        g.blit(GuiPipelines.GUI_TEXTURED, id, x.roundToInt(), y.roundToInt(), 0f, 0f, size, size, 64, 64, 64, 64, color)
     }
 
     private fun you(g: GuiGraphicsExtractor, x: Double, cy: Double, a: Double): Int {

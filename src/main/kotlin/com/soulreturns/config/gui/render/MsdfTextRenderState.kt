@@ -1,6 +1,5 @@
 package com.soulreturns.config.gui.render
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.render.TextureSetup
@@ -14,7 +13,7 @@ import org.joml.Matrix3x2fc
  * variant: each glyph quad shows its own window of the screen-space rainbow.
  */
 class MsdfTextRenderState(
-    private val pipeline: RenderPipeline,
+    private val pipeline: GuiRenderPipeline,
     private val textureSetup: TextureSetup,
     private val pose: Matrix3x2fc,
     private val quads: List<Quad>,
@@ -35,7 +34,7 @@ class MsdfTextRenderState(
     )
 
     /** The chroma variant, when [color] is chroma and [pipeline] has one. */
-    private val chromaPipeline: RenderPipeline? = if (Chroma.isChroma(color)) SoulRenderPipelines.chroma(pipeline) else null
+    private val chromaPipeline: GuiRenderPipeline? = if (Chroma.isChroma(color)) SoulRenderPipelines.chroma(pipeline) else null
 
     override fun buildVertices(vertexConsumer: VertexConsumer) {
         if (chromaPipeline != null) {
@@ -58,7 +57,7 @@ class MsdfTextRenderState(
         }
     }
 
-    override fun pipeline(): RenderPipeline = chromaPipeline ?: pipeline
+    override fun pipeline(): GuiRenderPipeline = chromaPipeline ?: pipeline
 
     override fun textureSetup(): TextureSetup = textureSetup
 

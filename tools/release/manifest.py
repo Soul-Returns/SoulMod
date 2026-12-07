@@ -40,6 +40,9 @@ def main() -> None:
     minecraft = depends.get("minecraft")
     if not isinstance(minecraft, str):
         fail("depends.minecraft must be a single string predicate")
+    if "-" in minecraft:
+        fail(f"{jar} depends on minecraft {minecraft}: it was built against a Minecraft prerelease; "
+             "pin the final version in versions/<mc>/gradle.properties")
 
     try:
         channel = channel_of(version)

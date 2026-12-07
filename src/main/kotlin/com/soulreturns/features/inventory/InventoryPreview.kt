@@ -1,11 +1,12 @@
 package com.soulreturns.features.inventory
 
 import com.soulreturns.config.cfg
+import com.soulreturns.config.gui.render.GuiPipelines
 import com.soulreturns.features.darkui.DarkUi
+import com.soulreturns.ui.VanillaGui
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.Slot
 
@@ -28,7 +29,7 @@ object InventoryPreview {
      */
     fun drawFrame(g: GuiGraphicsExtractor, forceInfo: Boolean = false, highlight: (Slot) -> Boolean = { false }) {
         val mc = Minecraft.getInstance()
-        g.blit(RenderPipelines.GUI_TEXTURED, InventoryScreen.INVENTORY_LOCATION, 0, 0, 0f, 0f, WIDTH, HEIGHT, 256, 256)
+        g.blit(GuiPipelines.GUI_TEXTURED, InventoryScreen.INVENTORY_LOCATION, 0, 0, 0f, 0f, WIDTH, HEIGHT, 256, 256)
         InventoryCleanup.draw(g, 0, 0, preview = true, forceInfo = forceInfo)
         if (!forceInfo && !cfg.general.craftingGridHidden) g.text(mc.font, Component.translatable("container.crafting"), 97, 6, DarkUi.label(LABEL), false)
         val player = mc.player ?: return
@@ -50,7 +51,7 @@ object InventoryPreview {
     fun drawPlayer(g: GuiGraphicsExtractor, frameX: Int, frameY: Int, mouseX: Int, mouseY: Int, zoom: Float = 1f) {
         val player = Minecraft.getInstance().player ?: return
         fun at(v: Int): Int = Math.round(v * zoom)
-        InventoryScreen.extractEntityInInventoryFollowsMouse(
+        VanillaGui.entityFollowsMouse(
             g,
             frameX + at(26), frameY + at(8), frameX + at(75), frameY + at(78),
             Math.round(30 * zoom), 0.0625f, mouseX.toFloat(), mouseY.toFloat(), player,

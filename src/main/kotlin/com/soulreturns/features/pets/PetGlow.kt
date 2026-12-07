@@ -1,12 +1,12 @@
 package com.soulreturns.features.pets
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
+import com.soulreturns.config.gui.render.GuiPipelines
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.RoundRectRenderState
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.resources.Identifier
 import org.joml.Matrix3x2f
 
@@ -22,10 +22,10 @@ object PetGlow {
     /** ROUND_SMALL's radius, the card's corners. */
     private const val RADIUS = 4f
 
-    private val PIPELINE: RenderPipeline by lazy {
+    private val PIPELINE: GuiRenderPipeline by lazy {
         SoulRenderPipelines.withChroma { chroma ->
             var b =
-                RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+                GuiPipelines.builder()
                     .withLocation(Identifier.fromNamespaceAndPath("soul", if (chroma) "pipeline/pet_glow_chroma" else "pipeline/pet_glow"))
                     .withVertexShader(Identifier.fromNamespaceAndPath("soul", "core/round_rect"))
                     .withFragmentShader(Identifier.fromNamespaceAndPath("soul", "core/pet_glow"))
@@ -36,7 +36,7 @@ object PetGlow {
                     .withShaderDefine("BLUR", 10f)
                     .withShaderDefine("BLUR_SPREAD", 1f)
             if (chroma) b = b.withShaderDefine("CHROMA")
-            RenderPipelines.register(b.build())
+            GuiPipelines.register(b.build())
         }
     }
 

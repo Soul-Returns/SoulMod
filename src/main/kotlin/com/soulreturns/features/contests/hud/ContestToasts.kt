@@ -1,10 +1,11 @@
 package com.soulreturns.features.contests.hud
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
+import com.soulreturns.config.gui.render.GuiPipelines
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
 import com.soulreturns.config.gui.render.SoulPanel
@@ -152,7 +153,7 @@ object ContestToasts : MovableHud("contest_toasts", "Contest toasts", "general")
             rect(g, 0, y, W, y + c.h, a(0xF0181818.toInt()))
             SoulPanel.slice(g, 0, y, W, y + c.h, SoulPanel.SMALL, 0, y, 3, y + c.h, a(c.t.kind))
             val id = net.minecraft.resources.Identifier.fromNamespaceAndPath("soul", "textures/gui/icons/${c.t.icon}.png")
-            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, id, PAD + 2, y + PAD, 0f, 0f, 14, 14, 64, 64, 64, 64, a(c.t.kind))
+            g.blit(GuiPipelines.GUI_TEXTURED, id, PAD + 2, y + PAD, 0f, 0f, 14, 14, 64, 64, 64, 64, a(c.t.kind))
             val tx = PAD + 22
             SoulText.draw(g, c.t.title, tx, y + PAD, TITLE, a(0xFFEEEEEE.toInt()), font = MsdfFonts.semiboldFor(choice), shadow = shadow, fontChoice = choice)
             var ly = y + PAD + LINE + 2
@@ -178,7 +179,7 @@ object ContestToasts : MovableHud("contest_toasts", "Contest toasts", "general")
         return out
     }
 
-    private fun rect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: RenderPipeline = SoulRenderPipelines.ROUND_SMALL) {
+    private fun rect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: GuiRenderPipeline = SoulRenderPipelines.ROUND_SMALL) {
         g.guiRenderState.addGuiElement(RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, null))
     }
 }

@@ -1,7 +1,6 @@
 package com.soulreturns.config.gui.render
 
 import com.mojang.blaze3d.GpuFormat
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.vertex.VertexConsumer
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -263,7 +262,7 @@ private class PanelRenderState(
 
     private fun ba(argb: Int): Int = ((argb and 0xFF) shl 8) or (argb ushr 24)
 
-    override fun pipeline(): RenderPipeline = SoulRenderPipelines.PANEL
+    override fun pipeline(): GuiRenderPipeline = SoulRenderPipelines.PANEL
 
     override fun textureSetup(): TextureSetup = TextureSetup.noTexture()
 

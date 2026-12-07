@@ -36,9 +36,8 @@ object SoulText {
 
     private fun textureSetup(font: MsdfFont): TextureSetup? =
         try {
-            val tex = Minecraft.getInstance().textureManager.getTexture(font.atlas)
-            // getTextureView() THROWS if the texture isn't uploaded yet — guard it.
-            val view: GpuTextureView = tex.textureView
+            // Throws while the atlas is not uploaded yet: guarded.
+            val view: GpuTextureView = SoulTextures.view(font.atlas)
             val sampler = RenderSystem.getSamplerCache().getSampler(
                 AddressMode.CLAMP_TO_EDGE,
                 AddressMode.CLAMP_TO_EDGE,

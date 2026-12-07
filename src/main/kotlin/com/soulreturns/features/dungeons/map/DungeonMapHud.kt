@@ -1,17 +1,19 @@
 package com.soulreturns.features.dungeons.map
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.render.Chroma
+import com.soulreturns.config.gui.render.GuiPipelines
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.config.gui.render.SoulTextures
 import com.soulreturns.config.gui.render.TexturedQuadRenderState
 import com.soulreturns.features.dungeons.DungeonClass
 import com.soulreturns.features.dungeons.DungeonFloor
@@ -25,7 +27,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.resources.DefaultPlayerSkin
 import net.minecraft.resources.Identifier
@@ -703,7 +704,7 @@ object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
     }
 
     private fun arrowSetup(): TextureSetup? = try {
-        val view = Minecraft.getInstance().textureManager.getTexture(ARROW_TEX).textureView
+        val view = SoulTextures.view(ARROW_TEX)
         val sampler = RenderSystem.getSamplerCache().getSampler(
             AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE,
             FilterMode.LINEAR, FilterMode.LINEAR, false,
@@ -731,7 +732,7 @@ object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
     }
 
     private fun skinSetup(loc: Identifier): TextureSetup? = try {
-        val view = Minecraft.getInstance().textureManager.getTexture(loc).textureView
+        val view = SoulTextures.view(loc)
         val sampler = RenderSystem.getSamplerCache().getSampler(
             AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE,
             FilterMode.NEAREST, FilterMode.NEAREST, false,
@@ -754,7 +755,7 @@ object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
         x1: Int,
         y1: Int,
         color: Int,
-        pipeline: RenderPipeline,
+        pipeline: GuiRenderPipeline,
     ) {
         g.guiRenderState.addGuiElement(
             RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, null),
@@ -780,7 +781,7 @@ object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
             .transformMaxBounds(pose)
         g.guiRenderState.addGuiElement(
             TexturedQuadRenderState(
-                RenderPipelines.GUI_TEXTURED, setup, pose,
+                GuiPipelines.GUI_TEXTURED, setup, pose,
                 x0, y0, x1, y1, u0, v0, u1, v1, color, bounds,
             ),
         )

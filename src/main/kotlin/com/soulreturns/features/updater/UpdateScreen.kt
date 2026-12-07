@@ -135,7 +135,7 @@ class UpdateScreen(
 
     override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
         parent?.let {
-            it.extractRenderState(g, -10_000, -10_000, partialTick)
+            extractUnder(it, g, partialTick)
             g.nextStratum()
         }
         regions.clear()

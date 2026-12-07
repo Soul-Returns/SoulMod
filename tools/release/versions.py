@@ -15,7 +15,9 @@ A release is one mod version with one jar per Minecraft version, `<version>+mc<m
 (`soul-0.3.6-beta.1+mc26.3.jar`). The Minecraft versions are the Stonecutter `versions(...)` in
 settings.gradle.kts, the one list to edit when a version is added or dropped; `jars` reads it from
 git ref <ref> (the release tag) or from ./settings.gradle.kts. A tree without that list (tags before
-S-114) built one jar named after the plain version.
+S-114) built one jar named after the plain version. `jars` refuses a tree whose
+versions/<mc>/gradle.properties pins a Minecraft prerelease (`minecraft_version=26.4-rc-1`): a release is
+built against final Minecraft versions only.
 
 A test build is `<base>.test.M` (M >= 1) on top of the last release, the base the dev builds use
 (buildSrc ModVersion): after a beta `x.y.z-beta.N` the base is that beta, after a stable `x.y.z` it is
@@ -29,6 +31,8 @@ import zipfile
 
 VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
 STONECUTTER_VERSIONS = re.compile(r"\bversions\(([^)]*)\)")
+MINECRAFT_PIN = re.compile(r"^minecraft_version\s*=\s*(\S+)\s*$", re.M)
+FINAL_MINECRAFT = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 
 
 def fail(msg: str) -> None:
@@ -85,12 +89,37 @@ def jar_versions(version: str, settings: str) -> list[str]:
     return [f"{version}+mc{mc}" for mc in minecraft_versions(settings)] or [version]
 
 
+def prerelease_pins(settings: str, read) -> list[str]:
+    """The `versions/<mc>/gradle.properties` that pin a Minecraft snapshot, pre-release or release candidate
+    (`26.4-rc-1`): such a jar admits prereleases (`~26.4-`) and is never released. `read(path)` is a file's text."""
+    bad = []
+    for mc in minecraft_versions(settings):
+        path = f"versions/{mc}/gradle.properties"
+        m = MINECRAFT_PIN.search(read(path))
+        if not m:
+            raise ValueError(f"{path} has no minecraft_version")
+        if not FINAL_MINECRAFT.match(m.group(1)):
+            bad.append(f"{path} (minecraft_version={m.group(1)})")
+    return bad
+
+
 def jar_version(path: str) -> str:
     with zipfile.ZipFile(path) as z:
         mod = json.loads(z.read("fabric.mod.json"))
     if mod.get("id") != "soul":
         raise ValueError(f"{path} is mod '{mod.get('id')}', not soul")
     return str(mod.get("version"))
+
+
+def read_file(ref: str | None, path: str) -> str:
+    """`path` at git ref `ref` (the release tag), or in the working tree."""
+    if ref is None:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    shown = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True)
+    if shown.returncode != 0:
+        raise ValueError(f"no {path} at {ref}: {shown.stderr.strip()}")
+    return shown.stdout
 
 
 def main() -> None:
@@ -106,14 +135,11 @@ def main() -> None:
             tags = subprocess.run(["git", "tag", "-l", "v*"], check=True, capture_output=True, text=True).stdout.splitlines()
             print(next_test(value, tags))
         elif command == "jars":
-            if len(args) == 3:
-                shown = subprocess.run(["git", "show", f"{args[2]}:settings.gradle.kts"], capture_output=True, text=True)
-                if shown.returncode != 0:
-                    fail(f"no settings.gradle.kts at {args[2]}: {shown.stderr.strip()}")
-                settings = shown.stdout
-            else:
-                with open("settings.gradle.kts", encoding="utf-8") as f:
-                    settings = f.read()
+            ref = args[2] if len(args) == 3 else None
+            settings = read_file(ref, "settings.gradle.kts")
+            bad = prerelease_pins(settings, lambda path: read_file(ref, path))
+            if bad:
+                fail("a release is built against final Minecraft versions; pin the release in " + ", ".join(bad))
             print("\n".join(jar_versions(value, settings)))
         else:
             print(jar_version(value))

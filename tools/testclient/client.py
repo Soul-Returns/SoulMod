@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SoulMod test client: Prism instance "soulmod-test" (group "SoulMod Test"; Minecraft 26.2 or 26.3, Fabric, the
+"""SoulMod test client: Prism instance "soulmod-test" (group "SoulMod Test"; Minecraft 26.2, 26.3 or 26.4, Fabric, the
 Soul jar from this checkout), started directly with Prism's libraries as the offline account SoulTester
 in a headless gamescope on the desktop GPU, driven with xdotool. It only ever joins the local test
 server 127.0.0.1:25590 (tools/testserver/s).
@@ -30,6 +30,9 @@ server 127.0.0.1:25590 (tools/testserver/s).
   c reload [--reopen]  hot mode: compile, then swap the changed classes into the running game (--reopen: then
                        close the screen with Escape and repeat the last `c run`, e.g. for new fields)
   c log [N]            last N (default 40) lines of the client's latest.log
+
+SOUL_TEST_JVM_ARGS adds JVM options to `c up`, e.g. SOUL_TEST_JVM_ARGS=-Dmixin.debug.verbose=true logs every
+mixin Mixin applies (a Minecraft port's check that each retargeted hook still lands).
 
 Hot reload (`c up --hot`, dev-only): the game runs on JetBrains Runtime 25 (downloaded once into
 ~/.cache/soulmod/jbr, sha512-checked) with -XX:+AllowEnhancedClassRedefinition and the agent
@@ -111,8 +114,9 @@ JBR_SHA512 = ("d7e61f7057d4d464a5a8f85c4c830cd7b66e54bbef6080deb0d0b17d817cc0d6"
 JBR_HOME = Path.home() / ".cache/soulmod/jbr" / JBR_BUILD
 HOTSWAP = CACHE / "hotswap"
 # Set by use_mc() from the installed instance (or `c install --mc`): Stonecutter builds one subproject per
-# Minecraft version, and the loader, Fabric API and FLK pins are the build's own.
-MC = LOADER = BUILD = None
+# Minecraft version, and the loader, Fabric API and FLK pins are the build's own. MC names the subproject
+# (versions/26.4), MC_GAME the game it pins (26.4-rc-1 before the release).
+MC = MC_GAME = LOADER = BUILD = None
 MODS = CLASS_DIRS = ()
 LIVE = HOTSWAP / "live"   # the Soul classes the game runs: the jar's at launch, then each c reload's
 WATCHER_PID = HOTSWAP / "watcher.pid"
@@ -179,31 +183,74 @@ def gradle_props(path):
 
 
 def installed_mc():
+    """The Stonecutter version of the installed instance's Minecraft."""
     try:
         pack = json.loads((INSTANCE / "mmc-pack.json").read_text())
-        return next(c["version"] for c in pack["components"] if c["uid"] == "net.minecraft")
+        game = next(c["version"] for c in pack["components"] if c["uid"] == "net.minecraft")
     except (OSError, ValueError, KeyError, StopIteration):
         return None
+    return next((p.parent.name for p in (REPO / "versions").glob("*/gradle.properties")
+                 if gradle_props(p).get("minecraft_version") == game), game)
 
 
 def use_mc(mc):
     """Points every path and pin at Minecraft `mc`: versions/<mc>/build and the build's own gradle properties."""
-    global MC, LOADER, BUILD, MODS, CLASS_DIRS
+    global MC, MC_GAME, LOADER, BUILD, MODS, CLASS_DIRS
     per_version = REPO / "versions" / mc / "gradle.properties"
     if not per_version.exists():
         sys.exit("no Minecraft %s build: %s missing (versions: %s)" % (mc, per_version, ", ".join(
             sorted(p.name for p in (REPO / "versions").iterdir() if (p / "gradle.properties").exists()))))
     shared, own = gradle_props(REPO / "gradle.properties"), gradle_props(per_version)
-    MC, LOADER = mc, shared["loader_version"]
+    MC, MC_GAME, LOADER = mc, own["minecraft_version"], own.get("loader_version", shared["loader_version"])
     MODS = (("fabric-api", own["fabric_api_version"]), ("fabric-language-kotlin", shared["fabric_kotlin_version"]))
     BUILD = REPO / "versions" / mc / "build"
     CLASS_DIRS = (BUILD / "classes/kotlin/main", BUILD / "classes/java/main")
 
 
 def lwjgl_version():
-    """The LWJGL Prism pairs with this Minecraft (3.4.1 for 26.2, 3.4.3 for 26.3)."""
-    meta = json.loads((META / "net.minecraft" / ("%s.json" % MC)).read_text())
-    return next(r["suggests"] for r in meta["requires"] if r["uid"] == "org.lwjgl3")
+    """The LWJGL Prism pairs with this Minecraft (3.4.1 for 26.2, 3.4.3 for 26.3, 3.4.3-mojang for 26.4)."""
+    return next(r["suggests"] for r in prism_meta("net.minecraft", MC_GAME)["requires"] if r["uid"] == "org.lwjgl3")
+
+
+def fetch(url, sha1=None):
+    req = urllib.request.Request(url, headers={"User-Agent": "soulmod-testclient"})
+    data = urllib.request.urlopen(req, timeout=60).read()
+    if sha1 and hashlib.sha1(data).hexdigest() != sha1:
+        sys.exit("checksum mismatch for %s" % url)
+    return data
+
+
+def prism_meta(uid, version):
+    """Prism's meta for a component version. One Prism has not fetched yet (a release candidate) comes from
+    Prism's meta server, sha256-checked against its index, into this cache; Prism's own meta stays Prism's."""
+    cached = CACHE / "meta" / uid / ("%s.json" % version)
+    for path in (META / uid / ("%s.json" % version), cached):
+        if path.exists():
+            return json.loads(path.read_text())
+    base = "https://meta.prismlauncher.org/v1/%s/" % uid
+    sha256 = next((v["sha256"] for v in json.loads(fetch(base + "index.json"))["versions"] if v["version"] == version), None)
+    if sha256 is None:
+        sys.exit("Prism's meta has no %s %s" % (uid, version))
+    data = fetch(base + "%s.json" % version)
+    if hashlib.sha256(data).hexdigest() != sha256:
+        sys.exit("checksum mismatch for %s %s" % (uid, version))
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    cached.write_bytes(data)
+    return json.loads(data)
+
+
+def ensure_assets(index):
+    """The asset index and its objects in Prism's shared, content-addressed store, fetched from Mojang
+    (sha1-checked) where no Prism instance of this Minecraft has run yet."""
+    path = PRISM / "assets/indexes" / ("%s.json" % index["id"])
+    if not path.exists():
+        path.write_bytes(fetch(index["url"], index["sha1"]))
+    for obj in json.loads(path.read_text())["objects"].values():
+        h = obj["hash"]
+        dest = PRISM / "assets/objects" / h[:2] / h
+        if not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(fetch("https://resources.download.minecraft.net/%s/%s" % (h[:2], h), h))
 
 
 # ---------- install ----------
@@ -318,12 +365,12 @@ def launch_files():
     """Classpath and asset index from Prism's meta for the same components as mmc-pack.json.
     Prism itself cannot launch an offline account without a Microsoft account that owns Minecraft in
     the same launcher, so the game is started directly; missing libraries are fetched (sha1-checked)."""
-    comps = (("org.lwjgl3", lwjgl_version()), ("net.minecraft", MC), ("net.fabricmc.intermediary", MC),
+    comps = (("org.lwjgl3", lwjgl_version()), ("net.minecraft", MC_GAME), ("net.fabricmc.intermediary", MC_GAME),
              ("net.fabricmc.fabric-loader", LOADER))
     cp, asset_index = {}, None
     for uid, ver in comps:
-        meta = json.loads((META / uid / ("%s.json" % ver)).read_text())
-        asset_index = meta.get("assetIndex", {}).get("id", asset_index)
+        meta = prism_meta(uid, ver)
+        asset_index = meta.get("assetIndex", asset_index)
         libs = [l for l in meta.get("libraries", []) if linux_allowed(l)]
         if "mainJar" in meta:
             libs.append(meta["mainJar"])
@@ -333,19 +380,15 @@ def launch_files():
             if not path.exists():
                 art = lib.get("downloads", {}).get("artifact", {})
                 url = art.get("url") or lib.get("url", "https://libraries.minecraft.net/").rstrip("/") + "/" + rel
-                req = urllib.request.Request(url, headers={"User-Agent": "soulmod-testclient"})
-                data = urllib.request.urlopen(req, timeout=60).read()
-                if art.get("sha1") and hashlib.sha1(data).hexdigest() != art["sha1"]:
-                    sys.exit("checksum mismatch for %s" % url)
+                data = fetch(url, art.get("sha1"))
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
             parts = lib["name"].split(":")
             key = (parts[0], parts[1], parts[3] if len(parts) > 3 else "")
             cp.pop(key, None)   # a later component wins (Fabric's ASM over Minecraft's)
             cp[key] = str(path)
-    if not (PRISM / ("assets/indexes/%s.json" % asset_index)).exists():
-        sys.exit("assets for %s missing: launch any %s instance in Prism once" % (MC, MC))
-    return list(cp.values()), asset_index
+    ensure_assets(asset_index)
+    return list(cp.values()), asset_index["id"]
 
 
 def cmd_install(_):
@@ -355,8 +398,8 @@ def cmd_install(_):
     GAME.mkdir(parents=True, exist_ok=True)
     pack = {"formatVersion": 1, "components": [
         {"uid": "org.lwjgl3", "version": lwjgl_version(), "dependencyOnly": True},
-        {"uid": "net.minecraft", "version": MC, "important": True},
-        {"uid": "net.fabricmc.intermediary", "version": MC, "dependencyOnly": True},
+        {"uid": "net.minecraft", "version": MC_GAME, "important": True},
+        {"uid": "net.fabricmc.intermediary", "version": MC_GAME, "dependencyOnly": True},
         {"uid": "net.fabricmc.fabric-loader", "version": LOADER}]}
     (INSTANCE / "mmc-pack.json").write_text(json.dumps(pack, indent=4))
     (INSTANCE / "wrap.sh").write_text(WRAP)
@@ -810,10 +853,10 @@ def launch(join, local, hot=None, window=False):
     # authlib's Mojang hosts go to the dead port; Realms still contacts Mojang with the dummy token "0"
     hosts = ["-Dminecraft.api.%s.host=%s" % (h, BACKEND) for h in ("auth", "account", "session", "services", "profiles")]
     args = [str(INSTANCE / "wrap.sh"), str(java), "-Xms1024m", "-Xmx4096m", *jvm_extra, "-Dsoul.backendUrl=%s" % backend,
-            "-Dsoul.testclient=true", *extra, *hosts,
+            "-Dsoul.testclient=true", *extra, *os.environ.get("SOUL_TEST_JVM_ARGS", "").split(), *hosts,
             "-cp", ":".join(cp), "net.fabricmc.loader.impl.launch.knot.KnotClient",
             "--username", ACCOUNT, "--uuid", ACCOUNT_UUID.hex, "--accessToken", TOKEN, "--userType", "legacy",
-            "--version", MC, "--versionType", "release", "--gameDir", str(GAME),
+            "--version", MC_GAME, "--versionType", "release", "--gameDir", str(GAME),
             "--assetsDir", str(PRISM / "assets"), "--assetIndex", asset_index,
             "--width", str(W), "--height", str(H)]
     if join:

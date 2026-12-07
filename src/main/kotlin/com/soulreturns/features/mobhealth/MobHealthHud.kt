@@ -4,6 +4,7 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.RoundRectRenderState
 import com.soulreturns.config.gui.render.SoulRenderPipelines
@@ -142,7 +143,7 @@ object MobHealthHud : MovableHud("mob_health", "Mob Health", "combat") {
         }
     }
 
-    private fun rect(g: GuiGraphicsExtractor, pipeline: com.mojang.blaze3d.pipeline.RenderPipeline, x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
+    private fun rect(g: GuiGraphicsExtractor, pipeline: GuiRenderPipeline, x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
         g.guiRenderState.addGuiElement(
             RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, null),
         )

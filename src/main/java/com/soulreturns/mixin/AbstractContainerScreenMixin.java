@@ -14,6 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AbstractContainerScreen.class)
 public class AbstractContainerScreenMixin {
+    // From 26.4 slots draw themselves: these two live in SlotWidgetMixin there.
+    //? if <26.4 {
     // Dark UI: SkyBlock's filler panes become plain background, frame included.
     // Pose is already translated to (leftPos, topPos) here, so slot.x/slot.y align as-is.
     @Inject(method = "extractSlot", at = @At("HEAD"), cancellable = true)
@@ -29,6 +31,7 @@ public class AbstractContainerScreenMixin {
         SackMenus.onExtractSlot(g, slot);
         TerminalSolver.onExtractSlot((AbstractContainerScreen<?>) (Object) this, g, slot);
     }
+    //?}
 
     // Dark UI: the title and "Inventory" labels.
     @ModifyArg(

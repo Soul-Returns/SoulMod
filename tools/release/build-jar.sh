@@ -5,7 +5,8 @@
 # usage: build-jar.sh <version> <out-dir>
 #
 # Writes one jar per Minecraft version the tag builds, `soul-<version>+mc<minecraft>.jar`, to
-# <out-dir> (the list: tools/release/versions.py jars, from the tag's settings.gradle.kts).
+# <out-dir> (the list: tools/release/versions.py jars, from the tag's settings.gradle.kts). A tag that
+# pins a Minecraft prerelease is refused before anything is built.
 # Same recipe as .github/workflows/release.yml: JDK 25, `./gradlew build -Pmod_version=<version>`.
 # JAVA25_HOME overrides the JDK location. The worktree lives under ~/.cache/soulmod/ (disk, not
 # tmpfs; Loom unpacks a Minecraft jar per fresh checkout, so the first build takes a few minutes)
@@ -22,6 +23,7 @@ die() { echo "error: $*" >&2; exit 1; }
 git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null \
     || die "tag $tag does not exist locally; run 'make bump V=$version' (or 'git fetch --tags') first"
 commit="$(git rev-parse "refs/tags/$tag^{commit}")"
+jar_versions="$(python3 "$versions_py" jars "$version" "$tag")"
 
 jdk="${JAVA25_HOME:-/usr/lib/jvm/java-25-openjdk}"
 [ -x "$jdk/bin/java" ] || die "no JDK at $jdk (install jdk25-openjdk or set JAVA25_HOME)"
@@ -47,7 +49,7 @@ git worktree add --detach -q "$wt" "$commit"
 )
 
 mkdir -p "$out"
-for jar_version in $(cd "$wt" && python3 "$versions_py" jars "$version"); do
+for jar_version in $jar_versions; do
     case "$jar_version" in
         *+mc*) built="$wt/versions/${jar_version##*+mc}/build/libs/soul-$jar_version.jar" ;;
         # Tags before the multi-version build: one jar in build/libs.

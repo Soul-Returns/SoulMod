@@ -1,7 +1,7 @@
 package com.soulreturns.features.profileviewer.gui.kit
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.Kerning
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
@@ -84,7 +84,7 @@ abstract class KitScreen(title: Component) : SoulScreenBase(title) {
 
     protected fun hit(x0: Int, y0: Int, x1: Int, y1: Int): Boolean = mx in x0 until x1 && my in y0 until y1
 
-    protected fun pipeline(corner: Int): RenderPipeline? = when (corner) {
+    protected fun pipeline(corner: Int): GuiRenderPipeline? = when (corner) {
         Corner.SMALL -> SoulRenderPipelines.ROUND_SMALL
         Corner.MEDIUM -> SoulRenderPipelines.ROUND_MEDIUM
         Corner.LARGE -> SoulRenderPipelines.ROUND_LARGE

@@ -10,8 +10,7 @@ import com.soulreturns.ui.hud.movable.HudAnchor
 import com.soulreturns.ui.hud.movable.HudTransform
 import com.soulreturns.ui.hud.movable.VanillaHudLayout
 import com.soulreturns.ui.hud.movable.MovableHud
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import com.soulreturns.ui.hud.SoulHud
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -46,11 +45,7 @@ object ActionBarHud : MovableHud("action_bar", "Action Bar", "general") {
     private var cachedSpans: List<SoulRichText.Span> = emptyList()
 
     fun register() {
-        HudElementRegistry.replaceElement(VanillaHudElements.OVERLAY_MESSAGE) { vanilla ->
-            HudElement { g, tickCounter ->
-                if (!cfg.general.soulActionBar) vanilla.extractRenderState(g, tickCounter)
-            }
-        }
+        SoulHud.showVanillaWhen(VanillaHudElements.OVERLAY_MESSAGE) { !cfg.general.soulActionBar }
     }
 
     override fun isEnabled(): Boolean = cfg.general.soulActionBar && message() != null && alpha() > 0

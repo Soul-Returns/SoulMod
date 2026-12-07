@@ -16,6 +16,10 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import java.util.concurrent.CompletableFuture
+//? if >=26.4 {
+/*import net.minecraft.commands.SuggestionBox
+import net.minecraft.commands.suggestions.SuggestionContext
+*///?}
 
 /** `/sp [name] [profile]` and `/soul sp [name] [profile]` share a fresh subtree. */
 object SpvCommand {
@@ -77,6 +81,22 @@ object SpvCommand {
         if (!usePv()) return original
         return PvCommandOverride.dispatcher(original, pvDispatcher as CommandDispatcher<S>, input, true)
     }
+
+    //? if >=26.4 {
+    /*private val pvBox by lazy {
+        @Suppress("UNCHECKED_CAST")
+        SuggestionBox(pvDispatcher as CommandDispatcher<SuggestionContext>)
+    }
+
+    /** 26.4 suggests from a SuggestionBox: Soul's /pv tree while [input] is Soul's /pv, else [original]. */
+    @JvmStatic
+    fun suggestionBox(original: SuggestionBox, input: String): SuggestionBox =
+        if (PvCommandOverride.handles(input.removePrefix("/"), usePv())) pvBox else original
+
+    /** Whether [parse] came from Soul's /pv tree (a parse from the other tree must not be reused). */
+    @JvmStatic
+    fun fromPvTree(parse: ParseResults<*>): Boolean = parse.context.rootNode === pvDispatcher.root
+    *///?}
 
     @JvmStatic
     fun completePvRoot(

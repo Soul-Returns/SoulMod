@@ -17,7 +17,7 @@ rootProject.name = "soul"
 // from it by stonecutter.gradle.kts's replacement rules and `//?` conditions (rule build-run).
 stonecutter {
     create(rootProject) {
-        versions("26.2", "26.3")
+        versions("26.2", "26.3", "26.4")
         vcsVersion = "26.2"
     }
 }

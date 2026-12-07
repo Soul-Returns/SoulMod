@@ -53,6 +53,7 @@
     "ScreenEffectRendererMixin",
     "SkyblockerStorageMixin",
     "SlotMixin",
+    "SlotWidgetMixin",
     "SoundEngineMixin"
   ],
   "injectors": {

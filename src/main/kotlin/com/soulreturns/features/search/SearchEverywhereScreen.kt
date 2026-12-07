@@ -1,10 +1,10 @@
 package com.soulreturns.features.search
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
@@ -716,7 +716,7 @@ class SearchEverywhereScreen(private val parent: Screen? = null) : SoulScreenBas
             override val mx get() = s.mx
             override val my get() = s.my
             override fun em(size: Number) = SearchItems.em(size)
-            override fun rrect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: RenderPipeline) = s.roundRect(g, x0, y0, x1, y1, color, pipeline)
+            override fun rrect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: GuiRenderPipeline) = s.roundRect(g, x0, y0, x1, y1, color, pipeline)
             override fun panel(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, fill: Int, border: Int, radius: Float) =
                 s.panel(g, x0, y0, x1, y1, fill, border, radius)
             override fun text(g: GuiGraphicsExtractor, s2: String, x: Int, top: Int, bottom: Int, color: Int, size: Float, semibold: Boolean) =

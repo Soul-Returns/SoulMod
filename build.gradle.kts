@@ -105,9 +105,16 @@ dependencies {
     testImplementation(devbridge.output)
 }
 
+// The shared access widener, or a version's own versions/<mc>/soul.accesswidener where members it widens changed
+// (26.4); the jar ships the one Loom applied.
+val accessWidener: File = file("soul.accesswidener").takeIf { it.isFile } ?: rootProject.file("src/main/resources/soul.accesswidener")
+if (accessWidener != rootProject.file("src/main/resources/soul.accesswidener")) {
+    sourceSets.main { resources.exclude("soul.accesswidener") }
+    tasks.processResources { from(accessWidener) }
+}
+
 loom {
-    // Widens `AbstractContainerScreen.hoveredSlot` (protected) for the dev clipboard dumps.
-    accessWidenerPath = rootProject.file("src/main/resources/soul.accesswidener")
+    accessWidenerPath = accessWidener
 
     mods {
         register("soul") { sourceSet(sourceSets.main.get()) }
@@ -166,12 +173,17 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(25)
 }
 
+// A prerelease pin (26.4-rc-1) sorts below 26.4 for Fabric, so `~26.4` would refuse it; the trailing `-`
+// takes in 26.4's prereleases. Never in a release: tools/release/versions.py refuses a prerelease pin.
 val minecraftDependency = property("minecraft_dependency").toString()
+    .let { if ('-' in property("minecraft_version").toString()) "$it-" else it }
 
 tasks.processResources {
     val expansions = mapOf(
         "version" to project.version,
         "minecraft_dependency" to minecraftDependency,
+        // The loader this version builds against is its floor (26.4's Fabric API needs 0.20).
+        "loader_version" to project.property("loader_version").toString(),
     )
     inputs.properties(expansions)
     filesMatching("fabric.mod.json") {

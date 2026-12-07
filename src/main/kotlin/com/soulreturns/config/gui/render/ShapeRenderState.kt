@@ -4,7 +4,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.render.TextureSetup
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState
 import org.joml.Matrix3x2f
 import org.joml.Matrix3x2fc
@@ -18,7 +17,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Free-form colored quads (vanilla [RenderPipelines.GUI], POSITION_COLOR): arcs and stroked lines
+ * Free-form colored quads (vanilla [GuiPipelines.GUI], POSITION_COLOR): arcs and stroked lines
  * that the SDF rectangles cannot draw. Anti-aliased by a feather band whose vertex alpha fades to 0
  * over about one physical pixel on each side. Build with [Shapes], submit once per shape group.
  * [chroma]: every vertex is a chroma color ([Chroma]); drawn with the GUI pipeline's chroma variant.
@@ -35,7 +34,7 @@ class ShapeRenderState(
     /** The GL scissor (as vanilla's `fill` takes it from the extractor's scissor stack); null = none. */
     private val scissor: ScreenRectangle? = null,
 ) : GuiElementRenderState {
-    private val pipeline = (if (chroma) SoulRenderPipelines.chroma(RenderPipelines.GUI) else null) ?: RenderPipelines.GUI
+    private val pipeline = (if (chroma) SoulRenderPipelines.chroma(GuiPipelines.GUI) else null) ?: GuiPipelines.GUI
     private val clipped: ScreenRectangle? = if (scissor == null) bnds else scissor.intersection(bnds)
 
     override fun buildVertices(vertexConsumer: VertexConsumer) {

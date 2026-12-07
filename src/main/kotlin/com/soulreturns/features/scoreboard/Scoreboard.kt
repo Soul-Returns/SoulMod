@@ -5,11 +5,10 @@ import com.soulreturns.config.ScoreboardConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.features.scoreboard.lines.HeaderLine
 import com.soulreturns.features.scoreboard.lines.NewLinesLine
+import com.soulreturns.ui.hud.SoulHud
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
@@ -39,9 +38,7 @@ object Scoreboard {
 
     fun register() {
         ScoreboardSources.register()
-        HudElementRegistry.replaceElement(VanillaHudElements.SCOREBOARD) { vanilla ->
-            HudElement { g, tick -> if (!hidesVanilla()) vanilla.extractRenderState(g, tick) }
-        }
+        SoulHud.showVanillaWhen(VanillaHudElements.SCOREBOARD) { !hidesVanilla() }
         ClientTickEvents.END_CLIENT_TICK.register(ClientTickEvents.EndTick { noteNewLines() })
     }
 

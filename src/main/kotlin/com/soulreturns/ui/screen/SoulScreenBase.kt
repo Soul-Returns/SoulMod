@@ -1,8 +1,9 @@
 package com.soulreturns.ui.screen
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.config.gui.render.GuiPipelines
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.MsdfFont
 import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.config.gui.render.MsdfTextRenderState
@@ -114,6 +115,28 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
     override fun added() {
         super.added()
         WindowSystem.startTextInput(this)
+    }
+
+    //? if >=26.4 {
+    /*// From 26.4 a screen draws with the extractor alone, which carries the pointer and the frame
+    // time. Soul screens keep the 26.2 shape, so their code is the same on every version.
+    final override fun extractRenderState(g: GuiGraphicsExtractor) = extractRenderState(g, g.mouseX(), g.mouseY(), g.partialTicks())
+
+    open fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) = super.extractRenderState(g)
+
+    final override fun extractBackground(g: GuiGraphicsExtractor) = extractBackground(g, g.mouseX(), g.mouseY(), g.partialTicks())
+
+    open fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) = super.extractBackground(g)
+    *///?}
+
+    /** Draws [screen] under this one with no pointer over it, so nothing on it shows hover. */
+    protected fun extractUnder(screen: Screen, g: GuiGraphicsExtractor, partialTick: Float) {
+        //? if >=26.4 {
+        /*if (screen is SoulScreenBase) screen.extractRenderState(g, -10_000, -10_000, partialTick)
+        else g.extractWithoutMouse { screen.extractRenderState(g) }
+        *///?} else {
+        screen.extractRenderState(g, -10_000, -10_000, partialTick)
+        //?}
     }
 
     // Shared typography: the legacy 16/13/11/10 em sizes in SoulText's vanilla-relative scale, so
@@ -241,7 +264,7 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
         x1: Int,
         y1: Int,
         color: Int,
-        pipeline: RenderPipeline = SoulRenderPipelines.ROUND_MEDIUM,
+        pipeline: GuiRenderPipeline = SoulRenderPipelines.ROUND_MEDIUM,
     ) {
         g.guiRenderState.addGuiElement(
             RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, clip),
@@ -310,7 +333,7 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
      */
     protected fun drawIcon(g: GuiGraphicsExtractor, name: String, x: Int, y: Int, size: Int, color: Int) {
         val id = iconIds.getOrPut(name) { net.minecraft.resources.Identifier.fromNamespaceAndPath("soul", "textures/gui/icons/$name.png") }
-        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, id, x, y, 0f, 0f, size, size, ICON_TEX, ICON_TEX, ICON_TEX, ICON_TEX, color)
+        g.blit(GuiPipelines.GUI_TEXTURED, id, x, y, 0f, 0f, size, size, ICON_TEX, ICON_TEX, ICON_TEX, ICON_TEX, color)
     }
 
     // ---------------------------------------------------------------- scrollbars

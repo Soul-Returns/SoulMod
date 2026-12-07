@@ -159,8 +159,9 @@ final class DevBridgeSim {
     private static final java.lang.reflect.Constructor<?> POSITION_SYNC = ClientboundEntityPositionSyncPacket.class.getConstructors()[0];
 
     /**
-     * The position sync for a ground-standing npc. Reflective so one source builds against both servers:
-     * 26.2 takes (id, PositionMoveRotation, onGround), 26.3 (id, PositionPath, yRot, xRot, onGround).
+     * The position sync for a ground-standing npc. Reflective so one source builds against every server:
+     * 26.2 takes (id, PositionMoveRotation, onGround), 26.3 (id, PositionPath, yRot, xRot, onGround), 26.4 adds
+     * yHeadRot before onGround.
      */
     private static ClientboundEntityPositionSyncPacket positionSync(int id, Vec3 pos, float yaw) {
         try {
@@ -168,6 +169,9 @@ final class DevBridgeSim {
                 return (ClientboundEntityPositionSyncPacket) POSITION_SYNC.newInstance(id, new PositionMoveRotation(pos, Vec3.ZERO, yaw, 0f), true);
             }
             Object path = Class.forName("net.minecraft.world.entity.PositionPath").getMethod("of", Vec3.class).invoke(null, pos);
+            if (POSITION_SYNC.getParameterCount() == 6) {
+                return (ClientboundEntityPositionSyncPacket) POSITION_SYNC.newInstance(id, path, yaw, 0f, yaw, true);
+            }
             return (ClientboundEntityPositionSyncPacket) POSITION_SYNC.newInstance(id, path, yaw, 0f, true);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("ClientboundEntityPositionSyncPacket changed", e);

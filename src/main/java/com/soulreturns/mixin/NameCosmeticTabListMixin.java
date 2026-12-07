@@ -17,8 +17,13 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(PlayerTabOverlay.class)
 public class NameCosmeticTabListMixin {
+    // 26.4 measures and draws the list in extractContents.
     @WrapOperation(
+        //? if >=26.4 {
+        /*method = "extractContents",
+        *///?} else {
         method = "extractRenderState",
+        //?}
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;getNameForDisplay(Lnet/minecraft/client/multiplayer/PlayerInfo;)Lnet/minecraft/network/chat/Component;"

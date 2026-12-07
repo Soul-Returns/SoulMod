@@ -1,6 +1,6 @@
 package com.soulreturns.features.search.forge
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
 import com.soulreturns.data.recipes.RecipeIndex
@@ -17,7 +17,7 @@ internal interface ForgeCanvas {
     val mx: Int
     val my: Int
     fun em(size: Number): Float
-    fun rrect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: RenderPipeline)
+    fun rrect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: GuiRenderPipeline)
     /** A [fill] with a 1 px [border] inside its edge, concentric, outer corner [radius] (`SoulScreenBase.panel`). */
     fun panel(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, fill: Int, border: Int, radius: Float)
     fun text(g: GuiGraphicsExtractor, s: String, x: Int, top: Int, bottom: Int, color: Int, size: Float, semibold: Boolean)

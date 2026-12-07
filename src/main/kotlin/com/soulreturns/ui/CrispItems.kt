@@ -2,10 +2,10 @@ package com.soulreturns.ui
 
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.FilterMode
+import com.soulreturns.config.gui.render.GuiPipelines
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.render.GuiItemAtlas
 import net.minecraft.client.gui.render.TextureSetup
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher
 import net.minecraft.client.renderer.state.gui.BlitRenderState
 import net.minecraft.client.renderer.state.gui.GuiItemRenderState
@@ -70,7 +70,7 @@ object CrispItems {
         val pose = Matrix3x2f().translate(x, y).scale(size / gs)
         state.addBlitToCurrentLayer(
             BlitRenderState(
-                RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                GuiPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
                 TextureSetup.singleTexture(slot.textureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
                 pose, 0, 0, 1, 1,
                 slot.u0(), slot.u1(), slot.v0(), slot.v1(),

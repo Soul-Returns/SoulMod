@@ -1,6 +1,5 @@
 package com.soulreturns.features.profileviewer.gui
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme

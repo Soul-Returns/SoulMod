@@ -14,7 +14,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from versions import channel, jar_versions, minecraft_versions, next_test, test_base
+from versions import channel, jar_versions, minecraft_versions, next_test, prerelease_pins, test_base
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -56,9 +56,21 @@ class VersionRuleTest(unittest.TestCase):
         self.assertEqual(["0.3.6-beta.1+mc26.2", "0.3.6-beta.1+mc26.3"], jar_versions("0.3.6-beta.1", settings))
         # A tree before the multi-version build had one jar under the plain version.
         self.assertEqual(["0.3.5-beta.7"], jar_versions("0.3.5-beta.7", 'rootProject.name = "soul"\n'))
-        self.assertEqual(["26.2", "26.3"], minecraft_versions((ROOT / "settings.gradle.kts").read_text()))
+        self.assertEqual(["26.2", "26.3", "26.4"], minecraft_versions((ROOT / "settings.gradle.kts").read_text()))
         with self.assertRaises(ValueError):
             jar_versions("0.3.6+mc26.2", settings)
+
+    def test_a_release_pins_final_minecraft_versions(self):
+        settings = 'stonecutter {\n    create(rootProject) {\n        versions("26.3", "26.4")\n    }\n}\n'
+        files = {"versions/26.3/gradle.properties": "minecraft_version=26.3\n"}
+        for pin in ("26.4-rc-1", "26.4-pre-2", "26.4-snapshot-3", "26w14a"):
+            files["versions/26.4/gradle.properties"] = f"loader_version=0.20.1\nminecraft_version={pin}\n"
+            self.assertEqual([f"versions/26.4/gradle.properties (minecraft_version={pin})"], prerelease_pins(settings, files.__getitem__))
+        for pin in ("26.4", "26.4.1"):
+            files["versions/26.4/gradle.properties"] = f"minecraft_version={pin}\n"
+            self.assertEqual([], prerelease_pins(settings, files.__getitem__))
+        # A tree before the multi-version build has no per-version pins.
+        self.assertEqual([], prerelease_pins('rootProject.name = "soul"\n', files.__getitem__))
 
 
 class TestReleaseTargetTest(unittest.TestCase):
@@ -135,6 +147,16 @@ class TestReleaseTargetTest(unittest.TestCase):
         r = self.make("sign", "V=0.3.5-beta.5.test.1", "GITHUB=1", ok=False)
         self.assertIn("drop GITHUB=1", r.stderr)
 
+    def test_sign_refuses_a_tag_that_pins_a_minecraft_prerelease(self):
+        (self.repo / "settings.gradle.kts").write_text('stonecutter {\n    create(rootProject) {\n        versions("26.3", "26.4")\n    }\n}\n')
+        for mc, pin in (("26.3", "26.3"), ("26.4", "26.4-rc-1")):
+            (self.repo / "versions" / mc).mkdir(parents=True)
+            (self.repo / "versions" / mc / "gradle.properties").write_text(f"minecraft_version={pin}\n")
+        self.release("0.3.6-beta.1")
+        r = self.make("sign", "V=0.3.6-beta.1", ok=False)
+        self.assertIn("versions/26.4/gradle.properties (minecraft_version=26.4-rc-1)", r.stderr)
+        self.assertNotIn("Building", r.stdout)
+
     def test_sign_writes_a_signed_manifest_per_jar(self):
         """make publish DRY_RUN=1 with given jars and a throwaway key: one manifest + signature per jar."""
         version = "0.3.6-beta.1"
@@ -167,6 +189,13 @@ class TestReleaseTargetTest(unittest.TestCase):
         # A jar of another version is refused before anything is signed.
         r = self.make("sign", "V=0.3.6-beta.2", f"JAR={jars[0]}", "TRUSTED_KEYS=trusted.kt", ok=False, SIGNING_KEY=signing_key)
         self.assertIn("not 0.3.6-beta.2", r.stderr)
+
+        # A jar built against a Minecraft prerelease admits prereleases (`~26.4-`) and is refused.
+        rc = self.repo / "built-rc.jar"
+        with zipfile.ZipFile(rc, "w") as z:
+            z.writestr("fabric.mod.json", json.dumps({"id": "soul", "version": f"{version}+mc26.4", "depends": {"minecraft": "~26.4-"}}))
+        r = self.make("sign", f"V={version}", f"JAR={rc}", "TRUSTED_KEYS=trusted.kt", ok=False, SIGNING_KEY=signing_key)
+        self.assertIn("built against a Minecraft prerelease", r.stderr)
 
         # Without a key nothing is signed, and the error names the way to get one.
         r = self.make("sign", f"V={version}", f"JAR={' '.join(jars)}", "TRUSTED_KEYS=trusted.kt", "OP=false", ok=False)

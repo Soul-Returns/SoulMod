@@ -1,11 +1,11 @@
 package com.soulreturns.features.pets
 
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.PetHudConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
+import com.soulreturns.config.gui.render.GuiRenderPipeline
 import com.soulreturns.config.gui.render.RoundRectRenderState
 import com.soulreturns.config.gui.render.SoulPanel
 import com.soulreturns.config.gui.render.SoulRenderPipelines
@@ -449,7 +449,7 @@ object PetHud : MovableHud("pet_hud", "Pet HUD", "general") {
         SoulRichText.draw(g, spans(runs), x, y, size, PetHudModel.WHITE, (alpha * 255).roundToInt().coerceIn(0, 255), fontChoiceIndex(), textShadow(), boldFont())
     }
 
-    private fun rect(g: GuiGraphicsExtractor, pipeline: RenderPipeline, x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
+    private fun rect(g: GuiGraphicsExtractor, pipeline: GuiRenderPipeline, x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
         if ((color ushr 24) == 0) return
         g.guiRenderState.addGuiElement(RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, null))
     }
