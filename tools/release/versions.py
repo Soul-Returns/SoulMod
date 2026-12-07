@@ -15,9 +15,9 @@ A release is one mod version with one jar per Minecraft version, `<version>+mc<m
 (`soul-0.3.6-beta.1+mc26.3.jar`). The Minecraft versions are the Stonecutter `versions(...)` in
 settings.gradle.kts, the one list to edit when a version is added or dropped; `jars` reads it from
 git ref <ref> (the release tag) or from ./settings.gradle.kts. A tree without that list (tags before
-S-114) built one jar named after the plain version. `jars` refuses a tree whose
-versions/<mc>/gradle.properties pins a Minecraft prerelease (`minecraft_version=26.4-rc-1`): a release is
-built against final Minecraft versions only.
+S-114) built one jar named after the plain version. `jars` leaves out a version whose
+versions/<mc>/gradle.properties pins a Minecraft prerelease (`minecraft_version=26.4-rc-1`) and says so
+on stderr: a release is built against final Minecraft versions only.
 
 A test build is `<base>.test.M` (M >= 1) on top of the last release, the base the dev builds use
 (buildSrc ModVersion): after a beta `x.y.z-beta.N` the base is that beta, after a stable `x.y.z` it is
@@ -89,17 +89,18 @@ def jar_versions(version: str, settings: str) -> list[str]:
     return [f"{version}+mc{mc}" for mc in minecraft_versions(settings)] or [version]
 
 
-def prerelease_pins(settings: str, read) -> list[str]:
-    """The `versions/<mc>/gradle.properties` that pin a Minecraft snapshot, pre-release or release candidate
-    (`26.4-rc-1`): such a jar admits prereleases (`~26.4-`) and is never released. `read(path)` is a file's text."""
-    bad = []
+def prerelease_pins(settings: str, read) -> dict[str, str]:
+    """Stonecutter version -> pin, for each `versions/<mc>/gradle.properties` that pins a Minecraft snapshot,
+    pre-release or release candidate (`26.4-rc-1`): such a jar admits prereleases (`~26.4-`) and is never
+    released. `read(path)` is a file's text."""
+    bad = {}
     for mc in minecraft_versions(settings):
         path = f"versions/{mc}/gradle.properties"
         m = MINECRAFT_PIN.search(read(path))
         if not m:
             raise ValueError(f"{path} has no minecraft_version")
         if not FINAL_MINECRAFT.match(m.group(1)):
-            bad.append(f"{path} (minecraft_version={m.group(1)})")
+            bad[mc] = m.group(1)
     return bad
 
 
@@ -137,10 +138,13 @@ def main() -> None:
         elif command == "jars":
             ref = args[2] if len(args) == 3 else None
             settings = read_file(ref, "settings.gradle.kts")
-            bad = prerelease_pins(settings, lambda path: read_file(ref, path))
-            if bad:
-                fail("a release is built against final Minecraft versions; pin the release in " + ", ".join(bad))
-            print("\n".join(jar_versions(value, settings)))
+            skipped = prerelease_pins(settings, lambda path: read_file(ref, path))
+            for mc, pin in skipped.items():
+                print(f"note: no jar for Minecraft {mc}: versions/{mc}/gradle.properties pins the prerelease {pin}", file=sys.stderr)
+            jars = [v for v in jar_versions(value, settings) if v.rsplit("+mc", 1)[-1] not in skipped]
+            if not jars:
+                fail("every Minecraft version of this release is pinned to a prerelease")
+            print("\n".join(jars))
         else:
             print(jar_version(value))
     except (ValueError, OSError, KeyError, zipfile.BadZipFile) as e:

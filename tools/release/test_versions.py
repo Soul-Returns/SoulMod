@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -65,12 +66,12 @@ class VersionRuleTest(unittest.TestCase):
         files = {"versions/26.3/gradle.properties": "minecraft_version=26.3\n"}
         for pin in ("26.4-rc-1", "26.4-pre-2", "26.4-snapshot-3", "26w14a"):
             files["versions/26.4/gradle.properties"] = f"loader_version=0.20.1\nminecraft_version={pin}\n"
-            self.assertEqual([f"versions/26.4/gradle.properties (minecraft_version={pin})"], prerelease_pins(settings, files.__getitem__))
+            self.assertEqual({"26.4": pin}, prerelease_pins(settings, files.__getitem__))
         for pin in ("26.4", "26.4.1"):
             files["versions/26.4/gradle.properties"] = f"minecraft_version={pin}\n"
-            self.assertEqual([], prerelease_pins(settings, files.__getitem__))
+            self.assertEqual({}, prerelease_pins(settings, files.__getitem__))
         # A tree before the multi-version build has no per-version pins.
-        self.assertEqual([], prerelease_pins('rootProject.name = "soul"\n', files.__getitem__))
+        self.assertEqual({}, prerelease_pins('rootProject.name = "soul"\n', files.__getitem__))
 
 
 class TestReleaseTargetTest(unittest.TestCase):
@@ -147,15 +148,22 @@ class TestReleaseTargetTest(unittest.TestCase):
         r = self.make("sign", "V=0.3.5-beta.5.test.1", "GITHUB=1", ok=False)
         self.assertIn("drop GITHUB=1", r.stderr)
 
-    def test_sign_refuses_a_tag_that_pins_a_minecraft_prerelease(self):
+    def test_a_release_leaves_out_a_minecraft_prerelease(self):
         (self.repo / "settings.gradle.kts").write_text('stonecutter {\n    create(rootProject) {\n        versions("26.3", "26.4")\n    }\n}\n')
         for mc, pin in (("26.3", "26.3"), ("26.4", "26.4-rc-1")):
             (self.repo / "versions" / mc).mkdir(parents=True)
             (self.repo / "versions" / mc / "gradle.properties").write_text(f"minecraft_version={pin}\n")
         self.release("0.3.6-beta.1")
-        r = self.make("sign", "V=0.3.6-beta.1", ok=False)
-        self.assertIn("versions/26.4/gradle.properties (minecraft_version=26.4-rc-1)", r.stderr)
-        self.assertNotIn("Building", r.stdout)
+        jars = [sys.executable, "tools/release/versions.py", "jars", "0.3.6-beta.1", "v0.3.6-beta.1"]
+        r = subprocess.run(jars, cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual((0, "0.3.6-beta.1+mc26.3\n"), (r.returncode, r.stdout))
+        self.assertIn("no jar for Minecraft 26.4", r.stderr)
+        # Nothing left to release is an error.
+        (self.repo / "versions/26.3/gradle.properties").write_text("minecraft_version=26.3-rc-1\n")
+        self.release("0.3.6-beta.2")
+        r = subprocess.run([*jars[:3], "0.3.6-beta.2", "v0.3.6-beta.2"], cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("pinned to a prerelease", r.stderr)
 
     def test_sign_writes_a_signed_manifest_per_jar(self):
         """make publish DRY_RUN=1 with given jars and a throwaway key: one manifest + signature per jar."""
