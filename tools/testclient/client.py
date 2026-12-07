@@ -18,6 +18,7 @@ server 127.0.0.1:25590 (tools/testserver/s).
   c size               the game frame in pixels (1708 x 960 headless; the window's current size with --window)
   c shot NAME          screenshot of the game frame -> tools/testclient/shots/NAME.png
   c click X Y          left click at frame pixels (see c size)
+  c drag X1 Y1 X2 Y2   left button held from one point to the other in small steps (Move GUI, sliders)
   c rclick X Y         right click
   c mclick X Y         middle click
   c move X Y           move the mouse (hover tooltips)
@@ -1079,6 +1080,19 @@ def click(button, x, y):
     xdo("mouseup", button)
 
 
+def drag(x0, y0, x1, y1):
+    x0, y0, x1, y1 = (int(v) for v in (x0, y0, x1, y1))
+    window = in_window()
+    move(str(x0), str(y0))
+    time.sleep(0.1 if window else 1.0)   # the first pointer move reaches the headless game late (see wheel)
+    agent("button", 0, 1, 0) if window else xdo("mousedown", "1")
+    for i in range(1, 13):
+        time.sleep(0.03)
+        move(str(x0 + (x1 - x0) * i // 12), str(y0 + (y1 - y0) * i // 12))
+    time.sleep(0.1)
+    agent("button", 0, 0, 0) if window else xdo("mouseup", "1")
+
+
 def wheel(x, y, direction, n):
     move(x, y)
     time.sleep(0.1 if in_window() else 1.0)   # gamescope delivers the pointer move late: the first step is lost otherwise
@@ -1184,6 +1198,8 @@ def main():
         cmd_shot(args)
     elif c == "click":
         click("1", args[0], args[1])
+    elif c == "drag":
+        drag(*args[:4])
     elif c == "rclick":
         click("3", args[0], args[1])
     elif c == "mclick":
