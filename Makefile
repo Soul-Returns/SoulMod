@@ -38,7 +38,7 @@ help:
 	@echo
 	@echo "  make bump V=<x.y.z>   bump the version, commit it, tag the commit v<x.y.z> (needs the release notes, see skill release-notes)"
 	@echo "  make version          print the current version"
-	@echo "  make keygen           create the release signing key in your 1Password (once)"
+	@echo "  make keygen           create the release signing key as a Clyde secret (once)"
 	@echo "  make sign V=<x.y.z>   build tag v<x.y.z> locally (temporary git worktree, JDK 25), write + sign a manifest per jar"
 	@echo "  make notes V=<x.y.z>  write the changelog from release-notes/<x.y.z>.md as committed at the tag"
 	@echo "  make publish V=<x.y.z> [ROLLOUT=100]   check the notes, sign, then upload every jar to the backend"
@@ -53,6 +53,7 @@ help:
 	@echo "    CHANGELOG=<f>  use this notes file instead of release-notes/<x.y.z>.md at the tag"
 	@echo "    NOTES=\"…\" / NOTES_FILE=<f>   test builds: the changelog (default: the notes in the tag message)"
 	@echo "    BACKEND=<url> ADMIN_PASSWORD=<pw>   target another backend (default $(BACKEND))"
+	@echo "    SIGNING_KEY=<base64 PKCS#8 DER>     the signing key, normally given by 'secret run' (see tools/release/README.md)"
 	@echo
 	@echo "Release: make bump V=<x.y.z> && make publish V=<x.y.z>, then git push origin <branch> --follow-tags"
 
@@ -107,10 +108,11 @@ endif
 # and its own upload. Notes, tags and `make bump` stay keyed by the plain <V>.
 #
 # Installed mods take an update only if its manifest is signed by a key listed in TrustedKeys.kt.
-# The private key lives only in your own 1Password (base64 of the Ed25519 PKCS#8 DER, one line) and
-# is read into memory at signing time: never a file, never GitHub, never the backend. Every `op` call
-# runs as you, with OP_SERVICE_ACCOUNT_TOKEN unset: this machine's service account sees vault
-# `server`, which server tooling can read, so the key must not live there.
+# The private key (base64 of the Ed25519 PKCS#8 DER, one line) is the Clyde secret
+# `$(SIGNING_SECRET)` and reaches `make sign` as SIGNING_KEY for that one command: never a file,
+# never GitHub, never the backend.
+#     secret run --env "SIGNING_KEY=SoulMod - release signing key/SIGNING_KEY" -- make sign V=…
+# By hand it is read from vault Agents with your own 1Password app.
 #
 #     make keygen                      once; prints the public key for TrustedKeys.kt + the backend
 #     make sign V=0.2.0                build tag v0.2.0 locally → build/release/0.2.0/soul-0.2.0+mc<mc>.{jar,manifest.json,manifest.sig}
@@ -124,14 +126,15 @@ endif
 # overrides); `BACKEND=` and `ADMIN_PASSWORD=` point publish at a
 # local backend. Contract: docs/research/auto-updater-2026-11-10.md §API.
 # The admin password (item `main-vps/sky/secret.env`, field ADMIN_PASSWORD, vault Agents) comes from
-# ADMIN_PASSWORD; agents get it with
-#     secret run --env "ADMIN_PASSWORD=main-vps/sky/secret.env/ADMIN_PASSWORD" -- make publish V=…
+# ADMIN_PASSWORD; agents get it together with the signing key:
+#     secret run --env "SIGNING_KEY=SoulMod - release signing key/SIGNING_KEY" \
+#         --env "ADMIN_PASSWORD=main-vps/sky/secret.env/ADMIN_PASSWORD" -- make publish V=…
 # By hand it is read from vault Agents with your own 1Password app.
 
-SIGNING_VAULT   ?= Personal
-SIGNING_ITEM    ?= SoulMod release signing key
-SIGNING_FIELD   ?= private key
-SIGNING_REF     := op://$(SIGNING_VAULT)/$(SIGNING_ITEM)/$(SIGNING_FIELD)
+SIGNING_SECRET  ?= SoulMod - release signing key
+SIGNING_VALUE   ?= SIGNING_KEY
+SIGNING_VAULT   ?= Agents
+SIGNING_REF     := op://$(SIGNING_VAULT)/$(SIGNING_SECRET)/$(SIGNING_VALUE)
 TRUSTED_KEYS    := src/main/kotlin/com/soulreturns/platform/updater/TrustedKeys.kt
 BACKEND         ?= https://sky.soulreturns.com
 ADMIN_USER      ?= soul
@@ -145,16 +148,14 @@ RELEASE_DIR      = build/release/$(V)
 
 .PHONY: keygen
 keygen:
-	@# `op whoami` reports "not signed in" under desktop-app integration until a real command authorizes the session; `vault get` triggers that prompt.
-	@$(OP) vault get "$(SIGNING_VAULT)" >/dev/null 2>&1 || { echo "error: can't open vault '$(SIGNING_VAULT)' with your own 1Password; unlock the desktop app (CLI integration) or run: op signin. Other vault: make keygen SIGNING_VAULT=<name> (list: env -u OP_SERVICE_ACCOUNT_TOKEN op vault list)" >&2; exit 1; }
-	@if $(OP) read "$(SIGNING_REF)" >/dev/null 2>&1; then echo "error: $(SIGNING_REF) already exists; refusing to replace the release key" >&2; exit 1; fi
+	@# `secret put` refuses a name the project already has, so an existing release key is never replaced.
 	@set -euo pipefail; \
 	key="$$(openssl genpkey -algorithm ed25519 -outform DER | base64 -w0)"; \
-	$(OP) item create --category "Secure Note" --vault "$(SIGNING_VAULT)" --title "$(SIGNING_ITEM)" \
-		"$(SIGNING_FIELD)[concealed]=$$key" >/dev/null; \
+	pub="$$(printf '%s' "$$key" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0)"; \
+	printf '%s' "$$key" | secret put "$(SIGNING_SECRET)" "$(SIGNING_VALUE)"; \
 	unset key; \
-	pub="$$($(OP) read "$(SIGNING_REF)" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0)"; \
-	echo "Stored the private key as $(SIGNING_REF)"; \
+	secret describe "$(SIGNING_SECRET)" "Ed25519 key that signs SoulMod release manifests (base64 PKCS#8 DER). Read by make sign and make publish."; \
+	echo "Stored the private key as the Clyde secret '$(SIGNING_SECRET)'; set it to 'asks first' on the Secrets page"; \
 	echo "Public key (goes into TrustedKeys.kt and the backend's MOD_RELEASE_PUBLIC_KEYS):"; \
 	echo "$$pub"
 
@@ -183,7 +184,9 @@ endif
 	else bash tools/release/build-jar.sh "$(V)" "$(RELEASE_DIR)"; fi; \
 	jars=("$(RELEASE_DIR)"/soul-*.jar); \
 	[ "$${#jars[@]}" -gt 0 ] || { echo "error: no jars for $(V) in $(RELEASE_DIR)" >&2; exit 1; }; \
-	key="$$($(OP) read "$(SIGNING_REF)")"; \
+	key="$${SIGNING_KEY:-}"; \
+	[ -n "$$key" ] || key="$$($(OP) read "$(SIGNING_REF)")" \
+		|| { echo "error: no signing key; agents run: secret run --env \"SIGNING_KEY=$(SIGNING_SECRET)/$(SIGNING_VALUE)\" -- make sign V=$(V)" >&2; exit 1; }; \
 	pub="$$(printf '%s' "$$key" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0)"; \
 	grep -qF "\"$$pub\"" "$(TRUSTED_KEYS)" \
 		|| { echo "error: signing key $$pub is not in $(TRUSTED_KEYS); installed mods would refuse this release" >&2; exit 1; }; \

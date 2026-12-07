@@ -6,9 +6,12 @@ with its own manifest and signature (see the Makefile's "auto updater releases" 
 
 Secrets:
 
-- Signing key: your own 1Password, vault `Personal` (`SIGNING_VAULT`). Not for agents.
+- Signing key: Clyde secret `SoulMod - release signing key`, value `SIGNING_KEY` (base64 of the
+  Ed25519 PKCS#8 DER); `make sign` takes it from the environment.
+  - Agents: add `--env "SIGNING_KEY=SoulMod - release signing key/SIGNING_KEY"` to the `secret run` below.
+  - By hand: read from vault `Agents` with your own 1Password app, like the admin password.
 - Backend admin password: item `main-vps/sky/secret.env`, field `ADMIN_PASSWORD`, vault `Agents`.
-  - Agents: `secret run --env "ADMIN_PASSWORD=main-vps/sky/secret.env/ADMIN_PASSWORD" -- make publish V=<x.y.z>`
+  - Agents: `secret run --env "SIGNING_KEY=SoulMod - release signing key/SIGNING_KEY" --env "ADMIN_PASSWORD=main-vps/sky/secret.env/ADMIN_PASSWORD" -- make publish V=<x.y.z>`
   - By hand: plain `make publish V=<x.y.z>` reads it from vault `Agents` with your own 1Password app
     (`op item get … --fields label=ADMIN_PASSWORD`, service-account token unset).
 - `ADMIN_PASSWORD=` in the environment always wins (e.g. a local backend).

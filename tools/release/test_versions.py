@@ -79,9 +79,9 @@ class TestReleaseTargetTest(unittest.TestCase):
     def git(self, *args) -> str:
         return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
 
-    def make(self, *args, ok=True) -> subprocess.CompletedProcess:
-        env = {k: v for k, v in os.environ.items() if k not in ("NOTES", "NOTES_FILE", "MAKEFLAGS", "MAKELEVEL")}
-        r = subprocess.run(["make", "--no-print-directory", *args], cwd=self.repo, capture_output=True, text=True, env=env)
+    def make(self, *args, ok=True, **extra_env) -> subprocess.CompletedProcess:
+        env = {k: v for k, v in os.environ.items() if k not in ("NOTES", "NOTES_FILE", "MAKEFLAGS", "MAKELEVEL", "SIGNING_KEY")}
+        r = subprocess.run(["make", "--no-print-directory", *args], cwd=self.repo, capture_output=True, text=True, env=env | extra_env)
         if ok:
             self.assertEqual(0, r.returncode, r.stdout + r.stderr)
         return r
@@ -140,10 +140,7 @@ class TestReleaseTargetTest(unittest.TestCase):
         version = "0.3.6-beta.1"
         key = subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-outform", "DER"], check=True, capture_output=True).stdout
         pub = subprocess.run(["openssl", "pkey", "-inform", "DER", "-pubout", "-outform", "DER"], input=key, check=True, capture_output=True).stdout
-        op = self.repo / "op.sh"
-        op.write_text("#!/bin/sh\nbase64 -w0 \"$(dirname \"$0\")/key.der\"\n")
-        op.chmod(0o755)
-        (self.repo / "key.der").write_bytes(key)
+        signing_key = base64.b64encode(key).decode()
         (self.repo / "trusted.kt").write_text(f'val keys = listOf("{base64.b64encode(pub).decode()}")\n')
         (self.repo / "notes.md").write_text("## New\n- Minecraft 26.3\n")
         jars = []
@@ -153,8 +150,8 @@ class TestReleaseTargetTest(unittest.TestCase):
                 z.writestr("fabric.mod.json", json.dumps({"id": "soul", "version": f"{version}+mc{mc}", "depends": {"minecraft": f"~{mc}"}}))
             jars.append(str(path))
 
-        args = [f"V={version}", "DRY_RUN=1", f"JAR={' '.join(jars)}", "CHANGELOG=notes.md", f"OP={op}", "TRUSTED_KEYS=trusted.kt"]
-        out = self.make("publish", *args).stdout
+        args = [f"V={version}", "DRY_RUN=1", f"JAR={' '.join(jars)}", "CHANGELOG=notes.md", "TRUSTED_KEYS=trusted.kt"]
+        out = self.make("publish", *args, SIGNING_KEY=signing_key).stdout
         release = self.repo / "build/release" / version
         for mc in ("26.2", "26.3"):
             name = f"soul-{version}+mc{mc}"
@@ -168,8 +165,13 @@ class TestReleaseTargetTest(unittest.TestCase):
             self.assertIn(f"{name}.manifest.sig", out)
 
         # A jar of another version is refused before anything is signed.
-        r = self.make("sign", "V=0.3.6-beta.2", f"JAR={jars[0]}", f"OP={op}", "TRUSTED_KEYS=trusted.kt", ok=False)
+        r = self.make("sign", "V=0.3.6-beta.2", f"JAR={jars[0]}", "TRUSTED_KEYS=trusted.kt", ok=False, SIGNING_KEY=signing_key)
         self.assertIn("not 0.3.6-beta.2", r.stderr)
+
+        # Without a key nothing is signed, and the error names the way to get one.
+        r = self.make("sign", f"V={version}", f"JAR={' '.join(jars)}", "TRUSTED_KEYS=trusted.kt", "OP=false", ok=False)
+        self.assertIn("no signing key", r.stderr)
+        self.assertEqual([], list(release.glob("*.manifest.sig")))
 
 
 if __name__ == "__main__":
