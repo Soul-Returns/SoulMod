@@ -110,12 +110,14 @@ object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
                 DungeonMapPreview.build(Minecraft.getInstance().player?.gameProfile?.name)
             } else {
                 liveDrawnAt = System.currentTimeMillis()
+                val self = Minecraft.getInstance().player?.gameProfile?.name
                 MapScene(
                     DungeonGrid.rooms,
                     DungeonGrid.doors,
-                    DungeonRunState.players.filterNotNull().filter { !it.isDead },
+                    // A dead teammate has no map marker, but your own arrow comes from your entity and stays as a ghost.
+                    DungeonRunState.players.filterNotNull().filter { !it.isDead || it.name == self },
                     DungeonRunState.floor,
-                    Minecraft.getInstance().player?.gameProfile?.name,
+                    self,
                 )
             }
         render(g, scene)
