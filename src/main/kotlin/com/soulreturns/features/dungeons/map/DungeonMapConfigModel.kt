@@ -3,190 +3,129 @@ package com.soulreturns.features.dungeons.map
 import com.soulreturns.config.ChromaColor
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.DungeonMapColors
+import com.soulreturns.config.DungeonsConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.model.ColorOption
-import com.soulreturns.config.gui.model.ConfigCategory
-import com.soulreturns.config.gui.model.ConfigSection
-import com.soulreturns.config.gui.model.ConfigSubcategory
 import com.soulreturns.config.gui.model.CycleOption
 import com.soulreturns.config.gui.model.SliderOption
 import com.soulreturns.config.gui.model.ToggleOption
 
 /**
- * The option tree for [DungeonMapConfigScreen] — the dungeon-map subset of [com.soulreturns.config.SoulConfig],
- * grouped into category tabs (Map / Markers / Rooms / Doors / Sync). Colors are edited with the
- * color picker (background/border support opacity; room/door/class colors are solid). Built once and
- * cached so option identities are stable across frames (the screen keys editing state by identity).
+ * The options of [DungeonMapConfigScreen] (spec `mocks/dungeon-map/`, Settings screen scene): the dungeon-map part
+ * of [SoulConfig.dungeons]. Built once, so option identities stay stable across frames (the screen keys editing
+ * state by identity). The look of your own arrow and the teammates' look mark are picture tiles in the screen.
  */
 object DungeonMapConfigModel {
-    private val defaults = SoulConfig()
-    private val dc = defaults.dungeons.colors
-    private val POSITIONS = listOf("Top", "Center", "Bottom")
+    private val d = SoulConfig().dungeons
+    private val dc = d.colors
 
-    private fun toggle(
-        label: String,
-        description: String?,
-        get: () -> Boolean,
-        set: (Boolean) -> Unit,
-        default: Boolean,
-        visible: () -> Boolean = { true },
-    ) = ToggleOption(label, description, get, set, default, visible)
+    /** Names: Never / Holding leap / Always, stored as `mapShowNames` + `mapNamesOnlyWithLeap`. */
+    private const val NAMES_NEVER = 0
+    private const val NAMES_LEAP = 1
+    private const val NAMES_ALWAYS = 2
 
-    private fun slider(label: String, get: () -> Double, set: (Double) -> Unit, default: Double, min: Double, max: Double, step: Double = 0.1, disabled: () -> Boolean = { false }) =
-        SliderOption(label, get = get, set = set, default = default, min = min, max = max, step = step, disabled = disabled)
+    private fun toggle(label: String, hint: String?, get: (DungeonsConfig) -> Boolean, set: DungeonsConfig.(Boolean) -> DungeonsConfig, default: Boolean, visible: () -> Boolean = { true }) =
+        ToggleOption(label, hint, { get(cfg.dungeons) }, { v -> update { set(v) } }, default, visible)
 
-    private fun color(label: String, get: () -> ChromaColor, set: (ChromaColor) -> Unit, default: ChromaColor, hasAlpha: Boolean = false) =
-        ColorOption(label, get = get, set = set, default = default, hasAlpha = hasAlpha)
+    private fun slider(label: String, get: (DungeonsConfig) -> Float, set: DungeonsConfig.(Float) -> DungeonsConfig, default: Float, min: Double, max: Double, visible: () -> Boolean = { true }) =
+        SliderOption(label, null, { get(cfg.dungeons).toDouble() }, { v -> update { set(v.toFloat()) } }, default.toDouble(), min, max, step = 0.05, visible = visible)
 
-    /** Color bound to one field of the `colors` sub-object. */
-    private fun mapColor(label: String, get: (DungeonMapColors) -> ChromaColor, set: (DungeonMapColors, ChromaColor) -> DungeonMapColors, default: ChromaColor) =
-        color(label, { get(cfg.dungeons.colors) }, { v -> updateColors { set(this, v) } }, default)
+    private fun mapColor(label: String, get: (DungeonMapColors) -> ChromaColor, set: DungeonMapColors.(ChromaColor) -> DungeonMapColors, default: ChromaColor) =
+        ColorOption(label, null, { get(cfg.dungeons.colors) }, { v -> ConfigManager.update { copy(dungeons = dungeons.copy(colors = dungeons.colors.set(v))) } }, default)
 
-    val categories: List<ConfigCategory> by lazy {
-        listOf(
-            cat(
-                "map", "Map",
-                ConfigSection(
-                    title = "Map",
-                    subtitle = "Soul's own Catacombs map",
-                    options = listOf(
-                        toggle("Enable dungeon map", "Show the map HUD while in the Catacombs",
-                            { cfg.dungeons.mapEnabled }, { v -> update { copy(mapEnabled = v) } }, defaults.dungeons.mapEnabled),
-                        toggle("Hide in boss room", "Hide the map once you leave the room grid for the boss arena",
-                            { cfg.dungeons.mapHideInBoss }, { v -> update { copy(mapHideInBoss = v) } }, defaults.dungeons.mapHideInBoss),
-                        toggle("Show background", "Draw the map's filled background card",
-                            { cfg.dungeons.mapBackground }, { v -> update { copy(mapBackground = v) } }, defaults.dungeons.mapBackground),
-                        toggle("Show border", "Draw a border outline around the map",
-                            { cfg.dungeons.mapBorder }, { v -> update { copy(mapBorder = v) } }, defaults.dungeons.mapBorder),
-                        toggle("Rounded corners", "Round the background + border corners (off = square)",
-                            { cfg.dungeons.mapRoundedCorners }, { v -> update { copy(mapRoundedCorners = v) } }, defaults.dungeons.mapRoundedCorners),
-                        toggle("Show secret counts", "Per-room found/total secrets",
-                            { cfg.dungeons.mapShowSecrets }, { v -> update { copy(mapShowSecrets = v) } }, defaults.dungeons.mapShowSecrets),
-                        toggle("Show room names", "Identified room names, colored by clear state",
-                            { cfg.dungeons.mapShowRoomNames }, { v -> update { copy(mapShowRoomNames = v) } }, defaults.dungeons.mapShowRoomNames),
-                        CycleOption("Font", "Font for the map's text (Global Default = the main config's font)",
-                            { cfg.dungeons.mapFontChoice }, { v -> update { copy(mapFontChoice = v) } },
-                            listOf("Global Default", "Baloo 2", "Nunito", "Inter", "Minecraft"), defaults.dungeons.mapFontChoice),
-                        toggle("Center name + count", "Center the name and secret count together as one stacked block",
-                            { cfg.dungeons.mapCenterPair }, { v -> update { copy(mapCenterPair = v) } }, defaults.dungeons.mapCenterPair),
-                        CycleOption("Secret count position", "Where the found/total count sits in the room",
-                            { cfg.dungeons.mapSecretsPosition }, { v -> update { copy(mapSecretsPosition = v) } }, POSITIONS, defaults.dungeons.mapSecretsPosition,
-                            visible = { !cfg.dungeons.mapCenterPair }),
-                        CycleOption("Room name position", "Where the room name sits in the room",
-                            { cfg.dungeons.mapNamePosition }, { v -> update { copy(mapNamePosition = v) } }, POSITIONS, defaults.dungeons.mapNamePosition,
-                            visible = { !cfg.dungeons.mapCenterPair }),
-                        toggle("Secret count above name", "When centering the pair: count on top (off = name on top)",
-                            { cfg.dungeons.mapSecretsAboveName }, { v -> update { copy(mapSecretsAboveName = v) } }, defaults.dungeons.mapSecretsAboveName,
-                            visible = { cfg.dungeons.mapCenterPair }),
-                        toggle("Center names without secrets", "Center the name in rooms that show no secret count (puzzles, etc.)",
-                            { cfg.dungeons.mapCenterNamelessRooms }, { v -> update { copy(mapCenterNamelessRooms = v) } }, defaults.dungeons.mapCenterNamelessRooms),
-                        toggle("Auto-scale room names", "Shrink long names so they fit inside the room instead of overflowing",
-                            { cfg.dungeons.mapAutoScaleNames }, { v -> update { copy(mapAutoScaleNames = v) } }, defaults.dungeons.mapAutoScaleNames),
-                        slider("Text scale", { cfg.dungeons.mapTextScale.toDouble() }, { v -> update { copy(mapTextScale = v.toFloat()) } },
-                            defaults.dungeons.mapTextScale.toDouble(), 0.5, 2.0, disabled = { cfg.dungeons.mapAutoScaleNames }),
-                    ),
-                ),
-                ConfigSection(
-                    title = "Appearance",
-                    subtitle = "Background + border colors (opacity supported)",
-                    options = listOf(
-                        color("Background color", { cfg.dungeons.mapBackgroundColor }, { v -> update { copy(mapBackgroundColor = v) } }, defaults.dungeons.mapBackgroundColor, hasAlpha = true),
-                        color("Border color", { cfg.dungeons.mapBorderColor }, { v -> update { copy(mapBorderColor = v) } }, defaults.dungeons.mapBorderColor, hasAlpha = true),
-                    ),
-                ),
-            ),
-            cat(
-                "markers", "Markers",
-                ConfigSection(
-                    title = "Player Markers",
-                    subtitle = "How teammates + you appear on the map",
-                    options = listOf(
-                        toggle("Teammate heads", "Show teammates as their player head (else an arrow)",
-                            { cfg.dungeons.mapPlayerHeadsOthers }, { v -> update { copy(mapPlayerHeadsOthers = v) } }, defaults.dungeons.mapPlayerHeadsOthers),
-                        toggle("Own head", "Show yourself as your player head (else an arrow)",
-                            { cfg.dungeons.mapPlayerHeadSelf }, { v -> update { copy(mapPlayerHeadSelf = v) } }, defaults.dungeons.mapPlayerHeadSelf),
-                        toggle("Class-color borders", "Ring teammate heads with their class color",
-                            { cfg.dungeons.mapClassColorBorders }, { v -> update { copy(mapClassColorBorders = v) } }, defaults.dungeons.mapClassColorBorders),
-                        slider("Teammate head scale", { cfg.dungeons.mapPlayerHeadScale.toDouble() }, { v -> update { copy(mapPlayerHeadScale = v.toFloat()) } }, defaults.dungeons.mapPlayerHeadScale.toDouble(), 0.5, 2.0),
-                        slider("Own marker scale", { cfg.dungeons.mapPlayerScaleSelf.toDouble() }, { v -> update { copy(mapPlayerScaleSelf = v.toFloat()) } }, defaults.dungeons.mapPlayerScaleSelf.toDouble(), 0.5, 2.0),
-                        toggle("Teammates above text", "Draw teammate markers on top of room names + counts",
-                            { cfg.dungeons.mapOthersAboveText }, { v -> update { copy(mapOthersAboveText = v) } }, defaults.dungeons.mapOthersAboveText),
-                        toggle("Own marker above text", "Draw your own marker on top of room names + counts",
-                            { cfg.dungeons.mapSelfAboveText }, { v -> update { copy(mapSelfAboveText = v) } }, defaults.dungeons.mapSelfAboveText),
-                        toggle("Show player names", "Name labels under teammate markers",
-                            { cfg.dungeons.mapShowNames }, { v -> update { copy(mapShowNames = v) } }, defaults.dungeons.mapShowNames),
-                        toggle("Names only when holding leap", "Show teammate names only while holding Spirit/Infinileap",
-                            { cfg.dungeons.mapNamesOnlyWithLeap }, { v -> update { copy(mapNamesOnlyWithLeap = v) } }, defaults.dungeons.mapNamesOnlyWithLeap),
-                    ),
-                ),
-                ConfigSection(
-                    title = "Marker Colors",
-                    subtitle = "Your marker + per-class colors",
-                    options = listOf(
-                        mapColor("Own marker", { it.markerSelf }, { c, v -> c.copy(markerSelf = v) }, dc.markerSelf),
-                        mapColor("Archer", { it.classArcher }, { c, v -> c.copy(classArcher = v) }, dc.classArcher),
-                        mapColor("Berserk", { it.classBerserk }, { c, v -> c.copy(classBerserk = v) }, dc.classBerserk),
-                        mapColor("Mage", { it.classMage }, { c, v -> c.copy(classMage = v) }, dc.classMage),
-                        mapColor("Healer", { it.classHealer }, { c, v -> c.copy(classHealer = v) }, dc.classHealer),
-                        mapColor("Tank", { it.classTank }, { c, v -> c.copy(classTank = v) }, dc.classTank),
-                    ),
-                ),
-            ),
-            cat(
-                "rooms", "Rooms",
-                ConfigSection(
-                    title = "Room Colors",
-                    subtitle = "Fill color by room type",
-                    options = listOf(
-                        mapColor("Unopened", { it.unopened }, { c, v -> c.copy(unopened = v) }, dc.unopened),
-                        mapColor("Normal", { it.normal }, { c, v -> c.copy(normal = v) }, dc.normal),
-                        mapColor("Rare", { it.rare }, { c, v -> c.copy(rare = v) }, dc.rare),
-                        mapColor("Entrance", { it.entrance }, { c, v -> c.copy(entrance = v) }, dc.entrance),
-                        mapColor("Puzzle", { it.puzzle }, { c, v -> c.copy(puzzle = v) }, dc.puzzle),
-                        mapColor("Trap", { it.trap }, { c, v -> c.copy(trap = v) }, dc.trap),
-                        mapColor("Miniboss", { it.miniboss }, { c, v -> c.copy(miniboss = v) }, dc.miniboss),
-                        mapColor("Fairy", { it.fairy }, { c, v -> c.copy(fairy = v) }, dc.fairy),
-                        mapColor("Blood", { it.blood }, { c, v -> c.copy(blood = v) }, dc.blood),
-                    ),
-                ),
-            ),
-            cat(
-                "doors", "Doors",
-                ConfigSection(
-                    title = "Door Colors",
-                    subtitle = "Normal doors reuse the Normal room color",
-                    options = listOf(
-                        mapColor("Wither (closed)", { it.doorWither }, { c, v -> c.copy(doorWither = v) }, dc.doorWither),
-                        mapColor("Blood", { it.doorBlood }, { c, v -> c.copy(doorBlood = v) }, dc.doorBlood),
-                        mapColor("Entrance", { it.doorEntrance }, { c, v -> c.copy(doorEntrance = v) }, dc.doorEntrance),
-                    ),
-                ),
-            ),
-            cat(
-                "sync", "Sync",
-                ConfigSection(
-                    title = "Party Sync",
-                    subtitle = "Share matched rooms + secret counts with your party",
-                    options = listOf(
-                        toggle("Secret sync", "Share matched rooms + secret counts with teammates",
-                            { cfg.dungeons.secretsSyncEnabled }, { v -> update { copy(secretsSyncEnabled = v) } }, defaults.dungeons.secretsSyncEnabled),
-                    ),
-                ),
-            ),
+    private val heads: () -> Boolean = { cfg.dungeons.mapPlayerHeadsOthers }
+
+    // ---------------------------------------------------------------- header and simple sections
+
+    val enabled = toggle("Show map", null, { it.mapEnabled }, { copy(mapEnabled = it) }, d.mapEnabled)
+
+    val roomNames = toggle("Room names", null, { it.mapShowRoomNames }, { copy(mapShowRoomNames = it) }, d.mapShowRoomNames)
+    val secrets = toggle("Secret counts", "Found / total, in the room's state pill", { it.mapShowSecrets }, { copy(mapShowSecrets = it) }, d.mapShowSecrets)
+
+    val teammatesAs = CycleOption(
+        "Teammates as", null,
+        { if (cfg.dungeons.mapPlayerHeadsOthers) 0 else 1 },
+        { v -> update { copy(mapPlayerHeadsOthers = v == 0) } },
+        listOf("Heads", "Arrows"), if (d.mapPlayerHeadsOthers) 0 else 1,
+    )
+    val headsTurn = toggle("Turn heads with the player", "Off keeps faces upright", { it.mapHeadsTurn }, { copy(mapHeadsTurn = it) }, d.mapHeadsTurn, heads)
+    val names = CycleOption(
+        "Names", null,
+        { namesOf(cfg.dungeons) },
+        { v -> update { copy(mapShowNames = v == NAMES_ALWAYS, mapNamesOnlyWithLeap = v == NAMES_LEAP) } },
+        listOf("Never", "Holding leap", "Always"), namesOf(d),
+    )
+
+    val hideBoss = toggle("Hide in the boss room", null, { it.mapHideInBoss }, { copy(mapHideInBoss = it) }, d.mapHideInBoss)
+
+    private fun namesOf(c: DungeonsConfig): Int = if (c.mapNamesOnlyWithLeap) NAMES_LEAP else if (c.mapShowNames) NAMES_ALWAYS else NAMES_NEVER
+
+    // ---------------------------------------------------------------- advanced
+
+    val pointerSize = slider("Pointer size", { it.mapPointerScale }, { copy(mapPointerScale = it) }, d.mapPointerScale, 0.5, 1.5) {
+        heads() && cfg.dungeons.mapLookMark == DungeonMapHud.LOOK_POINTER
+    }
+    val headSize = slider("Head size", { it.mapPlayerHeadScale }, { copy(mapPlayerHeadScale = it) }, d.mapPlayerHeadScale, 0.5, 1.5, heads)
+    val arrowSize = slider("Arrow size", { it.mapPlayerHeadScale }, { copy(mapPlayerHeadScale = it) }, d.mapPlayerHeadScale, 0.5, 1.5) { !heads() }
+    val selfSize = slider("Your arrow size", { it.mapPlayerScaleSelf }, { copy(mapPlayerScaleSelf = it) }, d.mapPlayerScaleSelf, 0.5, 2.0)
+    val textSize = slider("Text size", { it.mapTextScale }, { copy(mapTextScale = it) }, d.mapTextScale, 0.75, 1.5)
+    val sizes = listOf(pointerSize, headSize, arrowSize, selfSize, textSize)
+
+    val othersAbove = toggle("Teammates above room text", null, { it.mapOthersAboveText }, { copy(mapOthersAboveText = it) }, d.mapOthersAboveText)
+    val selfAbove = toggle("Your arrow above room text", null, { it.mapSelfAboveText }, { copy(mapSelfAboveText = it) }, d.mapSelfAboveText)
+    val ring = toggle("Class-colored head ring", null, { it.mapClassColorBorders }, { copy(mapClassColorBorders = it) }, d.mapClassColorBorders, heads)
+    val layering = listOf(othersAbove, selfAbove, ring)
+
+    val font = CycleOption(
+        "Font", null, { cfg.dungeons.mapFontChoice }, { v -> update { copy(mapFontChoice = v) } },
+        listOf("Same as Soul", "Baloo 2", "Nunito", "Inter", "Minecraft"), d.mapFontChoice,
+    )
+    val background = toggle("Background", null, { it.mapBackground }, { copy(mapBackground = it) }, d.mapBackground)
+    val backgroundColor = ColorOption("Background color", null, { cfg.dungeons.mapBackgroundColor }, { v -> update { copy(mapBackgroundColor = v) } }, d.mapBackgroundColor, hasAlpha = true)
+    val border = toggle("Border", null, { it.mapBorder }, { copy(mapBorder = it) }, d.mapBorder)
+    val borderColor = ColorOption("Border color", null, { cfg.dungeons.mapBorderColor }, { v -> update { copy(mapBorderColor = v) } }, d.mapBorderColor, hasAlpha = true)
+
+    /** Every map color, in the mock's grid order (rooms, doors, your arrow, classes). */
+    val colors = listOf(
+        mapColor("Unopened", { it.unopened }, { copy(unopened = it) }, dc.unopened),
+        mapColor("Normal", { it.normal }, { copy(normal = it) }, dc.normal),
+        mapColor("Rare", { it.rare }, { copy(rare = it) }, dc.rare),
+        mapColor("Entrance", { it.entrance }, { copy(entrance = it) }, dc.entrance),
+        mapColor("Puzzle", { it.puzzle }, { copy(puzzle = it) }, dc.puzzle),
+        mapColor("Trap", { it.trap }, { copy(trap = it) }, dc.trap),
+        mapColor("Miniboss", { it.miniboss }, { copy(miniboss = it) }, dc.miniboss),
+        mapColor("Fairy", { it.fairy }, { copy(fairy = it) }, dc.fairy),
+        mapColor("Blood", { it.blood }, { copy(blood = it) }, dc.blood),
+        mapColor("Wither door", { it.doorWither }, { copy(doorWither = it) }, dc.doorWither),
+        mapColor("Blood door", { it.doorBlood }, { copy(doorBlood = it) }, dc.doorBlood),
+        mapColor("Entrance door", { it.doorEntrance }, { copy(doorEntrance = it) }, dc.doorEntrance),
+        mapColor("Your arrow", { it.markerSelf }, { copy(markerSelf = it) }, dc.markerSelf),
+        mapColor("Archer", { it.classArcher }, { copy(classArcher = it) }, dc.classArcher),
+        mapColor("Berserk", { it.classBerserk }, { copy(classBerserk = it) }, dc.classBerserk),
+        mapColor("Healer", { it.classHealer }, { copy(classHealer = it) }, dc.classHealer),
+        mapColor("Mage", { it.classMage }, { copy(classMage = it) }, dc.classMage),
+        mapColor("Tank", { it.classTank }, { copy(classTank = it) }, dc.classTank),
+    )
+
+    fun setSelfStyle(style: Int) = update { copy(mapSelfStyle = style) }
+
+    fun setLookMark(look: Int) = update { copy(mapLookMark = look) }
+
+    /** "Reset map settings": every map option back to its default; the switch and the map's position stay. */
+    fun resetAll() = update {
+        copy(
+            mapHideInBoss = d.mapHideInBoss, mapFontChoice = d.mapFontChoice, mapBackground = d.mapBackground, mapBorder = d.mapBorder,
+            mapBackgroundColor = d.mapBackgroundColor, mapBorderColor = d.mapBorderColor, colors = d.colors,
+            mapShowSecrets = d.mapShowSecrets, mapShowRoomNames = d.mapShowRoomNames, mapTextScale = d.mapTextScale,
+            mapShowNames = d.mapShowNames, mapNamesOnlyWithLeap = d.mapNamesOnlyWithLeap, mapPlayerHeadsOthers = d.mapPlayerHeadsOthers,
+            mapLookMark = d.mapLookMark, mapPointerScale = d.mapPointerScale, mapHeadsTurn = d.mapHeadsTurn, mapSelfStyle = d.mapSelfStyle,
+            mapClassColorBorders = d.mapClassColorBorders, mapPlayerHeadScale = d.mapPlayerHeadScale, mapPlayerScaleSelf = d.mapPlayerScaleSelf,
+            mapOthersAboveText = d.mapOthersAboveText, mapSelfAboveText = d.mapSelfAboveText,
         )
     }
 
-    private fun cat(id: String, title: String, vararg sections: ConfigSection): ConfigCategory =
-        ConfigCategory(id, title, listOf(ConfigSubcategory(id, title, sections.toList())))
-
-    /** Mutate the dungeons block. */
-    private inline fun update(crossinline block: com.soulreturns.config.DungeonsConfig.() -> com.soulreturns.config.DungeonsConfig) {
+    private inline fun update(crossinline block: DungeonsConfig.() -> DungeonsConfig) {
         ConfigManager.update { copy(dungeons = dungeons.block()) }
-    }
-
-    /** Mutate the dungeons `colors` sub-object. */
-    private inline fun updateColors(crossinline block: DungeonMapColors.() -> DungeonMapColors) {
-        ConfigManager.update { copy(dungeons = dungeons.copy(colors = dungeons.colors.block())) }
     }
 }

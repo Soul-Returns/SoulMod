@@ -1,6 +1,5 @@
 package com.soulreturns.features.dungeons.sync
 
-import com.soulreturns.config.cfg
 import com.soulreturns.features.dungeons.DungeonRunState
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.platform.http.BackendClient
@@ -85,7 +84,8 @@ object SoulBackendChannel : SecretSyncChannel {
         }
     }
 
-    override fun isEnabled(): Boolean = cfg.dungeons.secretsSyncEnabled
+    // Always on, map on or off: teammates get rooms and secret counts even when this player hides the map.
+    override fun isEnabled(): Boolean = true
 
     override fun onDungeonStart(serverId: String) {
         if (this.serverId == serverId) return

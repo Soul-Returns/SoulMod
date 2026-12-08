@@ -854,63 +854,48 @@ data class DungeonsConfig(
     val mapBackground: Boolean = true,
     /** Draw a border frame (outline) around the map. */
     val mapBorder: Boolean = false,
-    /** Rounded corners on the background + border (off = square). */
-    val mapRoundedCorners: Boolean = true,
     /** Map background fill color (alpha = opacity; chroma supported). */
     val mapBackgroundColor: ChromaColor = ChromaColor(0xC8101014.toInt()),
     /** Map border frame color (alpha = opacity; chroma supported). */
     val mapBorderColor: ChromaColor = ChromaColor(0xFF3A3A44.toInt()),
     /** Per-type room/door/class colors drawn on the map (all customizable). */
     val colors: DungeonMapColors = DungeonMapColors(),
-    /** Draw per-room `found/total` secret counts on the map. */
+    /** Draw per-room `found/total` secret counts in the room's state pill. */
     val mapShowSecrets: Boolean = true,
-    /** Draw identified room names on the map, colored by checkmark state. */
+    /** Draw identified room names on the map. */
     val mapShowRoomNames: Boolean = true,
-    /** Vertical placement of the secret count within a room: 0 = top, 1 = center, 2 = bottom. */
-    val mapSecretsPosition: Int = 0,
-    /** Vertical placement of the room name within a room: 0 = top, 1 = center, 2 = bottom. */
-    val mapNamePosition: Int = 1,
-    /** Center the name + secret count together as one stacked block (ignores the two positions). */
-    val mapCenterPair: Boolean = false,
-    /** When centering the pair: put the secret count above the name (else name above count). */
-    val mapSecretsAboveName: Boolean = false,
-    /** Center the room name (ignoring [mapNamePosition]) in rooms that show no secret count. */
-    val mapCenterNamelessRooms: Boolean = true,
-    /** Shrink long room names so they fit inside the room (width + height) instead of overflowing. */
-    val mapAutoScaleNames: Boolean = true,
-    /** Manual multiplier for all map text (names + secret counts). Ignored while [mapAutoScaleNames] is on. */
+    /** Multiplier for all map text (room names, secret counts, player names); names still shrink to fit their room. */
     val mapTextScale: Float = 1f,
-    /** Draw player names under the map markers. */
+    /** Draw teammate names under their markers (Names: Always). */
     val mapShowNames: Boolean = false,
-    /** Override [mapShowNames]: show teammate names only while holding a leap item (Spirit/Infinileap). */
-    val mapNamesOnlyWithLeap: Boolean = false,
-    /** Render teammates as their player head (vs a plain arrow). */
+    /** Teammate names only while holding a leap item (Names: Holding leap); wins over [mapShowNames]. */
+    val mapNamesOnlyWithLeap: Boolean = true,
+    /** Render teammates as their player head (vs a class-colored arrow). */
     val mapPlayerHeadsOthers: Boolean = true,
-    /** Render yourself as your player head (vs a plain arrow). */
-    val mapPlayerHeadSelf: Boolean = false,
+    /** Where a teammate head looks: `DungeonMapHud.LOOK_POINTER` (0), `LOOK_NOTCH` (1) or `LOOK_CONE` (2). */
+    val mapLookMark: Int = 0,
+    /** Size multiplier for the Pointer look mark. */
+    val mapPointerScale: Float = 1f,
+    /** Teammate heads turn with the player (off keeps faces upright and moves only the look mark). */
+    val mapHeadsTurn: Boolean = false,
+    /** Your own marker: `DungeonMapHud.SELF_ARROW` (0), `SELF_OUTLINED` (1), `SELF_GLOW` (2) or `SELF_BEACON` (3). */
+    val mapSelfStyle: Int = 1,
     /** Ring teammate heads with their dungeon-class color (never applied to self). */
     val mapClassColorBorders: Boolean = true,
-    /** Size multiplier for teammate head markers. */
+    /** Size multiplier for teammate markers (heads or arrows). */
     val mapPlayerHeadScale: Float = 1f,
-    /** Size multiplier for your own marker — applies whether it's an arrow or a player head. */
+    /** Size multiplier for your own marker. */
     val mapPlayerScaleSelf: Float = 1f,
-    /** Render teammate markers above the room text (names + counts), regardless of arrow/head. */
+    /** Render teammate markers above the room text (names + counts). */
     val mapOthersAboveText: Boolean = false,
-    /** Render your own marker above the room text (names + counts), regardless of arrow/head. */
-    val mapSelfAboveText: Boolean = false,
+    /** Render your own marker above the room text (names + counts). */
+    val mapSelfAboveText: Boolean = true,
     /** Compact debug overlay for the dungeon map + sync (state, channels, rooms). */
     val debugHudEnabled: Boolean = false,
     /** Debug overlay position + scale — independent of the map so it can sit out of the way. */
     val debugHudX: Float = 250f,
     val debugHudY: Float = 10f,
     val debugHudScale: Float = 0.75f,
-    /**
-     * Sync room identities + secret counts with party members. Enables BOTH channels: Soul's own
-     * backend (sky.soulreturns.com, Mercure SSE) for teammates on Soul, and the devonian fallback
-     * (ws://wss.docilelm.top) automatically for teammates on devonian. One opt-in, no per-channel
-     * toggle — each teammate is reached over whichever transport their mod speaks.
-     */
-    val secretsSyncEnabled: Boolean = false,
     /**
      * Command keybinds and inventory buttons do not send commands that would leave the dungeon
      * run (`DungeonCommandGuard`). Typed chat is never blocked.

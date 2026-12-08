@@ -236,9 +236,9 @@ object ConfigRegistry {
             card("dmap") {
                 FeatureCard(
                     "dmap", "Dungeon map", "Catacombs map with party secret sync", "dungeons", "runs", "map",
-                    "Shows the map HUD while you are in the Catacombs. Position, size, colors, markers and party sync live in the map settings, with a live preview.",
+                    "Shows the map HUD while you are in the Catacombs. Markers, labels, sizes and colors live in the map settings, with a live preview. Rooms and secret counts are shared with teammates who use Soul, map on or off.",
                     master = toggle("Dungeon map", null, { cfg.dungeons.mapEnabled }, { v -> ConfigManager.update { copy(dungeons = dungeons.copy(mapEnabled = v)) } }, d.dungeons.mapEnabled),
-                    simple = listOf(action("Map settings", "Position, size, colors, markers and party sync, with a live preview", "Open", "openMapConfig")),
+                    simple = listOf(action("Map settings", "Markers, labels, sizes and colors, with a live preview", "Open", "openMapConfig")),
                     where = listOf("Dungeon"), contexts = listOf(Detector.DUNGEON), hud = true,
                     synonyms = listOf("map", "secrets", "catacombs", "rooms", "sync"),
                 )

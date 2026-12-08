@@ -14,8 +14,7 @@ import org.joml.Matrix3x2f
 
 /**
  * The Combat Wisdom sign (☯) drawn for the combo overlay: it isn't in the MSDF atlas charset (nor in
- * the text fonts), so it's a white texture (the project's own drawing) blitted and tinted. Mirrors the
- * dungeon map's `map_arrow` texture path.
+ * the text fonts), so it's a white texture (the project's own drawing) blitted and tinted.
  */
 object WisdomIcon {
     private val TEX = Identifier.fromNamespaceAndPath("soul", "textures/gui/combo_wisdom.png")

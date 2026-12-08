@@ -439,6 +439,20 @@ class ConfigCodecTest {
         assertEquals(true, ConfigCodec.decode(old).config.general.hideStuckDianaMobs)
     }
 
+    // v21 -> v22: the map redesign drops the label options and the sync switch; an inert text scale becomes 1.
+    @Test
+    fun dungeonMapRedesignKeepsTheMapAsSeen() {
+        fun v21(autoScale: String) =
+            """{"configVersion":21,"dungeons":{"mapRoundedCorners":false,"mapCenterPair":true,"mapPlayerHeadSelf":true,"secretsSyncEnabled":true,$autoScale"mapTextScale":1.4,"mapShowSecrets":false}}"""
+        val inert = ConfigMigrations.migrate(ConfigCodec.json.parseToJsonElement(v21("")).jsonObject, 21).getValue("dungeons").jsonObject
+        assertEquals(setOf("mapTextScale", "mapShowSecrets"), inert.keys)
+        assertEquals(1f, ConfigCodec.decode(v21("")).config.dungeons.mapTextScale)
+        assertEquals(1f, ConfigCodec.decode(v21(""""mapAutoScaleNames":true,""")).config.dungeons.mapTextScale)
+        val manual = ConfigCodec.decode(v21(""""mapAutoScaleNames":false,""")).config.dungeons
+        assertEquals(1.4f, manual.mapTextScale)
+        assertEquals(false, manual.mapShowSecrets)
+    }
+
     // v16 -> v17: the card-wide override became per device; a stored value is copied to all three.
     @Test
     fun deviceOverrideBecomesPerDevice() {
@@ -472,7 +486,7 @@ class ConfigCodecTest {
 
     @Test
     fun storedChestSharingOptOutSurvivesWithoutMigration() {
-        val old = """{"configVersion":21,"islandChests":{"enabled":true,"shareWithCoop":false,"searchKey":"key.keyboard.f8"}}"""
+        val old = """{"configVersion":${ConfigMigrations.CURRENT},"islandChests":{"enabled":true,"shareWithCoop":false,"searchKey":"key.keyboard.f8"}}"""
         val decoded = ConfigCodec.decode(old)
         assertEquals(false, decoded.migrated)
         assertEquals(IslandChestsConfig(enabled = true, shareWithCoop = false, searchKey = "key.keyboard.f8"), decoded.config.islandChests)

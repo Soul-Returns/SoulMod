@@ -72,9 +72,12 @@ import java.util.Locale
  *   ([comboMagicFindToWisdom]).
  * - 21: the terminal solver's "Show left / right labels" is off by default; a stored `dungeons.terminals.rubixLabels`
  *   becomes false for everyone (one-time owner-decided flip, 2026-11-24; [RubixLabelsOffMigration]).
+ * - 22: the dungeon map redesign drops the label placement/fitting options, the own-head switch and
+ *   `secretsSyncEnabled` (sync is always on); a `mapTextScale` stored under auto-scale becomes 1
+ *   ([DungeonMapRedesignMigration]).
  */
 object ConfigMigrations {
-    const val CURRENT = 21
+    const val CURRENT = 22
 
     /** `steps[n]` turns a version-n root into version n+1. */
     private val steps: List<(Map<String, JsonElement>) -> Map<String, JsonElement>> =
@@ -100,6 +103,7 @@ object ConfigMigrations {
             { root -> root.withObject("islandChests") { it - "clearKey" } }, // 18 → 19
             ::comboMagicFindToWisdom, // 19 → 20
             RubixLabelsOffMigration::migrate, // 20 → 21
+            DungeonMapRedesignMigration::migrate, // 21 → 22
         )
 
     init {

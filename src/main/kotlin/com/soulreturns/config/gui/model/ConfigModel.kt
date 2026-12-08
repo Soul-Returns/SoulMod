@@ -4,7 +4,7 @@ import com.soulreturns.config.ChromaColor
 import com.soulreturns.sound.SoundRef
 
 /**
- * Declarative model for the config screen: Category → Subcategory → Section → Option.
+ * Declarative model for the config screens: the option types every row is built from.
  *
  * Replaces the legacy owo-config reflection (`CategoriesCollector` / `ConfigSections`). Because the
  * new config is plain `@Serializable` data classes, the UI tree is hand-declared in
@@ -213,22 +213,3 @@ class CheckboxGroupOption(
 
     override fun reset() = items.forEach { it.reset() }
 }
-
-/** A titled group of options. [subtitle] is the optional grey line under the title. */
-class ConfigSection(
-    val title: String,
-    val subtitle: String? = null,
-    val options: List<ConfigOption>,
-)
-
-class ConfigSubcategory(
-    val id: String,
-    val title: String,
-    val sections: List<ConfigSection>,
-)
-
-class ConfigCategory(
-    val id: String,
-    val title: String,
-    val subcategories: List<ConfigSubcategory>,
-)

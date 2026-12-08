@@ -2,7 +2,6 @@ package com.soulreturns.features.dungeons.sync
 
 import com.soulreturns.api.HypixelModApi
 import com.soulreturns.api.HypixelNetwork
-import com.soulreturns.config.cfg
 import com.soulreturns.core.events.Events
 import com.soulreturns.features.dungeons.map.DungeonDataset
 import com.soulreturns.features.dungeons.map.DungeonGrid
@@ -80,10 +79,9 @@ object DevonianChannel : SecretSyncChannel {
         Events.subscribe<HypixelNetwork.AlphaDetected> { onDungeonEnd() }
     }
 
-    // Always-on fallback: whenever secret sync is enabled we also speak devonian, so teammates
-    // running devonian (not Soul) are reached automatically with no separate toggle. Never from the
-    // Hypixel Alpha network: nothing from there goes to a third-party server (rule://backend).
-    override fun isEnabled(): Boolean = cfg.dungeons.secretsSyncEnabled && !HypixelNetwork.isAlpha
+    // Always on beside Soul's backend, so teammates running devonian (not Soul) are reached with no toggle, map on
+    // or off. Never from the Hypixel Alpha network: nothing from there goes to a third-party server (rule://backend).
+    override fun isEnabled(): Boolean = !HypixelNetwork.isAlpha
 
     override fun onDungeonStart(serverId: String) {
         if (active) return // idempotent — the lifecycle reconcile may call every tick

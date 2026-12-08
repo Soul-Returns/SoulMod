@@ -174,7 +174,6 @@ object UsedSoftware {
         // Icons are drawn as SVG paths in mocks/config-menu/mock.js and rasterized by scripts/config_icons.mjs.
         "assets/soul/textures/gui/icons",
         "assets/soul/textures/gui/combo_wisdom.png",
-        "assets/soul/textures/gui/map_arrow.png",
         // Plain white 16x16 the Ghost Vision models tint per vertex (features/mining/GhostVision.kt).
         "assets/soul/textures/entity/ghost.png",
         "assets/soul/shaders/core/pet_glow.fsh",
