@@ -27,8 +27,11 @@ class TexturedQuadRenderState(
     private val v1: Float,
     private val color: Int,
     private val bnds: ScreenRectangle?,
+    /** The GL scissor (screen coordinates, as a screen's `beginClip` records it); null = none. */
+    private val scissor: ScreenRectangle? = null,
 ) : GuiElementRenderState {
     private val chromaPipeline: GuiRenderPipeline? = if (Chroma.isChroma(color)) SoulRenderPipelines.chroma(pipeline) else null
+    private val clipped: ScreenRectangle? = if (scissor == null || bnds == null) bnds else scissor.intersection(bnds)
 
     override fun buildVertices(vertexConsumer: VertexConsumer) {
         if (chromaPipeline != null) {
@@ -51,7 +54,7 @@ class TexturedQuadRenderState(
 
     override fun textureSetup(): TextureSetup = textureSetup
 
-    override fun scissorArea(): ScreenRectangle? = null
+    override fun scissorArea(): ScreenRectangle? = scissor
 
-    override fun bounds(): ScreenRectangle? = bnds
+    override fun bounds(): ScreenRectangle? = clipped
 }

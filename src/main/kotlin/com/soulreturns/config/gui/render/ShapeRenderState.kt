@@ -8,6 +8,8 @@ import net.minecraft.client.renderer.state.gui.GuiElementRenderState
 import org.joml.Matrix3x2f
 import org.joml.Matrix3x2fc
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
@@ -172,18 +174,21 @@ class Shapes(private val feather: Float) {
         disc(x1, y1, width / 2f, color)
     }
 
-    /** A filled convex polygon through [px]/[py] (either winding), AA on its rim. */
-    fun polygon(px: FloatArray, py: FloatArray, color: Int) {
+    /**
+     * A filled polygon through [px]/[py] (either winding), AA on its rim. Convex, or star-shaped as seen from the
+     * first point (an arrow with a notched back, listed from its tip). [grow] > 0 widens it by that distance with
+     * round corners, as a stroke of `2 × grow` painted under the fill (draw the outline first, then the fill).
+     */
+    fun polygon(px: FloatArray, py: FloatArray, color: Int, grow: Float = 0f) {
         val k = min(px.size, py.size)
         if (k < 3) return
-        val clear = color and 0x00FFFFFF
-        var gx = 0f
-        var gy = 0f
+        var area = 0f
         for (i in 0 until k) {
-            gx += px[i] / k
-            gy += py[i] / k
+            val j = (i + 1) % k
+            area += px[i] * py[j] - px[j] * py[i]
         }
-        // Unit outward normal of each edge i -> i+1.
+        val side = if (area >= 0f) 1f else -1f
+        // Unit outward normal of each edge i -> i+1 (from the winding, so a notch's edges point the right way).
         val nx = FloatArray(k)
         val ny = FloatArray(k)
         for (i in 0 until k) {
@@ -191,14 +196,12 @@ class Shapes(private val feather: Float) {
             val dx = px[j] - px[i]
             val dy = py[j] - py[i]
             val len = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-4f)
-            var ex = dy / len
-            var ey = -dx / len
-            if (ex * ((px[i] + px[j]) / 2f - gx) + ey * ((py[i] + py[j]) / 2f - gy) < 0f) {
-                ex = -ex
-                ey = -ey
-            }
-            nx[i] = ex
-            ny[i] = ey
+            nx[i] = side * dy / len
+            ny[i] = -side * dx / len
+        }
+        if (grow > 0f) {
+            grown(px, py, nx, ny, k, side, grow, color)
+            return
         }
         // Each corner moves along the bisector so both edges shift by half a feather (miter, capped).
         val ix = FloatArray(k)
@@ -219,10 +222,82 @@ class Shapes(private val feather: Float) {
             ox[i] = px[i] + bx * d
             oy[i] = py[i] + by * d
         }
+        val clear = color and 0x00FFFFFF
         for (i in 1 until k - 1) quad(ix[0], iy[0], color, ix[i], iy[i], color, ix[i + 1], iy[i + 1], color, ix[i + 1], iy[i + 1], color)
         for (i in 0 until k) {
             val j = (i + 1) % k
             quad(ix[i], iy[i], color, ox[i], oy[i], clear, ox[j], oy[j], clear, ix[j], iy[j], color)
+        }
+    }
+
+    /** [polygon] offset outward by [grow]: convex corners become arcs (round joins), reflex corners keep the miter. */
+    private fun grown(px: FloatArray, py: FloatArray, nx: FloatArray, ny: FloatArray, k: Int, side: Float, grow: Float, color: Int) {
+        val gx = ArrayList<Float>(k * 6)
+        val gy = ArrayList<Float>(k * 6)
+        for (i in 0 until k) {
+            val p = (i + k - 1) % k
+            val turn = (px[i] - px[p]) * (py[(i + 1) % k] - py[i]) - (py[i] - py[p]) * (px[(i + 1) % k] - px[i])
+            if (turn * side >= 0f) {
+                val a0 = atan2(ny[p], nx[p])
+                var sweep = atan2(ny[i], nx[i]) - a0
+                while (sweep > PI) sweep -= (2 * PI).toFloat()
+                while (sweep < -PI) sweep += (2 * PI).toFloat()
+                val steps = max(1, ceil(abs(sweep) / (PI / 8)).toInt())
+                for (s in 0..steps) {
+                    val a = a0 + sweep * s / steps
+                    gx.add(px[i] + grow * cos(a))
+                    gy.add(py[i] + grow * sin(a))
+                }
+            } else {
+                var bx = nx[p] + nx[i]
+                var by = ny[p] + ny[i]
+                val bl = sqrt(bx * bx + by * by).coerceAtLeast(1e-4f)
+                bx /= bl
+                by /= bl
+                val d = grow / max(0.34f, bx * nx[i] + by * ny[i])
+                gx.add(px[i] + bx * d)
+                gy.add(py[i] + by * d)
+            }
+        }
+        polygon(gx.toFloatArray(), gy.toFloatArray(), color)
+    }
+
+    /** A rounded rectangle of corner radius [r] (a polygon, so it layers in order with the other shapes). */
+    fun roundRect(x0: Float, y0: Float, x1: Float, y1: Float, r: Float, color: Int) {
+        val rr = r.coerceIn(0f, min(x1 - x0, y1 - y0) / 2f)
+        val steps = if (rr < 0.01f) 0 else 4
+        val xs = ArrayList<Float>(20)
+        val ys = ArrayList<Float>(20)
+        // Corner centers clockwise from top-left, each arc a quarter turn (screen y down).
+        val cx = floatArrayOf(x0 + rr, x1 - rr, x1 - rr, x0 + rr)
+        val cy = floatArrayOf(y0 + rr, y0 + rr, y1 - rr, y1 - rr)
+        for (c in 0 until 4) {
+            val start = PI + c * PI / 2
+            for (s in 0..steps) {
+                val a = start + (PI / 2) * s / max(1, steps)
+                val x = cx[c] + rr * cos(a).toFloat()
+                val y = cy[c] + rr * sin(a).toFloat()
+                // A side as long as the two radii (a pill) would repeat a point: zero-length edges have no normal.
+                if (xs.isNotEmpty() && abs(x - xs.last()) < 1e-3f && abs(y - ys.last()) < 1e-3f) continue
+                xs.add(x)
+                ys.add(y)
+            }
+        }
+        if (xs.size > 3 && abs(xs.first() - xs.last()) < 1e-3f && abs(ys.first() - ys.last()) < 1e-3f) {
+            xs.removeAt(xs.size - 1)
+            ys.removeAt(ys.size - 1)
+        }
+        polygon(xs.toFloatArray(), ys.toFloatArray(), color)
+    }
+
+    /** A soft round glow: [color] at the center fading linearly to transparent at radius [r]. */
+    fun glow(cx: Float, cy: Float, r: Float, color: Int) {
+        val clear = color and 0x00FFFFFF
+        val segs = 32
+        for (i in 0 until segs) {
+            val a0 = 2 * PI * i / segs
+            val a1 = 2 * PI * (i + 1) / segs
+            quad(cx, cy, color, cx + r * cos(a0).toFloat(), cy + r * sin(a0).toFloat(), clear, cx + r * cos(a1).toFloat(), cy + r * sin(a1).toFloat(), clear, cx, cy, color)
         }
     }
 
