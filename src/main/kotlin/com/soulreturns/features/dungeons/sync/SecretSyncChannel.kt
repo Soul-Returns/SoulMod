@@ -7,10 +7,8 @@ import kotlinx.serialization.json.JsonObject
  * themselves (`room_match`, `room_secret_count`, `mimic_killed`, `prince_killed`) are built and
  * applied once by [SecretSyncHandler]; each channel only moves the JSON over its own wire.
  *
- * Channels in play:
- *  - [SoulBackendChannel] — our own backend (Mercure SSE + REST). Primary.
- *  - [DevonianChannel] — devonian's ws server, for teammates on that mod. Fallback, partial.
- *  - [SkyblockerChannel] — Skyblocker's ws (opt-in; blocked by their UA whitelist for now).
+ * Channel in play: [SoulBackendChannel], our own backend (realtime stream + REST). Third-party
+ * relays (devonian's, Skyblocker's) are deliberately not used: they serve their own mods only.
  */
 interface SecretSyncChannel {
     val id: String

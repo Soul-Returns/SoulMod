@@ -68,8 +68,8 @@ object DungeonDebugHud : HudElement("dungeon_debug") {
         val auth = if (BackendAuth.token() != null) "backend auth ok" to VALUE else "backend auth none" to WARN
         out.add(auth.first to auth.second)
 
-        // Both channels are always on (backend for Soul users, devonian fallback; devonian off on Alpha).
-        out.add("sync on (backend+devonian)" to VALUE)
+        // Sync over Soul's backend is always on.
+        out.add("sync on (backend)" to VALUE)
 
         val roster = DungeonRunState.players.filterNotNull()
         out.add("players ${roster.size}  mimic ${if (DungeonRunState.mimicKilled) "y" else "n"}" to VALUE)

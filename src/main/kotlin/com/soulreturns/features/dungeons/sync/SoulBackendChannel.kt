@@ -80,7 +80,7 @@ object SoulBackendChannel : SecretSyncChannel {
             eventsReceived.incrementAndGet()
             lastInboundAt = Instant.now()
             SyncLog.ws("backend", "← ${event.data}")
-            SecretSyncHandler.handleInbound(event.data, validateSender = true)
+            SecretSyncHandler.handleInbound(event.data)
         }
     }
 

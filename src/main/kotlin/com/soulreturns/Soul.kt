@@ -27,7 +27,6 @@ import com.soulreturns.features.dungeons.map.DungeonDebugHud
 import com.soulreturns.features.dungeons.map.DungeonMapHud
 import com.soulreturns.features.dungeons.map.DungeonMapItemScanner
 import com.soulreturns.features.dungeons.map.CeilingHashMatcher
-import com.soulreturns.features.dungeons.sync.DevonianChannel
 import com.soulreturns.features.dungeons.sync.SecretSyncHandler
 import com.soulreturns.features.dungeons.sync.SoulBackendChannel
 import com.soulreturns.features.dungeons.terminals.TerminalSolver
@@ -325,12 +324,11 @@ object Soul : ClientModInitializer {
         ArcherRoles.register()
         ArcherRoleDisplay.register()
 
-        // Secret sync: our own backend (primary) + devonian (fallback for teammates on that mod).
+        // Secret sync over our own backend.
         // The backend channel's inbound half is a handler on the shared realtime stream, so it must
         // register before anything can deliver to it.
         SoulBackendChannel.register()
         SecretSyncHandler.addChannel(SoulBackendChannel)
-        SecretSyncHandler.addChannel(DevonianChannel)
         SecretSyncHandler.register()
 
         // After the features, so the alert tick reads their state from this same tick.

@@ -14,7 +14,7 @@ carries its own MIT license file.
 ### devonian — GPL-3.0
 https://github.com/Synnerz/devonian, by Synnerz and contributors. `assets/soul/dungeons/devonian_rooms.json`
 (identical to upstream's `rooms.json`) and the block-id table in `DungeonLegacyBlocks.kt`
-(upstream's `LegacyRegistry`); the secret-sync relay protocol is devonian's. Upstream is GPL-3.0
+(upstream's `LegacyRegistry`). Upstream is GPL-3.0
 (its `LICENSE` and `fabric.mod.json`), which is why Soul as a whole is GPL. Details:
 `assets/soul/dungeons/ATTRIBUTION.md`.
 

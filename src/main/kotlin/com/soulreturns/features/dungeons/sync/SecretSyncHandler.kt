@@ -155,41 +155,35 @@ object SecretSyncHandler {
 
     /**
      * Apply an inbound message from a channel. Hops to the main thread itself, so channels can call
-     * from their IO threads.
-     *
-     * @param validateSender when true, the message's `uuid` must be a player in the current run
-     *   (defends the backend channel, where the server stamps an authentic uuid). Channels whose
-     *   transport already scopes to the party (devonian's `Party[hash]`) pass false — their
-     *   messages carry no uuid.
+     * from their IO threads. The message's `uuid` (stamped by the backend) must be a player in the
+     * current run.
      */
-    fun handleInbound(message: JsonObject, validateSender: Boolean = true) {
+    fun handleInbound(message: JsonObject) {
         Minecraft.getInstance().execute {
             try {
-                applyMessage(message, validateSender)
+                applyMessage(message)
             } catch (t: Throwable) {
                 logger.warn("Failed to apply sync message: $message", t)
             }
         }
     }
 
-    private fun applyMessage(message: JsonObject, validateSender: Boolean) {
+    private fun applyMessage(message: JsonObject) {
         val type = message["type"]?.jsonPrimitive?.content
         if (type == null) {
             logger.debug("Sync message ignored (no type): $message")
             return
         }
 
-        if (validateSender) {
-            val sender = message["uuid"]?.jsonPrimitive?.content?.let(MojangUuid::parse)
-            if (sender == null) {
-                SyncLog.ws("handler", "drop — no/invalid uuid: $message")
-                return
-            }
-            if (!checkSender(sender)) return
-            if (sender == selfUuid()) {
-                SyncLog.ws("handler", "drop — own echo ($type)")
-                return
-            }
+        val sender = message["uuid"]?.jsonPrimitive?.content?.let(MojangUuid::parse)
+        if (sender == null) {
+            SyncLog.ws("handler", "drop — no/invalid uuid: $message")
+            return
+        }
+        if (!checkSender(sender)) return
+        if (sender == selfUuid()) {
+            SyncLog.ws("handler", "drop — own echo ($type)")
+            return
         }
 
         SyncLog.ws("handler", "apply inbound $type")
@@ -255,13 +249,11 @@ object SecretSyncHandler {
         if (room.secretsTotal == 0) room.secretsTotal = info.secrets
         DungeonGrid.markDirty()
         SyncLog.ws("handler", "synced room match: ${info.name} (id $roomId)")
-        // Fire so buffered devonian secret counts for this room can now attach. The publish handler
-        // skips it (room.fromSync == true) so this doesn't re-broadcast.
+        // The publish handler skips it (room.fromSync == true) so this doesn't re-broadcast.
         Events.publish(DungeonGrid.RoomMatchedEvent(room))
     }
 
-    /** Public so [DevonianChannel] can apply a RoomSecrets message directly (devonian roomId). */
-    fun applySecretCount(roomId: Int, count: Int) {
+    private fun applySecretCount(roomId: Int, count: Int) {
         val room = DungeonGrid.roomById(roomId)
         if (room == null) {
             SyncLog.ws(

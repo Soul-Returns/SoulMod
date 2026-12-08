@@ -61,7 +61,7 @@ object UsedSoftware {
     /** Roughly by relevance to a SkyBlock player; platform and tooling last. */
     val entries: List<Entry> = listOf(
         Entry(
-            "devonian", "Dungeon room dataset, block-id table, secret-sync relay protocol", "https://github.com/Synnerz/devonian", "GPL-3.0",
+            "devonian", "Dungeon room dataset, block-id table", "https://github.com/Synnerz/devonian", "GPL-3.0",
             Kind.BUNDLED_DATA, covers = listOf("res:assets/soul/dungeons"),
         ),
         Entry(
