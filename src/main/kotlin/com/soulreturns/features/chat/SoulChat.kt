@@ -101,14 +101,39 @@ object SoulChat {
 
     private fun hypixelCentered(message: GuiMessage): Boolean {
         val font = Minecraft.getInstance().font
-        for (part in font.splitter.splitLines(message.content(), Int.MAX_VALUE, Style.EMPTY)) {
-            val text = MessageDetector.stripColorCodes(part.string)
-            var lead = 0
-            while (lead < text.length && text[lead] == ' ') lead++
-            if (lead == text.length || ChatLayout.isDivider(text)) continue
-            if (ChatLayout.isCentered(lead, font.width(part) - lead * 4)) return true
+        // Each `\n` line of the message: its leading spaces and the width of the rest in Minecraft's font and styles.
+        var lead = 0
+        var leading = true
+        var width = 0
+        val text = StringBuilder()
+        fun lineDone(): Boolean {
+            val plain = text.toString()
+            val done = !leading && !ChatLayout.isDivider(plain) && ChatLayout.isCentered(lead, width)
+            lead = 0
+            leading = true
+            width = 0
+            text.setLength(0)
+            return done
         }
-        return false
+        for (span in com.soulreturns.config.gui.render.SoulRichText.spans(message.content())) {
+            val style = span.style.withBold(span.bold)
+            val parts = span.text.split('\n')
+            for ((i, raw) in parts.withIndex()) {
+                if (i > 0 && lineDone()) return true
+                var s = raw
+                if (leading) {
+                    val n = s.length - s.trimStart(' ').length
+                    lead += n
+                    s = s.substring(n)
+                    if (s.isNotEmpty()) leading = false
+                }
+                if (s.isNotEmpty()) {
+                    text.append(s)
+                    width += font.width(net.minecraft.network.chat.Component.literal(s).withStyle(style))
+                }
+            }
+        }
+        return lineDone()
     }
 
     // ---------------------------------------------------------------- tabs, unread, scroll
