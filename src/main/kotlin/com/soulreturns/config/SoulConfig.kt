@@ -715,6 +715,8 @@ data class GeneralConfig(
     val chatTimestamps: String = "off",
     /** All, Guild, Party and Messages tabs above the open chat (Soul chat and Minecraft's chat). */
     val chatTabs: Boolean = true,
+    /** Soul chat: Hypixel's space-centered messages centered in the card and its dividers drawn as lines. */
+    val chatCenter: Boolean = true,
     /** Right click a chat line to copy its message; Ctrl copies the one line, Shift keeps the `§` color codes. */
     val chatCopy: Boolean = true,
     /** Message hiders the player added in Chat settings, in their order ([ChatHider.kind] picks the preset). */

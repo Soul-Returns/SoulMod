@@ -1174,6 +1174,7 @@ object ConfigRegistry {
                         cycle("Timestamps", "The chat grows by their column instead of wrapping", { TIMESTAMPS.indexOf(cfg.general.chatTimestamps).let { if (it < 0) TIMESTAMPS.lastIndex else it } },
                             { i -> general { copy(chatTimestamps = TIMESTAMPS[i]) } }, TIMESTAMP_LABELS, TIMESTAMPS.indexOf(d.general.chatTimestamps)),
                         toggle("Channel tabs", "All, Guild, Party and Messages above the chat", { cfg.general.chatTabs }, { v -> general { copy(chatTabs = v) } }, d.general.chatTabs),
+                        toggle("Center messages", "Hypixel's centered messages centered in the Soul chat, dividers as lines", { cfg.general.chatCenter }, { v -> general { copy(chatCenter = v) } }, d.general.chatCenter),
                         toggle("Copy on right click", "Right click: the message · Ctrl: one line · Shift: with color codes", { cfg.general.chatCopy }, { v -> general { copy(chatCopy = v) } }, d.general.chatCopy),
                         slider("Messages kept", "Minecraft keeps 100", { cfg.general.chatHistory.toDouble() }, { v -> general { copy(chatHistory = v.toInt()) } },
                             d.general.chatHistory.toDouble(), 100.0, 100_000.0, 100.0),

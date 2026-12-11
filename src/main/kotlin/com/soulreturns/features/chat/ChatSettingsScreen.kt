@@ -338,6 +338,7 @@ class ChatSettingsScreen private constructor(
                 ),
             ),
             Row(ToggleOption("Channel tabs", "All, Guild, Party and Messages above the chat", { cfg.general.chatTabs }, { v -> general { copy(chatTabs = v) } }, d.general.chatTabs)),
+            Row(ToggleOption("Center messages", "Hypixel's centered messages centered in the Soul chat, dividers as lines", { cfg.general.chatCenter }, { v -> general { copy(chatCenter = v) } }, d.general.chatCenter, disabled = { !soulChat() })),
             Row(ActionOption("Position", null, "Move GUI", ConfigRegistry.MOVE_GUI, disabled = { !soulChat() })),
         )
     }

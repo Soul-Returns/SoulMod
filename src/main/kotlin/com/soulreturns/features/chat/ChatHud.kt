@@ -294,13 +294,14 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
         alpha: Int, fc: Int, shadow: Boolean, bold: Boolean, scissor: ScreenRectangle,
     ): Pair<Int, List<SoulRichText.Span>> {
         val plain = if (spans.size == 1) spans[0].text else spans.joinToString("") { it.text }
-        if (ChatLayout.isDivider(plain)) {
+        val shape = cfg.general.chatCenter
+        if (shape && ChatLayout.isDivider(plain)) {
             val rgb = spans.firstOrNull { it.text.isNotBlank() }?.color ?: 0xFFFFFF
             val ry = floor(midY).toInt()
             g.fill(textX, ry, textRight, ry + 1, (alpha.coerceIn(0, 255) shl 24) or (rgb and 0xFFFFFF))
             return textX to emptyList()
         }
-        if (!SoulChat.centered(line.parent())) {
+        if (!shape || !SoulChat.centered(line.parent())) {
             SoulRichText.draw(g, spans, textX, y, SIZE, -1, alpha, fc, shadow, bold, scissor)
             return textX to spans
         }
