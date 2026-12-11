@@ -38,7 +38,8 @@ object VanillaChatExtras {
     private const val TAB_PAD = 4
     private const val TAB_GAP = 1
     private const val STAMP_GAP = 7
-    private const val COG = "⚙"
+    /** Minecraft's font has no proper cog glyph (`⚙` reads as a sun), so the button says what it opens. */
+    private const val COG = "Settings"
     private const val FLASH_RGB = 0x3B82F6
     private val STAMP_STYLE: Style = Style.EMPTY.withColor(0xAAAAAA)
     private val LABEL_STYLE: Style = Style.EMPTY.withColor(0x55FFFF)
