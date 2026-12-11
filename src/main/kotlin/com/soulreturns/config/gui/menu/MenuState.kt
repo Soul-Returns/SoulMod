@@ -16,6 +16,12 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.6-beta.2" to
+                listOf(
+                    ReleaseNote("Fire Freeze timer: when to freeze the Professor in F3/M3", listOf("f:firefreeze")),
+                    ReleaseNote("Dungeon map: new look and its own settings window with a live preview", listOf("f:dmap")),
+                    ReleaseNote("Forge planner: Still to gather counts lower forms toward the top form", listOf("f:searcheverywhere")),
+                ),
             "0.3.6-beta.1" to
                 listOf(
                     ReleaseNote("Ghost Vision: see the invisible ghosts in The Mist as a glowing model", listOf("f:ghostvision")),
