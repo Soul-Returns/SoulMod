@@ -25,6 +25,13 @@ class PartyCoordsTest {
     }
 
     @Test
+    fun sendCoordsLinesReadBackAsWaypoints() {
+        assertEquals(coord("Al", -138.0, 4.0, -170.0, "Royal Mines"), PartyCoords.parse("Party > Al: " + SendCoords.line(-138, 4, -170, "Royal Mines")))
+        assertEquals("x: 1, y: 70, z: 2", SendCoords.line(1, 70, 2, "  "))
+        assertEquals(256, SendCoords.line(1, 70, 2, "a".repeat(400)).length)
+    }
+
+    @Test
     fun ironmanEmblemBeforeTheRank() {
         assertEquals("Crime", PartyCoords.parse("Party > ♲ [MVP+] Crime: x: 5, y: 70, z: 6 | Manticore")?.sender)
         assertEquals("Crime", WaypointShareLine.parse("Party > ♲ [MVP+] Crime: x: 5, y: 70, z: 6 | Pangolin")?.sender)

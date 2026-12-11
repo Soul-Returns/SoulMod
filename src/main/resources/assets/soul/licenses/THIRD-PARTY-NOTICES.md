@@ -76,6 +76,31 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 https://github.com/WhatYouThing/NoFrills. Behavior reference for the device solvers and the inventory
 buttons idea. No code or data is taken.
 
+### Compacting — Zlib
+https://codeberg.org/celestialfault/compacting, by celeste. Compact chat's divider pairing
+(`ChatStacker` in `features/chat/CompactChat.kt`: divider lines are never stacked; a block's first and
+last lines take its opening and closing dividers, so a repeated block removes its earlier frame) is
+ported from Compacting's `Compacting.processDivider`, `associateDividers` and `Message.isDivider`. The
+Soul code is an altered version, written anew in this codebase.
+
+```
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
+
 ### SBCombo — no license published
 https://github.com/Eval427/SBCombo, a ChatTriggers module by Eval, Debug, MPG1 and Altpapier. The Kill
 Combo duration table (`ComboData`, the fallback until the pet's own lore has been read) and the chat

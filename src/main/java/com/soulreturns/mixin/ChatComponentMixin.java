@@ -1,20 +1,30 @@
 package com.soulreturns.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.soulreturns.config.ConfigManagerKt;
 import com.soulreturns.features.chat.ChatHud;
+import com.soulreturns.features.chat.CompactChat;
 import com.soulreturns.features.chat.SoulChat;
 import com.soulreturns.util.ChatDisplayFilter;
+import com.soulreturns.util.RingList;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.multiplayer.chat.GuiMessageSource;
 import net.minecraft.client.multiplayer.chat.GuiMessageTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MessageSignature;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.List;
 
 /**
  * Hides a chat line's <em>display</em> when a {@link ChatDisplayFilter} predicate matches (e.g. the
@@ -25,30 +35,53 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *
  * <p>The Soul chat ({@link ChatHud}, {@link SoulChat}) keeps its per-message receive time and channel next to
  * vanilla's history, wraps vanilla's lines at its card's width and scrolls its channel tabs here.
+ *
+ * <p>Compact chat ({@link CompactChat}) swaps a repeated message's content for the one with its counter, and the
+ * history keeps {@code general.chatHistory} messages instead of 100. The displayed lines live in a {@link RingList}
+ * so a rebuild of a long history stays linear (vanilla adds every line at index 0 of an ArrayList).
  */
 @Mixin(ChatComponent.class)
 public abstract class ChatComponentMixin {
+    @Shadow
+    @Final
+    @Mutable
+    private List<GuiMessage.Line> trimmedMessages;
+
     @Shadow
     private double getScale() {
         throw new AssertionError();
     }
 
+    @Inject(method = "<init>", at = @At("TAIL"))
+    private void soul$ringLines(CallbackInfo ci) {
+        trimmedMessages = new RingList<>();
+    }
+
     @Inject(method = "addMessage", at = @At("HEAD"), cancellable = true)
-    private void soul$hideFilteredMessages(
+    private void soul$beforeMessage(
         Component contents,
         MessageSignature signature,
         GuiMessageSource source,
         GuiMessageTag tag,
-        CallbackInfo ci
+        CallbackInfo ci,
+        @Local(argsOnly = true) LocalRef<Component> shown
     ) {
         if (ChatDisplayFilter.shouldHide(contents)) {
             ci.cancel();
+            return;
         }
+        shown.set(CompactChat.onAdd((ChatComponent) (Object) this, contents));
+    }
+
+    @ModifyExpressionValue(method = {"addMessageToDisplayQueue", "addMessageToQueue"}, at = @At(value = "CONSTANT", args = "intValue=100"))
+    private int soul$historyLength(int vanilla) {
+        return Math.max(vanilla, ConfigManagerKt.getCfg().getGeneral().getChatHistory());
     }
 
     /** Only new messages reach the history queue (a re-wrap or restore does not), after their lines were added. */
     @Inject(method = "addMessageToQueue", at = @At("HEAD"))
     private void soul$messageArrived(GuiMessage message, CallbackInfo ci) {
+        CompactChat.onQueued(message);
         SoulChat.INSTANCE.onMessage((ChatComponent) (Object) this, message);
     }
 
@@ -79,5 +112,6 @@ public abstract class ChatComponentMixin {
     @Inject(method = "clearMessages", at = @At("TAIL"))
     private void soul$cleared(boolean history, CallbackInfo ci) {
         SoulChat.INSTANCE.onCleared();
+        CompactChat.onCleared();
     }
 }

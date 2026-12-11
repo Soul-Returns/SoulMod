@@ -162,6 +162,8 @@ object SoulCommand {
                     .then(com.soulreturns.features.contests.ContestsCommand.contestsNode())
                     // `/soul messages [name|unlock|image <id>]` — the Messages window, the PIN screen, an image.
                     .then(com.soulreturns.features.messages.MessagesCommand.node())
+                    // `/soul sendcoords [text]` — the player's coordinates in the current chat channel.
+                    .then(com.soulreturns.features.waypoints.SendCoords.node())
                     .then(
                         ClientCommands.literal("dungeon").requires { DevAccess.unlocked }.executes {
                             dungeonDebug()

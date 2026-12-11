@@ -81,6 +81,10 @@ object UsedSoftware {
             Kind.REFERENCE,
         ),
         Entry(
+            "Compacting", "Compact chat's divider pairing: divider lines never stack and leave with the lines they frame", "https://codeberg.org/celestialfault/compacting", "Zlib",
+            Kind.BUNDLED_CODE,
+        ),
+        Entry(
             "Ascent M7 Guides", "Archer strategy reference by kix0n, checked against recorded runs; no guide text or images copied", "https://discord.com", null,
             Kind.REFERENCE,
         ),

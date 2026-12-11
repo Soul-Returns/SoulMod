@@ -1,5 +1,6 @@
 package com.soulreturns.mixin;
 
+import com.soulreturns.features.qol.BlockOutline;
 import com.soulreturns.features.qol.HideFoliage;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -18,11 +19,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code BlockStateBaseMixin}); only the visual box is dropped so invisible plants don't reveal
  * themselves as floating outlines. The state must be nulled before cancelling: vanilla clears it
  * at the top of the method, so a bare cancel would leak last frame's outline.
+ *
+ * <p>Also hands this frame's outline to {@link BlockOutline}: extraction runs before the frame's gizmos are
+ * collected, so the custom outline draws in the same frame as the block it outlines.
  */
 @Mixin(LevelExtractor.class)
 public class LevelExtractorMixin {
     @Inject(method = "extractBlockOutline", at = @At("HEAD"), cancellable = true)
     private void soul$hideFoliageOutline(Camera camera, LevelRenderState levelRenderState, CallbackInfo ci) {
+        BlockOutline.submitted(null);
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !(mc.hitResult instanceof BlockHitResult blockHit)) return;
         if (blockHit.getType() != HitResult.Type.BLOCK) return;
@@ -30,5 +35,10 @@ public class LevelExtractorMixin {
             levelRenderState.blockOutlineRenderState = null;
             ci.cancel();
         }
+    }
+
+    @Inject(method = "extractBlockOutline", at = @At("RETURN"))
+    private void soul$outlineExtracted(Camera camera, LevelRenderState levelRenderState, CallbackInfo ci) {
+        BlockOutline.submitted(levelRenderState.blockOutlineRenderState);
     }
 }

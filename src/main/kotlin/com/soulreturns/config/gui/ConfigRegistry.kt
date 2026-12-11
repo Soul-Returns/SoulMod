@@ -1144,6 +1144,30 @@ object ConfigRegistry {
                     hud = true, synonyms = listOf("chat", "chat tabs", "guild chat", "party chat", "timestamps", "messages"),
                 )
             },
+            card("compactchat") {
+                FeatureCard(
+                    "compactchat", "Compact chat", "A repeated message shows once, with a counter", "everyday", "hud", "chat",
+                    "When the same message arrives again, its earlier copy leaves the chat and the new one reads \"MESSAGE (3)\". Divider lines like ----- that frame SkyBlock messages never stack; they leave together with the message they frame.",
+                    master = toggle("Compact chat", null, { cfg.general.compactChat }, { v -> general { copy(compactChat = v) } }, d.general.compactChat),
+                    simple = listOf(
+                        slider("Stack within (seconds)", "How long after its last copy a repeat still stacks", { cfg.general.compactChatSeconds.toDouble() }, { v -> general { copy(compactChatSeconds = v.toInt()) } },
+                            d.general.compactChatSeconds.toDouble(), 5.0, 600.0, 5.0),
+                    ),
+                    synonyms = listOf("compact chat", "compacting", "duplicate messages", "spam", "stack", "repeat", "counter"),
+                )
+            },
+            card("chathistory") {
+                FeatureCard(
+                    "chathistory", "Chat history", "How many messages you can scroll back through", "everyday", "hud", "chat",
+                    "Minecraft keeps the last 100 messages; Soul keeps up to 100,000.",
+                    master = null,
+                    simple = listOf(
+                        slider("Messages kept", "Minecraft keeps 100", { cfg.general.chatHistory.toDouble() }, { v -> general { copy(chatHistory = v.toInt()) } },
+                            d.general.chatHistory.toDouble(), 100.0, 100_000.0, 100.0),
+                    ),
+                    synonyms = listOf("chat history", "more chat history", "scrollback", "chat length", "chat limit"),
+                )
+            },
             card("scoreboard") {
                 fun sb(block: com.soulreturns.config.ScoreboardConfig.() -> com.soulreturns.config.ScoreboardConfig) = ConfigManager.update { copy(scoreboard = scoreboard.block()) }
                 FeatureCard(
@@ -1311,6 +1335,28 @@ object ConfigRegistry {
                         toggle("Hide fire on entities", "Burning players and mobs, and you in third person", { cfg.general.hideEntityFire }, { v -> general { copy(hideEntityFire = v) } }, d.general.hideEntityFire),
                     ),
                     synonyms = listOf("fire", "flames", "burning", "overlay", "clutter"),
+                )
+            },
+            card("breakparticles") {
+                FeatureCard(
+                    "breakparticles", "Hide block break particles", "No crumbs while mining or when a block breaks", "everyday", "view", "eyeoff",
+                    "Hides the particles a block gives off while you mine it and the burst when any block breaks. Purely visual: sounds stay and mining is unchanged.",
+                    master = toggle("Hide block break particles", null, { cfg.general.hideBlockBreakParticles }, { v -> general { copy(hideBlockBreakParticles = v) } }, d.general.hideBlockBreakParticles),
+                    synonyms = listOf("particles", "block particles", "break particles", "mining particles", "fps", "clutter"),
+                )
+            },
+            card("blockoutline") {
+                val outline = { cfg.general }
+                FeatureCard(
+                    "blockoutline", "Block outline", "The outline of the block you look at, in your color", "everyday", "view", "eye",
+                    "Replaces Minecraft's thin black outline around the block under your crosshair. Any color, chroma included, any line width, and optionally visible through blocks in front of it.",
+                    master = toggle("Block outline", null, { outline().blockOutline }, { v -> general { copy(blockOutline = v) } }, d.general.blockOutline),
+                    simple = listOf(
+                        color("Color", null, { outline().blockOutlineColor }, { v -> general { copy(blockOutlineColor = v) } }, d.general.blockOutlineColor),
+                        slider("Line width", null, { outline().blockOutlineWidth.toDouble() }, { v -> general { copy(blockOutlineWidth = v.toFloat()) } }, d.general.blockOutlineWidth.toDouble(), 1.0, 10.0, 0.5),
+                        toggle("Depth check", "Off: the outline shows through blocks in front of it", { outline().blockOutlineDepth }, { v -> general { copy(blockOutlineDepth = v) } }, d.general.blockOutlineDepth),
+                    ),
+                    synonyms = listOf("block outline", "block overlay", "selection box", "hover outline", "highlight", "chroma", "through walls"),
                 )
             },
             // Everyday › Party

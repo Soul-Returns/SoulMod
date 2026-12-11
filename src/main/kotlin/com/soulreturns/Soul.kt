@@ -236,6 +236,7 @@ object Soul : ClientModInitializer {
         Scoreboard.register()
         HideHeldItemTooltip.register()
         HideFoliage.register()
+        com.soulreturns.features.qol.BlockOutline.register()
         DarkMist.register()
         DevKeybindHandler.register()
         CommandKeybinds.register()

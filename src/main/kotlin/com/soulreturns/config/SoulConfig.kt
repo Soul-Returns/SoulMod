@@ -693,6 +693,18 @@ data class GeneralConfig(
     /** Width of the Soul chat's card and input in Soul px. */
     val chatWidth: Int = 440,
     /**
+     * Stack a chat message repeated within [compactChatSeconds] onto its earlier copy, with a counter
+     * ([com.soulreturns.features.chat.CompactChat]).
+     */
+    val compactChat: Boolean = false,
+    /** Seconds after a message's last showing in which a repeat still stacks onto it. */
+    val compactChatSeconds: Int = 60,
+    /**
+     * Chat messages (and their displayed lines) kept to scroll back through; vanilla keeps 100. Always applied,
+     * default 100000 by the owner's choice (2026-12-11).
+     */
+    val chatHistory: Int = 100_000,
+    /**
      * Move-GUI transform of the shared alert ([com.soulreturns.ui.hud.alert.AlertHud]) every feature's
      * on-screen warning uses. Default: centered, a bit above the crosshair, at 1.5x.
      */
@@ -746,6 +758,16 @@ data class GeneralConfig(
     val hideFireOverlay: Boolean = false,
     /** Draw burning entities without flames (`EntityRenderDispatcherMixin`); burning itself is untouched. */
     val hideEntityFire: Boolean = false,
+    /** No particles while mining a block or when a block breaks (`BlockBreakParticlesMixin`); sounds stay. */
+    val hideBlockBreakParticles: Boolean = false,
+    /** Draw the hover outline of the targeted block in [blockOutlineColor] ([com.soulreturns.features.qol.BlockOutline]). */
+    val blockOutline: Boolean = false,
+    /** Block outline color (alpha = opacity; chroma supported). */
+    val blockOutlineColor: ChromaColor = ChromaColor(0xFFFFFFFF.toInt()),
+    /** Block outline line width in screen pixels. */
+    val blockOutlineWidth: Float = 3f,
+    /** Blocks in front hide the outline (vanilla); off = it shows through them. */
+    val blockOutlineDepth: Boolean = true,
     /**
      * Hide stuck skinned Diana mobs (Hub only): re-modelling griffin pet skins (Four Seasons)
      * replace Mythological Ritual mobs with fake player entities, which linger as frozen statues
