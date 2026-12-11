@@ -59,7 +59,8 @@ object ConfigManager {
 
     private fun load(): SoulConfig {
         if (!file.exists()) {
-            val defaults = SoulConfig()
+            // A fresh install follows the channel of the jar the player downloaded: a beta jar starts on Beta.
+            val defaults = SoulConfig().let { it.copy(updates = it.updates.copy(channel = channelFor(ownVersion()))) }
             save(defaults)
             return defaults
         }
@@ -88,6 +89,12 @@ object ConfigManager {
         if (decoded.migrated || decoded.notes.isNotEmpty()) save(decoded.config)
         return decoded.config
     }
+
+    private fun ownVersion(): String =
+        FabricLoader.getInstance().getModContainer("soul").map { it.metadata.version.friendlyString }.orElse("")
+
+    /** The update channel a fresh install of [version] starts on: `beta` for a prerelease jar, else `stable`. */
+    internal fun channelFor(version: String): String = if (version.substringBefore('+').contains('-')) "beta" else "stable"
 
     fun save(toSave: SoulConfig = config) {
         if (!::file.isInitialized) return

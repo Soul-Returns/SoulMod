@@ -16,6 +16,13 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.6-beta.3" to
+                listOf(
+                    ReleaseNote("Chat settings: tabs, timestamps, copy and message hiders, also for Minecraft's chat", listOf("f:chat", "f:chathistory")),
+                    ReleaseNote("Compact chat: a repeated message shows once with a counter", listOf("f:compactchat")),
+                    ReleaseNote("Block outline: your own color, chroma, width and see-through", listOf("f:blockoutline")),
+                    ReleaseNote("Hide block break particles: no crumbs while mining", listOf("f:breakparticles")),
+                ),
             "0.3.6-beta.2" to
                 listOf(
                     ReleaseNote("Fire Freeze timer: when to freeze the Professor in F3/M3", listOf("f:firefreeze")),
