@@ -593,6 +593,10 @@ data class ComboConfig(
     val hud: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetY = -81f),
 )
 
+/** One message hider from Chat settings: [kind] names the preset (e.g. `teleport_blocked`), [enabled] its switch. */
+@Serializable
+data class ChatHider(val kind: String, val enabled: Boolean = true)
+
 @Serializable
 data class GeneralConfig(
     /** Prefix conversational `/pc` sends with `[Soul] ` so others can identify the mod. */
@@ -704,6 +708,17 @@ data class GeneralConfig(
      * default 100000 by the owner's choice (2026-12-11).
      */
     val chatHistory: Int = 100_000,
+    /**
+     * When the chat shows each message's `HH:mm` (Soul chat and Minecraft's chat): `open` (while typing), `always`
+     * or `off`. Unknown reads as `off`. The chat grows by the stamp column away from its anchor instead of wrapping.
+     */
+    val chatTimestamps: String = "off",
+    /** All, Guild, Party and Messages tabs above the open chat (Soul chat and Minecraft's chat). */
+    val chatTabs: Boolean = false,
+    /** Right click a chat line to copy its message; Ctrl copies the one line, Shift keeps the `§` color codes. */
+    val chatCopy: Boolean = false,
+    /** Message hiders the player added in Chat settings, in their order ([ChatHider.kind] picks the preset). */
+    val chatHiders: List<ChatHider> = emptyList(),
     /**
      * Move-GUI transform of the shared alert ([com.soulreturns.ui.hud.alert.AlertHud]) every feature's
      * on-screen warning uses. Default: centered, a bit above the crosshair, at 1.5x.
@@ -1160,7 +1175,7 @@ data class NucleusConfig(
     val balBackground: Boolean = true,
     /** Big warning for a few seconds when entering Khazad-dûm while Bal is up. Part of [bal]. */
     val balWarning: Boolean = true,
-    /** Master of "Compact nucleus chat" (the four parts below); a part acts only while this is on. */
+    /** Master of "Compact nucleus chat" (the three parts below); a part acts only while this is on. */
     val compactChat: Boolean = false,
     /** One hoverable line instead of the 8-line `CRYSTAL FOUND` block. Part of [compactChat]. */
     val compactFound: Boolean = true,
@@ -1168,14 +1183,11 @@ data class NucleusConfig(
     val compactLoot: Boolean = true,
     /** Hide `You have already obtained this Crystal!` (~21 per run). Part of [compactChat]. */
     val hideAlreadyObtained: Boolean = false,
-    /** Hide `There are blocks in the way!` in the Crystal Hollows (failed etherwarps). Part of [compactChat]. */
-    val hideBlocksInWay: Boolean = false,
 ) {
     // Effective states: a part acts only while [compactChat] is on.
     val compactFoundOn: Boolean get() = compactChat && compactFound
     val compactLootOn: Boolean get() = compactChat && compactLoot
     val hideAlreadyObtainedOn: Boolean get() = compactChat && hideAlreadyObtained
-    val hideBlocksInWayOn: Boolean get() = compactChat && hideBlocksInWay
 }
 
 /** Mines of Divan Metal Detector solver + loot HUD (`com.soulreturns.features.mining.metaldetector`). */

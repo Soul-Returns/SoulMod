@@ -1866,6 +1866,8 @@ class SoulConfigScreen(
             open(DungeonMapConfigScreen(this))
         } else if (id == ConfigRegistry.MOVE_GUI) {
             open(HudMoveScreen(this))
+        } else if (id == ConfigRegistry.CHAT_SETTINGS) {
+            com.soulreturns.features.chat.ChatSettingsScreen.open()
         } else if (id == "openCommandKeybinds") {
             open(CommandKeybindScreen(this))
         } else if (id == "openInventoryButtons") {

@@ -7,6 +7,7 @@ import com.soulreturns.config.ConfigManagerKt;
 import com.soulreturns.features.chat.ChatHud;
 import com.soulreturns.features.chat.CompactChat;
 import com.soulreturns.features.chat.SoulChat;
+import com.soulreturns.features.chat.VanillaChatExtras;
 import com.soulreturns.util.ChatDisplayFilter;
 import com.soulreturns.util.RingList;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -15,6 +16,7 @@ import net.minecraft.client.multiplayer.chat.GuiMessageSource;
 import net.minecraft.client.multiplayer.chat.GuiMessageTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MessageSignature;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
@@ -34,7 +36,9 @@ import java.util.List;
  * the message. Deliberately display-only (the legacy mod's {@code /party list} suppression pattern).
  *
  * <p>The Soul chat ({@link ChatHud}, {@link SoulChat}) keeps its per-message receive time and channel next to
- * vanilla's history, wraps vanilla's lines at its card's width and scrolls its channel tabs here.
+ * vanilla's history, wraps vanilla's lines at its card's width and scrolls its channel tabs here. With the Soul chat
+ * off, vanilla's chat walk shows the open channel tab's lines and scroll, and its graphics access is swapped for one
+ * that adds the timestamp column and the copy flash ({@link VanillaChatExtras}).
  *
  * <p>Compact chat ({@link CompactChat}) swaps a repeated message's content for the one with its counter, and the
  * history keeps {@code general.chatHistory} messages instead of 100. The displayed lines live in a {@link RingList}
@@ -113,5 +117,50 @@ public abstract class ChatComponentMixin {
     private void soul$cleared(boolean history, CallbackInfo ci) {
         SoulChat.INSTANCE.onCleared();
         CompactChat.onCleared();
+    }
+
+    @Inject(
+        method = "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V",
+        at = @At("HEAD")
+    )
+    private void soul$vanillaChatBegin(
+        ChatComponent.ChatGraphicsAccess graphics,
+        int screenHeight,
+        int ticks,
+        ChatComponent.DisplayMode mode,
+        CallbackInfo ci,
+        @Local(argsOnly = true) LocalRef<ChatComponent.ChatGraphicsAccess> access
+    ) {
+        access.set(VanillaChatExtras.INSTANCE.begin((ChatComponent) (Object) this, graphics, mode));
+    }
+
+    @Inject(
+        method = "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V",
+        at = @At("RETURN")
+    )
+    private void soul$vanillaChatEnd(CallbackInfo ci) {
+        VanillaChatExtras.INSTANCE.end();
+    }
+
+    @ModifyExpressionValue(
+        method = {
+            "forEachLine",
+            "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V"
+        },
+        at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/components/ChatComponent;trimmedMessages:Ljava/util/List;", opcode = Opcodes.GETFIELD)
+    )
+    private List<GuiMessage.Line> soul$channelTabLines(List<GuiMessage.Line> lines) {
+        return VanillaChatExtras.INSTANCE.lines(lines);
+    }
+
+    @ModifyExpressionValue(
+        method = {
+            "forEachLine",
+            "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V"
+        },
+        at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/components/ChatComponent;chatScrollbarPos:I", opcode = Opcodes.GETFIELD)
+    )
+    private int soul$channelTabScroll(int pos) {
+        return VanillaChatExtras.INSTANCE.scroll(pos);
     }
 }

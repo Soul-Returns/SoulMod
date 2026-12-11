@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.soulreturns.features.chat.ChatHud;
 import com.soulreturns.features.chat.SoulChat;
+import com.soulreturns.features.chat.VanillaChatExtras;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.Font;
@@ -20,10 +21,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The open chat drawn by the Soul chat ({@link ChatHud}) while it is on: its card replaces vanilla's message list and
- * the input bar's backdrop, a left click picks a channel tab or the clickable text under the cursor in its layout,
- * and vanilla's handling of that click (links, commands, suggestions, insertions, the restrictions screen) runs as
- * usual. Off, every call goes through untouched.
+ * The open chat. While the Soul chat is on ({@link ChatHud}) its card replaces vanilla's message list and the input
+ * bar's backdrop, a left click picks a channel tab, the cog or the clickable text under the cursor in its layout, and
+ * vanilla's handling of that click (links, commands, suggestions, insertions, the restrictions screen) runs as usual.
+ * Off, vanilla draws its chat (with {@link VanillaChatExtras}' stamps and channel filter, {@code ChatComponentMixin})
+ * and the tab row goes above it; a left click on a tab or the cog is taken before vanilla looks for clickable text.
  */
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenMixin {
@@ -59,6 +61,7 @@ public abstract class ChatScreenMixin {
             ChatHud.INSTANCE.drawOpen(graphics, (ChatScreen) (Object) this, graphics.mouseX(), graphics.mouseY());
         } else {
             original.call(chat, graphics, font, ticks, mode, insertions);
+            VanillaChatExtras.INSTANCE.drawOpen(graphics, graphics.mouseX(), graphics.mouseY());
         }
     }
     *///?} else {
@@ -68,6 +71,7 @@ public abstract class ChatScreenMixin {
             ChatHud.INSTANCE.drawOpen(graphics, (ChatScreen) (Object) this, mouseX, mouseY);
         } else {
             original.call(chat, graphics, font, ticks, mouseX, mouseY, mode, insertions);
+            VanillaChatExtras.INSTANCE.drawOpen(graphics, mouseX, mouseY);
         }
     }
     //?}
@@ -81,9 +85,10 @@ public abstract class ChatScreenMixin {
         cancellable = true
     )
     private void soul$clickTab(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
-        if (SoulChat.INSTANCE.enabled() && ChatHud.INSTANCE.clickTab(event.x(), event.y())) {
-            cir.setReturnValue(true);
-        }
+        boolean handled = SoulChat.INSTANCE.enabled()
+            ? ChatHud.INSTANCE.clickTab(event.x(), event.y())
+            : VanillaChatExtras.INSTANCE.clickTab(event.x(), event.y());
+        if (handled) cir.setReturnValue(true);
     }
 
     @WrapOperation(

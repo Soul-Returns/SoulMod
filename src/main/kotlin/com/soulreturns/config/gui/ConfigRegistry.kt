@@ -164,6 +164,15 @@ object ConfigRegistry {
     /** The "Position → Move GUI" row every HUD has. */
     private fun position(what: String, visible: () -> Boolean = always) = action("Position", "Drag, scale and anchor $what in the Move GUI", "Move GUI", MOVE_GUI, visible)
 
+    const val CHAT_SETTINGS = "openChatSettings"
+
+    /** `general.chatTimestamps` values and their labels, in the order the control shows them; unknown reads as off. */
+    val TIMESTAMPS = listOf("open", "always", "off")
+    val TIMESTAMP_LABELS = listOf("While open", "Always", "Off")
+
+    /** The "Chat settings" row of the chat cards: opens the window the cog on the open chat opens. */
+    private fun chatSettings() = action("Chat settings", "Everything about the chat in one window, also from the cog on the open chat", "Open", CHAT_SETTINGS)
+
     /** Background toggle + its color (shown only while the background is on). */
     private fun background(what: String, get: () -> Boolean, set: (Boolean) -> Unit, default: Boolean, getColor: () -> ChromaColor, setColor: (ChromaColor) -> Unit, defaultColor: ChromaColor, visible: () -> Boolean = always) =
         listOf(
@@ -484,13 +493,11 @@ object ConfigRegistry {
                     { cfg.mining.nucleus.compactLoot }, { v -> nucleus { copy(compactLoot = v) } }, d.mining.nucleus.compactLoot)
                 val obtained = toggle("Hide 'You have already obtained this Crystal!'", null,
                     { cfg.mining.nucleus.hideAlreadyObtained }, { v -> nucleus { copy(hideAlreadyObtained = v) } }, d.mining.nucleus.hideAlreadyObtained)
-                val blocks = toggle("Hide 'There are blocks in the way!'", "Failed etherwarps",
-                    { cfg.mining.nucleus.hideBlocksInWay }, { v -> nucleus { copy(hideBlocksInWay = v) } }, d.mining.nucleus.hideBlocksInWay)
                 FeatureCard(
                     "nucchat", "Compact nucleus chat", "One line per crystal and per loot bundle", "mining", "hollows", "chat",
                     "In the Crystal Hollows only, display only: other mods and the trackers here still read every line. Hover a compact line to see the original lines.",
                     master = toggle("Compact nucleus chat", null, { cfg.mining.nucleus.compactChat }, { v -> nucleus { copy(compactChat = v) } }, d.mining.nucleus.compactChat),
-                    simple = listOf(found, loot), advanced = listOf(obtained, blocks), parts = listOf(found, loot, obtained, blocks),
+                    simple = listOf(found, loot), advanced = listOf(obtained), parts = listOf(found, loot, obtained),
                     where = HOLLOWS, synonyms = listOf("chat", "spam", "compact", "loot bundle"),
                 )
             },
@@ -1133,15 +1140,16 @@ object ConfigRegistry {
             },
             card("chat") {
                 FeatureCard(
-                    "chat", "Chat", "Chat on a Soul card with Guild, Party and Messages tabs", "everyday", "hud", "chat",
-                    "Draws the chat with the HUD font in place of Minecraft's. Open it to see when each message arrived and to filter by channel; links, hover text, command suggestions and your chat settings keep working.",
+                    "chat", "Chat", "The chat on a Soul card with the HUD font", "everyday", "hud", "chat",
+                    "Draws the chat with the HUD font in place of Minecraft's. Channel tabs, timestamps and right-click copy are options (Chat options) that work with Minecraft's chat too; " +
+                        "links, hover text, command suggestions and your chat settings keep working. Everything about the chat is also in Chat settings, the cog on the open chat.",
                     master = toggle("Chat", null, { cfg.general.soulChat }, { v -> general { copy(soulChat = v) } }, d.general.soulChat),
-                    simple = listOf(position("the chat")),
+                    simple = listOf(position("the chat"), chatSettings()),
                     advanced = listOf(
                         slider("Width", "Width of the chat and its input", { cfg.general.chatWidth.toDouble() }, { v -> general { copy(chatWidth = v.toInt()) } },
                             d.general.chatWidth.toDouble(), com.soulreturns.features.chat.ChatHud.MIN_WIDTH.toDouble(), com.soulreturns.features.chat.ChatHud.MAX_WIDTH.toDouble(), 10.0),
                     ),
-                    hud = true, synonyms = listOf("chat", "chat tabs", "guild chat", "party chat", "timestamps", "messages"),
+                    hud = true, synonyms = listOf("chat", "soul chat", "chat tabs", "guild chat", "party chat", "timestamps", "messages"),
                 )
             },
             card("compactchat") {
@@ -1156,16 +1164,22 @@ object ConfigRegistry {
                     synonyms = listOf("compact chat", "compacting", "duplicate messages", "spam", "stack", "repeat", "counter"),
                 )
             },
+            // No master: these apply to the Soul chat and Minecraft's chat alike.
             card("chathistory") {
                 FeatureCard(
-                    "chathistory", "Chat history", "How many messages you can scroll back through", "everyday", "hud", "chat",
-                    "Minecraft keeps the last 100 messages; Soul keeps up to 100,000.",
+                    "chathistory", "Chat options", "Tabs, timestamps, copy and how many messages you keep", "everyday", "hud", "chat",
+                    "For the Soul chat and Minecraft's own chat alike. Minecraft keeps the last 100 messages; Soul keeps up to 100,000. Message hiders are in Chat settings.",
                     master = null,
                     simple = listOf(
+                        cycle("Timestamps", "The chat grows by their column instead of wrapping", { TIMESTAMPS.indexOf(cfg.general.chatTimestamps).let { if (it < 0) TIMESTAMPS.lastIndex else it } },
+                            { i -> general { copy(chatTimestamps = TIMESTAMPS[i]) } }, TIMESTAMP_LABELS, TIMESTAMPS.indexOf(d.general.chatTimestamps)),
+                        toggle("Channel tabs", "All, Guild, Party and Messages above the chat", { cfg.general.chatTabs }, { v -> general { copy(chatTabs = v) } }, d.general.chatTabs),
+                        toggle("Copy on right click", "Right click: the message · Ctrl: one line · Shift: with color codes", { cfg.general.chatCopy }, { v -> general { copy(chatCopy = v) } }, d.general.chatCopy),
                         slider("Messages kept", "Minecraft keeps 100", { cfg.general.chatHistory.toDouble() }, { v -> general { copy(chatHistory = v.toInt()) } },
                             d.general.chatHistory.toDouble(), 100.0, 100_000.0, 100.0),
+                        chatSettings(),
                     ),
-                    synonyms = listOf("chat history", "more chat history", "scrollback", "chat length", "chat limit"),
+                    synonyms = listOf("chat history", "more chat history", "scrollback", "chat length", "chat limit", "timestamps", "chat tabs", "copy chat", "chat settings"),
                 )
             },
             card("scoreboard") {

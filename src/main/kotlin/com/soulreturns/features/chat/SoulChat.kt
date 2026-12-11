@@ -2,6 +2,7 @@ package com.soulreturns.features.chat
 
 import com.soulreturns.config.cfg
 import com.soulreturns.mixin.NameCosmeticChatAccessor
+import com.soulreturns.util.RingList
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.ChatComponent
@@ -14,18 +15,30 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * State of the Soul chat ([ChatHud], S-92) next to vanilla's own message list, which stays the only copy of the
- * messages: the receive time and channel of each message (by identity, so other mods' edits and the cosmetics
- * re-wrap keep it), the selected tab with its scroll, and the unread counts in the tab labels.
+ * Chat state next to vanilla's own message list, which stays the only copy of the messages, for both the Soul chat
+ * ([ChatHud], S-92) and Minecraft's chat with Soul's extras ([VanillaChatExtras]): the receive time and channel of
+ * each message (by identity, so other mods' edits and the cosmetics re-wrap keep it), the selected tab with its own
+ * scroll, the unread counts on the tabs, and when timestamps show.
  *
- * Vanilla's list is wrapped at the Soul card's width while the chat is on ([ChatHud.wrapWidth] through
+ * Tabs (`general.chatTabs`) and timestamps (`general.chatTimestamps`) apply to whichever chat draws; with tabs off
+ * the chat shows All, unfiltered, and nothing counts as unread.
+ *
+ * Vanilla's list is wrapped at the Soul card's line width while the Soul chat is on ([ChatHud.wrapWidth] through
  * `ChatComponent.getWidth`); a change of that width re-wraps it once, as vanilla does when its chat width changes.
- * Client thread only.
+ * Timestamps never change the wrap: both chats grow by the stamp column instead. Client thread only.
  */
 object SoulChat {
     fun enabled(): Boolean = cfg.general.soulChat
 
     fun chatOpen(): Boolean = Minecraft.getInstance().gui.screen() is ChatScreen
+
+    /** Whether `HH:mm` shows in front of messages: `open` only while the chat is open, `always`, or `off`. */
+    fun stampsShown(open: Boolean): Boolean =
+        when (cfg.general.chatTimestamps) {
+            "always" -> true
+            "open" -> open
+            else -> false
+        }
 
     // ---------------------------------------------------------------- per-message receive time and channel
 
@@ -72,9 +85,12 @@ object SoulChat {
 
     // ---------------------------------------------------------------- tabs, unread, scroll
 
-    /** The selected tab; kept for the session, so the chat opens on the tab it was closed on. */
+    /** The tab last picked; kept for the session, so the chat opens on the tab it was closed on. */
     var tab: Int = ChatChannels.ALL
         private set
+
+    /** The tab the chat shows: [tab] while tabs are on, else All. */
+    fun activeTab(): Int = if (cfg.general.chatTabs) tab else ChatChannels.ALL
 
     private val unread = IntArray(ChatChannels.LABELS.size)
 
@@ -86,14 +102,17 @@ object SoulChat {
         chat.resetChatScroll()
     }
 
-    /** The chat opened on [tab]: its lines are on screen, so they are read. */
+    /** The chat opened on [activeTab]: its lines are on screen, so they are read. */
     fun opened() {
-        unread[tab] = 0
+        unread[activeTab()] = 0
     }
 
-    /** Bumped whenever vanilla's displayed lines change; the filtered tab view is rebuilt from it lazily. */
+    /**
+     * Bumped whenever vanilla's displayed lines change other than by a new message; the filtered tab view is rebuilt
+     * from it lazily. A new message only adds its own lines to an up-to-date view ([onMessage]).
+     */
     private var version = 0
-    private var filtered: List<GuiMessage.Line> = emptyList()
+    private val filtered = RingList<GuiMessage.Line>()
     private var filteredVersion = -1
     private var filteredTab = -1
 
@@ -104,25 +123,26 @@ object SoulChat {
         version++
     }
 
-    /** The selected tab's lines, newest first: vanilla's wrapped lines, filtered by channel outside All. */
+    /** The shown tab's lines, newest first: vanilla's wrapped lines, filtered by channel outside All. */
     fun lines(chat: ChatComponent): List<GuiMessage.Line> {
         val all = (chat as NameCosmeticChatAccessor).`soul$trimmedMessages`()
-        if (tab == ChatChannels.ALL) return all
-        if (filteredVersion != version || filteredTab != tab) {
-            val channel = tab
-            filtered = all.filter { channel(it.parent()) == channel }
+        val channel = activeTab()
+        if (channel == ChatChannels.ALL) return all
+        if (filteredVersion != version || filteredTab != channel) {
+            filtered.clear()
+            for (line in all) if (channel(line.parent()) == channel) filtered.add(line)
             filteredVersion = version
-            filteredTab = tab
+            filteredTab = channel
         }
         return filtered
     }
 
     fun scroll(chat: ChatComponent): Int =
-        if (tab == ChatChannels.ALL) (chat as NameCosmeticChatAccessor).`soul$chatScrollbarPos`() else filteredScroll
+        if (activeTab() == ChatChannels.ALL) (chat as NameCosmeticChatAccessor).`soul$chatScrollbarPos`() else filteredScroll
 
     /** `ChatComponent.scrollChat` while a channel tab is open scrolls that tab; true = handled. */
     fun scrollTab(chat: ChatComponent, dir: Int): Boolean {
-        if (dir == 0 || tab == ChatChannels.ALL || !enabled() || !chatOpen()) return false
+        if (dir == 0 || activeTab() == ChatChannels.ALL || !chatOpen()) return false
         val max = (lines(chat).size - chat.linesPerPage).coerceAtLeast(0)
         filteredScroll = (filteredScroll + dir).coerceIn(0, max)
         return true
@@ -138,22 +158,28 @@ object SoulChat {
         version++
     }
 
-    /** A message entered vanilla's history (its lines are already displayed). */
+    /** A message entered vanilla's history (its lines are already displayed, newest first at index 0). */
     fun onMessage(chat: ChatComponent, message: GuiMessage) {
         val access = chat as NameCosmeticChatAccessor
         kept = maxOf(MIN_KEPT, access.`soul$allMessages`().size * 2)
         val channel = ChatChannels.of(message.content().string)
         meta[Key(message)] = Meta(System.currentTimeMillis(), channel)
-        version++
-        if (!enabled() || channel == ChatChannels.ALL) return
+        val lines = access.`soul$trimmedMessages`()
+        var n = 0
+        while (n < lines.size && lines[n].parent() === message) n++
+        if (filteredVersion == version) {
+            // Keep the filtered view current without a rebuild: add this message's lines, drop what vanilla dropped
+            // off its oldest end (lines go in arrival order, so those are older than its oldest line).
+            if (channel == filteredTab) for (i in n - 1 downTo 0) filtered.add(0, lines[i])
+            val oldest = if (lines.isEmpty()) Int.MAX_VALUE else lines[lines.size - 1].addedTime()
+            while (filtered.isNotEmpty() && filtered[filtered.size - 1].addedTime() < oldest) filtered.removeAt(filtered.size - 1)
+        }
+        if (!cfg.general.chatTabs || channel == ChatChannels.ALL) return
         val viewing = chatOpen() && tab == channel
         if (!viewing) {
             unread[channel]++
         } else if (filteredScroll > 0) {
             // Keep a scrolled-up tab on the same lines, as vanilla does for All.
-            val lines = access.`soul$trimmedMessages`()
-            var n = 0
-            while (n < lines.size && lines[n].parent() === message) n++
             filteredScroll += n
         }
     }

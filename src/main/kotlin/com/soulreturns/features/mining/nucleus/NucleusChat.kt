@@ -39,7 +39,6 @@ object NucleusLines {
     const val LOOT_HEADER = "CRYSTAL NUCLEUS LOOT BUNDLE"
     const val LOOT_FOOTER = "Pick it up near the Nucleus Vault!"
     const val ALREADY_OBTAINED = "You have already obtained this Crystal!"
-    const val BLOCKS_IN_WAY = "There are blocks in the way!"
     const val BAL_DOWN = "The boss looks weak and tired and retreats into the lava..."
     const val BAL_SPAWNING = "The ground starts to shake and the lava bubbles..."
     const val CRYSTAL_LOCKED = "You haven't earned this Crystal! Come back when you have! >:-)"

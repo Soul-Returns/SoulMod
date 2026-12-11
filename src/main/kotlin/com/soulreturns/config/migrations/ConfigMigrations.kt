@@ -75,9 +75,12 @@ import java.util.Locale
  * - 22: the dungeon map redesign drops the label placement/fitting options, the own-head switch and
  *   `secretsSyncEnabled` (sync is always on); a `mapTextScale` stored under auto-scale becomes 1
  *   ([DungeonMapRedesignMigration]).
+ * - 23: Chat settings: the nucleus "blocks in the way" part becomes the Teleport blocked message hider
+ *   (`general.chatHiders`) where it was acting, `mining.nucleus.hideBlocksInWay` is dropped; a Soul chat player gets
+ *   `general.chatTabs` and `general.chatTimestamps` `open` ([ChatSettingsMigration]).
  */
 object ConfigMigrations {
-    const val CURRENT = 22
+    const val CURRENT = 23
 
     /** `steps[n]` turns a version-n root into version n+1. */
     private val steps: List<(Map<String, JsonElement>) -> Map<String, JsonElement>> =
@@ -104,6 +107,7 @@ object ConfigMigrations {
             ::comboMagicFindToWisdom, // 19 → 20
             RubixLabelsOffMigration::migrate, // 20 → 21
             DungeonMapRedesignMigration::migrate, // 21 → 22
+            ChatSettingsMigration::migrate, // 22 → 23
         )
 
     init {

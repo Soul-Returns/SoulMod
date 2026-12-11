@@ -269,6 +269,7 @@ object Soul : ClientModInitializer {
         // After SkyblockStateReader: the over-check reads the Hub sublocation, the reminder the tab list.
         com.soulreturns.features.events.FlyerBonusReminder.register()
         NucleusChatCompactor.register()
+        com.soulreturns.features.chat.MessageHiders.register()
         Commissions.register()
         // Dragons. After PartyManager (both announcements gate /pc on party membership) and after
         // SkyblockStateReader (every listener gates on the Dragon's Nest sublocation it publishes).

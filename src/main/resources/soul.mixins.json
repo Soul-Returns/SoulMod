@@ -12,6 +12,7 @@
     "BlockStateBaseMixin",
     "CapeLayerMixin",
     "ChatComponentMixin",
+    "ChatCopyMixin",
     "ChatInputMixin",
     "ChatScreenMixin",
     "CreeperRendererGhostMixin",

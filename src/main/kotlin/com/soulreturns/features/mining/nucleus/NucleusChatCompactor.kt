@@ -12,7 +12,7 @@ import java.util.Locale
 /**
  * Chat compaction in the Crystal Hollows, display only ([ChatDisplayFilter]: other mods and our own
  * parsers still see every line). The 8-line found block and the ~22-line loot bundle become one line
- * each with the original lines on hover; the re-punch and etherwarp spam can be hidden.
+ * each with the original lines on hover; the re-punch spam can be hidden.
  *
  * Blocks open on a bare `▬` bar, which is hidden at once; the next line decides. Not a nucleus block
  * (another Hypixel message with a bar), or still open after [STALE_MS]: every hidden line is put back
@@ -62,8 +62,7 @@ object NucleusChatCompactor {
             openedAt = System.currentTimeMillis()
             return true
         }
-        if (n.hideAlreadyObtainedOn && line == NucleusLines.ALREADY_OBTAINED) return true
-        return n.hideBlocksInWayOn && line == NucleusLines.BLOCKS_IN_WAY
+        return n.hideAlreadyObtainedOn && line == NucleusLines.ALREADY_OBTAINED
     }
 
     private fun inBlock(message: Component, line: String, open: ArrayList<Component>): Boolean {

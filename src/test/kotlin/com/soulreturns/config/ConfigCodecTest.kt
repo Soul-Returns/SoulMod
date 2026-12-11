@@ -409,14 +409,17 @@ class ConfigCodecTest {
         assertEquals(true, anyOn.general.quietImplosion)
         assertEquals(false, anyOn.general.hideImplosionParticles)
         assertEquals(true, anyOn.mining.nucleus.compactChat)
-        assertEquals(listOf(false, false, false, true), anyOn.mining.nucleus.let { listOf(it.compactFound, it.compactLoot, it.hideAlreadyObtained, it.hideBlocksInWay) })
+        assertEquals(listOf(false, false, false), anyOn.mining.nucleus.let { listOf(it.compactFound, it.compactLoot, it.hideAlreadyObtained) })
+        // v23: the blocks-in-the-way part, acting here, became the Teleport blocked hider.
+        assertEquals(listOf(ChatHider("teleport_blocked")), anyOn.general.chatHiders)
         assertEquals(true, anyOn.menu.onboardingDone)
 
         val noneOn = decode("""{"hideRecipeBook":false}""", """{"compactFound":false}""")
         assertEquals(false, noneOn.general.cleanUpInventory)
         assertEquals(true, noneOn.general.hideRecipeBook)
         assertEquals(false, noneOn.mining.nucleus.compactChat)
-        assertEquals(listOf(true, true, false, false), noneOn.mining.nucleus.let { listOf(it.compactFound, it.compactLoot, it.hideAlreadyObtained, it.hideBlocksInWay) })
+        assertEquals(listOf(true, true, false), noneOn.mining.nucleus.let { listOf(it.compactFound, it.compactLoot, it.hideAlreadyObtained) })
+        assertEquals(emptyList(), noneOn.general.chatHiders)
 
         // A v11 file keeps whatever it stores, and a fresh config asks the first-launch question.
         val v11 = ConfigCodec.decode("""{"configVersion":11,"general":{"cleanUpInventory":false,"hideRecipeBook":false}}""").config
@@ -549,6 +552,38 @@ class ConfigCodecTest {
         assertEquals(true, ConfigCodec.decode(on).config.dungeons.terminals.rubixLabels)
         val fixture = ConfigCodec.decode(fixtures.first { it.name.startsWith("v21-rubix-labels-off") }.readText())
         assertEquals(false, fixture.config.dungeons.terminals.rubixLabels)
+    }
+
+    // v22 -> v23: the acting blocks-in-the-way part becomes a hider; Soul chat players keep tabs and timestamps.
+    @Test
+    fun chatSettingsTakeOverNucleusHideAndSoulChatLook() {
+        fun migrate(json: String) = ConfigCodec.decode(json).config
+        val both = migrate("""{"configVersion":22,"general":{"soulChat":true},"mining":{"nucleus":{"compactChat":true,"hideBlocksInWay":true}}}""")
+        assertEquals(listOf(ChatHider("teleport_blocked")), both.general.chatHiders)
+        assertEquals(true, both.general.chatTabs)
+        assertEquals("open", both.general.chatTimestamps)
+        assertEquals(true, both.mining.nucleus.compactChat)
+
+        // The part did nothing with the master off; no general section yet is fine.
+        val inert = migrate("""{"configVersion":22,"mining":{"nucleus":{"compactChat":false,"hideBlocksInWay":true}}}""")
+        assertEquals(emptyList(), inert.general.chatHiders)
+        assertEquals(false, inert.general.chatTabs)
+        assertEquals("off", inert.general.chatTimestamps)
+        val onlyPart = migrate("""{"configVersion":22,"mining":{"nucleus":{"compactChat":true,"hideBlocksInWay":true}}}""")
+        assertEquals(listOf(ChatHider("teleport_blocked")), onlyPart.general.chatHiders)
+
+        // An existing hider is not doubled, its switch stays.
+        val stored = migrate(
+            """{"configVersion":22,"general":{"chatHiders":[{"kind":"teleport_blocked","enabled":false}]},"mining":{"nucleus":{"compactChat":true,"hideBlocksInWay":true}}}""",
+        )
+        assertEquals(listOf(ChatHider("teleport_blocked", enabled = false)), stored.general.chatHiders)
+
+        val removed = ConfigMigrations.migrate(ConfigCodec.json.parseToJsonElement("""{"mining":{"nucleus":{"hideBlocksInWay":false}}}""").jsonObject, 22)
+        assertEquals(JsonObject(emptyMap()), removed.getValue("mining").jsonObject.getValue("nucleus"))
+
+        val fixture = ConfigCodec.decode(fixtures.first { it.name.startsWith("v23-chat-settings") }.readText()).config
+        assertEquals(listOf(ChatHider("teleport_blocked")), fixture.general.chatHiders)
+        assertEquals(true, fixture.general.chatTabs)
     }
 
     @Test
