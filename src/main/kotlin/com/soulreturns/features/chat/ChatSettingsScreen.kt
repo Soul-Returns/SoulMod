@@ -473,13 +473,14 @@ class ChatSettingsScreen private constructor(
 
     override fun isPauseScreen(): Boolean = parent?.isPauseScreen ?: false
 
-    /** Over the open chat the game stays sharp under the dim, as it is behind the chat itself. */
+    /** Over the chat the game stays sharp under the dim; the chat shows as the HUD's closed chat, not the open one. */
     override fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
         if (parent !is ChatScreen) super.extractBackground(g, mouseX, mouseY, partialTick)
     }
 
     override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-        parent?.let {
+        // The open chat under the window would draw its input and lines a second time next to the HUD chat.
+        parent?.takeIf { it !is ChatScreen }?.let {
             extractUnder(it, g, partialTick)
             g.nextStratum()
         }
