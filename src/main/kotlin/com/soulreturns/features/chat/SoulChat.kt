@@ -2,6 +2,7 @@ package com.soulreturns.features.chat
 
 import com.soulreturns.config.cfg
 import com.soulreturns.mixin.NameCosmeticChatAccessor
+import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.RingList
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.client.Minecraft
@@ -44,6 +45,9 @@ object SoulChat {
 
     private class Meta(val receivedAt: Long, val channel: Int) {
         var stamp: String? = null
+
+        /** 0 unknown, 1 centered by Hypixel, 2 not. */
+        var centered: Byte = 0
     }
 
     /** Identity key: [GuiMessage] is a record, and hashing its component on every lookup is not free. */
@@ -81,6 +85,15 @@ object SoulChat {
     fun stamp(message: GuiMessage): String {
         val m = meta(message)
         return m.stamp ?: LocalTime.ofInstant(Instant.ofEpochMilli(m.receivedAt), ZoneId.systemDefault()).format(stampFormat).also { m.stamp = it }
+    }
+
+    /** Whether Hypixel centered [message] with leading spaces ([ChatLayout.isCentered]); worked out once per message. */
+    fun centered(message: GuiMessage): Boolean {
+        val m = meta(message)
+        if (m.centered == 0.toByte()) {
+            m.centered = if (ChatLayout.isCentered(MessageDetector.stripColorCodes(message.content().string))) 1 else 2
+        }
+        return m.centered == 1.toByte()
     }
 
     // ---------------------------------------------------------------- tabs, unread, scroll

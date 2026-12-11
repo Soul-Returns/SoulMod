@@ -31,4 +31,20 @@ class ChatLayoutTest {
         assertEquals(0, ChatLayout.left(HudAnchor.END, 440, 440, -wide, wide))
         assertEquals(0, ChatLayout.left(HudAnchor.CENTER, 440, 440, -wide, wide))
     }
+
+    @Test
+    fun dividersAndCenteredMessages() {
+        assertEquals(true, ChatLayout.isDivider("-----------------------------------------------------"))
+        assertEquals(true, ChatLayout.isDivider("▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬"))
+        assertEquals(true, ChatLayout.isDivider("  ---------- "))
+        assertEquals(false, ChatLayout.isDivider("-----"))
+        assertEquals(false, ChatLayout.isDivider("--- Party ---"))
+        assertEquals(false, ChatLayout.isDivider(""))
+
+        assertEquals(true, ChatLayout.isCentered("                     2X POWDER ENDED!"))
+        assertEquals(false, ChatLayout.isCentered("  two spaces"))
+        assertEquals(false, ChatLayout.isCentered("Party > Kaeso: hi"))
+        assertEquals(false, ChatLayout.isCentered("        "))
+        assertEquals(false, ChatLayout.isCentered("     ------------------"))
+    }
 }

@@ -284,6 +284,44 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
         return k
     }
 
+    /**
+     * Draws one displayed line between [textX] and [textRight]: a Hypixel divider as a rule across that width, a line of
+     * a message Hypixel centered with spaces (its padding fits Minecraft's chat, not this card) centered, any other
+     * line as is. Returns where its text starts and the spans drawn there, for hovers and clicks.
+     */
+    private fun drawLine(
+        g: GuiGraphicsExtractor, line: GuiMessage.Line, spans: List<SoulRichText.Span>, textX: Int, textRight: Int, y: Int, midY: Float,
+        alpha: Int, fc: Int, shadow: Boolean, bold: Boolean, scissor: ScreenRectangle,
+    ): Pair<Int, List<SoulRichText.Span>> {
+        val plain = if (spans.size == 1) spans[0].text else spans.joinToString("") { it.text }
+        if (ChatLayout.isDivider(plain)) {
+            val rgb = spans.firstOrNull { it.text.isNotBlank() }?.color ?: 0xFFFFFF
+            val ry = floor(midY).toInt()
+            g.fill(textX, ry, textRight, ry + 1, (alpha.coerceIn(0, 255) shl 24) or (rgb and 0xFFFFFF))
+            return textX to emptyList()
+        }
+        if (!SoulChat.centered(line.parent())) {
+            SoulRichText.draw(g, spans, textX, y, SIZE, -1, alpha, fc, shadow, bold, scissor)
+            return textX to spans
+        }
+        val trimmed = trimStart(spans)
+        val w = SoulRichText.width(trimmed, SIZE, fc, bold)
+        val x = textX + ((textRight - textX - w) / 2).coerceAtLeast(0)
+        SoulRichText.draw(g, trimmed, x, y, SIZE, -1, alpha, fc, shadow, bold, scissor)
+        return x to trimmed
+    }
+
+    private fun trimStart(spans: List<SoulRichText.Span>): List<SoulRichText.Span> {
+        for (i in spans.indices) {
+            val s = spans[i]
+            val text = s.text.trimStart()
+            if (text.isEmpty()) continue
+            if (text.length == s.text.length) return spans.subList(i, spans.size)
+            return listOf(SoulRichText.Span(text, s.color, s.bold, s.underline, s.strikethrough, s.style)) + spans.subList(i + 1, spans.size)
+        }
+        return emptyList()
+    }
+
     private fun drawClosed(g: GuiGraphicsExtractor) {
         val k = closedLines()
         if (k == 0) return
@@ -307,7 +345,7 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
             val rowY1 = h - 1 - CLOSED_PAD_Y - i * LINE_H
             val y = textTop(rowY1 - LINE_H / 2f, SIZE, fc)
             val a = (255f * lineAlpha(ticks, lines[i]) * opacity).roundToInt()
-            SoulRichText.draw(g, SoulRichText.spans(lines[i].content()), textX, y, SIZE, -1, a, fc, shadow, bold, scissor)
+            drawLine(g, lines[i], SoulRichText.spans(lines[i].content()), textX, w - 1 - CLOSED_PAD_X - LINE_PAD, y, rowY1 - LINE_H / 2f, a, fc, shadow, bold, scissor)
             if (textX > stampX && (i + 1 >= lines.size || lines[i + 1].parent() !== lines[i].parent())) {
                 drawStamp(g, lines[i].parent(), stampX, y, alpha(STAMP_COLOR, a / 255f), fc, scissor)
             }
@@ -476,8 +514,8 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
             val line = lines[index]
             val rowY0 = listY1 - (i + 1) * LINE_H
             val y = textTop(rowY0 + LINE_H / 2f, SIZE, fc)
-            val spans = SoulRichText.spans(line.content())
-            SoulRichText.draw(g, spans, textX, y, SIZE, -1, opacity, fc, shadow, bold, scissor)
+            val raw = SoulRichText.spans(line.content())
+            val (lineX, spans) = drawLine(g, line, raw, textX, rowX1 - LINE_PAD, y, rowY0 + LINE_H / 2f, opacity, fc, shadow, bold, scissor)
             // The stamp goes on a message's first line; vanilla keeps a message's lines together, newest first.
             if (textX > stampX && (index + 1 >= lines.size || lines[index + 1].parent() !== line.parent())) {
                 drawStamp(g, line.parent(), stampX, y, STAMP_COLOR, fc, scissor)
@@ -488,8 +526,8 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
                 SoulText.draw(g, label, rowX1 - 2 - lw, y + ((SIZE - FLASH_LABEL_SIZE) * 7f / 8f).roundToInt(), FLASH_LABEL_SIZE,
                     alpha(Theme.ACCENT, ChatCopy.labelAlpha(flash)), MsdfFonts.regularFor(fc), shadow = false, scissor = scissor, fontChoice = fc)
             }
-            rows += Row(rowY0, textX, spans, line)
-            if (ly >= rowY0 && ly < rowY0 + LINE_H) hovered = SoulRichText.spanAt(spans, lx - textX, SIZE, fc, bold)?.style
+            rows += Row(rowY0, lineX, spans, line)
+            if (ly >= rowY0 && ly < rowY0 + LINE_H) hovered = SoulRichText.spanAt(spans, lx - lineX, SIZE, fc, bold)?.style
         }
         if (restricted) {
             val rowY0 = listY1 - (shownLines + 1) * LINE_H
