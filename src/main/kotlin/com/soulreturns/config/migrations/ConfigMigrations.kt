@@ -78,9 +78,10 @@ import java.util.Locale
  * - 23: Chat settings: the nucleus "blocks in the way" part becomes the Teleport blocked message hider
  *   (`general.chatHiders`) where it was acting, `mining.nucleus.hideBlocksInWay` is dropped; a Soul chat player gets
  *   `general.chatTabs` and `general.chatTimestamps` `open` ([ChatSettingsMigration]).
+ * - 24: the owner's chat defaults applied once to every player ([ChatDefaultsMigration]).
  */
 object ConfigMigrations {
-    const val CURRENT = 23
+    const val CURRENT = 24
 
     /** `steps[n]` turns a version-n root into version n+1. */
     private val steps: List<(Map<String, JsonElement>) -> Map<String, JsonElement>> =
@@ -108,6 +109,7 @@ object ConfigMigrations {
             RubixLabelsOffMigration::migrate, // 20 → 21
             DungeonMapRedesignMigration::migrate, // 21 → 22
             ChatSettingsMigration::migrate, // 22 → 23
+            ChatDefaultsMigration::migrate, // 23 → 24
         )
 
     init {

@@ -192,9 +192,9 @@ data class SoulConfig(
 @Serializable
 data class MessagesConfig(
     /** `/msg`, `/w`, `/tell`, `/message` and `/r` to a SoulMod user go through Soul instead of Hypixel. */
-    val throughSoul: Boolean = false,
+    val throughSoul: Boolean = true,
     /** The Messages window (`/soul messages`): conversations on the left, the thread on the right. */
-    val window: Boolean = false,
+    val window: Boolean = true,
 )
 
 /**
@@ -700,7 +700,7 @@ data class GeneralConfig(
      * Stack a chat message repeated within [compactChatSeconds] onto its earlier copy, with a counter
      * ([com.soulreturns.features.chat.CompactChat]).
      */
-    val compactChat: Boolean = false,
+    val compactChat: Boolean = true,
     /** Seconds after a message's last showing in which a repeat still stacks onto it. */
     val compactChatSeconds: Int = 60,
     /**
@@ -714,11 +714,11 @@ data class GeneralConfig(
      */
     val chatTimestamps: String = "off",
     /** All, Guild, Party and Messages tabs above the open chat (Soul chat and Minecraft's chat). */
-    val chatTabs: Boolean = false,
+    val chatTabs: Boolean = true,
     /** Right click a chat line to copy its message; Ctrl copies the one line, Shift keeps the `§` color codes. */
-    val chatCopy: Boolean = false,
+    val chatCopy: Boolean = true,
     /** Message hiders the player added in Chat settings, in their order ([ChatHider.kind] picks the preset). */
-    val chatHiders: List<ChatHider> = emptyList(),
+    val chatHiders: List<ChatHider> = listOf(ChatHider("teleport_blocked")),
     /**
      * Move-GUI transform of the shared alert ([com.soulreturns.ui.hud.alert.AlertHud]) every feature's
      * on-screen warning uses. Default: centered, a bit above the crosshair, at 1.5x.

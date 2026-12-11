@@ -419,7 +419,7 @@ class ConfigCodecTest {
         assertEquals(true, noneOn.general.hideRecipeBook)
         assertEquals(false, noneOn.mining.nucleus.compactChat)
         assertEquals(listOf(true, true, false), noneOn.mining.nucleus.let { listOf(it.compactFound, it.compactLoot, it.hideAlreadyObtained) })
-        assertEquals(emptyList(), noneOn.general.chatHiders)
+        assertEquals(listOf(ChatHider("teleport_blocked")), noneOn.general.chatHiders)
 
         // A v11 file keeps whatever it stores, and a fresh config asks the first-launch question.
         val v11 = ConfigCodec.decode("""{"configVersion":11,"general":{"cleanUpInventory":false,"hideRecipeBook":false}}""").config
@@ -438,7 +438,8 @@ class ConfigCodecTest {
     fun hyperionHighlightIsDropped() {
         val old = """{"configVersion":11,"general":{"highlightHyperion":true,"highlightHyperionColor":{"argb":-1},"hideStuckDianaMobs":true}}"""
         val migrated = ConfigMigrations.migrate(ConfigCodec.json.parseToJsonElement(old).jsonObject, 11)
-        assertEquals(setOf("hideStuckDianaMobs"), migrated.getValue("general").jsonObject.keys)
+        assertEquals(false, "highlightHyperion" in migrated.getValue("general").jsonObject)
+        assertEquals(false, "highlightHyperionColor" in migrated.getValue("general").jsonObject)
         assertEquals(true, ConfigCodec.decode(old).config.general.hideStuckDianaMobs)
     }
 
@@ -546,7 +547,7 @@ class ConfigCodecTest {
         assertEquals(JsonPrimitive(true), terminals.getValue("enabled"))
         assertEquals(JsonPrimitive(false), terminals.getValue("order"))
         val noSection = ConfigCodec.json.parseToJsonElement("""{"dungeons":{"terminals":{"enabled":true}}}""").jsonObject
-        assertEquals(noSection, ConfigMigrations.migrate(noSection, 20).filterKeys { it != ConfigCodec.VERSION_KEY }.let { JsonObject(it) })
+        assertEquals(noSection.getValue("dungeons"), ConfigMigrations.migrate(noSection, 20).getValue("dungeons"))
         // A player who turns the labels on again at the current version keeps them.
         val on = ConfigCodec.json.parseToJsonElement("""{"configVersion":21,"dungeons":{"terminals":{"rubixLabels":true}}}""").toString()
         assertEquals(true, ConfigCodec.decode(on).config.dungeons.terminals.rubixLabels)
@@ -554,36 +555,36 @@ class ConfigCodecTest {
         assertEquals(false, fixture.config.dungeons.terminals.rubixLabels)
     }
 
-    // v22 -> v23: the acting blocks-in-the-way part becomes a hider; Soul chat players keep tabs and timestamps.
+    // v22 -> v23 drops the nucleus blocks-in-the-way part; v23 -> v24 applies the owner's chat defaults to everyone once.
     @Test
-    fun chatSettingsTakeOverNucleusHideAndSoulChatLook() {
+    fun chatDefaultsApplyOnce() {
         fun migrate(json: String) = ConfigCodec.decode(json).config
-        val both = migrate("""{"configVersion":22,"general":{"soulChat":true},"mining":{"nucleus":{"compactChat":true,"hideBlocksInWay":true}}}""")
-        assertEquals(listOf(ChatHider("teleport_blocked")), both.general.chatHiders)
-        assertEquals(true, both.general.chatTabs)
-        assertEquals("open", both.general.chatTimestamps)
-        assertEquals(true, both.mining.nucleus.compactChat)
-
-        // The part did nothing with the master off; no general section yet is fine.
-        val inert = migrate("""{"configVersion":22,"mining":{"nucleus":{"compactChat":false,"hideBlocksInWay":true}}}""")
-        assertEquals(emptyList(), inert.general.chatHiders)
-        assertEquals(false, inert.general.chatTabs)
-        assertEquals("off", inert.general.chatTimestamps)
-        val onlyPart = migrate("""{"configVersion":22,"mining":{"nucleus":{"compactChat":true,"hideBlocksInWay":true}}}""")
-        assertEquals(listOf(ChatHider("teleport_blocked")), onlyPart.general.chatHiders)
-
-        // An existing hider is not doubled, its switch stays.
-        val stored = migrate(
-            """{"configVersion":22,"general":{"chatHiders":[{"kind":"teleport_blocked","enabled":false}]},"mining":{"nucleus":{"compactChat":true,"hideBlocksInWay":true}}}""",
+        val old = migrate(
+            """{"configVersion":22,"general":{"soulChat":true,"chatCopy":false,"compactChat":false,"compactChatSeconds":300,"chatHistory":500,""" +
+                """"chatHiders":[{"kind":"teleport_blocked","enabled":false},{"kind":"other"}]},"messages":{"throughSoul":false,"window":false},""" +
+                """"mining":{"nucleus":{"compactChat":true,"hideBlocksInWay":true}}}""",
         )
-        assertEquals(listOf(ChatHider("teleport_blocked", enabled = false)), stored.general.chatHiders)
+        assertEquals(true, old.general.soulChat)
+        assertEquals("off", old.general.chatTimestamps)
+        assertEquals(listOf(true, true, true), listOf(old.general.chatTabs, old.general.chatCopy, old.general.compactChat))
+        assertEquals(60, old.general.compactChatSeconds)
+        assertEquals(100_000, old.general.chatHistory)
+        assertEquals(listOf(ChatHider("teleport_blocked"), ChatHider("other")), old.general.chatHiders)
+        assertEquals(listOf(true, true), listOf(old.messages.throughSoul, old.messages.window))
+        assertEquals(true, old.mining.nucleus.compactChat)
+
+        // Applied once: a v24 file keeps the player's own choices.
+        val own = migrate("""{"configVersion":24,"general":{"chatTabs":false,"chatHiders":[]},"messages":{"window":false}}""")
+        assertEquals(false, own.general.chatTabs)
+        assertEquals(emptyList(), own.general.chatHiders)
+        assertEquals(false, own.messages.window)
 
         val removed = ConfigMigrations.migrate(ConfigCodec.json.parseToJsonElement("""{"mining":{"nucleus":{"hideBlocksInWay":false}}}""").jsonObject, 22)
         assertEquals(JsonObject(emptyMap()), removed.getValue("mining").jsonObject.getValue("nucleus"))
 
-        val fixture = ConfigCodec.decode(fixtures.first { it.name.startsWith("v23-chat-settings") }.readText()).config
-        assertEquals(listOf(ChatHider("teleport_blocked")), fixture.general.chatHiders)
-        assertEquals(true, fixture.general.chatTabs)
+        val fixture = ConfigCodec.decode(fixtures.first { it.name.startsWith("v24-chat-defaults") }.readText()).config
+        assertEquals(true, fixture.general.chatCopy)
+        assertEquals(true, fixture.messages.window)
     }
 
     @Test

@@ -1,0 +1,1590 @@
+{
+    "configVersion": 24,
+    "general": {
+        "prefixOutgoingMessages": true,
+        "uiScale": 2.0,
+        "fontChoice": 0,
+        "menuFontChoice": 0,
+        "hudBoldFont": true,
+        "hudTextShadow": true,
+        "trackerControlsOnHover": true,
+        "moveGui": {
+            "edgeSnap": 5.0,
+            "linkGap": 5.0,
+            "confirmDetach": true,
+            "openOnSelect": false,
+            "barPinned": true,
+            "controlsOpen": true,
+            "controlsAdvanced": false
+        },
+        "pauseMenuButtons": true,
+        "noFrontCamera": true,
+        "toggleSprint": true,
+        "toggleSprintUnderwater": false,
+        "toggleSprintKey": "key.keyboard.minus",
+        "toggleSprintHud": true,
+        "toggleSprintHudTransform": {
+            "hAnchor": 2,
+            "vAnchor": 2,
+            "offsetX": -231.0,
+            "offsetY": 0.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": {
+                "target": "hud:pet_hud",
+                "h": 3,
+                "v": 2,
+                "offsetX": 5.0,
+                "offsetY": 0.0,
+                "follow": true,
+                "auto": true,
+                "fixed": false,
+                "whenHidden": 0
+            }
+        },
+        "toggleSprintHudBackground": false,
+        "toggleSprintHudBackgroundColor": {
+            "argb": -1879048192,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "toggleSprintHudColor": {
+            "argb": -1,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "soulActionBar": true,
+        "actionBarTransform": {
+            "hAnchor": 1,
+            "vAnchor": 2,
+            "offsetX": 0.0,
+            "offsetY": -92.0,
+            "autoAnchor": true,
+            "scale": 1.9,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": {
+                "target": "vanilla:hotbar",
+                "h": 1,
+                "v": -1,
+                "offsetX": 0.0,
+                "offsetY": -59.0,
+                "follow": true,
+                "auto": true,
+                "fixed": false,
+                "whenHidden": 0
+            }
+        },
+        "actionBarCustomPosition": true,
+        "soulChat": true,
+        "chatTransform": {
+            "hAnchor": 0,
+            "vAnchor": 2,
+            "offsetX": 5.0,
+            "offsetY": -5.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": null
+        },
+        "chatWidth": 440,
+        "compactChat": true,
+        "compactChatSeconds": 60,
+        "chatHistory": 100000,
+        "alertTransform": {
+            "hAnchor": 1,
+            "vAnchor": 1,
+            "offsetX": 0.0,
+            "offsetY": -65.0,
+            "autoAnchor": true,
+            "scale": 1.5,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": null
+        },
+        "preventAbilityItemPlace": true,
+        "hideHeldItemTooltip": true,
+        "hideEffects": true,
+        "hideEffectsHud": true,
+        "hideEffectsInventory": true,
+        "cleanUpInventory": true,
+        "hideRecipeBook": true,
+        "hideOffhandSlot": true,
+        "hideCraftingGrid": true,
+        "equipmentDisplay": true,
+        "equipmentJoinFrame": true,
+        "darkUi": true,
+        "keepCursorBetweenMenus": true,
+        "hideFoliage": true,
+        "hideFoliageCrimsonIsle": false,
+        "hideFoliageRift": false,
+        "hideFireOverlay": true,
+        "hideEntityFire": true,
+        "hideBlockBreakParticles": true,
+        "blockOutline": true,
+        "blockOutlineColor": {
+            "argb": -1,
+            "chroma": true,
+            "speed": 6.0
+        },
+        "blockOutlineWidth": 3.0,
+        "blockOutlineDepth": false,
+        "hideStuckDianaMobs": true,
+        "quietImplosion": true,
+        "hideImplosionParticles": true,
+        "hideImplosionExplosionSound": true,
+        "hideImplosionTeleportSound": true,
+        "chatTimestamps": "off",
+        "chatTabs": true,
+        "chatCopy": true,
+        "chatHiders": [
+            {
+                "kind": "teleport_blocked",
+                "enabled": true
+            }
+        ]
+    },
+    "fishing": {
+        "doubleHookMessageEnabled": false,
+        "doubleHookMessageText": "Woot Woot!",
+        "trackerHud": false,
+        "trackerHudTransform": {
+            "hAnchor": 0,
+            "vAnchor": 0,
+            "offsetX": 9.5,
+            "offsetY": 11.0,
+            "autoAnchor": true,
+            "scale": 1.3,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": null
+        },
+        "trackerHudBackground": true,
+        "trackerHudBackgroundColor": {
+            "argb": -1879048192,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "trackerScrollable": true,
+        "trackerFestivalTimer": true,
+        "trackerShowRates": true,
+        "trackerTab": "Session",
+        "trackerSort": "rarity",
+        "trackerFilter": [],
+        "trackerColumns": {
+            "doubleHooks": true
+        },
+        "bobbinAlert": false,
+        "bobbinThreshold": 3,
+        "bobbinAlertSound": null,
+        "doubleHookSound": null
+    },
+    "combo": {
+        "enabled": true,
+        "mode": 1,
+        "hideComboMessages": true,
+        "hideExpireMessage": true,
+        "decaySeconds": 0.0,
+        "trackBest": true,
+        "bestCombo": 197,
+        "showCount": true,
+        "showCombatWisdom": true,
+        "showCoins": true,
+        "showExpireTimer": false,
+        "background": true,
+        "backgroundColor": {
+            "argb": -1879048192,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "hud": {
+            "hAnchor": 1,
+            "vAnchor": 2,
+            "offsetX": -196.0,
+            "offsetY": -6.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": {
+                "target": "vanilla:hotbar",
+                "h": -1,
+                "v": 1,
+                "offsetX": -5.0,
+                "offsetY": 0.0,
+                "follow": true,
+                "auto": true,
+                "fixed": false,
+                "whenHidden": 0
+            }
+        }
+    },
+    "dungeons": {
+        "mapEnabled": true,
+        "mapHideInBoss": true,
+        "mapFontChoice": 0,
+        "mapHud": {
+            "hAnchor": 0,
+            "vAnchor": 0,
+            "offsetX": 5.0,
+            "offsetY": 5.0,
+            "autoAnchor": true,
+            "scale": 2.8,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": null
+        },
+        "mapBackground": true,
+        "mapBorder": true,
+        "mapBackgroundColor": {
+            "argb": -938471404,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "mapBorderColor": {
+            "argb": -12961212,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "colors": {
+            "unopened": {
+                "argb": -12698042,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "normal": {
+                "argb": -7708350,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "rare": {
+                "argb": -13479,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "entrance": {
+                "argb": -15224802,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "puzzle": {
+                "argb": -7713360,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "trap": {
+                "argb": -2588101,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "miniboss": {
+                "argb": -2566075,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "fairy": {
+                "argb": -1077320,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "blood": {
+                "argb": -6090222,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "doorWither": {
+                "argb": -15263973,
+                "chroma": true,
+                "speed": 12.200001
+            },
+            "doorBlood": {
+                "argb": -6090222,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "doorEntrance": {
+                "argb": -15224802,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "markerSelf": {
+                "argb": -14494738,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "classArcher": {
+                "argb": -22016,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "classBerserk": {
+                "argb": -43691,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "classMage": {
+                "argb": -11141121,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "classHealer": {
+                "argb": -43521,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "classTank": {
+                "argb": -11155371,
+                "chroma": false,
+                "speed": 6.0
+            }
+        },
+        "mapShowSecrets": true,
+        "mapShowRoomNames": true,
+        "mapTextScale": 1.0,
+        "mapShowNames": false,
+        "mapNamesOnlyWithLeap": true,
+        "mapPlayerHeadsOthers": true,
+        "mapLookMark": 0,
+        "mapPointerScale": 1.0,
+        "mapHeadsTurn": false,
+        "mapSelfStyle": 1,
+        "mapClassColorBorders": true,
+        "mapPlayerHeadScale": 1.0,
+        "mapPlayerScaleSelf": 1.0,
+        "mapOthersAboveText": false,
+        "mapSelfAboveText": true,
+        "debugHudEnabled": false,
+        "debugHudX": 250.0,
+        "debugHudY": 10.0,
+        "debugHudScale": 0.75,
+        "blockLeavingCommands": true,
+        "allowDungeonHubWarp": true,
+        "hideSoulweaverSkulls": true,
+        "terminals": {
+            "enabled": true,
+            "blockWrongClicks": true,
+            "leftAsMiddle": true,
+            "customGui": true,
+            "guiSize": 1.0,
+            "rubixLabels": false,
+            "showTitle": false,
+            "startsWith": true,
+            "selectColor": true,
+            "panes": true,
+            "order": true,
+            "sameColor": true,
+            "melody": false
+        },
+        "devices": {
+            "enabled": true,
+            "simonSays": true,
+            "lights": true,
+            "arrowAlign": true,
+            "sharpshooter": true,
+            "blockWrongClicks": true,
+            "arrowHoldLast": true,
+            "simonSaysOverride": "never",
+            "lightsOverride": "never",
+            "arrowAlignOverride": "never",
+            "showAfterNext": true
+        },
+        "boss": {
+            "crushWindow": true,
+            "units": 1,
+            "digitSize": 36.0,
+            "offset": 22.0,
+            "showPad": true,
+            "showGoldor": true,
+            "showAction": true,
+            "showPurple": true,
+            "showArm": true,
+            "showWindow": true,
+            "showGiga": true,
+            "showHigh": true,
+            "showTerminals": true,
+            "padWhen": 0,
+            "stayTime": true,
+            "goldorRing": false,
+            "lateAmount": true,
+            "markPillar": true,
+            "stormEta": true,
+            "nextFireball": true,
+            "onM7": true,
+            "sectionWarning": true,
+            "sectionWarningSound": {
+                "source": "vanilla",
+                "id": "minecraft:block.note_block.bass",
+                "volume": 1.0,
+                "pitch": 0.8
+            },
+            "dragonCountdown": true,
+            "fireFreeze": false
+        },
+        "leap": {
+            "enabled": false,
+            "sorting": "odin",
+            "numberKeys": true,
+            "blockDead": true,
+            "keyHints": true,
+            "showLocations": true
+        },
+        "roles": {
+            "enabled": true,
+            "showCue": true,
+            "markObjective": true,
+            "highlightLeap": true
+        }
+    },
+    "mining": {
+        "mineshaft": {
+            "logVisits": true,
+            "corpsesHud": true,
+            "corpsesHudBackground": true,
+            "corpsesHudBackgroundColor": {
+                "argb": -1879048192,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "corpsesHudTransform": {
+                "hAnchor": 1,
+                "vAnchor": 0,
+                "offsetX": 0.0,
+                "offsetY": 101.0,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": null
+            },
+            "corpsesHudColors": {
+                "lapis": {
+                    "argb": -11184641,
+                    "chroma": false,
+                    "speed": 6.0
+                },
+                "umber": {
+                    "argb": -22016,
+                    "chroma": false,
+                    "speed": 6.0
+                },
+                "tungsten": {
+                    "argb": -1,
+                    "chroma": false,
+                    "speed": 6.0
+                },
+                "vanguard": {
+                    "argb": -5635926,
+                    "chroma": false,
+                    "speed": 6.0
+                },
+                "other": {
+                    "argb": -2236963,
+                    "chroma": false,
+                    "speed": 6.0
+                },
+                "looted": {
+                    "argb": -11141291,
+                    "chroma": false,
+                    "speed": 6.0
+                },
+                "total": {
+                    "argb": -43691,
+                    "chroma": false,
+                    "speed": 6.0
+                },
+                "title": {
+                    "argb": -11141121,
+                    "chroma": false,
+                    "speed": 6.0
+                },
+                "none": {
+                    "argb": -5592406,
+                    "chroma": false,
+                    "speed": 6.0
+                }
+            },
+            "corpseLocator": true,
+            "corpseLocatorColor": {
+                "argb": -11141291,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "corpseLocatorMute": true,
+            "corpseLocatorDimKeyless": true,
+            "corpseLocatorShare": true,
+            "corpseLineLapis": true,
+            "corpseLineUmber": false,
+            "corpseLineTungsten": false,
+            "corpseLineVanguard": false,
+            "corpseLineUnknown": true,
+            "littlefootPtme": true,
+            "littlefootWaypoint": true,
+            "lapisPtme": true,
+            "lapisThreshold": 2,
+            "vanguardPtme": true,
+            "vanguardGuild": true,
+            "vanguardGuildSkipInParty": true,
+            "alertSound": null
+        },
+        "metalDetector": {
+            "enabled": true,
+            "toolsAlert": true,
+            "toolsAlertSound": {
+                "source": "vanilla",
+                "id": "minecraft:block.note_block.pling",
+                "volume": 1.0,
+                "pitch": 1.1
+            },
+            "hud": true,
+            "toolsCounter": false,
+            "toolsCounterTransform": {
+                "hAnchor": 2,
+                "vAnchor": 0,
+                "offsetX": -5.0,
+                "offsetY": 5.0,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": {
+                    "target": "hud:metal_detector_tracker",
+                    "h": -1,
+                    "v": 0,
+                    "offsetX": -5.0,
+                    "offsetY": 0.0,
+                    "follow": true,
+                    "auto": false,
+                    "fixed": false,
+                    "whenHidden": 0
+                }
+            },
+            "waypointColor": {
+                "argb": -11141121,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "lineWidth": 3.0,
+            "hudTransform": {
+                "hAnchor": 2,
+                "vAnchor": 0,
+                "offsetX": -5.0,
+                "offsetY": 5.0,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": null
+            },
+            "hudBackground": true,
+            "hudBackgroundColor": {
+                "argb": -669378022,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "hudScrollable": true,
+            "hudTab": "Total",
+            "hudSort": "found",
+            "hudFilter": [
+                "none"
+            ],
+            "hudColumns": {}
+        },
+        "nucleus": {
+            "tracker": true,
+            "rareDropAlert": true,
+            "rareDropThresholdM": 1.0,
+            "hudTransform": {
+                "hAnchor": 0,
+                "vAnchor": 0,
+                "offsetX": 5.0,
+                "offsetY": 5.0,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": null
+            },
+            "hudBackground": true,
+            "hudBackgroundColor": {
+                "argb": -669378022,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "hudScrollable": true,
+            "hudTab": "Total",
+            "hudSort": "value",
+            "hudFilter": [
+                "Kit"
+            ],
+            "hudColumns": {},
+            "priceMode": 0,
+            "checklist": true,
+            "checklistTransform": {
+                "hAnchor": 0,
+                "vAnchor": 1,
+                "offsetX": 5.0,
+                "offsetY": -0.5,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": {
+                    "target": "hud:nucleus_tracker",
+                    "h": 0,
+                    "v": 3,
+                    "offsetX": 0.0,
+                    "offsetY": 5.0,
+                    "follow": true,
+                    "auto": true,
+                    "fixed": false,
+                    "whenHidden": 0
+                }
+            },
+            "checklistBackground": true,
+            "checklistBackgroundColor": {
+                "argb": -1609560048,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "bal": true,
+            "balTransform": {
+                "hAnchor": 0,
+                "vAnchor": 1,
+                "offsetX": 5.0,
+                "offsetY": 63.5,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": {
+                    "target": "hud:nucleus_checklist",
+                    "h": 0,
+                    "v": 3,
+                    "offsetX": 0.0,
+                    "offsetY": 5.0,
+                    "follow": true,
+                    "auto": true,
+                    "fixed": false,
+                    "whenHidden": 0
+                }
+            },
+            "balBackground": true,
+            "balWarning": true,
+            "compactChat": true,
+            "compactFound": true,
+            "compactLoot": true,
+            "hideAlreadyObtained": true
+        },
+        "commissions": {
+            "highlightCompleted": true,
+            "hud": true,
+            "hudOnlyWithPigeon": true,
+            "hudTransform": {
+                "hAnchor": 1,
+                "vAnchor": 1,
+                "offsetX": 0.0,
+                "offsetY": -147.0,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": null
+            },
+            "hudBackground": true,
+            "hudBackgroundColor": {
+                "argb": -1879048192,
+                "chroma": false,
+                "speed": 6.0
+            }
+        },
+        "muteHollowsWeather": true,
+        "hideHollowsWeatherVisuals": true,
+        "hidePowderCoatingParticles": true,
+        "ghostVision": true,
+        "ghostLook": 1,
+        "darkMist": true
+    },
+    "combat": {
+        "dragons": {
+            "enabled": true,
+            "profitHud": true,
+            "profitHudTransform": {
+                "hAnchor": 2,
+                "vAnchor": 0,
+                "offsetX": -5.0,
+                "offsetY": 5.0,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": null
+            },
+            "profitHudBackground": true,
+            "profitHudBackgroundColor": {
+                "argb": -669378022,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "profitScrollable": true,
+            "useNpcPriceIfHigher": true,
+            "sendDragonProfit": true,
+            "sendDragonProfitToPartyChat": true,
+            "sendLegionOnDeath": true,
+            "sendLegionToPartyChat": true,
+            "profitTab": "Total",
+            "profitSort": "value",
+            "profitFilter": [],
+            "profitColumns": {},
+            "profitSourceFilter": "ALL",
+            "priceMode": 0
+        },
+        "mobHealth": {
+            "enabled": true,
+            "background": true,
+            "backgroundColor": {
+                "argb": -1879048192,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "hud": {
+                "hAnchor": 1,
+                "vAnchor": 1,
+                "offsetX": 0.0,
+                "offsetY": 50.0,
+                "autoAnchor": true,
+                "scale": 1.0,
+                "fontMode": 0,
+                "fontChoice": 0,
+                "textShadowMode": 0,
+                "link": null
+            }
+        }
+    },
+    "petHud": {
+        "enabled": true,
+        "style": 0,
+        "noPet": 0,
+        "icon": true,
+        "level": true,
+        "xpBar": true,
+        "percent": true,
+        "heldItem": true,
+        "xpPerHour": true,
+        "xpNumbers": true,
+        "timeToLevel": true,
+        "overflow": true,
+        "rarityName": true,
+        "skinStar": true,
+        "progressToMax": false,
+        "badges": true,
+        "animations": true,
+        "numberFormat": 0,
+        "barMode": 0,
+        "barColor": {
+            "argb": -12877066,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "highlightActive": true,
+        "highlightColor": {
+            "argb": -16725856,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "background": true,
+        "backgroundColor": {
+            "argb": -1879048192,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "hud": {
+            "hAnchor": 1,
+            "vAnchor": 2,
+            "offsetX": 229.0,
+            "offsetY": -6.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": {
+                "target": "vanilla:hotbar",
+                "h": 3,
+                "v": 2,
+                "offsetX": 5.0,
+                "offsetY": -6.0,
+                "follow": false,
+                "auto": true,
+                "fixed": false,
+                "whenHidden": 0
+            }
+        }
+    },
+    "notifications": {
+        "toastEnabled": true,
+        "chatEnabled": true,
+        "toastSeconds": 6.0,
+        "background": true,
+        "backgroundColor": {
+            "argb": -1879048192,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "hud": {
+            "hAnchor": 1,
+            "vAnchor": 0,
+            "offsetX": 0.0,
+            "offsetY": 65.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": null
+        },
+        "sound": null
+    },
+    "profileViewer": {
+        "enabled": true,
+        "pvCommand": true,
+        "shareSoulStats": true
+    },
+    "commandBindings": [
+        {
+            "command": "warp cn",
+            "key": "key.keyboard.semicolon",
+            "enabled": false
+        },
+        {
+            "command": "soul",
+            "key": "key.keyboard.backslash",
+            "enabled": true
+        },
+        {
+            "command": "call mismyla",
+            "key": "key.keyboard.semicolon",
+            "enabled": true
+        }
+    ],
+    "commandKeybinds": {
+        "enabled": true,
+        "presetsOpen": true,
+        "presets": {
+            "loadouts": {
+                "key": "key.keyboard.left.alt",
+                "enabled": true
+            },
+            "stats": {
+                "key": "key.keyboard.q",
+                "enabled": true
+            },
+            "wardrobe": {
+                "key": "key.keyboard.grave.accent",
+                "enabled": true
+            },
+            "sacks": {
+                "key": "key.keyboard.i",
+                "enabled": true
+            },
+            "pets": {
+                "key": "key.keyboard.x",
+                "enabled": true
+            },
+            "bazaar": {
+                "key": "key.keyboard.u",
+                "enabled": true
+            },
+            "trades": {
+                "key": "key.keyboard.y",
+                "enabled": true
+            },
+            "auction_house": {
+                "key": "key.keyboard.o",
+                "enabled": true
+            },
+            "soul_gui": {
+                "key": "key.keyboard.left.bracket",
+                "enabled": true
+            },
+            "soul_config": {
+                "key": "key.keyboard.right.bracket",
+                "enabled": true
+            },
+            "storage": {
+                "key": "key.keyboard.b",
+                "enabled": true
+            }
+        },
+        "ignoreDebugKeyConflicts": true
+    },
+    "inventoryButtons": {
+        "buttons": [
+            {
+                "command": "soul dev alert 2 test",
+                "label": "Test Button",
+                "item": "minecraft:jack_o_lantern",
+                "skin": "",
+                "model": "",
+                "glint": false,
+                "spot": "G:10:4",
+                "inventoryOnly": true
+            },
+            {
+                "command": "",
+                "label": "",
+                "item": "minecraft:paper",
+                "skin": "",
+                "model": "",
+                "glint": false,
+                "spot": "G:10:6",
+                "inventoryOnly": true
+            }
+        ],
+        "profiles": [
+            {
+                "id": "ee771192",
+                "name": "Mining",
+                "buttons": [
+                    {
+                        "command": "/skyblocker crystalWaypoints add ~29 ~-32 ~48 Unknown",
+                        "label": "Jungle Cheese Spot",
+                        "item": "minecraft:tripwire_hook",
+                        "skin": "",
+                        "model": "hypixel_skyblock:item/uncategorized/jungle_key",
+                        "glint": true,
+                        "spot": "G:10:8",
+                        "inventoryOnly": true
+                    },
+                    {
+                        "command": "/call jotraeline",
+                        "label": "",
+                        "item": "minecraft:player_head",
+                        "skin": "{\"id\":[667106062,-1049413994,-1712055433,2123882411],\"properties\":[{\"name\":\"textures\",\"value\":\"ewogICJ0aW1lc3RhbXAiIDogMTYwODMxMzU4ODM4NiwKICAicHJvZmlsZUlkIiA6ICI0MWQzYWJjMmQ3NDk0MDBjOTA5MGQ1NDM0ZDAzODMxYiIsCiAgInByb2ZpbGVOYW1lIiA6ICJNZWdha2xvb24iLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvODUzNjJiNjFmMjk4ZGVjMmRmNzY1NDU3ZDZiNDE3ZTkxN2QyMzA5ZWJjOGY2OTFmMDg1NTQ4OTY4MmRkZWM1OSIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9\",\"signature\":\"LpgUWaJuOmH8A9bqPXrjsLM4Xrgoc4h9uNHZP1irLit+IvjmXQRysG9ngnRdN/a0cf1JdbWxbaT+AaCDRGYg3pX3KkV2A+pv8PW/tNe3NIoes8gfXjfTDgC73VRLzF4N5wK8lK12VCAVB+CWxxj+UqPuirHmOurqskxq9Wg5Ms5QM9+COkF4Fw13pKH63HEWKIPN9QZZH21MqjvvQuYwmT8dFnsB8AOBNOCXKFb22VHXaAzZb0VHlt8ffoQKqtWfaWOsWTYqRP9nvelW3voUiOtWMn1jU2W5FtIZTQEG4Gz/hRioupYsBBAMA6zpX3Cc4VX6A3gUfSvICaopfBncKogylVUMntnYYN3sri4xEXOM28qlCrfRDgXAu0dDI42jBr4lPxKfECE67nBplK6EgOziRcx9H7+q3HHJC73jALwdctSmS46a6w6m12+sASA+QPJw6cRZqbIJ+zsHGm4YRmSFy1UKvVAOGeRMSZGtx5pYIIejaMAul+5WsdoL/nvP8s4CywKXlkKZa1KSUAiZYzlvvrtFIcCsBSjsFCsTFcH7gIvtqoAgYFXNj7ZYp7kGoHjXSEDsNDGP3bk/eMKR0pnz11/8XNFAiMpINEhmIrqTEzdGxI2C/kgUcwpQEaWp0Khvfs+pfJCELivHZY5YTspIvMKMMlxIW/YNKwweXH8=\"}]}",
+                        "model": "",
+                        "glint": false,
+                        "spot": "G:10:7",
+                        "inventoryOnly": true
+                    }
+                ]
+            },
+            {
+                "id": "b7d3ed46",
+                "name": "Profile 2",
+                "buttons": [
+                    {
+                        "command": "soul dev alert 2 Farming Island",
+                        "label": "",
+                        "item": "minecraft:hay_block",
+                        "skin": "",
+                        "model": "",
+                        "glint": false,
+                        "spot": "G:10:8",
+                        "inventoryOnly": true
+                    }
+                ]
+            },
+            {
+                "id": "63dba39e",
+                "name": "Dugeons",
+                "buttons": [
+                    {
+                        "command": "warp home",
+                        "label": "",
+                        "item": "minecraft:player_head",
+                        "skin": "{\"id\":[-1157838454,-1827784415,-1248598071,-127462839],\"properties\":[{\"name\":\"textures\",\"value\":\"ewogICJ0aW1lc3RhbXAiIDogMTY1NzE0NDA2NTAzNywKICAicHJvZmlsZUlkIiA6ICJkZjY2OWIyOGFmNWE0MTNjODFhNjcwOGQ0ZDIyM2FlNSIsCiAgInByb2ZpbGVOYW1lIiA6ICJsYW5nX3FpbmciLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMzVmNGI0MGNlZjllMDE3Y2Q0MTEyZDI2YjYyNTU3ZjhjMWQ1YjE4OWRhMmU5OTUzNDIyMmJjOGNlYzdkOTE5NiIKICAgIH0KICB9Cn0=\",\"signature\":\"QPB05zhX7Y3UjcrqkkPSpqJvjIv22K/4zcHjNfoFrjhbpZvr31vEDy+m5PJVHhnxzuBvYq43xXgzhdsrAGv4QjSPOqgwyHKLpcTvYI1J2lePMBuY1TL+5ca1eqrE/yAC+nX14aVKjtUfVd88o9VCsQTjF5re+/peL9PvSMgJN1UJ9569YkCpW2/7nI9tWMXBhxgaIQPEHzZl9W6D4nA9YWHs/4RdgLg2d76doBrlRl+R2cjCdHyPoSy9yRfjrhBFXwCBxQzcj3jCIiILHlQzSjEjH5zuL3/PZdIoIQK3/cgTFheQtVZ/h33TN7BaZFExbFhLx5JiJ9T8ttccfmnd417X3OWBH6q+H1pXrt8c8djqiOaGdIfEwgEcu8d0zHfBHpKgA5nQYkM70aXi9yFlFoUdISOD7jfzPcGp0hXSwTKKMrRbGt/4nYyXGHeXdqSnekiteAWhraBq4YrIMQxhOoHOckN1+SnSIibdqLzHifxhQdUBztMskp26fwhbw0hrADZlB5btB4N5ilZOfUD6fCYuMWr/ITYWkTAFm8C1uQ91Bxe1/1yyiK6bgL3d6d+qYj8m8HixRPFKr3nb9dne1/DSTvXmZBTSQ3SeqQAzEOQ+FVDG9vnKrNbpKXIicQmlB7KhtRXYwh9MHrwIUUMmowwmhskTvLI+fwklSEhD/AE=\"}]}",
+                        "model": "",
+                        "glint": false,
+                        "spot": "G:1:10",
+                        "inventoryOnly": true
+                    }
+                ]
+            }
+        ],
+        "activeEverywhere": "default",
+        "activeByArea": {
+            "Dwarven Mines": "ee771192",
+            "Crystal Hollows": "ee771192",
+            "Mineshaft": "ee771192",
+            "The Farming Islands": "b7d3ed46",
+            "Dungeon Hub": "63dba39e"
+        },
+        "seenAreas": [
+            "Dwarven Mines",
+            "Crystal Hollows",
+            "Private Island",
+            "Dungeon Hub",
+            "Hub",
+            "The Farming Islands",
+            "The End",
+            "Garden",
+            "Crimson Isle",
+            "Mineshaft",
+            "Moonglade Marsh"
+        ],
+        "showOuterButtons": false
+    },
+    "inventoryInfo": {
+        "enabled": true,
+        "progressBars": true,
+        "soulFont": true,
+        "layout": 0,
+        "hoverDetails": true,
+        "levelColor": true,
+        "entries": [
+            "skyblock_level",
+            "profile",
+            "skill_average",
+            "catacombs",
+            "secrets"
+        ]
+    },
+    "prices": {
+        "tooltips": true,
+        "fairValue": true,
+        "bazaar": true,
+        "lowestBin": true,
+        "trend": true,
+        "sellSpeed": true,
+        "stackTotal": true,
+        "shiftForDetails": true
+    },
+    "sacks": {
+        "hud": true,
+        "tracked": [],
+        "searchSacks": true,
+        "hudTransform": {
+            "hAnchor": 2,
+            "vAnchor": 0,
+            "offsetX": -5.0,
+            "offsetY": 5.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": null
+        },
+        "hudBackground": true,
+        "hudBackgroundColor": {
+            "argb": -669378022,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "hudTimer": true,
+        "sort": "session",
+        "columns": {
+            "coins": true
+        }
+    },
+    "islandChests": {
+        "enabled": true,
+        "shareWithCoop": true,
+        "searchKey": "key.keyboard.k"
+    },
+    "storageOverlay": {
+        "enabled": true,
+        "columns": 3,
+        "overrideSkyblocker": true,
+        "openLastPage": false
+    },
+    "experiments": {
+        "enabled": true,
+        "blockClicks": true,
+        "rareWarning": true,
+        "rareSound": {
+            "source": "vanilla",
+            "id": "minecraft:ui.toast.challenge_complete",
+            "volume": 1.0,
+            "pitch": 1.0
+        }
+    },
+    "scoreboard": {
+        "enabled": true,
+        "main": {
+            "entries": [
+                {
+                    "type": "header",
+                    "hidden": false,
+                    "options": {
+                        "show": "hypixel"
+                    },
+                    "colors": {
+                        "t": {
+                            "argb": -171,
+                            "chroma": true,
+                            "speed": 6.0
+                        }
+                    }
+                },
+                {
+                    "type": "server",
+                    "hidden": true,
+                    "options": {
+                        "srvDate": true
+                    },
+                    "colors": {}
+                },
+                {
+                    "type": "date",
+                    "hidden": true,
+                    "options": {
+                        "month": true
+                    },
+                    "colors": {}
+                },
+                {
+                    "type": "datetime",
+                    "hidden": false,
+                    "options": {
+                        "exactMin": true,
+                        "timeFirst": false,
+                        "month": true,
+                        "indent": true,
+                        "t24": true
+                    },
+                    "colors": {}
+                },
+                {
+                    "type": "time",
+                    "hidden": true,
+                    "options": {
+                        "exactMin": true,
+                        "t24": false
+                    },
+                    "colors": {}
+                },
+                {
+                    "type": "players",
+                    "hidden": true,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "area",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "profile",
+                    "hidden": true,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "visiting",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "sep",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "island",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "purse",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "motes",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "sowdust",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "bank",
+                    "hidden": false,
+                    "options": {
+                        "bankMode": "coop",
+                        "bankShort": true,
+                        "interest": false,
+                        "gain": true
+                    },
+                    "colors": {}
+                },
+                {
+                    "type": "gems",
+                    "hidden": true,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "heat",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "bits",
+                    "hidden": true,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "copper",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "kernels",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "northStars",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "soulflow",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "cold",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "sep",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "events",
+                    "hidden": true,
+                    "options": {
+                        "evTabInst": true,
+                        "evPrefix": true,
+                        "evGap": false,
+                        "evAll": "all"
+                    },
+                    "colors": {}
+                },
+                {
+                    "type": "sep",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "power",
+                    "hidden": false,
+                    "options": {
+                        "mp": true
+                    },
+                    "colors": {}
+                },
+                {
+                    "type": "tunings",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "objective",
+                    "hidden": true,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "sep",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "slayer",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "powder",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "party",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "sep",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "extra",
+                    "hidden": false,
+                    "options": {},
+                    "colors": {}
+                },
+                {
+                    "type": "footer",
+                    "hidden": false,
+                    "options": {
+                        "show": "off"
+                    },
+                    "colors": {}
+                }
+            ]
+        },
+        "perActivity": false,
+        "activities": {},
+        "ownPositionIn": [],
+        "activityPositions": {},
+        "look": {
+            "background": true,
+            "backgroundOpacity": 55,
+            "backgroundColor": {
+                "argb": -16777216,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "align": "left",
+            "textShadow": true,
+            "chromaOn": [],
+            "numbers": "short",
+            "numberStyle": "tcn",
+            "cornerRadius": 8,
+            "padding": 5,
+            "border": true,
+            "borderStyle": "gradient",
+            "borderColor": {
+                "argb": -5285377,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "borderColor2": {
+                "argb": -8393217,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "borderSpeed": 3.0,
+            "blur": false,
+            "backgroundImage": false,
+            "lineSpacing": 0,
+            "hideEmpty": true,
+            "hypixelLinesOnly": false,
+            "keepWhileSwitching": false,
+            "clickActions": false,
+            "hideWithTab": false,
+            "hideWithChat": false,
+            "hideWithF3": false,
+            "outsideSkyblock": false
+        },
+        "keepVanilla": false,
+        "importOffered": false,
+        "notedLines": [],
+        "hud": {
+            "hAnchor": 2,
+            "vAnchor": 1,
+            "offsetX": -6.0,
+            "offsetY": 0.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": null
+        }
+    },
+    "sounds": {
+        "replacerEnabled": true,
+        "replaceRules": [
+            {
+                "match": "minecraft:entity.enderman.stare",
+                "sourceFilter": null,
+                "action": "mute",
+                "replacement": null,
+                "enabled": true
+            }
+        ]
+    },
+    "updates": {
+        "channel": "stable",
+        "autoInstall": false,
+        "skippedVersion": "",
+        "autoInstallAsked": false
+    },
+    "contests": {
+        "hud": true,
+        "hudExpanded": false,
+        "hudTransform": {
+            "hAnchor": 0,
+            "vAnchor": 0,
+            "offsetX": 9.5,
+            "offsetY": 11.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": {
+                "target": "hud:nucleus_tracker",
+                "h": 0,
+                "v": 3,
+                "offsetX": 0.0,
+                "offsetY": 5.0,
+                "follow": false,
+                "auto": false,
+                "fixed": false,
+                "whenHidden": 1
+            }
+        },
+        "toastTransform": {
+            "hAnchor": 2,
+            "vAnchor": 0,
+            "offsetX": -8.0,
+            "offsetY": 8.0,
+            "autoAnchor": true,
+            "scale": 1.0,
+            "fontMode": 0,
+            "fontChoice": 0,
+            "textShadowMode": 0,
+            "link": null
+        },
+        "toasts": true,
+        "endAnimation": "full",
+        "fullVariant": "podium",
+        "shareArea": true
+    },
+    "chroma": {
+        "motion": "screen",
+        "speed": 6.0
+    },
+    "meow": {
+        "unlocked": true,
+        "enabled": true,
+        "coop": true,
+        "party": true,
+        "privateMessages": true,
+        "guild": false,
+        "all": false
+    },
+    "waypoints": {
+        "pangolin": {
+            "enabled": false,
+            "color": {
+                "argb": -22016,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "stateColor": {
+                "argb": -11141121,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "share": false,
+            "line": true
+        },
+        "party": {
+            "enabled": true,
+            "color": {
+                "argb": -11141132,
+                "chroma": false,
+                "speed": 6.0
+            },
+            "reachBlocks": 3,
+            "durationMinutes": 3,
+            "line": true,
+            "ignoreDiana": false
+        }
+    },
+    "cosmetics": {
+        "enabled": true
+    },
+    "messages": {
+        "throughSoul": true,
+        "window": true
+    },
+    "events": {
+        "flyerReminder": true,
+        "flyerReminderSound": {
+            "source": "vanilla",
+            "id": "minecraft:block.note_block.pling",
+            "volume": 1.0,
+            "pitch": 1.0
+        }
+    },
+    "dev": {
+        "debugMode": true,
+        "logWebsocket": true,
+        "backendUrl": "",
+        "realtimeAlwaysOn": false,
+        "presence": {
+            "enabled": true
+        },
+        "keybinds": {
+            "copyOpenedGui": "key.keyboard.right.control+key.keyboard.1",
+            "copyItemUnderCursor": "key.keyboard.right.control+key.keyboard.2",
+            "copyHeldItem": "key.keyboard.right.control+key.keyboard.3",
+            "copyScoreboard": "key.keyboard.right.control+key.keyboard.4",
+            "copyTablist": "key.keyboard.right.control+key.keyboard.5",
+            "copyNearbyEntities": "key.keyboard.right.control+key.keyboard.6"
+        }
+    },
+    "menu": {
+        "pins": [
+            "nucleus"
+        ],
+        "recent": [
+            "compactchat",
+            "breakparticles",
+            "blockoutline"
+        ],
+        "seenNew": {
+            "version": "0.3.2",
+            "ids": [
+                "s:profile"
+            ]
+        },
+        "sidebarCollapsed": false,
+        "alwaysAdvanced": false,
+        "onboardingDone": true
+    }
+}
