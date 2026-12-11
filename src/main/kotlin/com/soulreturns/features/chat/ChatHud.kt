@@ -626,12 +626,12 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
 
     /**
      * A folder tab's shape from [tx0] to [tx1]: rounded top corners, a border on three sides. The panel runs on below
-     * and is cut where the tab ends, so it has no bottom edge: at the card's top for a tab behind the card, 1 px
-     * into the card (over its top border) for the selected tab, which also gets the 2 px accent along its top.
+     * and is cut 1 px into the card (over its top border), so it has no bottom edge and no gap to the card: a tab
+     * behind the card is drawn before it, the selected tab after it with the 2 px accent along its top.
      */
     private fun drawTabShape(g: GuiGraphicsExtractor, tx0: Int, tx1: Int, cardY0: Int, on: Boolean, over: Boolean, bg: Float) {
         val y0 = cardY0 + 1 - TAB_H
-        val cut = if (on) cardY0 + 1 else cardY0
+        val cut = cardY0 + 1
         val y1 = cut + TAB_RADIUS.toInt()
         val scissor = ScreenRectangle(tx0, y0, tx1 - tx0, cut - y0).transformMaxBounds(Matrix3x2f(g.pose()))
         val fill = if (on) OPEN_FILL else if (over) TAB_FILL_HOVER else TAB_FILL
