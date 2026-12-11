@@ -41,10 +41,12 @@ class ChatLayoutTest {
         assertEquals(false, ChatLayout.isDivider("--- Party ---"))
         assertEquals(false, ChatLayout.isDivider(""))
 
-        assertEquals(true, ChatLayout.isCentered("                     2X POWDER ENDED!"))
-        assertEquals(false, ChatLayout.isCentered("  two spaces"))
-        assertEquals(false, ChatLayout.isCentered("Party > Kaeso: hi"))
-        assertEquals(false, ChatLayout.isCentered("        "))
-        assertEquals(false, ChatLayout.isCentered("     ------------------"))
+        // Title (27 spaces, ~100 px bold), the long body line (3 spaces, ~300 px), its short wrap (~55 px).
+        assertEquals(true, ChatLayout.isCentered(27, 100))
+        assertEquals(true, ChatLayout.isCentered(3, 300))
+        assertEquals(true, ChatLayout.isCentered(32, 55))
+        assertEquals(false, ChatLayout.isCentered(4, 50)) // "    +100 Coins"
+        assertEquals(false, ChatLayout.isCentered(0, 300))
+        assertEquals(false, ChatLayout.isCentered(40, 0))
     }
 }

@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.ChatComponent
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.multiplayer.chat.GuiMessage
+import net.minecraft.network.chat.Style
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -87,13 +88,27 @@ object SoulChat {
         return m.stamp ?: LocalTime.ofInstant(Instant.ofEpochMilli(m.receivedAt), ZoneId.systemDefault()).format(stampFormat).also { m.stamp = it }
     }
 
-    /** Whether Hypixel centered [message] with leading spaces ([ChatLayout.isCentered]); worked out once per message. */
+    /**
+     * Whether Hypixel centered [message] with leading spaces: one of its `\n` lines has padding that centers it in
+     * Minecraft's chat ([ChatLayout.isCentered], measured in Minecraft's font with the message's styles, so bold
+     * titles count). Worked out once per message.
+     */
     fun centered(message: GuiMessage): Boolean {
         val m = meta(message)
-        if (m.centered == 0.toByte()) {
-            m.centered = if (ChatLayout.isCentered(MessageDetector.stripColorCodes(message.content().string))) 1 else 2
-        }
+        if (m.centered == 0.toByte()) m.centered = if (hypixelCentered(message)) 1 else 2
         return m.centered == 1.toByte()
+    }
+
+    private fun hypixelCentered(message: GuiMessage): Boolean {
+        val font = Minecraft.getInstance().font
+        for (part in font.splitter.splitLines(message.content(), Int.MAX_VALUE, Style.EMPTY)) {
+            val text = MessageDetector.stripColorCodes(part.string)
+            var lead = 0
+            while (lead < text.length && text[lead] == ' ') lead++
+            if (lead == text.length || ChatLayout.isDivider(text)) continue
+            if (ChatLayout.isCentered(lead, font.width(part) - lead * 4)) return true
+        }
+        return false
     }
 
     // ---------------------------------------------------------------- tabs, unread, scroll

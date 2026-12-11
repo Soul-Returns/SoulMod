@@ -39,13 +39,14 @@ object ChatLayout {
         return n >= 8
     }
 
+    /** Middle of Minecraft's chat in GUI px as Hypixel centers to it (its CenteredMessage helper aims at 154). */
+    private const val HYPIXEL_CENTER = 154
+
     /**
-     * Whether a message was centered by Hypixel: it starts with at least 4 spaces (its padding for Minecraft's font and
-     * width) and has text after them. All of its displayed lines are then centered in the Soul chat instead.
+     * Whether a line of a message was centered by Hypixel: its [leadSpaces] (4 px each in Minecraft's font) put the
+     * middle of the [textWidth] px after them on Minecraft's chat middle, within a few spaces. An indented list item
+     * (`    +100 Coins`) is far from it.
      */
-    fun isCentered(plain: String): Boolean {
-        var n = 0
-        while (n < plain.length && plain[n] == ' ') n++
-        return n >= 4 && n < plain.length && !isDivider(plain)
-    }
+    fun isCentered(leadSpaces: Int, textWidth: Int): Boolean =
+        leadSpaces >= 1 && textWidth > 0 && kotlin.math.abs(leadSpaces * 4 + textWidth / 2 - HYPIXEL_CENTER) <= 16
 }
