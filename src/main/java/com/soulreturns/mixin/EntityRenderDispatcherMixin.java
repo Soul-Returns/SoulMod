@@ -1,17 +1,16 @@
 package com.soulreturns.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.soulreturns.features.dungeons.HideSoulweaverSkulls;
 import com.soulreturns.features.qol.HideStuckDianaMobs;
 import com.soulreturns.config.ConfigManagerKt;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.Entity;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -36,8 +35,11 @@ public class EntityRenderDispatcherMixin {
         if (HideStuckDianaMobs.isHidden(entity) || HideSoulweaverSkulls.isHidden(entity)) cir.setReturnValue(false);
     }
 
-    /** Drops only the flame draw ({@code submitFlame}); the state still says the entity burns. */
-    @Redirect(
+    /**
+     * Drops only the flame draw ({@code submitFlame}); the state still says the entity burns. Chains with other mods'
+     * hooks on the same read: FishyAddons {@code @Redirect}s it, and a second {@code @Redirect} would crash the game.
+     */
+    @ModifyExpressionValue(
         method = "submit",
         at = @At(
             value = "FIELD",
@@ -45,7 +47,7 @@ public class EntityRenderDispatcherMixin {
             opcode = Opcodes.GETFIELD
         )
     )
-    private boolean soul$hideEntityFire(EntityRenderState state) {
-        return state.displayFireAnimation && !ConfigManagerKt.getCfg().getGeneral().getHideEntityFire();
+    private boolean soul$hideEntityFire(boolean displayFire) {
+        return displayFire && !ConfigManagerKt.getCfg().getGeneral().getHideEntityFire();
     }
 }
