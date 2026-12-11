@@ -80,7 +80,7 @@ class CosmeticAssetCacheTest {
         val cache = cache { png }
         assertNull(cache.file(asset, allowDownload = true))
         repeat(20) { cache.file(asset, allowDownload = true) }
-        await { cache.file(asset, allowDownload = true) != null }
+        await { cache.file(asset, allowDownload = true) != null && ready.get() > 0 }
         assertEquals(1, fetches.get())
         assertEquals(1, ready.get())
         assertEquals(dir.resolve(asset.sha256), cache.file(asset, allowDownload = true))
