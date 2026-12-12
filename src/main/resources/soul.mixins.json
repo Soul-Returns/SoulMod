@@ -28,6 +28,7 @@
     "EquipmentLayerRendererCapeMixin",
     "EntityMixin",
     "EntityRenderDispatcherMixin",
+    "EntityRendererOutlineMixin",
     "FramerateLimitTrackerMixin",
     "LevelEventHandlerMixin",
     "GuiGraphicsExtractorMixin",

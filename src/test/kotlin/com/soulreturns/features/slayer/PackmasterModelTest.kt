@@ -1,0 +1,44 @@
+package com.soulreturns.features.slayer
+
+import com.soulreturns.features.slayer.PackmasterModel.Wolf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PackmasterModelTest {
+    private fun w(id: Int, x: Double, z: Double = 0.0, stunned: Boolean = false) = Wolf(id, x, 0.0, z, stunned)
+
+    @Test
+    fun visibleBossIsTheTargetUnlessFlying() {
+        val m = PackmasterModel()
+        assertEquals(1, m.update(w(1, 0.0), invisible = false, noGravity = false, chiefs = listOf(w(2, 5.0))))
+        assertNull(m.update(w(1, 0.0), invisible = false, noGravity = true, chiefs = listOf(w(2, 5.0))))
+    }
+
+    @Test
+    fun possessionLocksOnTheChiefTheBossSitsOnEvenWhenGyroPilesThemUp() {
+        val m = PackmasterModel()
+        // Still gliding in: no chief close enough yet.
+        assertNull(m.update(w(1, 3.0), true, false, listOf(w(2, 0.0), w(3, 9.0))))
+        assertEquals(2, m.update(w(1, 0.1), true, false, listOf(w(2, 0.0), w(3, 9.0))))
+        // Gyro: chief 3 is now nearer to the boss than the possessed one; the lock holds.
+        assertEquals(2, m.update(w(1, 0.2), true, false, listOf(w(2, 0.3), w(3, 0.2))))
+    }
+
+    @Test
+    fun stunnedChiefOrVisibleBossEndsThePossession() {
+        val m = PackmasterModel()
+        m.update(w(1, 0.0), true, false, listOf(w(2, 0.0), w(3, 9.0)))
+        assertNull(m.update(w(1, 0.0), true, false, listOf(w(2, 0.0, stunned = true), w(3, 9.0))))
+        assertEquals(1, m.update(w(1, 0.0), false, false, listOf(w(2, 0.0), w(3, 9.0))))
+        assertNull(m.possessed)
+    }
+
+    @Test
+    fun ownLabelWithAndWithoutTheS() {
+        assertTrue(PackmasterTarget.isOwnLabel("SoulReturns' SLAYER BOSS", "SoulReturns"))
+        assertTrue(PackmasterTarget.isOwnLabel("Steve's SLAYER BOSS", "Steve"))
+        assertTrue(!PackmasterTarget.isOwnLabel("xd_squid's SLAYER BOSS", "Steve"))
+    }
+}

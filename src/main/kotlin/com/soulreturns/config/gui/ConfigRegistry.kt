@@ -209,6 +209,9 @@ object ConfigRegistry {
 
     private fun mobHealth(block: MobHealthConfig.() -> MobHealthConfig) = ConfigManager.update { copy(combat = combat.copy(mobHealth = combat.mobHealth.block())) }
 
+    private fun packmaster(block: com.soulreturns.config.PackmasterConfig.() -> com.soulreturns.config.PackmasterConfig) =
+        ConfigManager.update { copy(combat = combat.copy(packmaster = combat.packmaster.block())) }
+
     private fun events(block: com.soulreturns.config.EventsConfig.() -> com.soulreturns.config.EventsConfig) = ConfigManager.update { copy(events = events.block()) }
 
     private fun pangolin(block: com.soulreturns.config.MobWaypointConfig.() -> com.soulreturns.config.MobWaypointConfig) =
@@ -845,6 +848,20 @@ object ConfigRegistry {
                     ),
                     where = listOf("Torrhus Canyon"),
                     synonyms = listOf("pangolin", "armadillo", "waypoint", "hunting", "shard", "lasso", "torrhus", "galatea", "party", "share"),
+                )
+            },
+            // Combat › Slayers
+            card("packmaster") {
+                val c = { cfg.combat.packmaster }
+                FeatureCard(
+                    "packmaster", "Packmaster Soul target", "Outlines the wolf to hit in your Tier V Sven fight", "combat", "slayers", "paw",
+                    "While the boss possesses an Alpha Chief, that chief is outlined; otherwise the boss itself, unless it is flying to its next chief. Only your own boss, and only wolves in sight.",
+                    master = toggle("Packmaster Soul target", null, { c().enabled }, { v -> packmaster { copy(enabled = v) } }, d.combat.packmaster.enabled),
+                    simple = listOf(
+                        color("Outline color", null, { c().color }, { v -> packmaster { copy(color = v) } }, d.combat.packmaster.color),
+                        toggle("Line", "A line from your crosshair to the marked wolf", { c().line }, { v -> packmaster { copy(line = v) } }, d.combat.packmaster.line),
+                    ),
+                    synonyms = listOf("sven", "wolf slayer", "tier 5", "t5", "possessed", "alpha chief", "packmaster", "highlight"),
                 )
             },
             // Combat › Diana

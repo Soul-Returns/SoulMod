@@ -1430,6 +1430,16 @@ data class DevKeybindsConfig(
 data class CombatConfig(
     val dragons: DragonsConfig = DragonsConfig(),
     val mobHealth: MobHealthConfig = MobHealthConfig(),
+    val packmaster: PackmasterConfig = PackmasterConfig(),
+)
+
+/** Tier V Sven: outline the wolf to hit (`features/slayer/PackmasterTarget`). */
+@Serializable
+data class PackmasterConfig(
+    val enabled: Boolean = false,
+    val color: ChromaColor = ChromaColor(0xFF22C55E.toInt()),
+    /** A line from the crosshair to the marked wolf. */
+    val line: Boolean = false,
 )
 
 /** Time-limited SkyBlock events (`features/events`); everything defaults off. */
