@@ -1,4 +1,232 @@
 package com.soulreturns.soulkit.gallery
 
+import com.soulreturns.soulkit.color.ChromaColor
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.Align
+import com.soulreturns.soulkit.ui.ButtonVariant
+import com.soulreturns.soulkit.ui.KitBuilder
+import com.soulreturns.soulkit.ui.KitColor
+import com.soulreturns.soulkit.ui.PaletteItem
+import com.soulreturns.soulkit.ui.PaletteRow
+import com.soulreturns.soulkit.ui.PaletteState
+import com.soulreturns.soulkit.ui.SurfaceStyle
+import com.soulreturns.soulkit.ui.Track
+import com.soulreturns.soulkit.ui.allow
+import com.soulreturns.soulkit.ui.colorButton
+import com.soulreturns.soulkit.ui.colorPanel
+import com.soulreturns.soulkit.ui.enabled
+import com.soulreturns.soulkit.ui.fixedWidth
+import com.soulreturns.soulkit.ui.force
+import com.soulreturns.soulkit.ui.icon
+import com.soulreturns.soulkit.ui.label
+import com.soulreturns.soulkit.ui.invalid
+import com.soulreturns.soulkit.ui.maxLength
+import com.soulreturns.soulkit.ui.numberField
+import com.soulreturns.soulkit.ui.onSubmit
+import com.soulreturns.soulkit.ui.openPalette
+import com.soulreturns.soulkit.ui.pad
+import com.soulreturns.soulkit.ui.palette
+import com.soulreturns.soulkit.ui.passwordField
+import com.soulreturns.soulkit.ui.state
+import com.soulreturns.soulkit.ui.textArea
+import com.soulreturns.soulkit.ui.textField
+import com.soulreturns.soulkit.ui.validate
+import java.util.Locale
+
+/** The live values of the text pages (they outlive page switches, like a screen's own state would). */
+private object TextDemo {
+    val name = state("")
+    val password = state("")
+    val pin = state("")
+    val submitted = state("")
+    val note = state("Features and tools work as usual. Friends, contests and messages wait for the connection.")
+    val volume = state(40.0)
+    val scale = state(1.5)
+    val accent = state(ChromaColor(Tokens.Accent.BASE))
+    val glow = state(ChromaColor(0xB3A78BFA.toInt()))
+    val inline = state(ChromaColor(Tokens.Tint.GREEN))
+    val ran = state("")
+    val preview = PaletteState("nuc")
+}
+
+private const val NOTE_MAX = 280
+
+private fun minThree(text: String): String? = if (text.isNotEmpty() && text.length < 3) "At least 3 characters" else null
+
+/** The palette entries of the gallery: the dashboard mock's, plus a profile lookup built from the query. */
+private fun paletteItems(query: String): List<PaletteItem> {
+    val ran = TextDemo.ran
+    val base = listOf(
+        PaletteItem("Nucleus run tracker", "Features", "Mining › Crystal Hollows", icon("pick")) { ran.value = "Nucleus run tracker" },
+        PaletteItem("Nucleus chat compaction", "Features", "Mining › Crystal Hollows", icon("chat")) { ran.value = "Nucleus chat compaction" },
+        PaletteItem("Metal Detector solver", "Features", "Mining › Mines of Divan", icon("target")) { ran.value = "Metal Detector solver" },
+        PaletteItem("Nucleus profit", "Jump to", "Running contest · you're 2nd", icon("trophy")) { ran.value = "Nucleus profit" },
+        PaletteItem("Friends", "Jump to", "3 online", icon("users"), keywords = "party players") { ran.value = "Friends" },
+        PaletteItem("Settings", "Jump to", "Every option", icon("sliders"), shortcut = "Ctrl ,") { ran.value = "Settings" },
+        PaletteItem("Keybinds", "Jump to", "7 commands on keys", icon("keys"), shortcut = "Ctrl B") { ran.value = "Keybinds" },
+    )
+    if (query.isBlank()) return base
+    return base + PaletteItem("/sp ${query.trim()}", "Players", "Profile Viewer", icon("user")) { ran.value = "/sp ${query.trim()}" }
+}
+
+private fun KitBuilder.keyHelp(text: String) {
+    text(text, Tokens.Type.DETAIL, wrap = true)
+}
+
 /** Gallery pages: text field, text area, number field, color picker, search palette. */
-internal val TEXT_PAGES: List<Page> = listOf()
+internal val TEXT_PAGES: List<Page> = listOf(
+    Page("textfield", "Text field", "lock", "Inputs") { _ ->
+        statesRow(
+            "textField(value, \"Search\", icon(\"search\")) { }.force(focus = true) · .enabled(false) · .invalid(\"…\") · passwordField(…)",
+            "rest" to { textField("", "Search features", icon("search")) {} },
+            "hover" to { textField("", "Search features", icon("search")) {}.force(hover = true) },
+            "focused, caret" to { textField("Nucleus", "Search features", icon("search")) {}.force(focus = true) },
+            "filled" to { textField("SoulReturns", "Name") {} },
+            "placeholder" to { textField("", "Your name") {} },
+            "disabled" to { textField("Read only", "Name") {}.enabled(false) },
+            "error" to { textField("ab", "Name") {}.invalid("At least 3 characters") },
+            "masked" to { passwordField("hunter22", "Password") {} },
+            perRow = 4,
+        )
+        section("Live: the value lives in a state") {
+            grid(Track.repeat(2), gap = 18) {
+                specimen("textField(name.value, \"Your name\") { name.value = it }.validate { … }.onSubmit { … }") {
+                    textField(TextDemo.name.value, "Your name", icon("user")) { TextDemo.name.value = it }
+                        .validate(::minThree)
+                        .onSubmit { TextDemo.submitted.value = it }
+                    val n = TextDemo.name.value
+                    text(if (n.isEmpty()) "Type a name, Enter submits" else "Hello, $n", Tokens.Type.SMALL)
+                    if (TextDemo.submitted.value.isNotEmpty()) text("Submitted: ${TextDemo.submitted.value}", Tokens.Type.SMALL, Tokens.State.OK)
+                }
+                specimen("passwordField(password.value, \"Password\") { … } — the eye reveals, copy is off") {
+                    passwordField(TextDemo.password.value, "Password") { TextDemo.password.value = it }
+                }
+                specimen("textField(pin.value, \"PIN\") { … }.maxLength(6).allow { it in '0'.code..'9'.code }") {
+                    textField(TextDemo.pin.value, "PIN, digits only") { TextDemo.pin.value = it }
+                        .maxLength(6)
+                        .allow { it in '0'.code..'9'.code }
+                }
+            }
+        }
+        section("Keyboard and mouse") {
+            keyHelp(
+                "Ctrl+A selects all, Ctrl+C/X/V copy, cut and paste, Ctrl+Z undoes a word at a time (Ctrl+Y or Ctrl+Shift+Z redo). " +
+                    "Ctrl+←/→ jump by word, Ctrl+Backspace/Delete delete one; Shift extends. Click places the caret, drag or Shift+click " +
+                    "selects, a double click takes a word, a triple click everything.",
+            )
+        }
+    },
+    Page("textarea", "Text area", "pin", "Inputs") { _ ->
+        val sample = "Features and tools work as usual.\nFriends, contests and messages wait for the connection."
+        statesRow(
+            "textArea(value, \"Notes\", minRows = 3) { }",
+            "rest" to { textArea("", "Notes for this profile") {}.fixedWidth(250) },
+            "hover" to { textArea("", "Notes for this profile") {}.fixedWidth(250).force(hover = true) },
+            "focused, caret" to { textArea(sample, "Notes") {}.fixedWidth(250).force(focus = true) },
+            "disabled" to { textArea(sample, "Notes") {}.fixedWidth(250).enabled(false) },
+            "error" to { textArea("x", "Notes") {}.fixedWidth(250).invalid("Write at least a sentence") },
+            "scrolls past maxRows" to { textArea("$sample\n$sample\n$sample", "Notes", maxRows = 4) {}.fixedWidth(250) },
+            perRow = 2,
+        )
+        section("Live: wraps to the width, grows to 6 rows, then scrolls") {
+            specimen("textArea(note.value, \"Notes\", maxRows = 6) { note.value = it }.maxLength($NOTE_MAX)") {
+                textArea(TextDemo.note.value, "Notes", minRows = 3, maxRows = 6) { TextDemo.note.value = it }.maxLength(NOTE_MAX).fixedWidth(380)
+                text("${TextDemo.note.value.length} / $NOTE_MAX", Tokens.Type.SMALL)
+            }
+            keyHelp("Enter starts a new line, Up/Down move by visual line, Home/End go to the line's ends (with Ctrl: the text's), Page Up/Down by a screen; the wheel scrolls.")
+        }
+    },
+    Page("number", "Number field", "plus", "Inputs") { _ ->
+        statesRow(
+            "numberField(40.0, min = 0.0, max = 100.0, step = 5.0) { }",
+            "rest" to { numberField(40.0, 0.0, 100.0, 5.0) {} },
+            "hover" to { numberField(40.0, 0.0, 100.0, 5.0) {}.force(hover = true) },
+            "focused, caret" to { numberField(40.0, 0.0, 100.0, 5.0) {}.force(focus = true) },
+            "disabled" to { numberField(40.0, 0.0, 100.0, 5.0) {}.enabled(false) },
+            "out of range" to { numberField(150.0, 0.0, 100.0, 5.0) {} },
+            "decimals = 2" to { numberField(1.25, 0.0, 3.0, 0.05, decimals = 2) {} },
+            perRow = 3,
+        )
+        section("Live: arrows, the stepper and the wheel (while focused) step; Shift steps ten") {
+            grid(Track.repeat(2), gap = 18) {
+                specimen("numberField(volume.value, 0.0, 100.0, step = 5.0) { volume.value = it }") {
+                    numberField(TextDemo.volume.value, 0.0, 100.0, 5.0) { TextDemo.volume.value = it }.label("Volume")
+                    text(String.format(Locale.ROOT, "Volume %.0f %%", TextDemo.volume.value), Tokens.Type.SMALL)
+                }
+                specimen("numberField(scale.value, 0.5, 3.0, step = 0.1, decimals = 1) { … }") {
+                    numberField(TextDemo.scale.value, 0.5, 3.0, 0.1, decimals = 1) { TextDemo.scale.value = it }.label("Scale")
+                    text(String.format(Locale.ROOT, "Scale %.1f×", TextDemo.scale.value), Tokens.Type.SMALL)
+                }
+            }
+            keyHelp("Text that is no number, or one out of range, shows why and reports nothing; Enter or leaving the field puts back a clean value within the range.")
+        }
+    },
+    Page("color", "Color picker", "eye", "Inputs") { _ ->
+        statesRow(
+            "colorButton(ChromaColor(argb)) { }.force(press = true) holds it open-looking",
+            "closed" to { colorButton(ChromaColor(Tokens.Accent.BASE)) {} },
+            "hover" to { colorButton(ChromaColor(Tokens.Accent.BASE)) {}.force(hover = true) },
+            "focused" to { colorButton(ChromaColor(Tokens.Accent.BASE)) {}.force(focus = true) },
+            "open" to { colorButton(ChromaColor(Tokens.Accent.BASE)) {}.force(press = true) },
+            "translucent" to { colorButton(ChromaColor(0x80F472B6.toInt())) {} },
+            "chroma" to { colorButton(ChromaColor(Tokens.Accent.BASE, chroma = true)) {} },
+            "disabled" to { colorButton(ChromaColor(Tokens.Tint.AMBER)) {}.enabled(false) },
+            perRow = 4,
+        )
+        section("Open: the popover's panel, inline") {
+            row(gap = 24, align = Align.START) {
+                specimen("colorPanel(color.value) { color.value = it }") {
+                    surface(SurfaceStyle.POPUP) { colorPanel(TextDemo.inline.value) { TextDemo.inline.value = it } }.pad(12)
+                }
+                specimen("colorPanel(…, alpha = false, chroma = false)") {
+                    surface(SurfaceStyle.POPUP) { colorPanel(TextDemo.inline.value, alpha = false, chroma = false) { TextDemo.inline.value = it } }.pad(12)
+                }
+            }
+        }
+        section("Live: click a button, the picker opens below it") {
+            grid(Track.repeat(2), gap = 18) {
+                specimen("colorButton(accent.value) { accent.value = it }") {
+                    row(gap = 10) {
+                        colorButton(TextDemo.accent.value) { TextDemo.accent.value = it }.label("Accent")
+                        text(if (TextDemo.accent.value.chroma) "chroma" else KitColor.hex(TextDemo.accent.value.argb), Tokens.Type.SMALL)
+                    }
+                }
+                specimen("colorButton(glow.value, alpha = true) { … }") {
+                    row(gap = 10) {
+                        colorButton(TextDemo.glow.value) { TextDemo.glow.value = it }.label("Glow")
+                        text(KitColor.hex(TextDemo.glow.value.argb, alpha = true), Tokens.Type.SMALL)
+                    }
+                }
+            }
+            keyHelp("Drag the square and the bars, or focus them and use the arrows (Shift: ten times as far). The hex field takes #RGB, #RRGGBB or #AARRGGBB; chroma draws the moving rainbow and keeps the alpha.")
+        }
+    },
+    Page("palette", "Search palette", "search", "Feedback") { g ->
+        statesRow(
+            "PaletteItem(title, group, sub, icon, shortcut) { action }",
+            "rest" to { add(PaletteRow(paletteItems("")[1], 0, false, null) {}).fixedWidth(260) },
+            "hover" to { add(PaletteRow(paletteItems("")[1], 0, false, null) {}).fixedWidth(260).force(hover = true) },
+            "selected" to { add(PaletteRow(paletteItems("")[0], 0, true, null) {}).fixedWidth(260) },
+            "with shortcut" to { add(PaletteRow(paletteItems("")[5], 0, false, null) {}).fixedWidth(260) },
+            perRow = 2,
+        )
+        section("Open (the panel inline; type, Up/Down, Enter, hover and click work here too)") {
+            palette(TextDemo.preview, "Search features, players, pages") { paletteItems(it) }.fixedWidth(520)
+            if (TextDemo.ran.value.isNotEmpty()) text("Ran: ${TextDemo.ran.value}", Tokens.Type.SMALL, Tokens.State.OK)
+        }
+        section("Live: as an overlay") {
+            specimen("tree.openPalette(placeholder = \"Search\") { query -> items }") {
+                row(gap = 10) {
+                    button("Open the palette", icon("search"), ButtonVariant.ACCENT) {
+                        g.tree.openPalette(placeholder = "Search features, players, pages") { paletteItems(it) }
+                    }
+                    kbd("Ctrl K")
+                }
+            }
+            keyHelp(
+                "Results rank exact > prefix > word start > letters in order (ties keep the caller's order); pass a PaletteRanker to rank " +
+                    "your own way. Groups follow their best result. The host binds its own shortcut (Ctrl K) to openPalette.",
+            )
+        }
+    },
+)

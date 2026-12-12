@@ -54,6 +54,14 @@ public class KitTree(
     private val seen = HashSet<String>()
     internal val focusOrder = ArrayList<Node>()
     private val overlays = ArrayList<KitOverlay>()
+    private val frameNodes = ArrayList<FrameSync>()
+    private var focusStale = false
+    private var mountEnter = 0
+    private var mountReplay = false
+    private var mountNow = 0L
+    internal val closingOverlays = ArrayList<KitOverlay>()
+    private var restoreFocus: String? = null
+    private var restoreVisible = false
 
     /** Whether [pointerX]/[pointerY] are on the tree (false after the pointer left or for a HUD without one). */
     public var hasPointer: Boolean = false
@@ -124,15 +132,31 @@ public class KitTree(
      * tree, always on top; Esc and, unless modal, a click outside close it.
      */
     public fun open(overlay: KitOverlay) {
-        overlays.removeAll { it.key == overlay.key }
+        val old = overlays.firstOrNull { it.key == overlay.key }
+        if (old != null) overlays.remove(old)
+        closingOverlays.removeAll { it.key == overlay.key }
+        // Focus goes into the overlay after its first layout and back where it was when it closes.
+        // An overlay opened while another just closed (a menu item opening a dialog) returns where that one would have.
+        val pending = restoreFocus
+        overlay.returnFocus = if (old != null) old.returnFocus else pending ?: focusPath
+        overlay.returnVisible = if (old != null) old.returnVisible else if (pending != null) restoreVisible else focusVisible
+        overlay.pendingFocus = true
+        overlay.root.startOpen(Motion.now(), animate = old == null)
         overlays.add(overlay)
         dirty = true
     }
 
-    /** Closes the overlay with [key]. */
+    /** Closes the overlay with [key] (it fades out); focus inside it returns to where it was before it opened. */
     public fun close(key: String) {
         val o = overlays.firstOrNull { it.key == key } ?: return
         overlays.remove(o)
+        o.root.startClose(Motion.now())
+        closingOverlays.add(o)
+        val f = focused
+        if (f == null || isInside(f, o.root)) {
+            restoreFocus = o.returnFocus
+            restoreVisible = o.returnVisible
+        }
         o.onClose?.invoke()
         dirty = true
     }
@@ -159,6 +183,56 @@ public class KitTree(
         }
         if (dirty) rebuild()
         if (layoutDirty) layout()
+        if (frameNodes.isNotEmpty()) {
+            val now = Motion.now()
+            var i = 0
+            while (i < frameNodes.size) {
+                frameNodes[i].sync(this, metrics, now)
+                i++
+            }
+            // A node asked for layout while syncing (an animating height): lay out again before this frame's input.
+            if (layoutDirty) layout()
+        }
+        if (focusStale) collectFocus()
+        settleFocus()
+    }
+
+    /** Moves focus into an overlay that just opened, or back to where it was when one closed (after layout). */
+    private fun settleFocus() {
+        val back = restoreFocus
+        if (back != null) {
+            restoreFocus = null
+            focusOrder.firstOrNull { it.path == back }?.let { setFocus(it, restoreVisible) }
+        }
+        for (i in overlays.indices) {
+            val o = overlays[i]
+            if (!o.pendingFocus) continue
+            o.pendingFocus = false
+            if (!o.autoFocus) continue
+            val inside = focusOrder.filter { isInside(it, o.root) }
+            val target = o.initialFocus?.invoke(inside) ?: inside.firstOrNull()
+            if (target != null) setFocus(target, o.returnVisible)
+        }
+    }
+
+    /** The node at [path] in the tree or an open overlay, or null. */
+    internal fun nodeAt(path: String): Node? {
+        val r = root ?: return null
+        return findPath(r, path) ?: overlays.firstNotNullOfOrNull { findPath(it.root, path) }
+    }
+
+    /**
+     * While a modal overlay is open, Tab and the arrows stay inside it and the popups opened above it (a dropdown in a
+     * dialog).
+     */
+    private fun trapFocus() {
+        val modal = topModal() ?: return
+        val from = overlays.indexOf(modal)
+        focusOrder.retainAll { n ->
+            var inside = false
+            for (i in from until overlays.size) if (isInside(n, overlays[i].root)) inside = true
+            inside
+        }
     }
 
     private fun rebuild() {
@@ -183,65 +257,19 @@ public class KitTree(
         }
         seen.clear()
         focusOrder.clear()
-        var enterIndex = 0
-        val replay = replayEnter
+        frameNodes.clear()
+        focusStale = false
+        mountEnter = 0
+        mountReplay = replayEnter
         replayEnter = false
-        val now = Motion.now()
-        fun mount(n: Node, parent: Node?, path: String) {
-            n.parent = parent
-            n.path = path
-            seen.add(path)
-            var st = retained[path]
-            val fresh = st == null || !n.accepts(st)
-            if (fresh) {
-                st = n.newState()
-                retained[path] = st
-            }
-            n.retained = st
-            n.tree = this
-            val f = n.forced
-            if (f != null) {
-                st!!.hovered = f.hover
-                st.hover.snap(if (f.hover) 1f else 0f)
-                st.pressed = f.press
-                st.press.snap(if (f.press) 1f else 0f)
-                st.focused = f.focus
-                st.focus.snap(if (f.focus) 1f else 0f)
-            }
-            val e = n.enter
-            if (e != null) {
-                val index = if (e.stagger) enterIndex++ else 0
-                n.enterIndex = index
-                if (replay || fresh && replayIfFresh) {
-                    st!!.enter.snap(0f)
-                    st.enter.to(1f, e.durationMs, e.easing, e.delayMs + index * Tokens.Motion.STAGGER, now)
-                }
-            }
-            if (n.focusable && n.forced == null) focusOrder.add(n)
-            val kids = n.children
-            if (kids.isEmpty()) return
-            val counts = HashMap<Class<*>, Int>()
-            for (k in kids) {
-                val id = k.key
-                val part = if (id != null) {
-                    "#$id"
-                } else {
-                    val c = counts.getOrDefault(k.javaClass, 0)
-                    counts[k.javaClass] = c + 1
-                    k.javaClass.simpleName + c
-                }
-                mount(k, n, "$path/$part")
-            }
-        }
-        mount(rootNode, null, "")
+        mountNow = Motion.now()
+        mountNode(rootNode, null, "", false)
         root = rootNode
         for (o in overlays) {
             o.root.overlay = o
-            mount(o.root, null, "!" + o.key)
+            mountNode(o.root, null, "!" + o.key, false)
         }
-        // While a modal overlay is open, Tab stays inside it.
-        val modal = topModal()
-        if (modal != null) focusOrder.retainAll { isInside(it, modal.root) }
+        trapFocus()
         retained.keys.retainAll(seen)
         focused = focusPath?.let { p -> focusOrder.firstOrNull { it.path == p } }
         if (focused == null) focusPath = null
@@ -253,6 +281,148 @@ public class KitTree(
 
     /** Whether nodes mounted for the first time after the first build also play their entrance (default: no). */
     public var replayIfFresh: Boolean = false
+
+    private fun mountNode(n: Node, parent: Node?, path: String, lazy: Boolean) {
+        n.parent = parent
+        n.path = path
+        // Only a rebuild reads [seen]; a lazy mount between rebuilds would only grow it (the next rebuild remounts what shows).
+        if (!lazy) seen.add(path)
+        var st = retained[path]
+        val fresh = st == null || !n.accepts(st)
+        if (fresh) {
+            st = n.newState()
+            retained[path] = st
+        }
+        n.retained = st
+        n.tree = this
+        val f = n.forced
+        if (f != null) {
+            st!!.hovered = f.hover
+            st.hover.snap(if (f.hover) 1f else 0f)
+            st.pressed = f.press
+            st.press.snap(if (f.press) 1f else 0f)
+            st.focused = f.focus
+            st.focus.snap(if (f.focus) 1f else 0f)
+        }
+        val e = n.enter
+        if (e != null) {
+            val index = if (e.stagger) mountEnter++ else 0
+            n.enterIndex = index
+            if (mountReplay || fresh && replayIfFresh) {
+                st!!.enter.snap(0f)
+                st.enter.to(1f, e.durationMs, e.easing, e.delayMs + index * Tokens.Motion.STAGGER, mountNow)
+            }
+        }
+        if (n.focusable && n.forced == null) {
+            // A lazily mounted node lands in the middle of the Tab order: the order is collected anew instead.
+            if (lazy) focusStale = true else focusOrder.add(n)
+        }
+        if (n is FrameSync) {
+            frameNodes.add(n)
+            n.beforeMount(this)
+        }
+        val kids = n.children
+        if (kids.isEmpty()) return
+        val counts = HashMap<Class<*>, Int>()
+        for (k in kids) {
+            val id = k.key
+            val part = if (id != null) {
+                "#$id"
+            } else {
+                val c = counts.getOrDefault(k.javaClass, 0)
+                counts[k.javaClass] = c + 1
+                k.javaClass.simpleName + c
+            }
+            mountNode(k, n, "$path/$part", lazy)
+        }
+    }
+
+    // ---------------------------------------------------------------- lazy mounting
+
+    /**
+     * Runs [block] as part of this tree's build (a [KitState] read in it subscribes the tree) and returns the nodes it
+     * declared, not yet mounted. For [FrameSync] containers that build children outside the tree's build: a virtualized
+     * list builds only the rows in view, as they scroll in.
+     */
+    public fun buildLazy(block: KitBuilder.() -> Unit): List<Node> {
+        val previous = building
+        val previousThread = buildThread
+        building = this
+        buildThread = Thread.currentThread()
+        try {
+            val nodes = ArrayList<Node>()
+            KitBuilder(nodes).block()
+            return nodes
+        } finally {
+            building = previous
+            buildThread = previousThread
+        }
+    }
+
+    /**
+     * Mounts [child], already in [parent]'s children, outside a rebuild: it gets its identity (the same path a rebuild
+     * would give it: `#key` or its type and index among same-type siblings) and the retained state at that identity, as
+     * if it had been built with the tree. Its subtree is mounted too; focusable nodes join the Tab order. The container
+     * places it itself (layout does not run for it). Key children whose position among siblings changes.
+     */
+    public fun mountLazy(child: Node, parent: Node) {
+        val id = child.key
+        val part = if (id != null) {
+            "#$id"
+        } else {
+            var c = 0
+            for (s in parent.children) {
+                if (s === child) break
+                if (s.key == null && s.javaClass == child.javaClass) c++
+            }
+            child.javaClass.simpleName + c
+        }
+        mountEnter = 0
+        mountReplay = false
+        mountNow = Motion.now()
+        mountNode(child, parent, parent.path + "/" + part, true)
+    }
+
+    /**
+     * Unmounts [child] (taken out of its parent's children by the caller) outside a rebuild: the retained state of its
+     * subtree is dropped, and focus or a press inside it ends. A virtualized list calls it for rows that left the view.
+     */
+    public fun unmountLazy(child: Node) {
+        dropRetained(child)
+        focusStale = true
+    }
+
+    private fun dropRetained(n: Node) {
+        val st = n.retained
+        if (st != null && retained[n.path] === st) retained.remove(n.path)
+        if (n === focused) {
+            focused = null
+            focusPath = null
+            focusVisible = false
+        }
+        if (n === pressed) {
+            pressed = null
+            dragging = false
+        }
+        if (n is FrameSync) frameNodes.remove(n)
+        val kids = n.children
+        for (i in kids.indices) dropRetained(kids[i])
+    }
+
+    private fun collectFocus() {
+        focusStale = false
+        focusOrder.clear()
+        root?.let { collectFocusIn(it) }
+        for (o in overlays) collectFocusIn(o.root)
+        trapFocus()
+    }
+
+    private fun collectFocusIn(n: Node) {
+        if (n.retained == null) return
+        if (n.focusable && n.forced == null) focusOrder.add(n)
+        val kids = n.children
+        for (i in kids.indices) collectFocusIn(kids[i])
+    }
 
     private fun layout() {
         layoutDirty = false
@@ -341,8 +511,16 @@ public class KitTree(
         hasPointer = false
     }
 
-    /** A button went down at ([x], [y]); returns whether the tree took it. */
-    public fun pointerDown(x: Float, y: Float, button: Int): Boolean {
+    /**
+     * The [Keys] modifier bits held at the last [pointerDown] (Shift+click extends a text selection); 0 when the host
+     * passes none.
+     */
+    public var pointerModifiers: Int = 0
+        private set
+
+    /** A button went down at ([x], [y]) with [modifiers] ([Keys.SHIFT], …) held; returns whether the tree took it. */
+    public fun pointerDown(x: Float, y: Float, button: Int, modifiers: Int = 0): Boolean {
+        pointerModifiers = modifiers
         pointerMoved(x, y)
         val now = Motion.now()
         for (i in overlays.indices.reversed()) {
@@ -354,6 +532,8 @@ public class KitTree(
             close(o.key)
             return true
         }
+        // A right click opens the context menu of the node under the pointer, if it or an ancestor has one.
+        if (button == 1 && openContextMenuAt(x, y)) return true
         val r = root ?: return false
         val target = pressTarget(r, x, y)
         if (target == null) {
@@ -403,9 +583,11 @@ public class KitTree(
     /** The wheel turned by ([dx], [dy]) notches over ([x], [y]). */
     public fun scroll(x: Float, y: Float, dx: Float, dy: Float): Boolean {
         pointerMoved(x, y)
-        val top = topModal()
-        if (top != null) return scrollIn(top.root, x, y, dx, dy) || true
-        for (i in overlays.indices.reversed()) if (overlays[i].root.contentContains(x, y)) return scrollIn(overlays[i].root, x, y, dx, dy) || true
+        // From the top: a popup under the pointer takes the wheel (a dropdown's list over a dialog); a modal takes it all.
+        for (i in overlays.indices.reversed()) {
+            val o = overlays[i]
+            if (o.root.contentContains(x, y) || o.modal) return scrollIn(o.root, x, y, dx, dy) || true
+        }
         val r = root ?: return false
         return scrollIn(r, x, y, dx, dy)
     }
@@ -459,6 +641,7 @@ public class KitTree(
             moveFocus(if (modifiers and Keys.SHIFT != 0) -1 else 1)
             return true
         }
+        if (key == Keys.F1 + 9 && modifiers and Keys.SHIFT != 0 && f != null && openContextMenuFor(f)) return true
         if (f != null) {
             if (f.key(key, modifiers)) return true
             if ((key == Keys.ENTER || key == Keys.KP_ENTER || key == Keys.SPACE) && f.activate()) {
@@ -467,6 +650,8 @@ public class KitTree(
                 return true
             }
         }
+        // The top overlay's own keys (a dialog's Enter) after the focused node passed on them.
+        if (overlays.isNotEmpty() && overlays[overlays.size - 1].onKey?.invoke(key, modifiers) == true) return true
         if (key == Keys.LEFT || key == Keys.RIGHT || key == Keys.UP || key == Keys.DOWN) {
             if (f == null) {
                 moveFocus(1)
@@ -483,6 +668,7 @@ public class KitTree(
 
     /** Moves focus [step] places in Tab order (wrapping), with a visible ring. */
     public fun moveFocus(step: Int) {
+        if (focusStale) collectFocus()
         if (focusOrder.isEmpty()) return
         val i = focusOrder.indexOf(focused)
         val next = if (i < 0) (if (step > 0) 0 else focusOrder.size - 1) else Math.floorMod(i + step, focusOrder.size)
@@ -520,6 +706,7 @@ public class KitTree(
 
     /** Moves focus to the nearest focusable node in the arrow's direction. */
     private fun spatial(from: Node, key: Int) {
+        if (focusStale) collectFocus()
         val fx = from.x + from.w / 2f
         val fy = from.y + from.h / 2f - scrollAbove(from)
         var best: Node? = null
@@ -575,6 +762,27 @@ public class KitTree(
         @Volatile
         internal var buildThread: Thread? = null
     }
+}
+
+/**
+ * A node the tree calls back around mounting and once per frame: a container that builds some children itself instead
+ * of in the tree's build (a virtualized list builds only the rows in view) or that lays out again while it animates (a
+ * collapsing section). Build children with [KitTree.buildLazy], mount and unmount them with [KitTree.mountLazy] and
+ * [KitTree.unmountLazy]. Hosts need nothing extra: [KitTree.update] runs the calls.
+ */
+public interface FrameSync {
+    /**
+     * Called while the tree mounts this node in a rebuild (its [Node.state] is set), before its children are mounted:
+     * add the children to show (with [KitTree.buildLazy]) to the node's own child list here, so a rebuild keeps the
+     * retained state of those the last frame showed. Do not call [KitTree.mountLazy] here; the rebuild mounts them.
+     */
+    public fun beforeMount(tree: KitTree) {}
+
+    /**
+     * Called once per frame from [KitTree.update], after layout: build, mount and place what came into view, unmount what
+     * left, or [KitTree.requestLayout] while a size animates (layout then runs again in the same update).
+     */
+    public fun sync(tree: KitTree, ctx: LayoutContext, now: Long)
 }
 
 /** GLFW key codes the tree handles (the values `InputConstants` has). */

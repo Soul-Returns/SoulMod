@@ -56,6 +56,15 @@ public abstract class Node {
     /** Text of the tooltip shown while the pointer is over this node. */
     public var tooltip: String? = null
 
+    /**
+     * A rich tooltip (title, lines, shortcut keys) drawn instead of [tooltip]'s single line; [tooltip] then holds its
+     * plain text (hover detection and narration). Set both with `tooltip { … }`.
+     */
+    public var richTooltip: KitTooltip? = null
+
+    /** The entries of the menu a right click on this node (or Shift+F10 while it is focused) opens; set with [contextMenu]. */
+    public var contextMenu: (MenuBuilder.() -> Unit)? = null
+
     /** What the narrator says for this node when it is focused or hovered; components fill in their text. */
     public var label: String? = null
 
@@ -210,6 +219,12 @@ public abstract class Node {
 
     /** Corner radius of this node's shape, for its focus ring. */
     public open val radius: Float get() = Tokens.Radius.CONTROL
+
+    /** Px at the bottom of this node its focus ring leaves out (a message drawn under a field's box). */
+    public open val ringInsetBottom: Int get() = 0
+
+    /** Whether the tree draws its focus ring around this node (a menu list shows its active row instead). */
+    public open val drawsFocusRing: Boolean get() = true
 
     /**
      * Whether this node's own drawing changes at [now] without a state transition (a pulse, a light following the

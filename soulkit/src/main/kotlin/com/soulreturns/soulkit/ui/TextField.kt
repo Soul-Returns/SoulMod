@@ -1,0 +1,777 @@
+package com.soulreturns.soulkit.ui
+
+import com.soulreturns.soulkit.icon.KitIcon
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.motion.Motion
+import com.soulreturns.soulkit.motion.Tween
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.theme.TypeStyle
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+
+/**
+ * A text input (the mock's `.fake` field): one line that scrolls sideways to keep the caret in view, or with
+ * [multiline] a text area that wraps to its width and scrolls down inside [maxRows]. Typing, the editing keys and the
+ * clipboard are [KitTextEdit]'s; a click places the caret, a drag, Shift+click or double click selects (a triple click
+ * selects all, or the line in an area). Optional: a [placeholder], a leading [icon], a clear button, masked input
+ * ([masked], with a reveal button), and an error state from [error] or [validator] (red ring, message under the field).
+ *
+ * Values flow in, changes flow out: [value] is the text of this build, [onChange] hears every edit. The text being
+ * edited lives in the retained state, so a rebuild with the value the field reported keeps the caret; a value that
+ * changed from outside replaces the text.
+ */
+public open class TextField(
+    /** The text of this build. */
+    public val value: String,
+    /** Called with the whole text after every edit. */
+    public val onChange: (String) -> Unit,
+    /** A text area: Enter inserts a newline, lines wrap, Up/Down move by visual line. */
+    public val multiline: Boolean = false,
+) : Node() {
+    /** Dim text shown while the field is empty. */
+    public var placeholder: String = ""
+
+    /** An icon before the text, or null. */
+    public var icon: KitIcon? = null
+
+    /** Draws dots instead of the characters; copy and cut are off. */
+    public var masked: Boolean = false
+
+    /** In [masked] mode, an eye button that shows the text while toggled. */
+    public var revealable: Boolean = true
+
+    /** Shows a clear button (x) while the single-line field holds text. */
+    public var clearable: Boolean = true
+
+    /** Most chars the text may hold. */
+    public var maxLength: Int = Int.MAX_VALUE
+
+    /** Which code points may be typed (null: any printable one). */
+    public var allow: ((Int) -> Boolean)? = null
+
+    /** An error message from the caller (shown under the field, ring in red), or null. */
+    public var error: String? = null
+
+    /** Returns the problem with a text, or null when it is fine; checked as the player types. */
+    public var validator: ((String) -> String?)? = null
+
+    /** Called with the text when Enter is pressed in a single-line field. */
+    public var onSubmit: ((String) -> Unit)? = null
+
+    /** Sees every key first (a palette's Up/Down/Enter); return true to take it. */
+    public var onKey: ((key: Int, modifiers: Int) -> Boolean)? = null
+
+    /** Takes focus (without the keyboard ring) the first time it is shown. */
+    public var autoFocus: Boolean = false
+
+    /** The type style of the text. */
+    public var style: TypeStyle = Tokens.Type.BODY
+
+    /** No box, ring or padding: the field is part of a larger surface (a palette's search line). */
+    public var bare: Boolean = false
+
+    /** Height of a single-line field's box in px. */
+    public var fieldHeight: Int = FIELD_H
+
+    /** Fewest rows a text area shows. */
+    public var minRows: Int = 3
+
+    /** Most rows a text area grows to before it scrolls. */
+    public var maxRows: Int = 8
+
+    override fun newState(): NodeState = TextFieldState()
+
+    override fun accepts(state: NodeState): Boolean = state is TextFieldState
+
+    private val st: TextFieldState get() = state as TextFieldState
+
+    /** The editing model (text, caret, selection); valid once mounted. */
+    protected val model: KitTextEdit get() = sync().edit
+
+    override val hoverable: Boolean get() = true
+
+    override val focusable: Boolean get() = enabled
+
+    override val pressable: Boolean get() = enabled
+
+    override val radius: Float get() = Tokens.Radius.CONTROL
+
+    override val ringInsetBottom: Int get() = h - boxH()
+
+    private val lineH: Int get() = lineHeightOf(style)
+
+    private val padX: Int get() = if (bare) 0 else PAD_X
+
+    // ---------------------------------------------------------------- value in
+
+    private var synced = false
+
+    private fun sync(): TextFieldState {
+        val s = st
+        if (synced) return s
+        synced = true
+        val e = s.edit
+        e.maxLength = maxLength
+        e.multiline = multiline
+        e.allow = allow
+        e.secret = masked
+        val last = s.lastValue
+        if (last == null || value != last) {
+            // A new value that is not the echo of what this field reported came from outside: it replaces the text,
+            // unless the text already stands for it.
+            val outside = last == null || value != s.echo
+            s.echo = null
+            if (outside && !represents(e.text) && e.text != value) e.reset(value)
+        }
+        s.lastValue = value
+        if (autoFocus && !s.autoFocused && enabled && forced == null) {
+            s.autoFocused = true
+            tree?.setFocus(this, false)
+        }
+        return s
+    }
+
+    /** Whether [text] (being edited) already stands for [value], so a rebuild keeps it (a number field: "1." for 1). */
+    protected open fun represents(text: String): Boolean = text == value
+
+    /** The player changed the text to [text]; by default reports it through [onChange]. Overrides call [echo]. */
+    protected open fun edited(text: String) {
+        echo(text)
+        onChange(text)
+    }
+
+    /** Notes [reported], the value string this field is about to report, so its echo in the next build keeps the text. */
+    protected fun echo(reported: String) {
+        sync().echo = reported
+    }
+
+    /** The problem with [text] to show under the field, or null. */
+    protected open fun problem(text: String): String? = error ?: validator?.invoke(text)
+
+    /** Focus left the field (a number field commits its text here). */
+    protected open fun blurred() {}
+
+    /** Enter in a single-line field, before [onSubmit]; return true when the key is taken without [onSubmit]. */
+    protected open fun submitted(): Boolean = false
+
+    /** Up or Down ([dir] -1 or 1) in a single-line field; return true when taken (a number field steps). */
+    protected open fun stepKey(dir: Int, modifiers: Int): Boolean = false
+
+    /** The wheel over a single-line field; return true when taken. */
+    protected open fun wheel(dy: Float): Boolean = false
+
+    /**
+     * Runs [block] on the model and reports what changed: a new text goes to [edited], any change redraws and restarts
+     * the caret blink. Returns [block]'s result.
+     */
+    protected fun applyEdit(block: (KitTextEdit) -> Boolean): Boolean {
+        val s = sync()
+        val e = s.edit
+        val before = e.text
+        val v0 = e.version
+        val taken = block(e)
+        if (e.version != v0) {
+            drawVersion++
+            s.blinkStart = Motion.now()
+            s.goalX = -1f
+            if (e.text != before) {
+                edited(e.text)
+                val err = currentError() != null
+                if (err != s.errorShown || multiline && rowsFor(e.text) != s.rows) tree?.requestLayout()
+            }
+        }
+        return taken
+    }
+
+    private var errFor: String? = null
+    private var errText: String? = null
+
+    /** The error shown now (cached per text). */
+    public fun currentError(): String? {
+        val t = sync().edit.text
+        if (t !== errFor) {
+            errFor = t
+            errText = problem(t)
+        }
+        return errText
+    }
+
+    // ---------------------------------------------------------------- metrics
+
+    private var mText: String? = null
+    private var mWrap = -1
+    private var mMask = false
+    private var xs = FloatArray(1)
+    private var starts = IntArray(1)
+    private var ends = IntArray(1)
+    private var widths = FloatArray(1)
+    private var soft = BooleanArray(1)
+    private var texts: Array<String> = arrayOf("")
+    private var lineCount = 1
+
+    private fun ctx(): LayoutContext = tree?.metrics ?: KitText.metrics
+
+    private val showDots: Boolean get() = masked && !st.revealed
+
+    private fun textLeft(): Int = x + padX + if (icon != null) ICON + ICON_GAP else 0
+
+    private fun textRight(): Int = x + w - padX - trailingWidth() - if (trailingWidth() > 0) 4 else 0
+
+    private fun viewW(): Int = (textRight() - textLeft()).coerceAtLeast(1)
+
+    private fun rowsShown(): Int = if (multiline) lineCount.coerceIn(minRows, maxOf(minRows, maxRows)) else 1
+
+    private fun boxH(): Int = if (multiline) rowsShown() * lineH + PAD_Y * 2 else fieldHeight
+
+    private fun textTop(): Int = if (multiline) y + PAD_Y else y + (fieldHeight - lineH) / 2
+
+    private fun metrics(wrapAt: Int = if (multiline) viewW() else Int.MAX_VALUE) {
+        val text = sync().edit.text
+        val dots = showDots
+        if (text === mText && wrapAt == mWrap && dots == mMask) return
+        mText = text
+        mWrap = wrapAt
+        mMask = dots
+        val n = text.length
+        if (xs.size < n + 1) xs = FloatArray(n + 1)
+        val c = ctx()
+        if (!multiline) {
+            lineCount = 1
+            starts[0] = 0
+            ends[0] = n
+            soft[0] = false
+            texts[0] = text
+            for (i in 0..n) xs[i] = if (dots) i * DOT_ADV.toFloat() else if (i == 0) 0f else c.textWidth(text.substring(0, i), style)
+            widths[0] = xs[n]
+            return
+        }
+        val breaks = EditLines.lines(text, wrapAt) { a, b -> c.textWidth(text.substring(a, b), style) }
+        lineCount = breaks.size / 2
+        if (starts.size < lineCount) {
+            starts = IntArray(lineCount)
+            ends = IntArray(lineCount)
+            widths = FloatArray(lineCount)
+            soft = BooleanArray(lineCount)
+        }
+        texts = Array(lineCount) { "" }
+        for (k in 0 until lineCount) {
+            val s = breaks[k * 2]
+            val e = breaks[k * 2 + 1]
+            starts[k] = s
+            ends[k] = e
+            soft[k] = k + 1 < lineCount && breaks[k * 2 + 2] == e
+            val line = text.substring(s, e)
+            texts[k] = line
+            for (i in s..e) xs[i] = if (i == s) 0f else c.textWidth(line.substring(0, i - s), style)
+            widths[k] = xs[e]
+        }
+    }
+
+    private fun rowsFor(text: String): Int {
+        if (!multiline || w <= 0) return st.rows
+        val c = ctx()
+        val lines = EditLines.lines(text, viewW()) { a, b -> c.textWidth(text.substring(a, b), style) }.size / 2
+        return lines.coerceIn(minRows, maxOf(minRows, maxRows))
+    }
+
+    private fun lineOf(index: Int): Int {
+        var lo = 0
+        var hi = lineCount - 1
+        while (lo < hi) {
+            val mid = (lo + hi + 1) / 2
+            if (starts[mid] <= index) lo = mid else hi = mid - 1
+        }
+        return lo
+    }
+
+    private fun xAt(line: Int, index: Int): Float = if (index >= ends[line]) widths[line] else xs[index]
+
+    /** The last index the caret can take on [line]: a soft-wrapped line hands its end to the next one. */
+    private fun lineLimit(line: Int): Int = if (soft[line]) maxOf(starts[line], ends[line] - 1) else ends[line]
+
+    private fun indexAt(line: Int, lx: Float): Int {
+        val s = starts[line]
+        val e = lineLimit(line)
+        var best = s
+        var bestD = Float.MAX_VALUE
+        for (i in s..e) {
+            val dd = abs(xAt(line, i) - lx)
+            if (dd < bestD) {
+                bestD = dd
+                best = i
+            }
+        }
+        return best
+    }
+
+    private fun hit(px: Float, py: Float): Int {
+        metrics()
+        val s = st
+        val line = if (multiline) floor((py - textTop() + s.scrollY) / lineH).toInt().coerceIn(0, lineCount - 1) else 0
+        return indexAt(line, px - textLeft() + s.scrollX)
+    }
+
+    private fun reveal() {
+        val s = st
+        val e = s.edit
+        val vw = viewW()
+        if (e.version == s.revealedVersion && vw == s.revealedW) return
+        s.revealedVersion = e.version
+        s.revealedW = vw
+        val line = lineOf(e.caret)
+        if (!multiline) {
+            val cx = xAt(0, e.caret)
+            if (cx - s.scrollX > vw - 1) s.scrollX = cx - vw + 1
+            if (cx < s.scrollX) s.scrollX = cx
+            s.scrollX = s.scrollX.coerceIn(0f, maxOf(0f, widths[0] - vw + 1))
+            return
+        }
+        s.scrollX = 0f
+        val viewH = rowsShown() * lineH
+        val top = line * lineH
+        if (top < s.scrollY) s.scrollY = top.toFloat()
+        if (top + lineH > s.scrollY + viewH) s.scrollY = (top + lineH - viewH).toFloat()
+        s.scrollY = s.scrollY.coerceIn(0f, maxOf(0f, (lineCount * lineH - viewH).toFloat()))
+    }
+
+    // ---------------------------------------------------------------- layout
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        val s = sync()
+        val fw = if (width >= 0) maxW else minOf(maxW, DEFAULT_W)
+        var h: Int
+        if (multiline) {
+            val view = (fw - padX * 2 - (if (icon != null) ICON + ICON_GAP else 0)).coerceAtLeast(1)
+            val text = s.edit.text
+            val lines = EditLines.lines(text, view) { a, b -> ctx.textWidth(text.substring(a, b), style) }.size / 2
+            s.rows = lines.coerceIn(minRows, maxOf(minRows, maxRows))
+            h = s.rows * lineH + PAD_Y * 2
+        } else {
+            h = fieldHeight
+        }
+        s.errorShown = currentError() != null
+        if (s.errorShown) h += ERR_GAP + lineHeightOf(ERR_STYLE)
+        return size(fw, h)
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = minOf(natural, MIN_W)
+
+    override fun layoutContent(ctx: LayoutContext) {
+        // A rebuild may keep the edited text; the new box may wrap it differently.
+        mWrap = -1
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    override fun dynamic(now: Long): Boolean {
+        val s = retained as? TextFieldState ?: return false
+        val focusedNow = s.focused && enabled
+        if (focusedNow != s.wasFocused) return true
+        if (focusedNow && forced == null && !Motion.reduced) return true
+        return s.hovered && trailingWidth() > 0
+    }
+
+    override fun drawSelf(d: KitDraw) {
+        val s = sync()
+        val e = s.edit
+        val t = d.theme
+        val focusedNow = s.focused && enabled
+        if (s.wasFocused && !focusedNow) blurred()
+        s.wasFocused = focusedNow
+        s.active.to(if (focusedNow) 1f else 0f, Tokens.Motion.QUICK, now = d.now)
+        metrics()
+        reveal()
+        val a = s.active.value(d.now)
+        val hov = if (enabled) s.hover.value(d.now) else 0f
+        val err = currentError()
+        val bh = boxH()
+        val x1 = x + w
+        if (!bare) {
+            val tone = if (err != null) t.stateDanger else t.accent
+            val halo = a * (1f - s.focus.value(d.now))
+            if (halo > 0.01f) {
+                d.panel(x - 3, y - 3, x1 + 3, y + bh + 3, SoulPanel.outer(radius, 3f), 0, d.color(tone, Tokens.Glow.FOCUS.alpha * halo), 3f)
+            }
+            val ring = if (err != null) {
+                Lerp.color(d.color(t.stateDanger, 0.7f), t.stateDanger, maxOf(a, hov))
+            } else {
+                Lerp.color(Lerp.color(t.borderControl, t.surfaceControlHover, hov), t.accent, a)
+            }
+            d.panel(x, y, x1, y + bh, radius, t.surfaceField, ring)
+        }
+        val ic = icon
+        if (ic != null) {
+            val iy = if (multiline) y + PAD_Y + (lineH - ICON) / 2f else y + (bh - ICON) / 2f
+            d.icon(ic, (x + padX).toFloat(), iy, ICON.toFloat(), Lerp.color(t.textDim, t.accentLight, a))
+        }
+        val left = textLeft()
+        val right = textRight()
+        val outer = d.scissor
+        val clipTop = if (multiline) y + 2 else y
+        d.scissor = s.clip.clip(d, left - 1, clipTop, right - left + 2, (if (multiline) bh - 4 else bh), outer)
+        val top = textTop()
+        val ox = left - s.scrollX
+        val oy = top - s.scrollY
+        if (e.text.isEmpty()) {
+            if (placeholder.isNotEmpty()) d.text(placeholder, left.toFloat(), top.toFloat(), style, t.textDim)
+        } else {
+            if (e.hasSelection) {
+                val selColor = if (focusedNow) d.color(t.accent, 0.38f) else d.color(t.textFaint, 0.5f)
+                for (k in 0 until lineCount) {
+                    val ly = oy + k * lineH
+                    if (ly + lineH < clipTop || ly > y + bh) continue
+                    val a0 = maxOf(e.selectionStart, starts[k])
+                    val a1 = minOf(e.selectionEnd, ends[k])
+                    if (a0 > a1 || e.selectionEnd < starts[k] || e.selectionStart > ends[k]) continue
+                    val sx0 = xAt(k, a0)
+                    var sx1 = xAt(k, a1)
+                    // A selection running on past a hard line end shows a sliver for the newline.
+                    if (e.selectionEnd > ends[k] && !soft[k]) sx1 += NEWLINE_W
+                    if (sx1 <= sx0) continue
+                    d.panel((ox + sx0).toInt(), ly.toInt(), ceil(ox + sx1).toInt(), (ly + lineH).toInt(), 2f, selColor)
+                }
+            }
+            val color = if (enabled) t.textPrimary else t.textSecondary
+            if (showDots) {
+                val cy = top + lineH / 2
+                val first = maxOf(0, ((s.scrollX - DOT_ADV) / DOT_ADV).toInt())
+                val last = minOf(e.text.length, first + (right - left) / DOT_ADV + 3)
+                for (i in first until last) {
+                    val dx = (ox + i * DOT_ADV + 1).toInt()
+                    d.panel(dx, cy - DOT / 2, dx + DOT, cy - DOT / 2 + DOT, SoulPanel.PILL, color)
+                }
+            } else {
+                for (k in 0 until lineCount) {
+                    val ly = oy + k * lineH
+                    if (ly + lineH < clipTop || ly > y + bh) continue
+                    d.text(texts[k], ox, ly, style, color)
+                }
+            }
+        }
+        val caretOn = focusedNow && (forced != null || Motion.reduced || ((d.now - s.blinkStart) / BLINK) % 2L == 0L)
+        if (caretOn) {
+            val k = lineOf(e.caret)
+            val cx = (ox + xAt(k, e.caret)).toInt()
+            val cy = (oy + k * lineH).toInt()
+            d.panel(cx, cy + 1, cx + 1, cy + lineH - 1, 0f, t.accent)
+        }
+        d.scissor = outer
+        if (multiline && lineCount > rowsShown()) {
+            val viewH = rowsShown() * lineH
+            val total = lineCount * lineH
+            val th = maxOf(12, viewH * viewH / total)
+            val ty = y + PAD_Y + ((viewH - th) * (s.scrollY / (total - viewH))).toInt()
+            d.panel(x1 - 4, ty, x1 - 2, ty + th, SoulPanel.PILL, d.color(t.textFaint))
+        }
+        val tw = trailingWidth()
+        if (tw > 0) drawTrailing(d, x1 - padX - tw, y, x1 - padX, y + bh)
+        if (err != null) d.text(err, (x + 2).toFloat(), (y + bh + ERR_GAP).toFloat(), ERR_STYLE, t.stateDanger)
+    }
+
+    // ---------------------------------------------------------------- trailing buttons
+
+    private val showClear: Boolean get() = clearable && !multiline && !bare && enabled && st.edit.text.isNotEmpty()
+
+    private val showEye: Boolean get() = masked && revealable && !multiline
+
+    /** Width in px of the buttons at the right end of the box (clear, reveal, a stepper). */
+    protected open fun trailingWidth(): Int = (if (showClear) SLOT else 0) + (if (showEye) SLOT else 0)
+
+    /** Draws the trailing buttons in ([x0], [y0])..([x1], [y1]). */
+    protected open fun drawTrailing(d: KitDraw, x0: Int, y0: Int, x1: Int, y1: Int) {
+        val t = d.theme
+        val cy = (y0 + y1) / 2f
+        var sx = x0
+        if (showClear) {
+            slotIcon(d, CLOSE_ICON, sx, cy, t.textDim, t.textStrong)
+            sx += SLOT
+        }
+        if (showEye) slotIcon(d, if (st.revealed) EYE_OFF_ICON else EYE_ICON, sx, cy, t.textDim, t.textStrong)
+    }
+
+    /** Draws [ic] centered in the [SLOT] wide slot at [sx], brighter while the pointer is over it. */
+    internal fun slotIcon(d: KitDraw, ic: KitIcon, sx: Int, cy: Float, rest: Int, over: Int, size: Float = 11f) {
+        val hot = d.hasPointer && state.hovered && d.pointerX >= sx && d.pointerX < sx + SLOT &&
+            d.pointerY >= y && d.pointerY < y + boxH()
+        d.icon(ic, sx + (SLOT - size) / 2f, cy - size / 2f, size, if (hot) over else rest)
+    }
+
+    /** A press on the trailing buttons at ([px], [py]); [x0] is their left edge. */
+    protected open fun pressTrailing(px: Float, py: Float, x0: Int) {
+        var sx = x0
+        if (showClear) {
+            if (px < sx + SLOT) {
+                applyEdit { it.replaceAll("") }
+                return
+            }
+            sx += SLOT
+        }
+        if (showEye && px >= sx) {
+            st.revealed = !st.revealed
+            drawVersion++
+        }
+    }
+
+    // ---------------------------------------------------------------- input
+
+    override fun wantsPress(px: Float, py: Float): Boolean = enabled && py < y + boxH()
+
+    override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
+        val s = sync()
+        if (button != 0) return false
+        val tw = trailingWidth()
+        val tx = x + w - padX - tw
+        if (tw > 0 && px >= tx) {
+            pressTrailing(px, py, tx)
+            return false
+        }
+        val idx = hit(px, py)
+        val now = Motion.now()
+        s.clicks = if (now - s.lastClick < DOUBLE_MS && abs(idx - s.clickIndex) <= 1) s.clicks + 1 else 1
+        s.lastClick = now
+        s.clickIndex = idx
+        val shift = (tree?.pointerModifiers ?: 0) and Keys.SHIFT != 0
+        applyEdit { e ->
+            if (s.clicks == 2) {
+                e.selectWordAt(idx)
+            } else if (s.clicks >= 3) {
+                if (multiline) {
+                    val k = lineOf(idx)
+                    e.select(starts[k], ends[k])
+                } else {
+                    e.selectAll()
+                }
+            } else {
+                e.moveTo(idx, shift)
+            }
+            true
+        }
+        s.dragging = s.clicks == 1
+        return true
+    }
+
+    override fun pointerDrag(px: Float, py: Float) {
+        val s = st
+        if (!s.dragging) return
+        val idx = hit(px, py)
+        applyEdit { it.moveTo(idx, true); true }
+    }
+
+    override fun pointerUp(px: Float, py: Float) {
+        st.dragging = false
+    }
+
+    override fun scroll(dx: Float, dy: Float): Boolean {
+        if (!enabled) return false
+        if (!multiline) return wheel(dy)
+        metrics()
+        val s = st
+        val viewH = rowsShown() * lineH
+        val max = maxOf(0f, (lineCount * lineH - viewH).toFloat())
+        if (max <= 0f || dy == 0f) return false
+        val before = s.scrollY
+        s.scrollY = (s.scrollY - dy * lineH * 3).coerceIn(0f, max)
+        if (s.scrollY != before) drawVersion++
+        return s.scrollY != before
+    }
+
+    override fun key(key: Int, modifiers: Int): Boolean {
+        if (!enabled) return false
+        val s = sync()
+        onKey?.let { if (it(key, modifiers)) return true }
+        if (key == Keys.ENTER || key == Keys.KP_ENTER) {
+            if (multiline) {
+                applyEdit { it.insert("\n") }
+                return true
+            }
+            val taken = submitted()
+            val submit = onSubmit ?: return taken
+            submit(s.edit.text)
+            return true
+        }
+        if (multiline) {
+            metrics()
+            val shift = modifiers and Keys.SHIFT != 0
+            val ctrl = modifiers and (Keys.CTRL or Keys.SUPER) != 0
+            if (key == Keys.UP || key == Keys.DOWN) {
+                vertical(if (key == Keys.UP) -1 else 1, shift, 1)
+                return true
+            }
+            if (key == Keys.PAGE_UP || key == Keys.PAGE_DOWN) {
+                vertical(if (key == Keys.PAGE_UP) -1 else 1, shift, maxOf(1, rowsShown() - 1))
+                return true
+            }
+            if ((key == Keys.HOME || key == Keys.END) && !ctrl) {
+                val k = lineOf(s.edit.caret)
+                applyEdit { it.moveTo(if (key == Keys.HOME) starts[k] else lineLimit(k), shift); true }
+                return true
+            }
+        } else if (key == Keys.UP || key == Keys.DOWN) {
+            return stepKey(if (key == Keys.UP) 1 else -1, modifiers)
+        }
+        return applyEdit { it.key(key, modifiers) }
+    }
+
+    private fun vertical(dir: Int, extend: Boolean, lines: Int) {
+        val s = st
+        val e = s.edit
+        val k = lineOf(e.caret)
+        val gx = if (s.goalX >= 0f) s.goalX else xAt(k, e.caret)
+        val target = k + dir * lines
+        val idx = if (target < 0) 0 else if (target >= lineCount) e.text.length else indexAt(target, gx)
+        applyEdit { it.moveTo(idx, extend); true }
+        s.goalX = gx
+    }
+
+    override fun char(codepoint: Int): Boolean {
+        if (!enabled) return false
+        return applyEdit { it.char(codepoint) }
+    }
+
+    override fun narration(): String {
+        val e = sync().edit
+        val name = label ?: placeholder
+        val kind = if (multiline) "text area" else if (masked) "password field" else "text field"
+        val v = if (e.text.isEmpty()) "empty" else if (masked) "${e.text.length} characters" else e.text
+        val err = currentError()
+        return if (err == null) "$name, $kind, $v" else "$name, $kind, $v, $err"
+    }
+
+    /** Sizes and timings of text inputs. */
+    public companion object {
+        /** Height of a single-line field. */
+        public const val FIELD_H: Int = 30
+
+        /** Natural width of a field that is not stretched or sized. */
+        public const val DEFAULT_W: Int = 220
+
+        /** Narrowest a field gives way to in a tight row. */
+        public const val MIN_W: Int = 80
+
+        /** Width of one trailing button slot. */
+        public const val SLOT: Int = 16
+
+        internal const val PAD_X = 10
+        internal const val PAD_Y = 7
+        internal const val ICON = 14
+        internal const val ICON_GAP = 7
+        internal const val ERR_GAP = 4
+        internal const val DOT = 5
+        internal const val DOT_ADV = 7
+        internal const val NEWLINE_W = 4f
+        internal const val BLINK = 530L
+        internal const val DOUBLE_MS = 400L
+        internal val CLOSE_ICON: KitIcon by lazy { KitIcons["close"] }
+        internal val EYE_ICON: KitIcon by lazy { KitIcons["eye"] }
+        internal val EYE_OFF_ICON: KitIcon by lazy { KitIcons["eyeoff"] }
+        internal val ERR_STYLE: TypeStyle = Tokens.Type.SMALL
+    }
+}
+
+/** What a [TextField] keeps across rebuilds: the editing model, scroll offsets, the focus look and click tracking. */
+public class TextFieldState : NodeState() {
+    /** The text being edited, with caret, selection and undo. */
+    public val edit: KitTextEdit = KitTextEdit()
+
+    /** 0..1: the focused look (accent ring, halo). */
+    public val active: Tween = Tween(0f)
+
+    internal var lastValue: String? = null
+    internal var echo: String? = null
+    internal var scrollX = 0f
+    internal var scrollY = 0f
+    internal var revealedVersion = -1
+    internal var revealedW = -1
+    internal var blinkStart = 0L
+    internal var wasFocused = false
+    internal var autoFocused = false
+    internal var revealed = false
+    internal var lastClick = 0L
+    internal var clicks = 0
+    internal var clickIndex = -1
+    internal var goalX = -1f
+    internal var dragging = false
+    internal var rows = 1
+    internal var errorShown = false
+    internal val clip = ClipCache()
+
+    override fun running(now: Long): Boolean = super.running(now) || active.running(now)
+}
+
+/** Visual lines of an edited text: pure line breaking that keeps every index (unlike [Wrap], which drops spaces). */
+internal object EditLines {
+    /**
+     * Start and end index of each line of [text] at most [maxW] px wide, packed (start0, end0, start1, end1, …).
+     * Lines break after a space (the space stays on the line before), a word longer than the line breaks where it
+     * stops fitting, and a newline ends a line (it belongs to neither). [width] measures text[a, b).
+     */
+    fun lines(text: String, maxW: Int, width: (Int, Int) -> Float): IntArray {
+        val out = ArrayList<Int>()
+        var p = 0
+        while (true) {
+            val nl = text.indexOf('\n', p)
+            val pe = if (nl < 0) text.length else nl
+            var s = p
+            while (true) {
+                if (s >= pe || width(s, pe) <= maxW + 0.5f) {
+                    out.add(s)
+                    out.add(pe)
+                    break
+                }
+                // The longest prefix that fits, by binary search (widths grow with length).
+                var lo = s + 1
+                var hi = pe
+                while (lo < hi) {
+                    val mid = (lo + hi + 1) / 2
+                    if (width(s, mid) <= maxW + 0.5f) lo = mid else hi = mid - 1
+                }
+                var cut = lo
+                if (cut < pe && text[cut] == ' ') {
+                    cut++
+                } else {
+                    val space = text.lastIndexOf(' ', cut - 1)
+                    if (space >= s && space + 1 > s) cut = space + 1
+                }
+                if (cut <= s) cut = s + 1
+                out.add(s)
+                out.add(cut)
+                s = cut
+            }
+            if (nl < 0) break
+            p = nl + 1
+        }
+        return out.toIntArray()
+    }
+}
+
+// ---------------------------------------------------------------- DSL
+
+/** A single-line text field showing [value]; [onChange] hears every edit. */
+public fun KitBuilder.textField(value: String, placeholder: String = "", icon: KitIcon? = null, onChange: (String) -> Unit): TextField =
+    add(TextField(value, onChange).also { it.placeholder = placeholder; it.icon = icon })
+
+/** A masked field (dots, an eye button to reveal, no copy). */
+public fun KitBuilder.passwordField(value: String, placeholder: String = "", onChange: (String) -> Unit): TextField =
+    add(TextField(value, onChange).also { it.placeholder = placeholder; it.masked = true; it.clearable = false })
+
+/** A text area: wraps to its width, grows from [minRows] to [maxRows] and then scrolls. */
+public fun KitBuilder.textArea(value: String, placeholder: String = "", minRows: Int = 3, maxRows: Int = 8, onChange: (String) -> Unit): TextField =
+    add(TextField(value, onChange, multiline = true).also { it.placeholder = placeholder; it.minRows = minRows; it.maxRows = maxRows; it.clearable = false })
+
+/** Checks the text as it is typed: [check] returns the problem to show under the field, or null. */
+public fun <T : TextField> T.validate(check: (String) -> String?): T = apply { validator = check }
+
+/** Shows [message] under the field and rings it in red (null: no error). */
+public fun <T : TextField> T.invalid(message: String?): T = apply { error = message }
+
+/** Caps the text at [n] chars. */
+public fun <T : TextField> T.maxLength(n: Int): T = apply { maxLength = n }
+
+/** Lets only code points [test] accepts be typed or pasted. */
+public fun <T : TextField> T.allow(test: (Int) -> Boolean): T = apply { allow = test }
+
+/** Runs [action] with the text on Enter. */
+public fun <T : TextField> T.onSubmit(action: (String) -> Unit): T = apply { onSubmit = action }

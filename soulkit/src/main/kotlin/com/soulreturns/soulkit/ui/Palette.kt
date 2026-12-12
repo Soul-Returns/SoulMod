@@ -1,0 +1,470 @@
+package com.soulreturns.soulkit.ui
+
+import com.soulreturns.soulkit.icon.KitIcon
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.theme.TypeStyle
+import java.util.Locale
+import kotlin.math.ceil
+
+/** One entry of a search palette: what it shows and what it runs. */
+public class PaletteItem(
+    /** The title, the text a query is matched against first. */
+    public val title: String,
+    /** The group caption it is listed under ("" for none). */
+    public val group: String = "",
+    /** A dim second text at the right (where it lives, a hint), or null. */
+    public val sub: String? = null,
+    /** An icon before the title, or null. */
+    public val icon: KitIcon? = null,
+    /** A keyboard shortcut shown as a keycap (`Ctrl K`), or null. */
+    public val shortcut: String? = null,
+    /** More words it is found by (matched after the title, ranked a little lower). */
+    public val keywords: String = "",
+    /** What Enter or a click on it does; the palette closes first. */
+    public val action: () -> Unit,
+)
+
+/** Ranks palette items for a query: a score, higher first, or below 0 to leave the item out. */
+public fun interface PaletteRanker {
+    /** The score of [item] for [query] (never empty: an empty query lists everything in order). */
+    public fun score(query: String, item: PaletteItem): Int
+}
+
+/** The default palette ranking and the helpers behind it (pure). */
+public object PaletteRanking {
+    /** The text equals the query (case-insensitive). */
+    public const val EXACT: Int = 4000
+
+    /** The text starts with the query. */
+    public const val PREFIX: Int = 3000
+
+    /** A word of the text starts with the query. */
+    public const val WORD: Int = 2000
+
+    /** The query's letters appear in order in the text. */
+    public const val SUBSEQUENCE: Int = 1000
+
+    /** How much a keyword match ranks below the same match in the title. */
+    public const val KEYWORD_PENALTY: Int = 500
+
+    /**
+     * How well [query] matches [text]: [EXACT] > [PREFIX] > [WORD] (the query starts at a word, after a space or a
+     * symbol) > [SUBSEQUENCE] (its letters in order, spaces in the query ignored); -1 for no match. Case-insensitive.
+     */
+    public fun score(query: String, text: String): Int {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return 0
+        val t = text.lowercase(Locale.ROOT)
+        if (t == q) return EXACT
+        if (t.startsWith(q)) return PREFIX
+        var at = t.indexOf(q, 1)
+        while (at > 0) {
+            if (!Character.isLetterOrDigit(t[at - 1])) return WORD
+            at = t.indexOf(q, at + 1)
+        }
+        var i = 0
+        for (c in t) {
+            while (i < q.length && q[i] == ' ') i++
+            if (i == q.length) break
+            if (c == q[i]) i++
+        }
+        while (i < q.length && q[i] == ' ') i++
+        return if (i == q.length) SUBSEQUENCE else -1
+    }
+
+    /** The default ranker: the title's [score], or its keywords' [KEYWORD_PENALTY] lower, whichever is better. */
+    public val DEFAULT: PaletteRanker = PaletteRanker { query, item ->
+        val title = score(query, item.title)
+        if (item.keywords.isEmpty()) {
+            title
+        } else {
+            val k = score(query, item.keywords)
+            maxOf(title, if (k < 0) -1 else k - KEYWORD_PENALTY)
+        }
+    }
+
+    /** [items] matching [query], best first, ties in their given order; all of them in order for an empty query. */
+    public fun rank(query: String, items: List<PaletteItem>, ranker: PaletteRanker = DEFAULT): List<PaletteItem> {
+        if (query.isBlank()) return items
+        val scored = ArrayList<Pair<Int, Int>>(items.size)
+        for (i in items.indices) {
+            val s = ranker.score(query, items[i])
+            if (s >= 0) scored.add(s to i)
+        }
+        // sortedWith is stable: equal scores keep the given order.
+        return scored.sortedWith { a, b -> b.first.compareTo(a.first) }.map { items[it.second] }
+    }
+
+    /**
+     * [ranked] gathered under their groups: groups in the order of their best item, items in rank order within one.
+     * The flat order of the result is the order Up/Down walks.
+     */
+    public fun grouped(ranked: List<PaletteItem>): List<Pair<String, List<PaletteItem>>> {
+        val groups = LinkedHashMap<String, ArrayList<PaletteItem>>()
+        for (it in ranked) groups.getOrPut(it.group) { ArrayList() }.add(it)
+        return groups.map { it.key to it.value }
+    }
+}
+
+/**
+ * An open palette's state: the [query] and the [selected] row (an index into the flat result list). The caller makes
+ * one per palette ([KitTree.openPalette] does it); a palette shown inline keeps one across rebuilds.
+ */
+public class PaletteState(query: String = "") {
+    /** The search text. */
+    public val query: KitState<String> = state(query)
+
+    /** The selected row in the flat, grouped result order. */
+    public val selected: KitState<Int> = state(0)
+
+    internal var revealPending = true
+    internal var keyX = Float.NaN
+    internal var keyY = Float.NaN
+    internal var count = 0
+    internal var results: List<PaletteItem> = emptyList()
+    internal var tree: KitTree? = null
+
+    /** The results of the last build, in the order Up/Down walks. */
+    public val items: List<PaletteItem> get() = results
+
+    /** Moves the selection by [delta] rows (wrapping) and scrolls it into view. */
+    public fun move(delta: Int) {
+        if (count == 0) return
+        selected.value = Math.floorMod(selected.peek() + delta, count)
+        revealPending = true
+        pin(tree)
+    }
+
+    /** Remembers where the pointer rests: hovering selects a row again only once it moves. */
+    internal fun pin(tree: KitTree?) {
+        if (tree == null) return
+        keyX = tree.pointerX
+        keyY = tree.pointerY
+    }
+}
+
+/**
+ * A search palette's panel (the mock's `.pal`): the search line (icon, field, `Esc` keycap) over grouped results,
+ * each row an icon, the title, an optional sub text and shortcut keycap; the selected row shows `Enter`. Up/Down (and
+ * Page Up/Down) move the selection, skipping captions, Enter runs it, hovering a row selects it, a click runs it.
+ */
+public class PalettePanel internal constructor(
+    /** Its state. */
+    public val palette: PaletteState,
+    private val run: (PaletteItem) -> Unit,
+) : Flex(false, 0) {
+    override val radius: Float get() = 14f
+
+    override fun drawSelf(d: KitDraw) {
+        val x1 = x + w
+        val y1 = y + h
+        d.shadow(x, y, x1, y1, radius, Tokens.Shadow.POPUP)
+        d.surface(x, y, x1, y1, radius, d.theme.surfacePopup, RING)
+        d.panel(x + 1, y + SEARCH_H, x1 - 1, y + SEARCH_H + 1, 0f, SEPARATOR)
+    }
+
+    /** Runs the selected item. */
+    internal fun runSelected(): Boolean {
+        val r = palette.results
+        if (r.isEmpty()) return false
+        run(r[palette.selected.peek().coerceIn(0, r.size - 1)])
+        return true
+    }
+
+    private companion object {
+        const val RING = 0x17FFFFFF
+        const val SEPARATOR = 0x12FFFFFF
+    }
+}
+
+/** The results column of a palette: scrolls the selected row into view after a keyboard move. */
+internal class PaletteList(private val palette: PaletteState) : Flex(false, 0) {
+    override fun drawSelf(d: KitDraw) {
+        if (!palette.revealPending) return
+        palette.revealPending = false
+        for (c in kids) {
+            if (c is PaletteRow && c.selected) {
+                var p = parent
+                while (p != null && p !is Scroll) p = p.parent
+                if (p is Scroll) p.reveal(c.y, c.y + c.h)
+                return
+            }
+        }
+    }
+}
+
+/** One palette result row. */
+internal class PaletteRow(
+    private val item: PaletteItem,
+    val index: Int,
+    val selected: Boolean,
+    private val palette: PaletteState?,
+    run: (PaletteItem) -> Unit,
+) : Node() {
+    init {
+        onClick = { run(item) }
+        label = item.title
+    }
+
+    override val radius: Float get() = 8f
+
+    override val focusable: Boolean get() = false
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        var w = PAD + ICON + GAP + ceil(ctx.textWidth(item.title, TITLE)).toInt() + PAD
+        val sub = item.sub
+        if (sub != null) w += GAP * 2 + ceil(ctx.textWidth(sub, SUB)).toInt()
+        val sc = item.shortcut
+        if (sc != null) w += GAP + kbdWidth(sc, ctx)
+        if (selected) w += GAP + kbdWidth(ENTER, ctx)
+        return size(w, H)
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = PAD * 2 + ICON + GAP + 40
+
+    override fun drawSelf(d: KitDraw) {
+        val t = d.theme
+        val p = palette
+        // Hovering selects, unless the pointer has not moved since the selection last moved by keyboard.
+        val tr = tree
+        if (p != null && tr != null && state.hovered && !selected && (tr.pointerX != p.keyX || tr.pointerY != p.keyY)) {
+            p.selected.value = index
+            p.keyX = Float.NaN
+        }
+        val hov = state.hover.value(d.now)
+        if (selected) {
+            d.panel(x, y, x + w, y + h, radius, d.color(t.accent, 0.18f))
+        } else if (hov > 0.01f) {
+            d.panel(x, y, x + w, y + h, radius, d.color(t.surfaceRowHover, hov))
+        }
+        val ic = item.icon
+        if (ic != null) d.icon(ic, (x + PAD).toFloat(), y + (h - ICON) / 2f, ICON.toFloat(), if (selected) t.accentLight else t.textDim)
+        var right = x + w - PAD
+        if (selected) right = kbd(d, ENTER, right) - GAP
+        val sc = item.shortcut
+        if (sc != null) right = kbd(d, sc, right) - GAP
+        val sub = item.sub
+        val tx = x + PAD + ICON + GAP
+        if (sub != null) {
+            val sw = d.textWidth(sub, SUB)
+            val sx = maxOf(right - sw, tx + 40f)
+            d.text(Wrap.ellipsize(sub, (right - sx).toInt(), SUB, metrics()), sx, y + (h - lineHeightOf(SUB)) / 2f, SUB, t.textDim)
+            right = (sx - GAP * 2).toInt()
+        }
+        val title = Wrap.ellipsize(item.title, right - tx, TITLE, metrics())
+        d.text(title, tx.toFloat(), y + (h - lineHeightOf(TITLE)) / 2f, TITLE, if (selected) t.textStrong else t.textBody)
+    }
+
+    /** Draws a keycap ending at [right]; returns its left edge. */
+    private fun kbd(d: KitDraw, text: String, right: Int): Int {
+        val w = ceil(d.textWidth(text, KBD)).toInt() + 10
+        val x0 = right - w
+        val y0 = y + (h - 14) / 2
+        d.panel(x0, y0, right, y0 + 14, Tokens.Radius.KBD, d.theme.surfaceKbd, d.theme.borderControl)
+        d.text(text, x0 + 5f, y0 + (14 - lineHeightOf(KBD)) / 2f, KBD, Lerp.color(d.theme.textDim, d.theme.textSecondary, 0.5f))
+        return x0
+    }
+
+    private fun kbdWidth(text: String, ctx: LayoutContext): Int = ceil(ctx.textWidth(text, KBD)).toInt() + 10
+
+    private fun metrics(): LayoutContext = tree?.metrics ?: KitText.metrics
+
+    override fun narration(): String = item.title + (item.sub?.let { ", $it" } ?: "") + (item.shortcut?.let { ", $it" } ?: "")
+
+    companion object {
+        val TITLE = TypeStyle(12f, 400, 0f, false, 15f)
+        val SUB = TypeStyle(10.5f, 400, 0f, false, 13f)
+        val KBD = TypeStyle(9.5f, 600, 0f, false, 12f)
+        const val ENTER = "Enter"
+        const val H = 32
+        const val PAD = 8
+        const val ICON = 14
+        const val GAP = 10
+    }
+}
+
+private const val SEARCH_H = 46
+private const val PALETTE_W = 520
+private const val LIST_MAX_H = 320
+private val SEARCH_STYLE = TypeStyle(14f, 400, 0f, false, 18f)
+private val CAPTION_COLOR = 0xFF666A73.toInt()
+
+/**
+ * A search palette's panel, inline (what [KitTree.openPalette] shows in its overlay): [items] gives the entries for a
+ * query (ranked by [ranker]; return the same list for a fixed set), [state] holds the query and selection, [onRun]
+ * runs an item (an overlay closes itself first). [autoFocus] focuses the search field when it first shows. Give it a
+ * width (`fixedWidth(520)`; the overlay sizes it to the screen).
+ */
+public fun KitBuilder.palette(
+    state: PaletteState,
+    placeholder: String = "Search",
+    ranker: PaletteRanker = PaletteRanking.DEFAULT,
+    autoFocus: Boolean = false,
+    onRun: (PaletteItem) -> Unit = { it.action() },
+    items: (query: String) -> List<PaletteItem>,
+): PalettePanel {
+    val q = state.query.value
+    KitTree.building?.let { state.tree = it }
+    val sel = state.selected.value
+    val groups = PaletteRanking.grouped(PaletteRanking.rank(q, items(q), ranker))
+    val flat = ArrayList<PaletteItem>()
+    for ((_, list) in groups) flat.addAll(list)
+    state.results = flat
+    state.count = flat.size
+    val selected = if (flat.isEmpty()) 0 else sel.coerceIn(0, flat.size - 1)
+    val panel = PalettePanel(state, onRun)
+    KitBuilder(panel.kids).apply {
+        row(gap = 10) {
+            icon(KitIcons["search"], 16, null)
+            add(TextField(q, { text ->
+                state.query.value = text
+                state.selected.value = 0
+                state.revealPending = true
+                state.pin(state.tree)
+            })).also { f ->
+                f.bare = true
+                f.placeholder = placeholder
+                f.style = SEARCH_STYLE
+                f.fieldHeight = SEARCH_H
+                f.clearable = false
+                f.autoFocus = autoFocus
+                f.label = placeholder
+                f.onKey = { key, mods -> paletteKey(state, panel, key, mods) }
+            }.grow()
+            kbd("Esc")
+        }.fixedHeight(SEARCH_H).pad(14, 0, 14, 0)
+        scroll {
+            add(PaletteList(state)).also { list ->
+                list.padding = Insets(6, 4, 6, 8)
+                KitBuilder(list.kids).apply {
+                    if (flat.isEmpty()) {
+                        text(if (q.isBlank()) "Nothing to search" else "No results for \u201c$q\u201d", Tokens.Type.BODY, Tokens.Text.DIM).pad(8, 10, 8, 10)
+                    }
+                    var index = 0
+                    for ((group, list2) in groups) {
+                        if (group.isNotEmpty()) caption(group, CAPTION_COLOR).pad(8, 8, 8, 2)
+                        for (item in list2) {
+                            add(PaletteRow(item, index, index == selected, state, onRun)).key("r$index")
+                            index++
+                        }
+                    }
+                }
+            }
+        }.limits(maxH = LIST_MAX_H)
+    }
+    return add(panel)
+}
+
+private fun paletteKey(state: PaletteState, panel: PalettePanel, key: Int, modifiers: Int): Boolean {
+    if (key == Keys.DOWN || key == Keys.UP) {
+        state.move(if (key == Keys.DOWN) 1 else -1)
+        return true
+    }
+    if (key == Keys.PAGE_DOWN || key == Keys.PAGE_UP) {
+        val n = (LIST_MAX_H / PaletteRow.H - 1).coerceAtLeast(1)
+        val cur = state.selected.peek()
+        val target = if (key == Keys.PAGE_DOWN) minOf(state.count - 1, cur + n) else maxOf(0, cur - n)
+        state.move(target - cur)
+        return true
+    }
+    if (key == Keys.ENTER || key == Keys.KP_ENTER) return panel.runSelected()
+    return false
+}
+
+/**
+ * Opens a search palette (Ctrl K style) as a modal overlay near the top: blurred and dimmed backdrop, the field
+ * focused. Esc or a click outside closes it; running an item closes it first. Returns its state.
+ */
+public fun KitTree.openPalette(
+    placeholder: String = "Search",
+    ranker: PaletteRanker = PaletteRanking.DEFAULT,
+    key: String = PALETTE_KEY,
+    items: (query: String) -> List<PaletteItem>,
+): PaletteState {
+    val st = PaletteState()
+    st.tree = this
+    st.pin(this)
+    val before = focused
+    val tree = this
+    open(
+        KitOverlay(key, Placement.CENTER, modal = true, scrim = true, blur = true, top = 0, onClose = {
+            if (before != null && before.tree === tree) tree.setFocus(before, false)
+        }) {
+            add(PaletteLayer { tree.close(key) }).also { layer ->
+                KitBuilder(layer.kids).apply {
+                    palette(st, placeholder, ranker, autoFocus = true, onRun = { item ->
+                        tree.close(key)
+                        item.action()
+                    }, items = items).enter(Enter(dy = -12f, scale = 0.97f, durationMs = Tokens.Motion.FADE))
+                }
+            }
+        },
+    )
+    return st
+}
+
+/** [openPalette] over a fixed list of [items]. */
+public fun KitTree.openPalette(
+    items: List<PaletteItem>,
+    placeholder: String = "Search",
+    ranker: PaletteRanker = PaletteRanking.DEFAULT,
+    key: String = PALETTE_KEY,
+): PaletteState = openPalette(placeholder, ranker, key) { items }
+
+/** The overlay key [KitTree.openPalette] uses by default. */
+public const val PALETTE_KEY: String = "soulkit-palette"
+
+/**
+ * The full-screen layer of an open palette: places the panel centered near the top (narrower on small screens) and
+ * closes on a click beside it.
+ */
+internal class PaletteLayer(private val dismiss: () -> Unit) : Container() {
+
+    init {
+        onClick = dismiss
+    }
+
+    override val focusable: Boolean get() = false
+
+    override val hoverable: Boolean get() = false
+
+    /** A press beside the panel dismisses; one on the panel is the panel's. */
+    override fun wantsPress(px: Float, py: Float): Boolean {
+        for (c in kids) if (c.contains(px, py)) return false
+        return true
+    }
+
+    override fun newState(): NodeState = PopState()
+
+    override fun accepts(state: NodeState): Boolean = state is PopState
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        val avail = (maxW - 32).coerceAtLeast(160)
+        for (c in kids) {
+            measureChild(c, minOf(avail, PALETTE_W), maxH, ctx)
+            startEntrance(c)
+        }
+        return size(maxW, maxH)
+    }
+
+    private fun startEntrance(c: Node) {
+        val s = c.retained ?: return
+        val e = c.enter ?: return
+        val mine = state as PopState
+        if (mine.appeared) return
+        mine.appeared = true
+        s.enter.snap(0f)
+        s.enter.to(1f, e.durationMs, e.easing, e.delayMs)
+    }
+
+    override fun layoutContent(ctx: LayoutContext) {
+        for (c in kids) {
+            val cw = minOf(PALETTE_W, contentW - 32).coerceAtLeast(160)
+            if (cw != measuredW(c)) measureChild(c, cw, contentH, ctx)
+            val top = (contentH * 0.16f).toInt().coerceIn(16, 118)
+            placeChild(c, contentX + (contentW - cw) / 2, contentY + top, cw, minOf(measuredH(c), contentH - top - 16), ctx)
+        }
+    }
+}

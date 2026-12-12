@@ -13,8 +13,11 @@ import org.joml.Matrix3x2f
  *
  * The scrollbar is Soul's (`mocks/config-menu`): never fading, absent while the content fits, a 3 px track and thumb
  * inset 2 px inside the right edge, thumb at least 20 px, a 9 px wide hit strip.
+ *
+ * Open for containers that scroll differently laid out content ([VirtualList]); they keep the scrollbar, the wheel,
+ * the thumb drag and focus reveal.
  */
-public class Scroll : Container() {
+public open class Scroll : Container() {
     /** Px one wheel notch moves. */
     public var step: Int = 36
 
@@ -112,7 +115,7 @@ public class Scroll : Container() {
         val st = scroll
         val offset = st.pos.value(d.now)
         val outerScissor = d.scissor
-        d.scissor = clipFor(d, outerScissor)
+        d.scissor = st.clipCache.clip(d, x, y, w, h, outerScissor)
         val outerPointer = d.pointerY
         d.pointerY = outerPointer + offset
         val pose = d.g.pose()
@@ -147,23 +150,6 @@ public class Scroll : Container() {
 
     override fun dynamic(now: Long): Boolean = scroll.dragging || scroll.pos.running(now)
 
-    private fun clipFor(d: KitDraw, outer: ScreenRectangle?): ScreenRectangle {
-        val st = scroll
-        val m = d.g.pose()
-        if (st.clip != null && st.clipX == x && st.clipY == y && st.clipW == w && st.clipH == h &&
-            st.clipM[0] == m.m00() && st.clipM[1] == m.m11() && st.clipM[2] == m.m20() && st.clipM[3] == m.m21() && st.clipOuter === outer
-        ) {
-            return st.clip!!
-        }
-        val r = ScreenRectangle(x, y, w, h).transformMaxBounds(Matrix3x2f(m))
-        val clip = outer?.intersection(r) ?: r
-        st.clip = clip
-        st.clipX = x; st.clipY = y; st.clipW = w; st.clipH = h
-        st.clipM[0] = m.m00(); st.clipM[1] = m.m11(); st.clipM[2] = m.m20(); st.clipM[3] = m.m21()
-        st.clipOuter = outer
-        return clip
-    }
-
     private companion object {
         const val THICK = 3
         const val INSET = 2
@@ -178,7 +164,7 @@ public class Scroll : Container() {
 }
 
 /** What a [Scroll] keeps across rebuilds: the position (animated), content and view lengths, a thumb drag. */
-public class ScrollState : NodeState() {
+public open class ScrollState : NodeState() {
     /** The shown position in px (animates toward [target]). */
     public val pos: Tween = Tween(0f)
 
@@ -198,17 +184,11 @@ public class ScrollState : NodeState() {
 
     internal var dragging = false
     internal var grab = 0f
-    internal var clip: ScreenRectangle? = null
-    internal var clipOuter: ScreenRectangle? = null
-    internal var clipX = 0
-    internal var clipY = 0
-    internal var clipW = 0
-    internal var clipH = 0
-    internal val clipM = FloatArray(4)
+    internal val clipCache = ClipCache()
 
     /** Scrolls smoothly to [p] (clamped). */
     public fun scrollTo(p: Float) {
-        pos.to(p.coerceIn(0f, max.toFloat()), 160, Easings.OUT_CUBIC)
+        pos.to(p.coerceIn(0f, max.toFloat()), SCROLL_MS, Easings.OUT_CUBIC)
     }
 
     /** Moves to [p] (clamped) at once. */
@@ -216,9 +196,55 @@ public class ScrollState : NodeState() {
         pos.snap(p.coerceIn(0f, max.toFloat()))
     }
 
+    /**
+     * Moves the position and any running scroll by [d] px at once, without restarting the motion's feel: content above
+     * the view changed height by [d] and what shows must not move (a virtualized list measuring rows as they come in).
+     */
+    internal fun shift(d: Float, now: Long) {
+        if (d == 0f) return
+        val v = pos.value(now)
+        val running = pos.running(now)
+        val t = pos.target
+        pos.snap(v + d)
+        if (running) pos.to(t + d, SCROLL_MS, Easings.OUT_CUBIC, now = now)
+    }
+
     internal fun clampNow() {
         if (pos.target > max) pos.snap(max.toFloat())
     }
 
     override fun running(now: Long): Boolean = super.running(now) || pos.running(now)
+
+    private companion object {
+        const val SCROLL_MS = 160
+    }
+}
+
+/** The clip rectangle of a node's box under the current pose, kept while box, pose and outer clip stay the same. */
+internal class ClipCache {
+    private var clip: ScreenRectangle? = null
+    private var outer: ScreenRectangle? = null
+    private var x = 0
+    private var y = 0
+    private var w = 0
+    private var h = 0
+    private val m = FloatArray(4)
+
+    /** The clip of the box [x], [y], [w] x [h] intersected with [outer] (allocates only when something changed). */
+    fun clip(d: KitDraw, x: Int, y: Int, w: Int, h: Int, outer: ScreenRectangle?): ScreenRectangle {
+        val pose = d.g.pose()
+        val c = clip
+        if (c != null && this.x == x && this.y == y && this.w == w && this.h == h &&
+            m[0] == pose.m00() && m[1] == pose.m11() && m[2] == pose.m20() && m[3] == pose.m21() && this.outer === outer
+        ) {
+            return c
+        }
+        val r = ScreenRectangle(x, y, w, h).transformMaxBounds(Matrix3x2f(pose))
+        val next = outer?.intersection(r) ?: r
+        clip = next
+        this.x = x; this.y = y; this.w = w; this.h = h
+        m[0] = pose.m00(); m[1] = pose.m11(); m[2] = pose.m20(); m[3] = pose.m21()
+        this.outer = outer
+        return next
+    }
 }

@@ -1,0 +1,188 @@
+package com.soulreturns.soulkit.ui
+
+import com.soulreturns.soulkit.icon.KitIcon
+import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.theme.TypeStyle
+import kotlin.math.ceil
+
+/** How a [ListRow] looks. */
+public enum class RowVariant {
+    /** A list row (the mock's `.fr`): 28 px, 40 px with a sub line; the selection marker sits inside its left edge. */
+    LIST,
+
+    /**
+     * A navigation rail entry (the mock's `.nav`): 26 px, the label nudges right on hover, and the selection marker sits
+     * 10 px outside its left edge (in the rail's padding).
+     */
+    NAV,
+}
+
+/**
+ * A list row: an optional [icon] or leading slot (an avatar, a dot), a [title] with an optional [sub] line (both cut with
+ * an ellipsis when the row is narrow), and a trailing slot (a chip, a toggle, a chevron, a keycap). The row washes light
+ * on hover and deeper while pressed; [selected] gives it the accent wash and a glowing marker at its left edge (the
+ * gallery rail's look). With an action it is clickable and focusable (Enter/Space); inside a [VirtualList] Page Up/Down,
+ * Home and End move focus by rows.
+ */
+public open class ListRow(
+    /** The title. */
+    public val title: String,
+    /** The line under the title, or null. */
+    public val sub: String?,
+    /** An icon drawn before the title in the row's text color (null: none, or whatever the leading slot holds). */
+    public val icon: KitIcon?,
+    /** Whether the row is the selected one. */
+    public val selected: Boolean,
+    /** The look. */
+    public val variant: RowVariant,
+) : Flex(true, if (variant == RowVariant.NAV) 9 else 10) {
+    internal val text = RowText(this)
+
+    init {
+        padding = Insets.of(PAD_X, 0)
+        minHeight = if (variant == RowVariant.NAV) NAV_H else if (sub != null) TALL_H else LIST_H
+        label = title
+    }
+
+    private val nav: Boolean get() = variant == RowVariant.NAV
+
+    internal val titleStyle: TypeStyle get() = if (nav) Tokens.Type.LABEL else Tokens.Type.BODY
+
+    override val radius: Float get() = if (nav) Tokens.Radius.CONTROL else Tokens.Radius.ROW
+
+    override val hoverable: Boolean get() = true
+
+    /** The nudge of the icon and text to the right while hovered (navigation rows), in px. */
+    internal fun nudge(now: Long): Float = if (nav && !selected) NUDGE * state.hover.value(now) else 0f
+
+    override fun drawSelf(d: KitDraw) {
+        val t = d.theme
+        val st = state
+        val h = st.hover.value(d.now)
+        val p = st.press.value(d.now)
+        val x1 = x + w
+        val y1 = y + this.h
+        if (selected) {
+            d.panel(x, y, x1, y1, radius, d.color(t.accent, 0.16f + 0.06f * h + 0.06f * p))
+            val mx = if (nav) x - MARKER_OUT else x
+            d.glow(mx, y + 6, mx + 3, y1 - 6, 2f, 10f, d.color(t.accent, 0.8f))
+            d.panel(mx, y + 6, mx + 3, y1 - 6, 2f, t.accent)
+        } else if (h > 0.01f || p > 0.01f) {
+            d.panel(x, y, x1, y1, radius, d.color(t.surfaceRowHover, minOf(1f, h * 1.2f + p * 1.3f)))
+        }
+        val color = textColor(d)
+        val shift = nudge(d.now)
+        val ic = icon
+        if (ic != null) d.icon(ic, x + PAD_X + shift, y + (this.h - ICON) / 2f, ICON.toFloat(), iconColor(d, color))
+        val tx = text.x + shift
+        val sub = text.subShown
+        if (sub == null) {
+            d.text(text.titleShown, tx, y + (this.h - lineHeightOf(titleStyle)) / 2f, titleStyle, color)
+        } else {
+            val block = lineHeightOf(titleStyle) + lineHeightOf(SUB)
+            val ty = y + (this.h - block) / 2f
+            d.text(text.titleShown, tx, ty, titleStyle, color)
+            d.text(sub, tx, ty + lineHeightOf(titleStyle), SUB, t.textDim)
+        }
+    }
+
+    private fun textColor(d: KitDraw): Int {
+        val t = d.theme
+        if (selected) return t.textStrong
+        val h = state.hover.value(d.now)
+        return Lerp.color(if (nav) NAV_TEXT else t.textBody, t.textStrong, h)
+    }
+
+    private fun iconColor(d: KitDraw, text: Int): Int {
+        if (nav) return text
+        val t = d.theme
+        if (selected) return t.accentLight
+        return Lerp.color(t.textDim, t.textSecondary, state.hover.value(d.now))
+    }
+
+    override fun key(key: Int, modifiers: Int): Boolean = VirtualList.handleKey(this, key)
+
+    override fun narration(): String {
+        val s = StringBuilder(title)
+        if (sub != null) s.append(", ").append(sub)
+        if (selected) s.append(", selected")
+        return s.toString()
+    }
+
+    internal companion object {
+        val SUB: TypeStyle = Tokens.Type.SMALL
+        const val PAD_X = 8
+        const val ICON = 15
+        const val LIST_H = 28
+        const val TALL_H = 40
+        const val NAV_H = 26
+        const val NUDGE = 4f
+        const val MARKER_OUT = 10
+        const val NAV_TEXT = 0xFFA9ADB6.toInt()
+    }
+}
+
+/** The title and sub line's box in a [ListRow] (the row draws them, so their color follows its hover in one recording). */
+internal class RowText(private val row: ListRow) : Node() {
+    var titleShown: String = row.title
+    var subShown: String? = row.sub
+
+    init {
+        grow = 1f
+        shrink = true
+    }
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        var w = ctx.textWidth(row.title, row.titleStyle)
+        val sub = row.sub
+        if (sub != null) w = maxOf(w, ctx.textWidth(sub, ListRow.SUB))
+        val h = lineHeightOf(row.titleStyle) + if (sub != null) lineHeightOf(ListRow.SUB) else 0
+        return size(ceil(w).toInt(), h)
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
+
+    override fun layoutContent(ctx: LayoutContext) {
+        titleShown = Wrap.ellipsize(row.title, contentW, row.titleStyle, ctx)
+        val sub = row.sub
+        subShown = if (sub == null) null else Wrap.ellipsize(sub, contentW, ListRow.SUB, ctx)
+    }
+}
+
+/** Space a [ListRow] keeps for the icon it draws itself. */
+internal class RowIconSpace : Node() {
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(ListRow.ICON, ListRow.ICON)
+}
+
+/**
+ * A list row (see [ListRow]): [title], an optional [sub] line, an [icon] or a [leading] slot, a [trailing] slot, and
+ * [selected]. Clickable and focusable when given [onClick].
+ */
+public fun KitBuilder.listRow(
+    title: String,
+    sub: String? = null,
+    icon: KitIcon? = null,
+    selected: Boolean = false,
+    variant: RowVariant = RowVariant.LIST,
+    leading: (KitBuilder.() -> Unit)? = null,
+    trailing: (KitBuilder.() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+): ListRow {
+    val r = ListRow(title, sub, icon, selected, variant)
+    if (icon != null) r.kids.add(RowIconSpace())
+    if (leading != null) KitBuilder(r.kids).leading()
+    r.kids.add(r.text)
+    if (trailing != null) KitBuilder(r.kids).trailing()
+    r.onClick = onClick
+    return add(r)
+}
+
+/** A navigation rail entry: a [ListRow] in [RowVariant.NAV] with an [icon], [selected] for the current page. */
+public fun KitBuilder.railItem(
+    title: String,
+    icon: KitIcon?,
+    selected: Boolean = false,
+    trailing: (KitBuilder.() -> Unit)? = null,
+    onClick: () -> Unit,
+): ListRow = listRow(title, icon = icon, selected = selected, variant = RowVariant.NAV, trailing = trailing, onClick = onClick)

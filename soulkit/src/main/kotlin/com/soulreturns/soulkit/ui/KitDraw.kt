@@ -71,7 +71,7 @@ public class KitDraw internal constructor(
 
     /** Opacity inherited from the nodes being drawn (entrances fade whole subtrees); the helpers apply it. */
     public var alpha: Float = 1f
-        private set
+        internal set
 
     /** The clip of the nearest clipping ancestor in GUI coordinates (what render states take), or null. */
     public var scissor: ScreenRectangle? = null
@@ -168,7 +168,7 @@ public class KitDraw internal constructor(
             if (!replay) remember(n, cache)
             if (replay) replayedNodes++ else recordedNodes++
             val ring = st.focus.value(now)
-            if (ring > 0.01f && (tree.focused === n || n.forced?.focus == true)) focusRing(n, ring)
+            if (ring > 0.01f && n.drawsFocusRing && (tree.focused === n || n.forced?.focus == true)) focusRing(n, ring)
         }
         alpha = outer
         if (moved) pose.popMatrix()
@@ -236,7 +236,7 @@ public class KitDraw internal constructor(
         val o = FOCUS_OFFSET
         val r = SoulPanel.outer(n.radius, o.toFloat())
         SoulPanel.draw(
-            g, n.x - o, n.y - o, n.x + n.w + o, n.y + n.h + o, r, 0,
+            g, n.x - o, n.y - o, n.x + n.w + o, n.y + n.h - n.ringInsetBottom + o, r, 0,
             color(theme.accent, 0.85f * amount), Tokens.Stroke.HAIRLINE * 2f, scissor,
         )
     }
