@@ -7,6 +7,7 @@ import com.soulreturns.soulkit.hud.HudPlacementsFile
 import com.soulreturns.soulkit.hud.HudTransform
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.nio.file.Files
 import kotlin.test.Test
@@ -211,39 +212,99 @@ class HudHandoverMigrationTest {
     }
 
     @Test
-    fun `failed startup adoption guards later config edits until a successful retry`() {
-        for (failing in listOf("hud", "settings")) {
-            val source = Files.createTempDirectory("soul-handover").resolve("config.json")
-            Files.writeString(source, old)
-            val blocker = Files.createTempFile("soulkit", ".file")
-            val settings = KitSettingsFile(if (failing == "settings") blocker.resolve("config.json") else source.resolveSibling("kit-settings.json"))
-            val huds = HudPlacementsFile(if (failing == "hud") blocker.resolve("huds.json") else source.resolveSibling("huds.json"))
-            val file = ConfigFile(
+    fun `failed startup adoption guards unrelated saves and restarts until a successful retry`() {
+        for (version in listOf(23, 24)) for (failing in listOf("hud", "settings")) for (restart in listOf(false, true)) {
+            val original = JsonObject(oldTree + ("configVersion" to JsonPrimitive(version))).toString()
+            val expected = ConfigCodec.decode(original)
+            val dir = Files.createTempDirectory("soul-handover")
+            val source = dir.resolve("config.json")
+            Files.writeString(source, original)
+            val blocker = dir.resolve("soulkit")
+            Files.writeString(blocker, "not a directory")
+            val settingsPath = if (failing == "settings") blocker.resolve("config.json") else dir.resolve("kit-config.json")
+            val hudsPath = if (failing == "hud") blocker.resolve("huds.json") else dir.resolve("huds.json")
+            fun session() = ConfigFile(
                 source,
-                { settings.adopt(settings.load(), it).second },
-                { huds.adopt(huds.load(), it).second },
+                { values -> KitSettingsFile(settingsPath).let { it.adopt(it.load(), values).second } },
+                { values -> HudPlacementsFile(hudsPath).let { it.adopt(it.load(), values).second } },
                 { path, reason -> DataBackups.backupTo(path, reason) { path.resolveSibling("backups") } },
             )
-            val loaded = file.load()
-            assertEquals(old, Files.readString(source), "$failing adopt failed: startup must keep the original file byte-for-byte")
-            val edited = loaded.copy(general = loaded.general.copy(darkUi = !loaded.general.darkUi))
+            var file = session()
+            var loaded = file.load()
+            assertEquals(expected.config, loaded)
+            assertEquals(original, Files.readString(source), "failed startup must not drop source values")
+            var edited = loaded.copy(general = loaded.general.copy(darkUi = !loaded.general.darkUi))
             assertFalse(file.save(edited))
-            assertEquals(old, Files.readString(source), "$failing adopt still fails: editing a setting must not drop the source placements")
-            assertTrue(Files.list(source.resolveSibling("backups")).use { files ->
-                files.anyMatch { Files.readString(it) == old }
-            }, "the original player file is backed up")
-
-            // The folder becomes writable in this same run: saving the latest edit must retry the pending handover.
+            assertEquals(original, Files.readString(source), "an unrelated edit must not erase pending handovers")
+            assertTrue(Files.list(dir.resolve("backups")).use { paths ->
+                paths.anyMatch { Files.readString(it) == original }
+            })
+            if (restart) {
+                file = session()
+                loaded = file.load()
+                assertEquals(expected.config, loaded, "restart must recover from the intact legacy file")
+                edited = loaded.copy(general = loaded.general.copy(darkUi = !loaded.general.darkUi))
+                assertFalse(file.save(edited))
+                assertEquals(original, Files.readString(source))
+            }
             Files.delete(blocker)
             Files.createDirectory(blocker)
             assertTrue(file.save(edited))
-            val after = huds.load()
-            assertEquals(decoded.hudHandover!!.placements, after.placements)
-            assertEquals(decoded.hudHandover!!.options, after.options)
-            assertEquals(decoded.hudHandover!!.editor, after.editor)
+            val after = HudPlacementsFile(hudsPath).load()
+            assertEquals(expected.hudHandover!!.placements, after.placements)
+            assertEquals(expected.hudHandover!!.options, after.options)
+            assertEquals(expected.hudHandover!!.editor, after.editor)
+            val settings = KitSettingsFile(settingsPath).load()
+            assertEquals(1.3333f, settings.uiScale)
+            assertEquals("baloo2", settings.hudFont.id)
+            assertEquals("baloo2", settings.menuFont.id)
+            assertEquals("screen", settings.chroma.motion)
+            assertEquals(6f, settings.chroma.speed)
             assertEquals(ConfigCodec.encode(edited), Files.readString(source))
-            assertEquals(edited, ConfigCodec.decode(Files.readString(source)).config)
-            assertNull(ConfigCodec.decode(Files.readString(source)).hudHandover)
+            val final = ConfigCodec.decode(Files.readString(source))
+            assertEquals(edited, final.config)
+            assertNull(final.hudHandover)
+            assertNull(final.handoff)
         }
+    }
+
+    @Test
+    fun `version 24 directly upgrades both files to version 26`() {
+        val original = JsonObject(oldTree + ("configVersion" to JsonPrimitive(24))).toString()
+        val expected = ConfigCodec.decode(original)
+        assertTrue(expected.notes.isEmpty())
+        assertNotNull(expected.handoff)
+        assertNotNull(expected.hudHandover)
+        val dir = Files.createTempDirectory("soul-direct-upgrade")
+        val source = dir.resolve("config.json")
+        Files.writeString(source, original)
+        val settings = KitSettingsFile(dir.resolve("soulkit/config.json"))
+        val huds = HudPlacementsFile(dir.resolve("soulkit/huds.json"))
+        val file = ConfigFile(
+            source,
+            { settings.adopt(settings.load(), it).second },
+            { huds.adopt(huds.load(), it).second },
+            { path, reason -> DataBackups.backupTo(path, reason) { path.resolveSibling("backups") } },
+        )
+        assertEquals(expected.config, file.load())
+        val arrived = huds.load()
+        assertEquals(23, arrived.placements.values.sumOf { it.size })
+        assertEquals(expected.hudHandover!!.placements, arrived.placements)
+        assertEquals(expected.hudHandover!!.options, arrived.options)
+        assertEquals(expected.hudHandover!!.editor, arrived.editor)
+        val ui = settings.load()
+        assertEquals(1.3333f, ui.uiScale)
+        assertEquals("baloo2", ui.hudFont.id)
+        assertEquals("baloo2", ui.menuFont.id)
+        assertEquals("screen", ui.chroma.motion)
+        assertEquals(6f, ui.chroma.speed)
+        val saved = ConfigCodec.decode(Files.readString(source))
+        assertEquals(26, saved.fileVersion)
+        assertEquals(expected.config, saved.config)
+        assertNull(saved.handoff)
+        assertNull(saved.hudHandover)
+        assertTrue(Files.list(dir.resolve("backups")).use { paths ->
+            paths.anyMatch { Files.readString(it) == original }
+        })
     }
 }
