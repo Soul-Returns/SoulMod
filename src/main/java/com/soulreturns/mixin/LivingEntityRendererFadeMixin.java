@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Faded entities (Packmaster Soul: the wolves not to hit): drawn like an invisible mob seen by a spectator, vanilla's
- * translucent body path, at {@link PackmasterTarget#FADE_TINT} instead of vanilla's 15% alpha.
+ * translucent body path, at {@link PackmasterTarget#fadeTint()} instead of vanilla's 15% alpha.
  */
 @Mixin(LivingEntityRenderer.class)
 public class LivingEntityRendererFadeMixin {
@@ -36,7 +36,7 @@ public class LivingEntityRendererFadeMixin {
         at = @At(value = "CONSTANT", args = "intValue=" + VANILLA_TRANSLUCENT)
     )
     private int soul$fadeAlpha(int original, @Local(argsOnly = true) LivingEntityRenderState state) {
-        return PackmasterTarget.isFaded(state) ? PackmasterTarget.FADE_TINT : original;
+        return PackmasterTarget.isFaded(state) ? PackmasterTarget.fadeTint() : original;
     }
 
     @ModifyExpressionValue(

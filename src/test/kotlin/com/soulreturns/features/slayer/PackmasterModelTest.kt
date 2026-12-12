@@ -49,9 +49,17 @@ class PackmasterModelTest {
     }
 
     @Test
-    fun ownLabelWithAndWithoutTheS() {
-        assertTrue(PackmasterTarget.isOwnLabel("SoulReturns' SLAYER BOSS", "SoulReturns"))
-        assertTrue(PackmasterTarget.isOwnLabel("Steve's SLAYER BOSS", "Steve"))
-        assertTrue(!PackmasterTarget.isOwnLabel("xd_squid's SLAYER BOSS", "Steve"))
+    fun labelOwnerWithAndWithoutTheS() {
+        assertEquals("SoulReturns", PackmasterTarget.labelOwner("SoulReturns' SLAYER BOSS"))
+        assertEquals("xd_squid", PackmasterTarget.labelOwner("xd_squid's SLAYER BOSS"))
+        assertNull(PackmasterTarget.labelOwner("SLAYER MINIBOSS"))
+    }
+
+    @Test
+    fun ownFightWinsThenTheFollowedOneThenTheNearestInRange() {
+        assertEquals("Me", PackmasterTarget.pickOwner("Me", "Carried", mapOf("Carried" to 2.0, "Me" to 20.0)))
+        assertEquals("Carried", PackmasterTarget.pickOwner("Me", "Carried", mapOf("Carried" to 20.0, "Other" to 2.0)))
+        assertEquals("Other", PackmasterTarget.pickOwner("Me", null, mapOf("Far" to 40.0, "Other" to 10.0)))
+        assertNull(PackmasterTarget.pickOwner("Me", null, mapOf("Far" to 40.0)))
     }
 }
