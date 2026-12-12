@@ -3,6 +3,7 @@ package com.soulreturns.soulkit.ui
 import com.soulreturns.soulkit.icon.KitIcon
 import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.render.EdgeFade
 import com.soulreturns.soulkit.render.Shadows
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.render.Surfaces
@@ -77,6 +78,10 @@ public class KitDraw internal constructor(
     public var scissor: ScreenRectangle? = null
         internal set
 
+    /** A fade at a scrolled row's edges ([EdgeFade]) that [text] and [icon] apply, or null. */
+    public var fade: EdgeFade? = null
+        internal set
+
     /** The theme of the tree. */
     public val theme: KitTheme get() = tree.theme
 
@@ -105,6 +110,7 @@ public class KitDraw internal constructor(
         this.now = now
         alpha = 1f
         scissor = null
+        fade = null
         viewTop = Float.NEGATIVE_INFINITY
         viewBottom = Float.POSITIVE_INFINITY
         pointerY = tree.pointerY
@@ -270,7 +276,8 @@ public class KitDraw internal constructor(
 
     /** [icon] at ([x], [y]), [size] px, in [color]. */
     public fun icon(icon: KitIcon, x: Float, y: Float, size: Float, color: Int, stroke: Float = Tokens.Stroke.ICON) {
-        KitIcons.draw(g, icon, x, y, size, color(color), stroke, scissor)
+        val f = fade
+        KitIcons.draw(g, icon, x, y, size, color(if (f == null) color else f.apply(color, x + size / 2f)), stroke, scissor)
     }
 
     /**
@@ -278,7 +285,7 @@ public class KitDraw internal constructor(
      * style's line height, as a browser centers a line.
      */
     public fun text(text: String, x: Float, y: Float, style: TypeStyle, color: Int) {
-        KitText.draw(g, text, x, y, style, color(color), scissor)
+        KitText.draw(g, text, x, y, style, color(color), scissor, fade)
     }
 
     /** The width of [text] in [style]. */

@@ -1,5 +1,6 @@
 package com.soulreturns.soulkit.ui
 
+import com.soulreturns.soulkit.render.EdgeFade
 import com.soulreturns.soulkit.text.MsdfFont
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.text.SoulText
@@ -32,16 +33,19 @@ public object KitText {
         return if (t == 0f) w else w + t * (text.length - 1).coerceAtLeast(0)
     }
 
-    /** Draws [text] with its line box's top-left at ([x], [y]); the cap height sits centered in [TypeStyle.lineHeight]. */
-    public fun draw(g: GuiGraphicsExtractor, text: String, x: Float, y: Float, style: TypeStyle, color: Int, scissor: ScreenRectangle? = null) {
+    /**
+     * Draws [text] with its line box's top-left at ([x], [y]); the cap height sits centered in [TypeStyle.lineHeight].
+     * With [fade] the glyphs fade out toward its edges.
+     */
+    public fun draw(g: GuiGraphicsExtractor, text: String, x: Float, y: Float, style: TypeStyle, color: Int, scissor: ScreenRectangle? = null, fade: EdgeFade? = null) {
         if (text.isEmpty() || (color ushr 24) == 0) return
         val f = font(style)
         val top = y + style.lineHeight / 2f - f.centerOffsetPx(style.size)
         val t = trackingPx(style)
         if (t == 0f) {
-            SoulText.drawRun(g, text, SoulText.snapX(g, x), top.roundToInt(), style.size, color, f, shadow = false, scissor = scissor)
+            SoulText.drawRun(g, text, SoulText.snapX(g, x), top.roundToInt(), style.size, color, f, shadow = false, scissor = scissor, fade = fade)
         } else {
-            SoulText.drawWithCopies(g, text, x, top, style.size, color, f, t, NO_COPIES, scissor)
+            SoulText.drawWithCopies(g, text, x, top, style.size, color, f, t, NO_COPIES, scissor, fade)
         }
     }
 

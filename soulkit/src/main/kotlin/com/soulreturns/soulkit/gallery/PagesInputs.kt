@@ -54,9 +54,11 @@ private fun fmt1(v: Double): String = String.format(Locale.ROOT, "%.1f", v)
 internal val INPUT_PAGES: List<Page> = listOf(
     Page("segmented", "Segmented control", "bar", "Inputs") { _ ->
         statesRow(
-            "segmented(options, selected) { }.force(hover = true)   .enabled(false)",
+            "segmented(options, selected) { }.force(hover = true, pointerX = 0.15f)   .enabled(false)",
+            "hover first" to { segmented(DAYS, 1) {}.force(hover = true, pointerX = 0.15f) },
+            "hover middle" to { segmented(DAYS, 0) {}.force(hover = true, pointerX = 0.5f) },
+            "hover last" to { segmented(DAYS, 1) {}.force(hover = true, pointerX = 0.85f) },
             "rest" to { segmented(DAYS, 1) {} },
-            "hover" to { segmented(DAYS, 1) {}.force(hover = true) },
             "pressed" to { segmented(DAYS, 1) {}.force(press = true) },
             "focused" to { segmented(DAYS, 1) {}.force(focus = true) },
             "disabled" to { segmented(DAYS, 1) {}.enabled(false) },

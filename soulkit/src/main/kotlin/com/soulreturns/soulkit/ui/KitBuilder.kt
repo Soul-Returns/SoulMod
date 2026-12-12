@@ -238,7 +238,8 @@ public fun <T : Node> T.shrinks(): T = apply { shrink = true }
 
 /**
  * Holds the node in an interaction state without input (a gallery's states row, a screenshot, a test): [hover],
- * [press] and [focus] (with its ring). The node takes no input while forced. See [Forced].
+ * [press] and [focus] (with its ring), the pointer taken to be at [pointerX] of its width (which option of a multi-part
+ * control shows hovered). The node takes no input while forced. See [Forced].
  */
-public fun <T : Node> T.force(hover: Boolean = false, press: Boolean = false, focus: Boolean = false): T =
-    apply { forced = Forced(hover, press, focus) }
+public fun <T : Node> T.force(hover: Boolean = false, press: Boolean = false, focus: Boolean = false, pointerX: Float = 0.72f): T =
+    apply { forced = Forced(hover, press, focus, pointerX) }

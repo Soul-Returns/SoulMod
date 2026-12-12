@@ -5,6 +5,7 @@ import com.soulreturns.soulkit.motion.Easings
 import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.motion.Spring
 import com.soulreturns.soulkit.motion.Tween
+import com.soulreturns.soulkit.render.EdgeFade
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.ShadowStyle
 import com.soulreturns.soulkit.theme.Tokens
@@ -224,7 +225,12 @@ public class OptionStrip(
         val outerClip = d.scissor
         if (!tabs) d.panel(x, y, x + w, y + h, SoulPanel.PILL, t.surfaceField, t.borderControl)
         else d.panel(x, y + h - 1, x + w, y + h, 0f, t.borderControl)
-        if (overflow) d.scissor = d.clipBox(x, y, w, h) ?: return
+        if (overflow) {
+            d.scissor = d.clipBox(x, y, w, h) ?: return
+            // Labels past the edges fade out instead of ending mid-letter; each side only while there is more beyond it.
+            d.fade = EdgeFade(x.toFloat(), (x + w).toFloat(), FADE, (off / FADE).coerceIn(0f, 1f), ((st.maxScroll - off) / FADE).coerceIn(0f, 1f))
+        }
+        val fade = d.fade
 
         val px = pointerXOn(d, this)
         val hi = if (px == null || !enabled) -1 else StripMath.indexAt(px - x + off, itemX, itemW, n)
@@ -236,15 +242,16 @@ public class OptionStrip(
         if (ma > 0.01f) {
             val mx = x + Math.round(st.markX.value(now)) - off
             val mw = Math.round(st.markW.value(now))
+            val fa = ma * (fade?.alpha(mx + mw / 2f) ?: 1f)
             if (tabs) {
                 val y1 = y + h
-                d.glow(mx, y1 - 2, mx + mw, y1, SoulPanel.PILL, 7f, d.color(t.accent, 0.35f * ma))
-                d.panel(mx, y1 - 2, mx + mw, y1, SoulPanel.PILL, d.color(t.accent, ma))
+                d.glow(mx, y1 - 2, mx + mw, y1, SoulPanel.PILL, 7f, d.color(t.accent, 0.35f * fa))
+                d.panel(mx, y1 - 2, mx + mw, y1, SoulPanel.PILL, d.color(t.accent, fa))
             } else {
                 val y0 = y + MARK_INSET
                 val y1 = y + h - MARK_INSET
-                d.shadow(mx, y0, mx + mw, y1, SoulPanel.PILL, MARK_SHADOW, ma)
-                d.panel(mx, y0, mx + mw, y1, SoulPanel.PILL, d.color(t.surfaceControlHover, ma), d.color(t.borderWindowHighlight, ma))
+                d.shadow(mx, y0, mx + mw, y1, SoulPanel.PILL, MARK_SHADOW, fa)
+                d.panel(mx, y0, mx + mw, y1, SoulPanel.PILL, d.color(t.surfaceControlHover, fa), d.color(t.borderWindowHighlight, fa))
             }
         }
 
@@ -256,14 +263,16 @@ public class OptionStrip(
             val hv = st.itemHover[i].value(now)
             val sv = st.sel[i].value(now)
             if (hv > 0.01f) {
-                val lit = d.color(t.surfaceRowHover, hv * (1f - sv))
-                val pressed = d.color(PRESS_WASH, hv * press)
+                val fa = fade?.alpha(ix + iw / 2f) ?: 1f
+                val lit = d.color(t.surfaceRowHover, hv * (1f - sv) * fa)
+                val pressed = d.color(PRESS_WASH, hv * press * fa)
                 if (tabs) {
                     d.panel(ix, y + 3, ix + iw, y + h - 6, Tokens.Radius.ROW, lit)
                     d.panel(ix, y + 3, ix + iw, y + h - 6, Tokens.Radius.ROW, pressed)
                 } else {
-                    d.panel(ix, y + MARK_INSET, ix + iw, y + h - MARK_INSET, SoulPanel.PILL, lit)
-                    d.panel(ix, y + MARK_INSET, ix + iw, y + h - MARK_INSET, SoulPanel.PILL, pressed)
+                    // Inset like the marker on every side, so the pill keeps clear of the track's ends.
+                    d.panel(ix + MARK_INSET, y + MARK_INSET, ix + iw - MARK_INSET, y + h - MARK_INSET, SoulPanel.PILL, lit)
+                    d.panel(ix + MARK_INSET, y + MARK_INSET, ix + iw - MARK_INSET, y + h - MARK_INSET, SoulPanel.PILL, pressed)
                 }
             }
             val color = if (!enabledMask[i]) t.textFaint else Lerp.color(Lerp.color(t.textDim, t.textBody, hv), t.textStrong, sv)
@@ -282,11 +291,13 @@ public class OptionStrip(
                 val bx = (cx + tw + COUNT_GAP).toInt()
                 val bw = ceil(d.textWidth(label, COUNT)).toInt() + COUNT_PAD * 2
                 val by = y + ((if (tabs) h - 2 else h) - COUNT_H) / 2
-                d.panel(bx, by, bx + bw, by + COUNT_H, SoulPanel.PILL, Lerp.color(COUNT_WASH, d.color(t.accent, 0.25f), sv))
+                val bc = Lerp.color(COUNT_WASH, d.color(t.accent, 0.25f), sv)
+                d.panel(bx, by, bx + bw, by + COUNT_H, SoulPanel.PILL, if (fade == null) bc else fade.apply(bc, bx + bw / 2f))
                 d.text(label, bx + COUNT_PAD.toFloat(), by + (COUNT_H - lineHeightOf(COUNT)) / 2f, COUNT, Lerp.color(t.textDim, t.accentLight, sv))
             }
         }
         d.scissor = outerClip
+        d.fade = null
     }
 
     override fun dynamic(now: Long): Boolean = state.hovered && forced == null
@@ -369,6 +380,7 @@ public class OptionStrip(
         const val SCROLL_MS = 220
         const val WHEEL = 36f
         const val DRAG_SLOP = 3f
+        const val FADE = 28f
     }
 }
 
