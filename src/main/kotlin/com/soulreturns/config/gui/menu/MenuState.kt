@@ -16,6 +16,10 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.6-beta.5" to
+                listOf(
+                    ReleaseNote("Packmaster Soul target: carry mode, a mark on the flying boss and a fade setting", listOf("f:packmaster")),
+                ),
             "0.3.6-beta.4" to
                 listOf(
                     ReleaseNote("Packmaster Soul target: the wolf to hit in your Tier V Sven fight, outlined and tinted", listOf("f:packmaster")),
