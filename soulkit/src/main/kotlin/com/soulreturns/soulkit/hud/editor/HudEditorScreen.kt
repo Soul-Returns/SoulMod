@@ -23,6 +23,7 @@ import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.ui.DialogAction
 import com.soulreturns.soulkit.ui.DialogRole
 import com.soulreturns.soulkit.ui.KitBuilder
+import com.soulreturns.soulkit.ui.Keys
 import com.soulreturns.soulkit.ui.KitScreen
 import com.soulreturns.soulkit.ui.TextField
 import com.soulreturns.soulkit.ui.checkbox
@@ -843,8 +844,8 @@ public class HudEditorScreen(private val parent: Screen? = null) : KitScreen(Com
 
     /** A button went down on the canvas (no panel under it); returns whether it starts a press that may drag. */
     internal fun canvasDown(fx: Float, fy: Float, button: Int): Boolean {
-        val left = button == 0
-        val right = button == 1
+        val left = button == Keys.MOUSE_LEFT
+        val right = button == Keys.MOUSE_RIGHT
         if (pick != null) {
             pickAt(fx, fy, left)
             return false

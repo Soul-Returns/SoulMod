@@ -404,6 +404,12 @@ public abstract class Node {
     /** A typed character while this node is focused. */
     public open fun char(codepoint: Int): Boolean = false
 
+    /**
+     * Whether this node takes typed characters while focused ([char]): the host then asks the platform for text input,
+     * which Minecraft 26.3 and later (SDL) deliver only while asked.
+     */
+    public open val takesText: Boolean get() = false
+
     /** The text the narrator reads for this node. */
     public open fun narration(): String? = label ?: tooltip
 

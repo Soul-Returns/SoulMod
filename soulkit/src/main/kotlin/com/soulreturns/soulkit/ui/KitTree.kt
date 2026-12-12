@@ -745,7 +745,10 @@ public class KitTree(
     public var pointerModifiers: Int = 0
         private set
 
-    /** A button went down at ([x], [y]) with [modifiers] ([Keys.SHIFT], …) held; returns whether the tree took it. */
+    /**
+     * A button went down at ([x], [y]) with [modifiers] ([Keys.SHIFT], …) held; returns whether the tree took it. [button]
+     * is SoulKit's ([Keys.MOUSE_LEFT], [Keys.MOUSE_RIGHT], [Keys.MOUSE_MIDDLE], 3+ side buttons), not Minecraft's.
+     */
     public fun pointerDown(x: Float, y: Float, button: Int, modifiers: Int = 0): Boolean {
         pointerModifiers = modifiers
         pointerMoved(x, y)
@@ -760,7 +763,7 @@ public class KitTree(
             return true
         }
         // A right click opens the context menu of the node under the pointer, if it or an ancestor has one.
-        if (button == 1 && openContextMenuAt(x, y)) return true
+        if (button == Keys.MOUSE_RIGHT && openContextMenuAt(x, y)) return true
         val r = root ?: return false
         val target = pressTarget(r, x, y)
         if (target == null) {
@@ -1027,7 +1030,10 @@ public interface FrameSync {
     public fun sync(tree: KitTree, ctx: LayoutContext, now: Long)
 }
 
-/** GLFW key codes the tree handles (the values `InputConstants` has). */
+/**
+ * SoulKit's input codes (GLFW's values): the keys, modifier bits and mouse buttons the tree handles. Hosts translate
+ * Minecraft's codes, which are SDL's from 26.3, into these (`KitInput`).
+ */
 public object Keys {
     /** Tab. */
     public const val TAB: Int = 258
@@ -1079,6 +1085,15 @@ public object Keys {
 
     /** The Super (Windows, Command) modifier bit. */
     public const val SUPER: Int = 8
+
+    /** The left (primary) mouse button. */
+    public const val MOUSE_LEFT: Int = 0
+
+    /** The right (secondary) mouse button: opens context menus. */
+    public const val MOUSE_RIGHT: Int = 1
+
+    /** The middle mouse button (wheel click). */
+    public const val MOUSE_MIDDLE: Int = 2
 
     /** Backspace. */
     public const val BACKSPACE: Int = 259

@@ -543,7 +543,7 @@ public open class TextField(
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
         val s = sync()
-        if (button != 0) return false
+        if (button != Keys.MOUSE_LEFT) return false
         val tw = trailingWidth()
         val tx = x + w - padX - tw
         if (tw > 0 && px >= tx) {
@@ -652,6 +652,8 @@ public open class TextField(
         if (!enabled) return false
         return applyEdit { it.char(codepoint) }
     }
+
+    override val takesText: Boolean get() = enabled
 
     override fun narration(): String {
         val e = sync().edit

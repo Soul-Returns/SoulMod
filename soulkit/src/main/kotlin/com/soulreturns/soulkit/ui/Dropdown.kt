@@ -130,6 +130,8 @@ public class Dropdown<T>(
         return i >= 0
     }
 
+    override val takesText: Boolean get() = enabled
+
     override fun narration(): String {
         val v = if (selected >= 0) options[selected].label else placeholder
         return (label?.let { "$it, " } ?: "") + "dropdown, " + v

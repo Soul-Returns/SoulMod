@@ -319,7 +319,7 @@ public class OptionStrip(
     }
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        if (button != 0) return false
+        if (button != Keys.MOUSE_LEFT) return false
         val st = state as StripState
         st.downX = px
         st.downScroll = st.scroll.value()

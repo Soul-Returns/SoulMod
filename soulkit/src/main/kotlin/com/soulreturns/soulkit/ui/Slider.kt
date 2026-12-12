@@ -139,7 +139,7 @@ public class Slider(
     // ---------------------------------------------------------------- input
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        if (button != 0) return false
+        if (button != Keys.MOUSE_LEFT) return false
         val st = state as SliderState
         st.dragging = true
         move(st, valueOf(px), true)

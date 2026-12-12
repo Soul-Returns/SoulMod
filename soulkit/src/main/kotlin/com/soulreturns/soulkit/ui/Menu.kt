@@ -477,6 +477,8 @@ public class MenuList(
         return true
     }
 
+    override val takesText: Boolean get() = true
+
     override fun narration(): String {
         val a = active
         if (a < 0) return (label?.let { "$it, " } ?: "") + "Menu, ${items.count { it.selectable }} items"

@@ -241,7 +241,7 @@ public class RadioGroup(
     }
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        if (button != 0) return false
+        if (button != Keys.MOUSE_LEFT) return false
         (state as RadioState).down = indexAt(px, py)
         return true
     }

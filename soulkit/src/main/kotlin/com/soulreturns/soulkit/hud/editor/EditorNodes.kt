@@ -151,7 +151,7 @@ internal class EditorField(val spec: FieldSpec, private val screen: HudEditorScr
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
         val fresh = !screen.isEditing(this)
         val taken = super.pointerDown(px, py, button)
-        if (fresh && button == 0 && !(spec.arrows && px >= x + w - STEPPER)) {
+        if (fresh && button == Keys.MOUSE_LEFT && !(spec.arrows && px >= x + w - STEPPER)) {
             selectAllText()
             return false
         }
@@ -354,7 +354,7 @@ internal class AnchorGrid(private val horizontal: Int, private val vertical: Int
     override fun dynamic(now: Long): Boolean = state.hovered
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        if (button != 0) return false
+        if (button != Keys.MOUSE_LEFT) return false
         val ch = ((px - x) / CELL).toInt().coerceIn(0, 2)
         val cv = ((py - y) / CELL).toInt().coerceIn(0, 2)
         pick(ch, cv)

@@ -7,6 +7,7 @@ import com.soulreturns.soulkit.render.Shapes
 import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.ui.KitDraw
+import com.soulreturns.soulkit.ui.Keys
 import com.soulreturns.soulkit.ui.LayoutContext
 import com.soulreturns.soulkit.ui.Node
 import kotlin.math.abs
@@ -32,7 +33,7 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
         if (screen.free(px, py)) {
             for (i in badges.indices.reversed()) {
                 val b = badges[i]
-                if (!b.contains(px, py) || (b.detach && button != 0) || (!b.detach && button !in 0..1)) continue
+                if (!b.contains(px, py) || (b.detach && button != Keys.MOUSE_LEFT) || (!b.detach && button !in Keys.MOUSE_LEFT..Keys.MOUSE_RIGHT)) continue
                 if (b.detach) {
                     screen.select(b.id)
                     screen.askDetach(b.id)
