@@ -214,7 +214,7 @@ private fun KitBuilder.inspector(s: HudEditorScreen, hud: MovableHud) {
                     slider(t.scale.toDouble(), 0.25, 4.0, 0.05, format = { "" }) { s.sliderScale(id, it.toFloat()) }.grow()
                     editorField(s, "scale:$id", scale = true, get = { hud.readTransform().scale }) { value, key ->
                         s.edit(key, id) { s.store.set(id, hud.readTransform().copy(scale = EditorMath.typedScale(value))) }
-                    }.fixedWidth(48)
+                    }.fixedWidth(64)
                 }
                 hud.menuToggles().firstOrNull { it.label == "Background" }?.let { menuToggle(s, it) }
                 val link = t.link
