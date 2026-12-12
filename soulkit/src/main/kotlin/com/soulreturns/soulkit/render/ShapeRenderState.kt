@@ -139,6 +139,44 @@ public class Shapes(private val feather: Float) {
         }
     }
 
+    /**
+     * [arc] with round caps: a half disc of the band's width closes each end (a progress ring's fill). A [sweep] of a
+     * full turn or more draws the closed ring without caps.
+     */
+    public fun arcRound(cx: Float, cy: Float, r: Float, width: Float, start: Double, sweep: Double, color: Int) {
+        if (sweep <= 0.0 || width <= 0f) return
+        val s = min(sweep, 2 * PI)
+        arc(cx, cy, r, width, start, s, color)
+        if (s >= 2 * PI - 1e-6) return
+        cap(cx, cy, r, width / 2f, start, -1f, color)
+        cap(cx, cy, r, width / 2f, start + s, 1f, color)
+    }
+
+    /** A half disc of radius [hr] on the ring of radius [r] at [angle], bulging along the clockwise tangent times [dir]. */
+    private fun cap(cx: Float, cy: Float, r: Float, hr: Float, angle: Double, dir: Float, color: Int) {
+        val rx = sin(angle).toFloat()
+        val ry = -cos(angle).toFloat()
+        val px = cx + r * rx
+        val py = cy + r * ry
+        // The clockwise tangent of (sin a, -cos a) is (cos a, sin a).
+        val tx = cos(angle).toFloat() * dir
+        val ty = sin(angle).toFloat() * dir
+        val clear = color and 0x00FFFFFF
+        val core = max(0f, hr - feather / 2f)
+        val outer = hr + feather / 2f
+        val segs = 12
+        for (i in 0 until segs) {
+            val a0 = -PI / 2 + PI * i / segs
+            val a1 = -PI / 2 + PI * (i + 1) / segs
+            val d0x = tx * cos(a0).toFloat() + rx * sin(a0).toFloat()
+            val d0y = ty * cos(a0).toFloat() + ry * sin(a0).toFloat()
+            val d1x = tx * cos(a1).toFloat() + rx * sin(a1).toFloat()
+            val d1y = ty * cos(a1).toFloat() + ry * sin(a1).toFloat()
+            quad(px, py, color, px + core * d0x, py + core * d0y, color, px + core * d1x, py + core * d1y, color, px, py, color)
+            quad(px + core * d0x, py + core * d0y, color, px + outer * d0x, py + outer * d0y, clear, px + outer * d1x, py + outer * d1y, clear, px + core * d1x, py + core * d1y, color)
+        }
+    }
+
     /** A filled disc (round caps and joins of [line]). */
     public fun disc(cx: Float, cy: Float, r: Float, color: Int) {
         val clear = color and 0x00FFFFFF
