@@ -55,8 +55,15 @@ object PackmasterTarget {
 
     /** The outline color for [entity], 0 for none (vanilla's own then stays). */
     @JvmStatic
-    fun outlineColor(entity: Entity): Int =
-        if (marked(entity)) ARGB.opaque(cfg.combat.packmaster.color.flat()) else 0
+    fun outlineColor(entity: Entity): Int = when {
+        marked(entity) -> ARGB.opaque(cfg.combat.packmaster.color.flat())
+        // Hypixel makes the boss glow; possessing, it is invisible on top of the chief, and only its glow is drawn.
+        entity === boss && entity.isInvisible -> HIDE_OUTLINE
+        else -> 0
+    }
+
+    /** [outlineColor] result: draw no outline at all (an opaque color is never 1). */
+    const val HIDE_OUTLINE = 1
 
     /**
      * Whether [entity] is one of the player's own chiefs not to hit while another wolf is marked; records that for

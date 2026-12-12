@@ -18,6 +18,7 @@ public class EntityRendererOutlineMixin {
     )
     private void soul$outline(Entity entity, EntityRenderState state, float partialTick, CallbackInfo ci) {
         int color = PackmasterTarget.outlineColor(entity);
-        if (color != 0) state.outlineColor = color;
+        if (color == PackmasterTarget.HIDE_OUTLINE) state.outlineColor = 0;
+        else if (color != 0) state.outlineColor = color;
     }
 }
