@@ -65,9 +65,9 @@ object PackmasterTarget {
     fun outlineColor(entity: Entity): Int = when {
         marked(entity) -> ARGB.opaque(cfg.combat.packmaster.color.flat())
         // Hypixel makes the boss and chiefs glow red; possessing, the boss is invisible on top of the chief and only its
-        // glow is drawn. The other chiefs get a dim outline in the mark color instead of the red one.
+        // glow is drawn. Every other wolf of the fight (wrong, or not known yet) gets the dimmer other-wolves outline.
         entity === boss && entity.isInvisible -> HIDE_OUTLINE
-        chiefs.any { it === entity } -> ARGB.opaque(ARGB.scaleRGB(cfg.combat.packmaster.color.flat(), 0.35f))
+        entity === boss || chiefs.any { it === entity } -> ARGB.opaque(cfg.combat.packmaster.otherColor.flat())
         else -> 0
     }
 

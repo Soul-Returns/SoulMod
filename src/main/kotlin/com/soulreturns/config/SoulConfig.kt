@@ -1449,6 +1449,8 @@ data class PackmasterConfig(
     val fadeOpacity: Int = 30,
     /** Tint the marked wolf's whole body in [color]. */
     val tint: Boolean = true,
+    /** Outline of the fight's other wolves (not to hit, or not known yet), in place of Hypixel's red glow. */
+    val otherColor: ChromaColor = ChromaColor(0xFF045959.toInt()),
 )
 
 /** Time-limited SkyBlock events (`features/events`); everything defaults off. */
