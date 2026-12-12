@@ -2,6 +2,8 @@ package com.soulreturns.soulkit.render
 
 import com.soulreturns.soulkit.SoulKit
 import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.icon.KitIconAtlas
+import com.soulreturns.soulkit.icon.KitIcons
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import net.minecraft.resources.Identifier
 import java.util.IdentityHashMap
@@ -84,6 +86,33 @@ public object SoulRenderPipelines {
                 .withVertexShader(Identifier.fromNamespaceAndPath(SoulKit.MOD_ID, "core/panel"))
                 .withFragmentShader(Identifier.fromNamespaceAndPath(SoulKit.MOD_ID, "core/panel"))
                 .withVertexBinding(0, SoulPanel.FORMAT)
+                .build(),
+        )
+
+    /** [Surfaces], [Progress] and [PulseDot]: fill, hairline ring, top highlight and radial light ([SoulPanel.FORMAT]). */
+    public val SURFACE: GuiRenderPipeline = kit("surface")
+
+    /** [Shadows]: a rounded box or disc convolved with a Gaussian ([SoulPanel.FORMAT]). */
+    public val SHADOW: GuiRenderPipeline = kit("shadow")
+
+    /** [Orb]: the brand orb's shaded disc ([SoulPanel.FORMAT]). */
+    public val ORB: GuiRenderPipeline = kit("orb")
+
+    /** [Backdrop]'s radial dim ([SoulPanel.FORMAT]). */
+    public val BACKDROP: GuiRenderPipeline = kit("backdrop")
+
+    /** [KitIcons][com.soulreturns.soulkit.icon.KitIcons]: line icons from the distance atlas, any size and stroke width. */
+    public val ICON: GuiRenderPipeline =
+        GuiPipelines.register(
+            GuiPipelines.texturedBuilder()
+                .withLocation(loc("kit_icon", false))
+                .withVertexShader(Identifier.fromNamespaceAndPath(SoulKit.MOD_ID, "core/kit_icon"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath(SoulKit.MOD_ID, "core/kit_icon"))
+                .withVertexBinding(0, KitIcons.FORMAT)
+                .withShaderDefine("TEXELS_PER_UNIT", KitIconAtlas.TEXELS_PER_UNIT)
+                .withShaderDefine("STROKE_RANGE", KitIconAtlas.STROKE_RANGE)
+                .withShaderDefine("FILL_OFFSET", KitIconAtlas.FILL_OFFSET)
+                .withShaderDefine("FILL_RANGE", KitIconAtlas.FILL_RANGE)
                 .build(),
         )
 
@@ -180,6 +209,17 @@ public object SoulRenderPipelines {
         if (chroma) b = b.withShaderDefine("CHROMA")
         return GuiPipelines.register(b.build())
     }
+
+    /** A design-system part's pipeline: shader `core/kit_<name>`, every parameter in [SoulPanel.FORMAT]'s vertex data. */
+    private fun kit(name: String): GuiRenderPipeline =
+        GuiPipelines.register(
+            GuiPipelines.builder()
+                .withLocation(loc("kit_$name", false))
+                .withVertexShader(Identifier.fromNamespaceAndPath(SoulKit.MOD_ID, "core/kit_$name"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath(SoulKit.MOD_ID, "core/kit_$name"))
+                .withVertexBinding(0, SoulPanel.FORMAT)
+                .build(),
+        )
 
     private fun round(
         name: String,

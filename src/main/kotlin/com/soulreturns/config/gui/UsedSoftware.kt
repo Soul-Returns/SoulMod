@@ -193,6 +193,10 @@ object UsedSoftware {
         "assets/soulkit/shaders/core/chroma_textured.fsh",
         // The 26.2/26.3 bridge every SoulKit and Soul shader imports (shader interface locations).
         "assets/soulkit/shaders/include/compat.glsl",
+        // SoulKit's design-system parts (render/Surfaces, Shadows, Orb, Backdrop) and its line icons' shader.
+        "assets/soulkit/shaders/core/kit_",
+        // SoulKit's line icon atlas: the mocks' SVG paths as distance fields (tools/soulkit/icons.py).
+        "assets/soulkit/textures/icon",
         // The license and notice texts themselves.
         "assets/soul/licenses",
         "assets/soulkit/licenses",
