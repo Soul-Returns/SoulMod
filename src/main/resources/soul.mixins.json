@@ -57,6 +57,7 @@
     "RecipeBookHideMixin",
     "RenderSectionRegionMixin",
     "ScreenEffectRendererMixin",
+    "SodiumLevelSliceMixin",
     "SkyblockerStorageMixin",
     "SlotMixin",
     "SlotWidgetMixin",

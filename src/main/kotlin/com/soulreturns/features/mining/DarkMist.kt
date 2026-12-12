@@ -64,8 +64,11 @@ object DarkMist {
     }
 
     @JvmStatic
-    fun swap(pos: BlockPos, state: BlockState): BlockState {
-        if (!active || !inFloor(pos.x, pos.y, pos.z)) return state
+    fun swap(pos: BlockPos, state: BlockState): BlockState = swap(pos.x, pos.y, pos.z, state)
+
+    @JvmStatic
+    fun swap(x: Int, y: Int, z: Int, state: BlockState): BlockState {
+        if (!active || !inFloor(x, y, z)) return state
         val s = swaps
         val block = state.block
         return if (block === s.whiteGlass) s.blackGlass
