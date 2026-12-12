@@ -35,7 +35,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
-import org.slf4j.LoggerFactory
 import java.util.Locale
 
 /** One gallery page: its id (for `/soulkit <id>`), rail label and icon, and its content. */
@@ -54,7 +53,7 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
 
     /** Time the Motion page's demos were last replayed. */
     val motionStart = state(Motion.now())
-    private var lastLog = Motion.now()
+    private val frameLog = FrameLog { PAGES[page.peek()].id }
 
     /** The rail's filter text. */
     val filter = state("")
@@ -166,26 +165,9 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
 
     fun invalidateTree() = tree.invalidate()
 
-    override fun tick() {
-        val now = Motion.now()
-        val d = tree.drawer
-        if (d.probe == null) d.probe = stats::allocated
-        if (now - lastLog >= 5000 && stats.windowFrames >= 60) {
-            lastLog = now
-            LOG.info(
-                String.format(
-                    Locale.ROOT,
-                    "[SoulKit/Frame] page=%s scale=%.2f avg %.3f ms (max %.3f) · %.0f B/frame avg · %d/%d frames allocated nothing" +
-                        " · last frame: %d nodes drawn, %d replayed, %d B allocated while replaying",
-                    PAGES[page.peek()].id, SoulUi.scale, stats.averageMs, stats.maxMs, stats.averageBytes, stats.zeroAllocFrames, stats.windowFrames,
-                    d.recordedNodes, d.replayedNodes, d.replayBytes,
-                ),
-            )
-        }
-    }
+    override fun tick() = frameLog.tick(this)
 
     companion object {
-        private val LOG = LoggerFactory.getLogger("SoulKit/Gallery")
         private val SCALES = floatArrayOf(1f, 1.5f, 2f, 2.5f, 3f)
         val TINT_NAMES = listOf("Blue", "Green", "Amber", "Violet", "Pink", "Cyan")
         private const val RAIL_CAPTION = 0xFF666A73.toInt()

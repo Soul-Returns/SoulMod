@@ -32,6 +32,9 @@ internal val MORE_EXAMPLES: List<Example> = listOf(
 internal abstract class ExampleScreen(private val back: Screen?, title: String) : KitScreen(Component.literal(title)) {
     /** The example's toasts. */
     val toasts: KitToasts = KitToasts(maxVisible = 3)
+    private val frameLog = FrameLog { title }
+
+    override fun tick() = frameLog.tick(this)
 
     /**
      * The example's window centered over the screen and the toast stack over it: [window] gets the size to take, at

@@ -219,6 +219,11 @@ internal fun KitBuilder.bento(model: BentoModel, nav: BentoNav, width: Int) {
 /** Opens the search palette over [nav]'s tree: the dashboard's destinations, the examples and the gallery's pages. */
 private fun openSearch(model: BentoModel, nav: BentoNav) {
     val items = ArrayList<PaletteItem>()
+    // The "Right now" switches: Enter flips one, as a feature search would.
+    for ((i, item) in NOW.withIndex()) {
+        val on = model.toggles[i]
+        items.add(PaletteItem(item.second, "Features", (if (on.peek()) "On" else "Off") + " · Crystal Hollows", icon(item.first)) { on.value = !on.peek() })
+    }
     for (d in DESTS) {
         if (d.id == "update") continue
         items.add(PaletteItem(d.title, "Jump to", d.cmd, icon(d.icon)) { model.go(d.id) })
@@ -598,6 +603,7 @@ internal class BentoExample(private val back: Screen?, scene: BentoScene, privat
     constructor(back: Gallery?, frozenAt: Long) : this(back, BentoScene.HOME, frozenAt)
 
     private val t0 = Motion.now()
+    private val frameLog = FrameLog { "bento-" + scene.name.lowercase(java.util.Locale.ROOT) }
     private val model = BentoModel(scene)
     private val nav = BentoNav(
         tree,
@@ -627,6 +633,7 @@ internal class BentoExample(private val back: Screen?, scene: BentoScene, privat
 
     override fun tick() {
         model.tick()
+        frameLog.tick(this)
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {

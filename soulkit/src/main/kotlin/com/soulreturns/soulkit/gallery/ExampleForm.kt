@@ -19,6 +19,7 @@ import com.soulreturns.soulkit.ui.enter
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
+import com.soulreturns.soulkit.ui.keyHint
 import com.soulreturns.soulkit.ui.invalid
 import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.listRow
@@ -82,10 +83,7 @@ internal class FormExample(back: Screen?) : ExampleScreen(back, "SoulKit form") 
                 footer = {
                     text("${list.size} profiles", Tokens.Type.DETAIL)
                     spacer()
-                    kbd("Enter")
-                    text("save", Tokens.Type.DETAIL)
-                    kbd("Esc")
-                    text("cancel", Tokens.Type.DETAIL)
+                    keyHint("Esc", action = "close")
                 },
             ) {
                 text("Each profile keeps a party setup. New profile opens a form in a dialog; Rename asks for one name in a prompt.", Tokens.Type.BODY, wrap = true)

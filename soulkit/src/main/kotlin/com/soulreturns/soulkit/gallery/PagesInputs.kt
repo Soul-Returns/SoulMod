@@ -45,6 +45,9 @@ private val DAYS = listOf("Day", "Week", "Month")
 private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September")
 private val PAGES_TABS = listOf("Overview", "Stats", "Settings")
 
+// Shorter labels for the states row: three strips side by side fit at UI scale 2.
+private val STATE_TABS = listOf("Home", "Stats", "Log")
+
 private fun fmt1(v: Double): String = String.format(Locale.ROOT, "%.1f", v)
 
 /** Gallery pages: segmented control, tabs, checkbox, radio, slider, key capture. */
@@ -82,11 +85,11 @@ internal val INPUT_PAGES: List<Page> = listOf(
         val withCounts = listOf(StripItem("Inbox", icon("chat"), 12), StripItem("Sent", icon("upload")), StripItem("Spam", count = 3), StripItem("Archive", enabled = false))
         statesRow(
             "tabLabels(labels, selected) { }.force(hover = true)   .enabled(false)",
-            "rest" to { tabLabels(PAGES_TABS, 0) {} },
-            "hover" to { tabLabels(PAGES_TABS, 0) {}.force(hover = true) },
-            "pressed" to { tabLabels(PAGES_TABS, 0) {}.force(press = true) },
-            "focused" to { tabLabels(PAGES_TABS, 0) {}.force(focus = true) },
-            "disabled" to { tabLabels(PAGES_TABS, 0) {}.enabled(false) },
+            "rest" to { tabLabels(STATE_TABS, 0) {} },
+            "hover" to { tabLabels(STATE_TABS, 0) {}.force(hover = true) },
+            "pressed" to { tabLabels(STATE_TABS, 0) {}.force(press = true) },
+            "focused" to { tabLabels(STATE_TABS, 0) {}.force(focus = true) },
+            "disabled" to { tabLabels(STATE_TABS, 0) {}.enabled(false) },
             "icon + count" to { tabs(withCounts, 0) {} },
             perRow = 3,
         )
