@@ -124,19 +124,24 @@ internal object DashboardSearch {
         val strong = (jumps.firstOrNull()?.second ?: -1) >= PaletteRanking.WORD
         if (strong) jumps.forEach { out += open(it.first) }
         val shown = jumps.mapTo(HashSet()) { it.first.title.lowercase() }
+        // Settings' own order lists features first; here the group whose best row matches by its name leads, so
+        // "timestamps" puts the Timestamps setting before the Chat feature that only has it as a keyword (Enter on a
+        // feature flips it).
+        val found = LinkedHashMap<String, ArrayList<SearchEntry>>()
         for (g in MenuSearch.results(index, q, rightNow)) {
             for (it in g.items) {
                 val card = it.card
                 if (it.kind == SearchItem.Kind.FEATURE && card != null) {
                     if (card.name.lowercase() in shown) continue
-                    out += if (card.master != null) flip(card, FEATURES, isOn, pathOf) else jump(it, FEATURES)
+                    found.getOrPut(FEATURES) { ArrayList() } += if (card.master != null) flip(card, FEATURES, isOn, pathOf) else jump(it, FEATURES)
                 } else if (it.kind == SearchItem.Kind.PAGE) {
-                    out += jump(it, PAGES)
+                    found.getOrPut(PAGES) { ArrayList() } += jump(it, PAGES)
                 } else {
-                    out += jump(it, SETTINGS)
+                    found.getOrPut(SETTINGS) { ArrayList() } += jump(it, SETTINGS)
                 }
             }
         }
+        found.values.sortedByDescending { rows -> rows.maxOf { PaletteRanking.score(q, it.title) } }.forEach { out += it }
         if (!strong) jumps.forEach { out += open(it.first) }
         scored.filter { it.first.group != JUMP }.forEach { out += open(it.first) }
         lookupName(q)?.let { out += SearchEntry(SearchEntry.LOOKUP, "Look up $it", PLAYERS, "Profile Viewer", "user", player = it) }

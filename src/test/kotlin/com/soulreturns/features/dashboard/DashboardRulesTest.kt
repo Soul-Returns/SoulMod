@@ -1,6 +1,8 @@
 package com.soulreturns.features.dashboard
 
 import com.soulreturns.features.contests.ContestConnection
+import com.soulreturns.features.contests.model.ContestInfo
+import com.soulreturns.features.contests.model.ContestSnapshot
 import com.soulreturns.features.contests.model.ContestStates
 import com.soulreturns.features.contests.model.ContestSummary
 import com.soulreturns.features.contests.model.ContestsBody
@@ -10,6 +12,9 @@ import com.soulreturns.features.contests.model.FriendRequestRow
 import com.soulreturns.features.contests.model.FriendsBody
 import com.soulreturns.features.contests.model.Goal
 import com.soulreturns.features.contests.model.Presence
+import com.soulreturns.features.contests.model.Roles
+import com.soulreturns.features.contests.model.SnapshotMe
+import com.soulreturns.features.contests.model.StandingRow
 import com.soulreturns.features.contests.model.SummaryMe
 import com.soulreturns.features.contests.model.TopRow
 import com.soulreturns.platform.updater.ReleaseNote
@@ -109,6 +114,25 @@ class DashboardRulesTest {
         // Ended clocks are not shown as a countdown; a stale stream drops LIVE.
         assertNull(contests(running(SummaryMe(rank = 2), top, endsAt = now - 1)).endsAt)
         assertFalse(contests(running(SummaryMe(rank = 2), top), link = Link.STALE).live)
+    }
+
+    @Test
+    fun heldSnapshotWinsOverTheOlderListAndSpectatorsWatch() {
+        val list = running(SummaryMe(role = Roles.SPECTATOR), listOf(TopRow("a", "SimMiner1", 1, total = 184_200), TopRow("b", "SimMiner2", null)))
+        val snap = ContestSnapshot(
+            rev = 9,
+            contest = ContestInfo(id = 7, state = ContestStates.RUNNING),
+            me = SnapshotMe(role = Roles.SPECTATOR),
+            standings = listOf(StandingRow("b", "SimMiner2", rank = 1, total = 6_500_000), StandingRow("a", "SimMiner1", rank = 2, total = 4_200_000)),
+        )
+        val c = DashboardRules.contests(list, false, null, Link.LIVE, "me", units, plain, now, held = { if (it == 7L) snap else null })
+        assertEquals(listOf("SimMiner2", "SimMiner1"), c.board.map { it.name })
+        assertEquals(0, c.place)
+        assertEquals("Watching · 5 players", c.line1)
+        assertEquals("SimMiner2 leads with 6500000", c.line2)
+        // A list newer than the held snapshot is the truth.
+        val newer = list.copy(active = list.active.map { it.copy(rev = 10) })
+        assertEquals(listOf("SimMiner1"), DashboardRules.contests(newer, false, null, Link.LIVE, "me", units, plain, now, held = { snap }).board.map { it.name })
     }
 
     @Test

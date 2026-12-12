@@ -67,6 +67,7 @@ internal class DashboardData(private val openedOver: Screen?) {
     private var ticks = 0
     private var retryAt = 0L
     private var chats: List<DashboardRules.Chat> = emptyList()
+    private var fetchedContest: Long? = null
 
     /** On open: ask the stores for fresh data (as the Contests and Messages windows do when they open). */
     fun opened() {
@@ -134,7 +135,15 @@ internal class DashboardData(private val openedOver: Screen?) {
             units = { id -> types.firstOrNull { it.id == id }?.unit?.let { it.singular to it.plural } ?: ("run" to "runs") },
             format = { id, v -> types.firstOrNull { it.id == id }?.let { ContestsFormat.metric(it, v) } ?: ContestsFormat.coins(v) },
             now = now,
+            held = { id -> ContestsStore.snapshot(id).value },
         )
+        // Realtime runs update a held snapshot only, so hold the shown contest (as the HUD holds yours) to stay live.
+        val shown = view.id
+        if (shown != null && shown != fetchedContest && (link == Link.LIVE || link == Link.STALE)) {
+            fetchedContest = shown
+            val held = ContestsStore.snapshot(shown)
+            if (held.value == null && !held.loading) ContestsStore.refreshContest(shown)
+        }
         val friendsView = DashboardRules.friends(friends.value, friends.loading, friends.error?.let { it.message ?: it.error }, link, view.id, now)
 
         if (messagesMoved) chats = chats()

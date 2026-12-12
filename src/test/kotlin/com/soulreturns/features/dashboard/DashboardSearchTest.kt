@@ -42,6 +42,14 @@ class DashboardSearchTest {
     }
 
     @Test
+    fun aSettingNamedByTheQueryLeadsAFeatureThatOnlyHasItAsAKeyword() {
+        // Enter on the first row would otherwise flip the whole Chat feature.
+        val first = search("timestamps").first()
+        assertEquals("Timestamps", first.title)
+        assertEquals(SearchEntry.JUMP, first.kind)
+    }
+
+    @Test
     fun aToolShowsOnceNotAlsoAsItsFeatureCard() {
         val rows = search("inventory buttons")
         assertEquals(1, rows.count { it.title.equals("Inventory Buttons", ignoreCase = true) })

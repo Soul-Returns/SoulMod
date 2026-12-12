@@ -118,6 +118,9 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
         private const val PILL_W = 300
         private const val PILL_NARROW_W = 240
 
+        /** Below this Features-tile width the activity squares and "All features" no longer fit one row. */
+        private const val NARROW_TILE = 340
+
         private val P11 = TypeStyle(11f, 400, 0f, false, 14f)
         private val P11B = TypeStyle(11.5f, 600, 0f, false, 14f)
         private val SUP = TypeStyle(14f, 600, 0f, false, 18f)
@@ -136,6 +139,9 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
         private fun ic(name: String): KitIcon = KitIcons.find(name) ?: icon("sliders")
         private val LOG = com.soulreturns.util.SoulLogger("Soul/Dashboard")
     }
+
+    /** The Features tile is too narrow for the full activity row (set by each build from the window width). */
+    private var narrow = false
 
     private val data = DashboardData(back)
     private val snap get() = data.snap
@@ -170,7 +176,7 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
         lastFrameLog = now
         LOG.info(
             String.format(
-                java.util.Locale.ROOT, "[Soul/Dashboard] frame avg %.3f ms (max %.3f) · %.0f B/frame avg · %d/%d frames allocated nothing",
+                java.util.Locale.ROOT, "frame avg %.3f ms (max %.3f) · %.0f B/frame avg · %d of %d frames allocation-free",
                 stats.averageMs, stats.maxMs, stats.averageBytes, stats.zeroAllocFrames, stats.windowFrames,
             ),
         )
@@ -214,6 +220,8 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
     private fun KitBuilder.window(winW: Int) {
         val inner = winW - 44
         val cols = if (winW >= WIDE) 3 else if (inner >= MID - 44) 2 else 1
+        val featuresW = if (cols == 3) 372 else if (cols == 2) (inner - 10) / 2 else inner
+        narrow = featuresW < NARROW_TILE
         surface {
             top(cols)
             scope {
@@ -242,7 +250,8 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
                 }
                 column(gap = 2) {
                     val hello = if (fresh) "Welcome to Soul, " else DashboardRules.greeting(LocalTime.now().hour) + ", "
-                    rich(listOf(Run(hello), Run(name, Tokens.Text.STRONG, bold = true)), Tokens.Type.HEADING, wrap = false).shrinks()
+                    // Narrow: the name wraps under the greeting, so the search and close buttons keep their place.
+                    rich(listOf(Run(hello), Run(name, Tokens.Text.STRONG, bold = true)), Tokens.Type.HEADING, wrap = narrow).shrinks()
                     scope {
                         val off = snap.select { it.link == Link.OFFLINE }
                         if (fresh) {
@@ -357,14 +366,17 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
             }
             spacer()
             row(gap = 5) {
+                // Narrow: smaller squares and no "All features" link (the tile itself opens Features & Settings).
                 for (a in ConfigRegistry.activities) {
-                    iconSquare(ic(a.icon), a.name) { go(SoulConfigScreen(this@DashboardScreen, "a:${a.id}")) }.tooltip(a.name)
+                    iconSquare(ic(a.icon), a.name, size = if (narrow) 24 else 28) { go(SoulConfigScreen(this@DashboardScreen, "a:${a.id}")) }.tooltip(a.name)
                 }
-                spacer()
-                row(gap = 3) {
-                    text("All features", Tokens.Type.DETAIL, Tokens.Accent.LABEL)
-                    icon(icon("right"), 11, Tokens.Accent.LABEL)
-                }.onClick { go(SoulConfigScreen(this@DashboardScreen)) }.label("All features")
+                if (!narrow) {
+                    spacer()
+                    row(gap = 3) {
+                        text("All features", Tokens.Type.DETAIL, Tokens.Accent.LABEL)
+                        icon(icon("right"), 11, Tokens.Accent.LABEL)
+                    }.onClick { go(SoulConfigScreen(this@DashboardScreen)) }.label("All features")
+                }
             }.pad(0, 10, 0, 0)
         }.label("Features and Settings, $sub").grow().pad(16)
     }
@@ -415,7 +427,7 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
 
     private fun contestLabel(c: ContestView): String {
         if (c.kind != TileKind.READY) return "Contests, ${c.sub}"
-        val place = if (c.place > 0) ContestsFormat.ord(c.place) else "not placed yet"
+        val place = if (c.place > 0) ContestsFormat.ord(c.place) else if (c.watching) "watching" else "not placed yet"
         return "Contests, ${c.sub}: $place, ${c.line1}, ${c.line2}"
     }
 
@@ -428,6 +440,8 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
                 if (c.place > 0) {
                     countNumber(c.place.toLong(), Tokens.Type.DISPLAY, format = { it.toString() })
                     text(ContestsFormat.ord(c.place).removePrefix(c.place.toString()), SUP, Tokens.Tint.AMBER)
+                } else if (c.watching) {
+                    icon(icon("eye"), 30, Tokens.Tint.AMBER)
                 } else {
                     text("–", Tokens.Type.DISPLAY)
                 }

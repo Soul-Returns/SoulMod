@@ -1,10 +1,14 @@
 package com.soulreturns.features.dashboard
 
 import com.soulreturns.features.contests.ContestConnection
+import com.soulreturns.features.contests.model.ContestSnapshot
 import com.soulreturns.features.contests.model.ContestStates
 import com.soulreturns.features.contests.model.ContestSummary
 import com.soulreturns.features.contests.model.Friend
 import com.soulreturns.features.contests.model.FriendsBody
+import com.soulreturns.features.contests.model.Roles
+import com.soulreturns.features.contests.model.SummaryMe
+import com.soulreturns.features.contests.model.TopRow
 import com.soulreturns.platform.updater.UpdateError
 import com.soulreturns.platform.updater.UpdateNotice
 import com.soulreturns.platform.updater.UpdatePhase
@@ -65,6 +69,8 @@ internal data class ContestView(
     val invites: Int = 0,
     val live: Boolean = false,
     val message: String = "",
+    /** You spectate this contest: no place of your own. */
+    val watching: Boolean = false,
 )
 
 /** One friend's face in the friends tile. */
@@ -147,7 +153,8 @@ internal object DashboardRules {
 
     /**
      * The contests tile from the store's list ([body] null = never loaded), the link, the player's undashed uuid, the
-     * unit names of a contest type ([units]: type id -> singular/plural) and [now].
+     * unit names of a contest type ([units]: type id -> singular/plural) and [now]. [held] gives the store's live
+     * snapshot of a contest when it holds one: realtime runs update that snapshot, not the list, so its standings win.
      */
     fun contests(
         body: com.soulreturns.features.contests.model.ContestsBody?,
@@ -158,6 +165,7 @@ internal object DashboardRules {
         units: (String) -> Pair<String, String>,
         format: (String, Long) -> String,
         now: Long,
+        held: (Long) -> ContestSnapshot? = { null },
     ): ContestView {
         val idle = "Race your Soul friends"
         if (link == Link.OFFLINE) return ContestView(TileKind.AWAY, idle)
@@ -168,7 +176,23 @@ internal object DashboardRules {
         }
         val running = body.active.filter { it.state == ContestStates.RUNNING }.sortedBy { it.endsAt ?: Long.MAX_VALUE }
         val c = running.firstOrNull() ?: return ContestView(TileKind.EMPTY, idle, invites = body.invitations.size)
-        return running(c, link, self, units(c.type), format, now)
+        val live = held(c.id)?.takeIf { it.rev >= c.rev && it.contest.state == ContestStates.RUNNING }
+        return running(if (live == null) c else overlay(c, live, self), link, self, units(c.type), format, now)
+    }
+
+    /** [c] with the standings and your own row of its newer [snap]. */
+    fun overlay(c: ContestSummary, snap: ContestSnapshot, self: String?): ContestSummary {
+        val mine = snap.standings.firstOrNull { it.uuid == self }
+        val me = SummaryMe(
+            role = snap.me.role.ifBlank { c.me.role },
+            status = snap.me.status.ifBlank { c.me.status },
+            rank = mine?.rank,
+            shared = mine?.shared ?: c.me.shared,
+            units = mine?.units ?: 0,
+            total = mine?.total ?: 0L,
+        )
+        val top = snap.standings.map { TopRow(it.uuid, it.name, it.rank, it.shared, it.units, it.total) }
+        return c.copy(rev = snap.rev, me = me, top = top)
     }
 
     private fun running(c: ContestSummary, link: Int, self: String?, unit: Pair<String, String>, format: (String, Long) -> String, now: Long): ContestView {
@@ -177,24 +201,32 @@ internal object DashboardRules {
         val sub = if (goal != null && goal > 0) "$title · $goal ${if (goal == 1) unit.first else unit.second}" else title
         val me = c.me
         val place = me.rank ?: 0
-        val unitsDone = if (goal != null && goal > 0) "${me.units}/$goal ${unit.second}" else "${me.units} ${if (me.units == 1) unit.first else unit.second}"
-        val line1 = "of ${c.players} player${if (c.players == 1) "" else "s"} · $unitsDone"
         val ranked = c.top.filter { it.rank != null }.sortedBy { it.rank }
         val leader = ranked.firstOrNull()
-        val line2 = if (place == 0) {
-            "No run yet"
-        } else if (place == 1) {
-            val second = ranked.firstOrNull { it.uuid != self }
-            if (second == null) format(c.type, me.total) else "${format(c.type, me.total)} · ${format(c.type, me.total - second.total)} ahead of ${second.name}"
-        } else if (leader != null) {
-            "${format(c.type, me.total)} · ${format(c.type, leader.total - me.total)} behind ${leader.name}"
+        val players = "${c.players} player${if (c.players == 1) "" else "s"}"
+        val line1: String
+        val line2: String
+        if (me.role == Roles.SPECTATOR) {
+            line1 = "Watching · $players"
+            line2 = if (leader == null || leader.total <= 0L) "No run yet" else "${leader.name} leads with ${format(c.type, leader.total)}"
         } else {
-            format(c.type, me.total)
+            val unitsDone = if (goal != null && goal > 0) "${me.units}/$goal ${unit.second}" else "${me.units} ${if (me.units == 1) unit.first else unit.second}"
+            line1 = "of $players · $unitsDone"
+            line2 = if (place == 0) {
+                "No run yet"
+            } else if (place == 1) {
+                val second = ranked.firstOrNull { it.uuid != self }
+                if (second == null) format(c.type, me.total) else "${format(c.type, me.total)} · ${format(c.type, me.total - second.total)} ahead of ${second.name}"
+            } else if (leader != null) {
+                "${format(c.type, me.total)} · ${format(c.type, leader.total - me.total)} behind ${leader.name}"
+            } else {
+                format(c.type, me.total)
+            }
         }
         val board = board(ranked.map { BoardLine(it.uuid, it.name, it.rank ?: 0, it.total, 0f, it.uuid == self) }, self, me.total, place)
         return ContestView(
             TileKind.READY, sub, id = c.id, place = place, line1 = line1, line2 = line2, board = board,
-            endsAt = c.endsAt?.takeIf { it > now }, live = link == Link.LIVE,
+            endsAt = c.endsAt?.takeIf { it > now }, live = link == Link.LIVE, watching = me.role == Roles.SPECTATOR,
         )
     }
 
