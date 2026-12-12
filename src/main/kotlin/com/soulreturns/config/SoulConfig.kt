@@ -1437,7 +1437,7 @@ data class CombatConfig(
 @Serializable
 data class PackmasterConfig(
     val enabled: Boolean = false,
-    val color: ChromaColor = ChromaColor(0xFF22C55E.toInt()),
+    val color: ChromaColor = ChromaColor(0xFF0DFFFF.toInt()),
     /** A line from the crosshair to the marked wolf. */
     val line: Boolean = false,
     /** The line also while the boss itself is the marked wolf (not only to a possessed chief). */
