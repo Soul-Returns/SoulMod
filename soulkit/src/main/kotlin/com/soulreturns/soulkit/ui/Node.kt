@@ -259,6 +259,12 @@ public abstract class Node {
     /** A key while this node is focused; return true when taken (arrows not taken move focus). */
     public open fun key(key: Int, modifiers: Int): Boolean = false
 
+    /**
+     * While true and focused, this node gets every key before the tree acts on it, Esc and Tab included (a key-capture
+     * button that is listening). Keys it does not take ([key] returns false) go on as usual.
+     */
+    public open val capturesKeys: Boolean get() = false
+
     /** A typed character while this node is focused. */
     public open fun char(codepoint: Int): Boolean = false
 

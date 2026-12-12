@@ -447,6 +447,8 @@ public class KitTree(
     /** A key went down; returns whether the tree took it. */
     public fun key(key: Int, modifiers: Int): Boolean {
         val f = focused
+        // A node capturing keys (a key-capture button while listening) gets every key first, Esc and Tab included.
+        if (f != null && f.capturesKeys && f.key(key, modifiers)) return true
         if (key == Keys.ESCAPE) {
             if (closeTop()) return true
             if (f != null && f.key(key, modifiers)) return true
