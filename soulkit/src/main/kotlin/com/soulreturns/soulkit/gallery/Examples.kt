@@ -1,8 +1,6 @@
 package com.soulreturns.soulkit.gallery
 
 import com.mojang.blaze3d.platform.InputConstants
-import com.soulreturns.soulkit.icon.KitIcon
-import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
@@ -11,27 +9,21 @@ import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.ButtonVariant
 import com.soulreturns.soulkit.ui.ChipStyle
 import com.soulreturns.soulkit.ui.Enter
-import com.soulreturns.soulkit.ui.Flex
 import com.soulreturns.soulkit.ui.GlowIcon
 import com.soulreturns.soulkit.ui.Insets
 import com.soulreturns.soulkit.ui.Justify
 import com.soulreturns.soulkit.ui.KitBuilder
-import com.soulreturns.soulkit.ui.KitDraw
-import com.soulreturns.soulkit.ui.KitNumbers
 import com.soulreturns.soulkit.ui.KitScreen
 import com.soulreturns.soulkit.ui.KitState
 import com.soulreturns.soulkit.ui.KitTree
-import com.soulreturns.soulkit.ui.LayoutContext
-import com.soulreturns.soulkit.ui.Node
 import com.soulreturns.soulkit.ui.PaletteItem
 import com.soulreturns.soulkit.ui.Presence
 import com.soulreturns.soulkit.ui.Redraw
 import com.soulreturns.soulkit.ui.Run
 import com.soulreturns.soulkit.ui.SurfaceStyle
+import com.soulreturns.soulkit.ui.TickerLine
 import com.soulreturns.soulkit.ui.Track
-import com.soulreturns.soulkit.ui.Wrap
 import com.soulreturns.soulkit.ui.banner
-import com.soulreturns.soulkit.ui.countNumber
 import com.soulreturns.soulkit.ui.countdown
 import com.soulreturns.soulkit.ui.emptyState
 import com.soulreturns.soulkit.ui.enter
@@ -41,6 +33,7 @@ import com.soulreturns.soulkit.ui.fixedHeight
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
+import com.soulreturns.soulkit.ui.iconSquare
 import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.keyHint
 import com.soulreturns.soulkit.ui.label
@@ -51,10 +44,12 @@ import com.soulreturns.soulkit.ui.openPalette
 import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.padHV
 import com.soulreturns.soulkit.ui.profileOf
+import com.soulreturns.soulkit.ui.rankRow
 import com.soulreturns.soulkit.ui.shrinks
 import com.soulreturns.soulkit.ui.sized
 import com.soulreturns.soulkit.ui.span
 import com.soulreturns.soulkit.ui.state
+import com.soulreturns.soulkit.ui.ticker
 import com.soulreturns.soulkit.ui.tooltip
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
@@ -94,7 +89,10 @@ private val DESTS: List<Dest> = listOf(
 private val ACTS = listOf("skull" to "Dungeons", "pick" to "Mining", "leaf" to "Foraging", "fish" to "Fishing", "sword" to "Combat", "chest" to "Inventory & Items", "sun" to "Everyday")
 private val NOW = listOf("pick" to "Nucleus run tracker", "pin" to "Metal Detector solver", "list" to "Commissions HUD")
 private val STEPS = listOf("Pick what you play" to "Turns on the basics for it", "Place your HUDs" to "Drag them where you like", "Add a friend" to "Race them in a contest")
-private val NEWS = listOf("Ghost Vision" to ": see the invisible ghosts in The Mist as a glowing model", "Dark Mist" to ": the bright floor of The Mist turns black")
+private val NEWS = listOf(
+    TickerLine("Ghost Vision", ": see the invisible ghosts in The Mist as a glowing model"),
+    TickerLine("Dark Mist", ": the bright floor of The Mist turns black"),
+)
 private const val VERSION = "0.3.6-beta.1"
 private const val RETRY_S = 12
 
@@ -103,17 +101,14 @@ private val FRIENDS: List<ResolvableProfile> by lazy { listOf("Kibo_", "Lumiya",
 
 private val P11 = TypeStyle(11f, 400, 0f, false, 14f)
 private val P11B = TypeStyle(11.5f, 600, 0f, false, 14f)
-private val BOLD11 = TypeStyle(11f, 600, 0f, false, 14f)
 private val SUP = TypeStyle(14f, 600, 0f, false, 18f)
 private val TINY = TypeStyle(10f, 400, 0f, false, 12.5f)
 private val NOTE = TypeStyle(11f, 400, 0f, false, 15.5f)
 private val STATUS = TypeStyle(10f, 600, 0f, false, 12f)
 private const val FR_TEXT = Tokens.Text.BODY
-private const val ACT_ICON = 0xFF9AA0AB.toInt()
 private const val TOOLS_CAPTION = 0xFF666A73.toInt()
 private const val UNREAD = 0xFFC9CCD3.toInt()
 private const val VALUE = 0xFFDDDDDD.toInt()
-private const val RANK = 0xFF8A8D95.toInt()
 
 /** The Bento window's natural width (`.win` 1000 px); narrower, it reflows into two columns. */
 private const val WIDE = 1000
@@ -320,7 +315,7 @@ private fun KitBuilder.featuresTile(model: BentoModel) {
         }
         spacer()
         row(gap = 5) {
-            for ((ic, name) in ACTS) add(Act(icon(ic), name) { model.go("features") }).tooltip(name)
+            for ((ic, name) in ACTS) iconSquare(icon(ic), name) { model.go("features") }.tooltip(name)
             spacer()
             row(gap = 3) {
                 text("All features", Tokens.Type.DETAIL, Tokens.Accent.LABEL)
@@ -356,9 +351,9 @@ private fun KitBuilder.contestsTile(model: BentoModel) {
                 }.shrinks()
             }.pad(0, 14, 0, 0)
             spacer()
-            add(BoardRow(0, FRIENDS[0], "Kibo_", 1_200_000L, 1f, false))
-            add(BoardRow(1, model.you, "You", 742_300L, 0.62f, true))
-            add(BoardRow(2, FRIENDS[1], "Lumiya", 610_400L, 0.51f, false))
+            rankRow(0, 1, FRIENDS[0], "Kibo_", 1_200_000L, 1f)
+            rankRow(1, 2, model.you, "You", 742_300L, 0.62f, highlight = true)
+            rankRow(2, 3, FRIENDS[1], "Lumiya", 610_400L, 0.51f)
             row(gap = 5) {
                 icon(icon("clock"), 12)
                 text("Ends in", Tokens.Type.DETAIL)
@@ -449,7 +444,7 @@ private fun KitBuilder.footer(model: BentoModel) {
     gap(h = 12)
     row(gap = 12) {
         chip("NEW", Tokens.Tint.BLUE, textColor = Tokens.Accent.LIGHT)
-        add(Ticker(NEWS) { model.go("news") }).grow()
+        ticker(NEWS) { model.go("news") }.label("What's new: " + NEWS.joinToString(". ") { it.lead + it.rest }).grow()
         if (model.off) {
             box(SoulPanel.PILL, alpha(Tokens.State.WARN, 0.15f), gap = 5) {
                 icon(icon("offline"), 11, Tokens.State.WARN)
@@ -464,132 +459,6 @@ private fun KitBuilder.footer(model: BentoModel) {
 }
 
 private fun alpha(c: Int, a: Float): Int = ((a * 255f + 0.5f).toInt() shl 24) or (c and 0xFFFFFF)
-
-/** An activity square (`.act`): lifts and turns accent on hover. Nothing in the library has this look. */
-private class Act(private val ic: KitIcon, name: String, action: () -> Unit) : Node() {
-    init {
-        width = 28
-        height = 28
-        label = name
-        onClick = action
-    }
-
-    override val radius: Float get() = Tokens.Radius.CONTROL
-
-    override fun lift(now: Long): Float = 2f * state.hover.value(now)
-
-    override fun drawSelf(d: KitDraw) {
-        val h = state.hover.value(d.now)
-        val t = d.theme
-        d.panel(x, y, x + w, y + this.h, radius, Lerp.color(0x0BFFFFFF, d.color(t.accent, 0.25f), h))
-        d.icon(ic, x + 6.5f, y + 6.5f, 15f, Lerp.color(ACT_ICON, t.textStrong, h))
-    }
-}
-
-/** One leaderboard row (`.br`): a bar that grows in behind rank, face, name and a counting total. */
-private class BoardRow(index: Int, profile: ResolvableProfile, name: String, total: Long, private val fraction: Float, private val you: Boolean) :
-    Flex(true, 7) {
-    init {
-        height = 24
-        padding = Insets.of(6, 0)
-        enter = Enter(durationMs = 800, delayMs = 520 + index * 90, fade = false)
-        KitBuilder(kids).apply {
-            text((index + 1).toString(), P11, RANK).fixedWidth(9)
-            face(profile, 16)
-            text(name, P11, if (you) Tokens.Text.STRONG else Tokens.Text.SECONDARY).grow().shrinks()
-            countNumber(total, BOLD11, VALUE, format = KitNumbers::compact)
-        }
-    }
-
-    override fun drawSelf(d: KitDraw) {
-        val p = state.enter.value(d.now).coerceIn(0f, 1f)
-        val bw = (w * fraction * p).toInt()
-        if (bw <= 0) return
-        val tint = Tokens.Tint.AMBER
-        if (you) {
-            d.panel(x, y + 2, x + bw, y + h - 2, 6f, d.color(tint, 0.2f), d.color(tint, 0.35f))
-        } else {
-            d.panel(x, y + 2, x + bw, y + h - 2, 6f, d.color(tint, 0.09f))
-        }
-    }
-}
-
-/**
- * The footer's news ticker (`.news`): the lines take turns every 4.5 s, rising in and out (swapping in place when
- * motion is reduced), each cut with an ellipsis to the width; brightens on hover, a click opens What's new. The
- * library has no rotating-text component.
- */
-private class Ticker(private val lines: List<Pair<String, String>>, action: () -> Unit) : Node() {
-    private val shown = Array(lines.size) { lines[it].second }
-    private val boldW = FloatArray(lines.size)
-    private var drawnTurn = -1L
-
-    init {
-        height = 16
-        shrink = true
-        onClick = action
-        label = "What's new: " + lines.joinToString(". ") { it.first + it.second }
-    }
-
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(0, 16)
-
-    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
-
-    override fun layoutContent(ctx: LayoutContext) {
-        for (i in lines.indices) {
-            boldW[i] = ctx.textWidth(lines[i].first, BOLD11)
-            shown[i] = Wrap.ellipsize(lines[i].second, (contentW - boldW[i]).toInt().coerceAtLeast(0), P11, ctx)
-        }
-    }
-
-    override fun dynamic(now: Long): Boolean = !Motion.reduced || now / TURN != drawnTurn
-
-    override fun drawSelf(d: KitDraw) {
-        val hover = state.hover.value(d.now)
-        val rest = Lerp.color(Tokens.Text.SECONDARY, Tokens.Text.STRONG, hover)
-        if (Motion.reduced) {
-            drawnTurn = d.now / TURN
-            val i = (drawnTurn % lines.size).toInt()
-            line(d, i, 1f, 0f, rest)
-            return
-        }
-        val cycle = TURN * lines.size
-        val t = (d.now % cycle).toFloat() / cycle
-        for (i in lines.indices) {
-            // CSS keyframes `news`: in by 5 %, out from 45 to 50 %, the second line half a cycle later.
-            val local = ((t - i * 0.5f) % 1f + 1f) % 1f
-            val a: Float
-            val dy: Float
-            if (local < 0.05f) {
-                a = local / 0.05f
-                dy = 8f * (1 - a)
-            } else if (local < 0.45f) {
-                a = 1f
-                dy = 0f
-            } else if (local < 0.5f) {
-                val k = (local - 0.45f) / 0.05f
-                a = 1 - k
-                dy = -8f * k
-            } else {
-                continue
-            }
-            line(d, i, a, dy, rest)
-        }
-    }
-
-    private fun line(d: KitDraw, i: Int, a: Float, dy: Float, rest: Int) {
-        val pose = d.g.pose()
-        pose.pushMatrix()
-        pose.translate(0f, dy)
-        d.text(lines[i].first, x.toFloat(), y + 1f, BOLD11, d.color(Tokens.Text.STRONG, a))
-        d.text(shown[i], x + boldW[i], y + 1f, P11, d.color(rest, a))
-        pose.popMatrix()
-    }
-
-    private companion object {
-        const val TURN = 4500L
-    }
-}
 
 /**
  * The Bento window alone over the backdrop in [scene], at the mock's size (two columns when the screen is narrower; it
