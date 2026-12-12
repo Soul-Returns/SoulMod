@@ -47,6 +47,8 @@ object SoulHud {
             val factor = SoulUi.factor()
             // The Move GUI draws its own previews; live copies would double them.
             val editing = mc.gui.screen() is HudMoveScreen
+            val t0 = System.nanoTime()
+            val a0 = HudFrameCost.allocated()
             g.pose().pushMatrix()
             g.pose().scale(factor, factor)
             HudLayouts.frame {
@@ -66,6 +68,7 @@ object SoulHud {
                 }
             }
             g.pose().popMatrix()
+            HudFrameCost.add(System.nanoTime() - t0, HudFrameCost.allocated() - a0)
         }
     }
 
