@@ -1,5 +1,6 @@
 package com.soulreturns.soulkit.gallery
 
+import com.mojang.brigadier.arguments.FloatArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.Orb
@@ -183,6 +184,14 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
                             open(null)
                             1
                         }
+                        .then(
+                            ClientCommands.literal("slowmo").then(
+                                ClientCommands.argument("factor", FloatArgumentType.floatArg(1f, 100f)).executes { ctx ->
+                                    Motion.timeScale = FloatArgumentType.getFloat(ctx, "factor")
+                                    1
+                                },
+                            ),
+                        )
                         .then(
                             ClientCommands.argument("page", StringArgumentType.word())
                                 .suggests { _, b ->

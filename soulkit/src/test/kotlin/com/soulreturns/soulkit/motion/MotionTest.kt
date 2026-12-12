@@ -23,6 +23,22 @@ class MotionTest {
     }
 
     @Test
+    fun `slow motion keeps the clock continuous and runs it slower`() {
+        try {
+            val before = Motion.now()
+            Motion.timeScale = 50f
+            val at = Motion.now()
+            assertTrue(at >= before && at - before < 20, "no jump when the scale changes: $before -> $at")
+            Thread.sleep(200)
+            assertTrue(Motion.now() - at < 20, "200 ms at 50x slower is about 4 ms")
+            Motion.timeScale = 1f
+            assertTrue(Motion.now() >= at)
+        } finally {
+            Motion.timeScale = 1f
+        }
+    }
+
+    @Test
     fun `loop is a sawtooth and ping pong goes there and back`() {
         assertEquals(0f, Motion.loop(1000, 0), 0f)
         assertEquals(0.25f, Motion.loop(1000, 250), 1e-6f)

@@ -12,7 +12,7 @@ import com.soulreturns.soulkit.settings.SoulKitSettings
 public object Motion {
     private const val NANOS_PER_MS = 1_000_000L
 
-    private val system: () -> Long = { System.nanoTime() / NANOS_PER_MS }
+    private val system: () -> Long = { scaled(System.nanoTime() / NANOS_PER_MS) }
     private var override: (() -> Long)? = null
 
     /** Replaces the clock in tests; [resetClock] restores the system one. */
@@ -26,10 +26,31 @@ public object Motion {
         override = null
     }
 
+    private var scale = 1f
+    private var anchorSystem = 0L
+    private var anchorNow = 0L
+
+    /**
+     * Slows every SoulKit animation down by this factor (1 = real time, 10 = ten times slower), for looking at motion
+     * frame by frame or taking stills of an entrance (`/soulkit slowmo <factor>`). The clock stays continuous when it
+     * changes, so nothing jumps. Not saved; a restart is back at 1.
+     */
+    public var timeScale: Float
+        get() = scale
+        set(value) {
+            val v = value.coerceIn(1f, 100f)
+            val sys = System.nanoTime() / NANOS_PER_MS
+            anchorNow = scaled(sys)
+            anchorSystem = sys
+            scale = v
+        }
+
+    private fun scaled(sys: Long): Long = if (scale == 1f && anchorSystem == 0L) sys else anchorNow + ((sys - anchorSystem) / scale).toLong()
+
     /** A monotonic timestamp in milliseconds (no relation to the wall clock). */
     public fun now(): Long {
         val c = override
-        return if (c == null) System.nanoTime() / NANOS_PER_MS else c()
+        return if (c == null) scaled(System.nanoTime() / NANOS_PER_MS) else c()
     }
 
     /** The player's reduce-motion setting. Read on every call, never cached: the player can flip it at any moment. */
