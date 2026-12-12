@@ -57,8 +57,13 @@ public class KitBuilder internal constructor(private val into: MutableList<Node>
     public fun surface(style: SurfaceStyle = SurfaceStyle.WINDOW, gap: Int = 0, block: KitBuilder.() -> Unit): SurfaceBox =
         container(SurfaceBox(style, gap), block)
 
-    /** A leaf of [w] x [h] px that draws itself with [draw] (full access to the drawing core); redrawn every frame. */
-    public fun custom(w: Int, h: Int, draw: (KitDraw, Node) -> Unit): CustomNode = add(CustomNode(draw).also { it.width = w; it.height = h })
+    /**
+     * A leaf of [w] x [h] px that draws itself with [draw] (full access to the drawing core). Its output is recorded and
+     * replayed until the tree rebuilds or lays out again; pass [animated] when [draw] reads the time or the pointer, so
+     * it runs every frame.
+     */
+    public fun custom(w: Int, h: Int, animated: Boolean = false, draw: (KitDraw, Node) -> Unit): CustomNode =
+        add(CustomNode(animated, draw).also { it.width = w; it.height = h })
 
     // ---------------------------------------------------------------- components
 

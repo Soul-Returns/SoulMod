@@ -1,6 +1,7 @@
 package com.soulreturns.soulkit
 
 import com.soulreturns.soulkit.scale.AutoUiScale
+import com.soulreturns.soulkit.gallery.Gallery
 import com.soulreturns.soulkit.text.MsdfFonts
 import net.fabricmc.api.ClientModInitializer
 
@@ -17,5 +18,6 @@ public object SoulKit : ClientModInitializer {
     override fun onInitializeClient() {
         MsdfFonts.init()
         AutoUiScale.register()
+        Gallery.register()
     }
 }

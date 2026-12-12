@@ -93,6 +93,9 @@ public class KitDraw internal constructor(
         viewTop = Float.NEGATIVE_INFINITY
         viewBottom = Float.POSITIVE_INFINITY
         pointerY = tree.pointerY
+        recordedNodes = 0
+        replayedNodes = 0
+        replayBytes = 0L
     }
 
     /** [argb] with the inherited opacity applied. */
@@ -148,6 +151,7 @@ public class KitDraw internal constructor(
             n.drawChildren(this)
             if (replay) replay(cache.over) else record(cache.over) { n.drawOver(this) }
             if (!replay) remember(n, cache)
+            if (replay) replayedNodes++ else recordedNodes++
             val ring = st.focus.value(now)
             if (ring > 0.01f && tree.focused === n) focusRing(n, ring)
         }
@@ -198,8 +202,19 @@ public class KitDraw internal constructor(
 
     private fun replay(list: ArrayList<GuiElementRenderState>) {
         val state = g.guiRenderState
+        val p = probe
+        val before = p?.invoke() ?: 0L
         for (i in list.indices) state.addGuiElement(list[i])
+        if (p != null) replayBytes += p() - before
     }
+
+    /** Nodes drawn afresh and replayed in the last frame, and bytes allocated while replaying (needs [probe]). */
+    internal var recordedNodes = 0
+    internal var replayedNodes = 0
+    internal var replayBytes = 0L
+
+    /** The thread's allocated bytes, for [replayBytes]; null measures nothing. */
+    internal var probe: (() -> Long)? = null
 
     private fun focusRing(n: Node, amount: Float) {
         val o = FOCUS_OFFSET

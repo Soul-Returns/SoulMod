@@ -366,11 +366,13 @@ public class SurfaceBox(
     }
 }
 
-/** A leaf that draws itself with [draw]; redrawn every frame (it may read time or the pointer). */
+/** A leaf that draws itself with [draw]; replayed while idle unless [animated] (it reads the time or the pointer). */
 public class CustomNode(
+    /** Whether [draw] reads the time or the pointer: then it runs every frame, otherwise its output is replayed. */
+    private val animated: Boolean,
     private val draw: (KitDraw, Node) -> Unit,
 ) : Node() {
-    override fun dynamic(now: Long): Boolean = true
+    override fun dynamic(now: Long): Boolean = animated
 
     override fun drawSelf(d: KitDraw): Unit = draw(d, this)
 }
