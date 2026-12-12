@@ -332,11 +332,15 @@ private fun drawColumns(n: Node, d: KitDraw, spec: TableSpec, a: ClipCache, b: C
     val left = n.contentX
     val sticky = spec.sticky
     val w0 = if (sticky) minOf(spec.widths[0], spec.view) else 0
-    d.scissor = a.clip(d, left + w0, n.y, (spec.view - w0).coerceAtLeast(0), n.h, outer)
+    val scrolled = a.clip(d, left + w0, n.y, (spec.view - w0).coerceAtLeast(0), n.h, outer)
     val kids = n.children
-    for (i in (if (sticky) 1 else 0) until kids.size) d.drawNode(kids[i])
-    if (sticky) {
-        d.scissor = b.clip(d, left, n.y, w0, n.h, outer)
+    if (scrolled != null) {
+        d.scissor = scrolled
+        for (i in (if (sticky) 1 else 0) until kids.size) d.drawNode(kids[i])
+    }
+    val first = if (sticky) b.clip(d, left, n.y, w0, n.h, outer) else null
+    if (first != null) {
+        d.scissor = first
         d.drawNode(kids[0])
     }
     d.scissor = outer

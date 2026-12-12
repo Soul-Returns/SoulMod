@@ -200,7 +200,7 @@ public class Collapsible(
         }
         val top = header.y + header.h
         val outer = d.scissor
-        d.scissor = st.clip.clip(d, x, top, w, (y + h - top).coerceAtLeast(0), outer)
+        d.scissor = st.clip.clip(d, x, top, w, (y + h - top).coerceAtLeast(0), outer) ?: return
         for (i in 1 until kids.size) d.drawNode(kids[i])
         d.scissor = outer
     }

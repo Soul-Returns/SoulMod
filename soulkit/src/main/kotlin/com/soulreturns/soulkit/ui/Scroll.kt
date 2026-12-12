@@ -115,7 +115,7 @@ public open class Scroll : Container() {
         val st = scroll
         val offset = st.pos.value(d.now)
         val outerScissor = d.scissor
-        d.scissor = st.clipCache.clip(d, x, y, w, h, outerScissor)
+        d.scissor = st.clipCache.clip(d, x, y, w, h, outerScissor) ?: return
         val outerPointer = d.pointerY
         d.pointerY = outerPointer + offset
         val pose = d.g.pose()
@@ -223,6 +223,7 @@ public open class ScrollState : NodeState() {
 /** The clip rectangle of a node's box under the current pose, kept while box, pose and outer clip stay the same. */
 internal class ClipCache {
     private var clip: ScreenRectangle? = null
+    private var valid = false
     private var outer: ScreenRectangle? = null
     private var x = 0
     private var y = 0
@@ -230,18 +231,20 @@ internal class ClipCache {
     private var h = 0
     private val m = FloatArray(4)
 
-    /** The clip of the box [x], [y], [w] x [h] intersected with [outer] (allocates only when something changed). */
-    fun clip(d: KitDraw, x: Int, y: Int, w: Int, h: Int, outer: ScreenRectangle?): ScreenRectangle {
+    /**
+     * The clip of the box [x], [y], [w] x [h] intersected with [outer], or null when nothing of it shows (skip drawing
+     * then, see [visibleClip]). Allocates only when something changed.
+     */
+    fun clip(d: KitDraw, x: Int, y: Int, w: Int, h: Int, outer: ScreenRectangle?): ScreenRectangle? {
         val pose = d.g.pose()
-        val c = clip
-        if (c != null && this.x == x && this.y == y && this.w == w && this.h == h &&
+        if (valid && this.x == x && this.y == y && this.w == w && this.h == h &&
             m[0] == pose.m00() && m[1] == pose.m11() && m[2] == pose.m20() && m[3] == pose.m21() && this.outer === outer
         ) {
-            return c
+            return clip
         }
-        val r = ScreenRectangle(x, y, w, h).transformMaxBounds(Matrix3x2f(pose))
-        val next = outer?.intersection(r) ?: r
+        val next = visibleClip(outer, ScreenRectangle(x, y, w, h).transformMaxBounds(Matrix3x2f(pose)))
         clip = next
+        valid = true
         this.x = x; this.y = y; this.w = w; this.h = h
         m[0] = pose.m00(); m[1] = pose.m11(); m[2] = pose.m20(); m[3] = pose.m21()
         this.outer = outer

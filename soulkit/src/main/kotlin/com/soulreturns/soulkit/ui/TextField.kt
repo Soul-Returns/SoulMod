@@ -424,7 +424,27 @@ public open class TextField(
         val right = textRight()
         val outer = d.scissor
         val clipTop = if (multiline) y + 2 else y
-        d.scissor = s.clip.clip(d, left - 1, clipTop, right - left + 2, (if (multiline) bh - 4 else bh), outer)
+        val clip = s.clip.clip(d, left - 1, clipTop, right - left + 2, (if (multiline) bh - 4 else bh), outer)
+        if (clip != null) {
+            d.scissor = clip
+            drawText(d, s, e, left, right, clipTop, bh, focusedNow)
+            d.scissor = outer
+        }
+        if (multiline && lineCount > rowsShown()) {
+            val viewH = rowsShown() * lineH
+            val total = lineCount * lineH
+            val th = maxOf(12, viewH * viewH / total)
+            val ty = y + PAD_Y + ((viewH - th) * (s.scrollY / (total - viewH))).toInt()
+            d.panel(x1 - 4, ty, x1 - 2, ty + th, SoulPanel.PILL, d.color(t.textFaint))
+        }
+        val tw = trailingWidth()
+        if (tw > 0) drawTrailing(d, x1 - padX - tw, y, x1 - padX, y + bh)
+        if (err != null) d.text(err, (x + 2).toFloat(), (y + bh + ERR_GAP).toFloat(), ERR_STYLE, t.stateDanger)
+    }
+
+    /** The placeholder or the text, its selection and the caret, inside the clip set by [drawSelf]. */
+    private fun drawText(d: KitDraw, s: TextFieldState, e: KitTextEdit, left: Int, right: Int, clipTop: Int, bh: Int, focusedNow: Boolean) {
+        val t = d.theme
         val top = textTop()
         val ox = left - s.scrollX
         val oy = top - s.scrollY
@@ -471,17 +491,6 @@ public open class TextField(
             val cy = (oy + k * lineH).toInt()
             d.panel(cx, cy + 1, cx + 1, cy + lineH - 1, 0f, t.accent)
         }
-        d.scissor = outer
-        if (multiline && lineCount > rowsShown()) {
-            val viewH = rowsShown() * lineH
-            val total = lineCount * lineH
-            val th = maxOf(12, viewH * viewH / total)
-            val ty = y + PAD_Y + ((viewH - th) * (s.scrollY / (total - viewH))).toInt()
-            d.panel(x1 - 4, ty, x1 - 2, ty + th, SoulPanel.PILL, d.color(t.textFaint))
-        }
-        val tw = trailingWidth()
-        if (tw > 0) drawTrailing(d, x1 - padX - tw, y, x1 - padX, y + bh)
-        if (err != null) d.text(err, (x + 2).toFloat(), (y + bh + ERR_GAP).toFloat(), ERR_STYLE, t.stateDanger)
     }
 
     // ---------------------------------------------------------------- trailing buttons

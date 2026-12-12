@@ -224,7 +224,7 @@ public class OptionStrip(
         val outerClip = d.scissor
         if (!tabs) d.panel(x, y, x + w, y + h, SoulPanel.PILL, t.surfaceField, t.borderControl)
         else d.panel(x, y + h - 1, x + w, y + h, 0f, t.borderControl)
-        if (overflow) d.scissor = d.clipBox(x, y, w, h)
+        if (overflow) d.scissor = d.clipBox(x, y, w, h) ?: return
 
         val px = pointerXOn(d, this)
         val hi = if (px == null || !enabled) -1 else StripMath.indexAt(px - x + off, itemX, itemW, n)

@@ -86,8 +86,11 @@ public class Checkbox(
         if (mark > 0.01f) {
             val outer = d.scissor
             // The stroke is revealed left to right: the box is clipped to the progress.
-            if (mark < 0.999f) d.scissor = d.clipBox(bx, by, ceil(BOX * mark).toInt().coerceAtLeast(1), BOX)
-            d.icon(CHECK, bx + (BOX - MARK) / 2f, by + (BOX - MARK) / 2f, MARK.toFloat(), t.textOnAccent, MARK_STROKE)
+            val clip = if (mark < 0.999f) d.clipBox(bx, by, ceil(BOX * mark).toInt().coerceAtLeast(1), BOX) else outer
+            if (mark >= 0.999f || clip != null) {
+                d.scissor = clip
+                d.icon(CHECK, bx + (BOX - MARK) / 2f, by + (BOX - MARK) / 2f, MARK.toFloat(), t.textOnAccent, MARK_STROKE)
+            }
             d.scissor = outer
         }
         val dash = st.dash.value(now)

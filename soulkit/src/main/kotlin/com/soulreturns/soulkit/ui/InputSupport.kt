@@ -41,8 +41,19 @@ internal fun pointerYOn(d: KitDraw, n: Node): Float? {
     return if (d.hasPointer && n.state.hovered) d.pointerY else null
 }
 
-/** The clip for drawing inside the box ([x], [y], [w], [h]) under the current pose and clip (allocates: call while recording only). */
-internal fun KitDraw.clipBox(x: Int, y: Int, w: Int, h: Int): ScreenRectangle {
-    val r = ScreenRectangle(x, y, w, h).transformMaxBounds(Matrix3x2f(g.pose()))
-    return scissor?.intersection(r) ?: r
+/**
+ * The clip for drawing inside the box ([x], [y], [w], [h]) under the current pose and clip, or null when nothing in it
+ * can show (allocates: call while recording only). Skip the drawing on null: see [visibleClip].
+ */
+internal fun KitDraw.clipBox(x: Int, y: Int, w: Int, h: Int): ScreenRectangle? =
+    visibleClip(scissor, ScreenRectangle(x, y, w, h).transformMaxBounds(Matrix3x2f(g.pose())))
+
+/**
+ * [box] cut to [outer], or null when nothing of it shows: [box] is empty or lies outside [outer]. Callers then skip the
+ * drawing, since the GUI renderer throws on a zero-size scissor (a box squeezed to 0 px while the window resizes) and
+ * an unclipped fallback would draw outside [outer].
+ */
+internal fun visibleClip(outer: ScreenRectangle?, box: ScreenRectangle): ScreenRectangle? {
+    if (box.width <= 0 || box.height <= 0) return null
+    return if (outer == null) box else outer.intersection(box)
 }

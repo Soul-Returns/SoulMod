@@ -495,7 +495,7 @@ public class MenuList(
         d.surface(x, y, x1, y1, RADIUS, t.surfacePopup, t.borderWindowHighlight)
         val scrollPos = s.scroll.value(d.now)
         val outer = d.scissor
-        if (scrollable) d.scissor = clip(d, outer)
+        if (scrollable) d.scissor = clip(d, outer) ?: return
         val top = y + PAD - scrollPos
         val hiA = s.hiShow.value(d.now)
         val a = s.active
@@ -546,18 +546,17 @@ public class MenuList(
         }
     }
 
-    private fun clip(d: KitDraw, outer: ScreenRectangle?): ScreenRectangle {
+    private fun clip(d: KitDraw, outer: ScreenRectangle?): ScreenRectangle? {
         val s = st
         val m = d.g.pose()
-        val c = s.clip
-        if (c != null && s.clipX == x && s.clipY == y && s.clipW == w && s.clipH == h && s.clipM[0] == m.m00() && s.clipM[1] == m.m11() &&
+        if (s.clipValid && s.clipX == x && s.clipY == y && s.clipW == w && s.clipH == h && s.clipM[0] == m.m00() && s.clipM[1] == m.m11() &&
             s.clipM[2] == m.m20() && s.clipM[3] == m.m21() && s.clipOuter === outer
         ) {
-            return c
+            return s.clip
         }
-        val r = ScreenRectangle(x, y + PAD, w, viewH).transformMaxBounds(Matrix3x2f(m))
-        val next = outer?.intersection(r) ?: r
+        val next = visibleClip(outer, ScreenRectangle(x, y + PAD, w, viewH).transformMaxBounds(Matrix3x2f(m)))
         s.clip = next
+        s.clipValid = true
         s.clipX = x; s.clipY = y; s.clipW = w; s.clipH = h
         s.clipM[0] = m.m00(); s.clipM[1] = m.m11(); s.clipM[2] = m.m20(); s.clipM[3] = m.m21()
         s.clipOuter = outer
@@ -601,6 +600,7 @@ public class MenuState : NodeState() {
     internal var lastPY = Float.NaN
     internal val typeAhead = TypeAhead()
     internal var clip: ScreenRectangle? = null
+    internal var clipValid = false
     internal var clipOuter: ScreenRectangle? = null
     internal var clipX = 0
     internal var clipY = 0
