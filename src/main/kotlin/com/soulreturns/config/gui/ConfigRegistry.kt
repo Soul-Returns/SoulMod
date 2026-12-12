@@ -860,7 +860,6 @@ object ConfigRegistry {
                     simple = listOf(
                         color("Color", "Outline, tint and line", { c().color }, { v -> packmaster { copy(color = v) } }, d.combat.packmaster.color, alpha = false),
                         toggle("Tint the marked wolf", "Its whole body in the color", { c().tint }, { v -> packmaster { copy(tint = v) } }, d.combat.packmaster.tint),
-                        color("Other wolves color", "Outline of the wolves not to hit, or not known yet, instead of Hypixel's red glow. A darker color looks fainter", { c().otherColor }, { v -> packmaster { copy(otherColor = v) } }, d.combat.packmaster.otherColor, alpha = false),
                         toggle("Fade the other wolves", "Your other Alpha Chiefs see-through while a wolf is marked: killing one makes the boss rush you", { c().fadeOthers }, { v -> packmaster { copy(fadeOthers = v) } }, d.combat.packmaster.fadeOthers),
                         slider("Faded opacity", "How much of the other wolves stays visible, in percent", { c().fadeOpacity.toDouble() }, { v -> packmaster { copy(fadeOpacity = v.toInt()) } }, d.combat.packmaster.fadeOpacity.toDouble(), 0.0, 90.0, 5.0, visible = { c().fadeOthers }),
                         toggle("Line", "A line from your crosshair to the marked wolf", { c().line }, { v -> packmaster { copy(line = v) } }, d.combat.packmaster.line),

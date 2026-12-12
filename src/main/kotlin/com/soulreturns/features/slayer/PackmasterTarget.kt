@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.gizmos.Gizmos
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 import net.minecraft.util.ARGB
@@ -18,9 +19,9 @@ import net.minecraft.world.entity.decoration.ArmorStand
 
 /**
  * Tier V Sven (Packmaster Soul): outlines the wolf to hit right now ([PackmasterModel]), optionally with a line from
- * the crosshair. A fight is the boss and its four Alpha Chiefs under "<owner>'s SLAYER BOSS" stands; the player's
- * own fight wins, else (carrying) the nearest other one. Max health cannot tell boss and chiefs apart (the client
- * clamps the attribute to 1024): the name stand above each wolf does. Marked only while in line of sight ([MobSpotter]).
+ * the crosshair. The fight (boss and four Alpha Chiefs) is found by entity ids ([PackmasterFights]); the player's
+ * own fight wins, else (carrying) the nearest other one. Only the marked wolf's outline is replaced: the others keep
+ * Hypixel's glow. Marked only while in line of sight ([MobSpotter]).
  */
 object PackmasterTarget {
     private const val SCAN_TICKS = 10
@@ -35,14 +36,13 @@ object PackmasterTarget {
 
     private val model = PackmasterModel()
     private var owner: String? = null
+    /** Entity id of the fight's head stand ("<owner>'s SLAYER BOSS" on the boss), 0 for none. */
+    private var head = 0
+    private var bossId: Int? = null
+    private var chiefIds: List<Int> = emptyList()
     private var boss: Wolf? = null
-    private var bossStand: ArmorStand? = null
     private val chiefs = ArrayList<Wolf>(4)
-    private val chiefStands = java.util.IdentityHashMap<Wolf, ArmorStand>()
     private var ticks = 0
-
-    /** Another player's fight is taken only this close (blocks, boss to player). */
-    private const val CARRY_RANGE = 24.0
 
     /** The marked entity, already line-of-sight checked; read by the outline mixin and [render]. */
     @JvmStatic
@@ -60,14 +60,12 @@ object PackmasterTarget {
         LevelRenderEvents.BEFORE_GIZMOS.register { render() }
     }
 
-    /** The outline color for [entity], 0 for none (vanilla's own then stays). */
+    /** The outline color for [entity], 0 for none (Hypixel's own then stays). */
     @JvmStatic
     fun outlineColor(entity: Entity): Int = when {
         marked(entity) -> ARGB.opaque(cfg.combat.packmaster.color.flat())
-        // Hypixel makes the boss and chiefs glow red; possessing, the boss is invisible on top of the chief and only its
-        // glow is drawn. Every other wolf of the fight (wrong, or not known yet) gets the dimmer other-wolves outline.
+        // Hypixel makes the boss glow; possessing, it is invisible on the marked chief and only its glow is drawn.
         entity === boss && entity.isInvisible -> HIDE_OUTLINE
-        entity === boss || chiefs.any { it === entity } -> ARGB.opaque(cfg.combat.packmaster.otherColor.flat())
         else -> 0
     }
 
@@ -81,7 +79,8 @@ object PackmasterTarget {
     @JvmStatic
     fun fade(entity: Entity, state: LivingEntityRenderState): Boolean {
         val c = cfg.combat.packmaster
-        val faded = target != null && !marked(entity) && entity !== boss && c.fadeOthers && chiefs.any { it === entity }
+        // An invisible chief (hidden while the boss reshuffles them) stays invisible: fading would show it.
+        val faded = target != null && !marked(entity) && !entity.isInvisible && c.fadeOthers && chiefs.any { it === entity }
         if (faded) fadedStates.add(state) else fadedStates.remove(state)
         if (marked(entity) && c.tint) tintedStates.add(state) else tintedStates.remove(state)
         return faded
@@ -97,10 +96,11 @@ object PackmasterTarget {
 
     private fun reset() {
         owner = null
+        head = 0
+        bossId = null
+        chiefIds = emptyList()
         boss = null
-        bossStand = null
         chiefs.clear()
-        chiefStands.clear()
         model.reset()
         target = null
         flyingBoss = null
@@ -111,10 +111,11 @@ object PackmasterTarget {
         val self = mc.player
         val level = mc.level
         if (self == null || level == null || !cfg.combat.packmaster.enabled) return reset()
-        if (boss?.let { it.isRemoved || it.level() !== level || lost(it, bossStand) } == true) reset()
-        chiefs.removeIf { c -> (c.isRemoved || lost(c, chiefStands[c])).also { if (it) chiefStands.remove(c) } }
-        val me = self.name.string
-        if ((boss == null || chiefs.size < 4 || owner != me) && ticks++ % SCAN_TICKS == 0) scan(me, self)
+        if (head != 0 && level.getEntity(head).let { it == null || it.isRemoved }) reset()
+        if (ticks++ % SCAN_TICKS == 0) scan(self, level)
+        boss = bossId?.let { level.getEntity(it) as? Wolf }
+        chiefs.clear()
+        for (id in chiefIds) (level.getEntity(id) as? Wolf)?.let { chiefs += it }
         val b = boss ?: run { target = null; flyingBoss = null; return }
         val id = model.update(
             b.snapshot(), b.isInvisible, b.isNoGravity,
@@ -125,83 +126,39 @@ object PackmasterTarget {
         flyingBoss = b.takeIf { !it.isInvisible && it.isNoGravity && it !== target && inSight(it) }
     }
 
-    /** The owner stand rides on its wolf; gone or apart, the binding is wrong. */
-    private fun lost(wolf: Wolf, stand: ArmorStand?): Boolean =
-        stand == null || stand.isRemoved || Math.hypot(stand.x - wolf.x, stand.z - wolf.z) > 2.0
-
     private fun inSight(e: Entity) = MobSpotter.findAllVisibleIn(e.boundingBox.inflate(0.1), 1) { if (it === e) 0.0 else null }.isNotEmpty()
 
     private fun Wolf.snapshot() = PackmasterModel.Wolf(id, x, y, z, health <= 1f, isInvisible)
 
-    private class Label(val stand: ArmorStand, val owner: String, val wolf: Wolf, val isBoss: Boolean)
+    private class LevelEntities(private val level: ClientLevel) : PackmasterFights.Entities {
+        override fun isWolf(id: Int) = level.getEntity(id) is Wolf
+        override fun name(id: Int) = (level.getEntity(id) as? ArmorStand)?.customName?.string?.let(MessageDetector::stripColorCodes)
+        override fun xz(id: Int) = level.getEntity(id)?.let { doubleArrayOf(it.x, it.z) }
+    }
 
-    /**
-     * Every "<owner>'s SLAYER BOSS" stand with the one wolf right under it (1.53 below) and that wolf's name stand
-     * (1.25 above it) telling boss from chief. A stand with two wolves or two kinds of name under/over it (two fights
-     * spawned on one spot, a Gyrokinetic pile-up) is skipped until they separate: a bound wolf stays bound meanwhile.
-     */
-    private fun labels(): List<Label> {
-        val level = Minecraft.getInstance().level ?: return emptyList()
-        val out = ArrayList<Label>()
+    /** Every fight head in view; follows the one [PackmasterFights.pickOwner] picks and refreshes its ids. */
+    private fun scan(self: Entity, level: ClientLevel) {
+        val ents = LevelEntities(level)
+        val fights = HashMap<String, Pair<Int, PackmasterFights.Fight>>()
+        val distance = HashMap<String, Double>()
         for (e in level.entitiesForRendering()) {
             if (e !is ArmorStand) continue
-            val owner = e.customName?.string?.let { labelOwner(MessageDetector.stripColorCodes(it)) } ?: continue
-            val wolves = level.getEntitiesOfClass(Wolf::class.java, e.boundingBox.inflate(0.5, 2.5, 0.5)) {
-                Math.abs(it.x - e.x) < 0.5 && Math.abs(it.z - e.z) < 0.5 && (e.y - it.y) in 1.2..1.9
+            val f = PackmasterFights.fight(e.id, ents) ?: continue
+            val d = self.distanceTo(e).toDouble()
+            if (d < (distance[f.owner] ?: Double.MAX_VALUE)) {
+                distance[f.owner] = d
+                fights[f.owner] = e.id to f
             }
-            val wolf = wolves.singleOrNull() ?: continue
-            val names = level.getEntitiesOfClass(ArmorStand::class.java, wolf.boundingBox.inflate(0.5, 2.0, 0.5)) {
-                Math.abs(it.x - wolf.x) < 0.5 && Math.abs(it.z - wolf.z) < 0.5 && (it.y - wolf.y) in 1.0..1.45
-            }.mapNotNull { it.customName?.string }
-            val boss = names.any { "Packmaster Soul" in it }
-            val chief = names.any { "Wolf" in it }
-            if (boss == chief) continue
-            out += Label(e, owner, wolf, boss)
         }
-        return out
-    }
-
-    private fun scan(me: String, self: Entity) {
-        val all = labels()
-        val bosses = all.filter { it.isBoss }
-        // The player's own fight on one spot with another one: its stands resolve once the wolves part; never take
-        // the other one meanwhile.
-        if (owner != me && bosses.none { it.owner == me } && ownLabelNear(me)) return
-        val chosen = pickOwner(me, owner, bosses.associate { it.owner to self.distanceTo(it.wolf).toDouble() }) ?: return
-        if (chosen != owner) {
+        val chosen = PackmasterFights.pickOwner(self.name.string, owner, distance) ?: return
+        val (h, f) = fights.getValue(chosen)
+        if (chosen != owner || h != head) {
             reset()
             owner = chosen
+            head = h
         }
-        if (boss == null) bosses.firstOrNull { it.owner == chosen }?.let { boss = it.wolf; bossStand = it.stand }
-        val b = boss ?: return
-        for (l in all) {
-            if (chiefs.size >= 4) break
-            if (l.owner != chosen || l.isBoss || l.wolf === b || chiefStands.containsKey(l.wolf)) continue
-            chiefs += l.wolf
-            chiefStands[l.wolf] = l.stand
-        }
-    }
-
-    private fun ownLabelNear(me: String): Boolean {
-        val level = Minecraft.getInstance().level ?: return false
-        return level.entitiesForRendering().any { e ->
-            e is ArmorStand && e.customName?.string?.let { labelOwner(MessageDetector.stripColorCodes(it)) } == me
-        }
-    }
-
-    /** "Steve's SLAYER BOSS" -> Steve; names ending in s get a bare apostrophe ("SoulReturns' SLAYER BOSS"). */
-    internal fun labelOwner(label: String): String? = OWNER_LABEL.matchEntire(label)?.groupValues?.get(1)
-
-    private val OWNER_LABEL = Regex("""(\w+)(?:'s|') SLAYER BOSS""")
-
-    /**
-     * Whose fight to follow, from the owners with a boss in view and its distance: the player's own always; else the
-     * one followed so far while its boss is there; else the nearest within [CARRY_RANGE] (carrying another player).
-     */
-    internal fun pickOwner(me: String, current: String?, bossDistance: Map<String, Double>): String? = when {
-        me in bossDistance -> me
-        current != null && current in bossDistance -> current
-        else -> bossDistance.filterValues { it <= CARRY_RANGE }.minByOrNull { it.value }?.key
+        if (bossId == null) bossId = f.boss
+        chiefIds = f.chiefs
     }
 
     private fun render() {

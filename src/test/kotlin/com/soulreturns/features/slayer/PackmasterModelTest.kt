@@ -50,16 +50,62 @@ class PackmasterModelTest {
 
     @Test
     fun labelOwnerWithAndWithoutTheS() {
-        assertEquals("SoulReturns", PackmasterTarget.labelOwner("SoulReturns' SLAYER BOSS"))
-        assertEquals("xd_squid", PackmasterTarget.labelOwner("xd_squid's SLAYER BOSS"))
-        assertNull(PackmasterTarget.labelOwner("SLAYER MINIBOSS"))
+        assertEquals("SoulReturns", PackmasterFights.labelOwner("SoulReturns' SLAYER BOSS"))
+        assertEquals("xd_squid", PackmasterFights.labelOwner("xd_squid's SLAYER BOSS"))
+        assertNull(PackmasterFights.labelOwner("SLAYER MINIBOSS"))
     }
 
     @Test
     fun ownFightWinsThenTheFollowedOneThenTheNearestInRange() {
-        assertEquals("Me", PackmasterTarget.pickOwner("Me", "Carried", mapOf("Carried" to 2.0, "Me" to 20.0)))
-        assertEquals("Carried", PackmasterTarget.pickOwner("Me", "Carried", mapOf("Carried" to 20.0, "Other" to 2.0)))
-        assertEquals("Other", PackmasterTarget.pickOwner("Me", null, mapOf("Far" to 40.0, "Other" to 10.0)))
-        assertNull(PackmasterTarget.pickOwner("Me", null, mapOf("Far" to 40.0)))
+        assertEquals("Me", PackmasterFights.pickOwner("Me", "Carried", mapOf("Carried" to 2.0, "Me" to 20.0)))
+        assertEquals("Carried", PackmasterFights.pickOwner("Me", "Carried", mapOf("Carried" to 20.0, "Other" to 2.0)))
+        assertEquals("Other", PackmasterFights.pickOwner("Me", null, mapOf("Far" to 40.0, "Other" to 10.0)))
+        assertNull(PackmasterFights.pickOwner("Me", null, mapOf("Far" to 40.0)))
+    }
+
+    /** Entities by id: wolves (with x) and named stands (with x), as a recording shows them. */
+    private class Ids : PackmasterFights.Entities {
+        val wolves = HashMap<Int, Double>()
+        val stands = HashMap<Int, Pair<String, Double>>()
+        fun wolf(id: Int, name: String, x: Double = 0.0) { wolves[id] = x; stands[id + 1] = name to x }
+        override fun isWolf(id: Int) = id in wolves
+        override fun name(id: Int) = stands[id]?.first
+        override fun xz(id: Int) = (wolves[id] ?: stands[id]?.second)?.let { doubleArrayOf(it, 0.0) }
+    }
+
+    /** One fight as Hypixel spawns it: boss, name stand, head stand, four chiefs right after the head, then their stands. */
+    private fun Ids.fight(boss: Int, head: Int, owner: String, x: Double, chiefStands: Int = head + 9) {
+        wolf(boss, "[Lv512] ☠ Packmaster Soul 60M/60M❤", x)
+        stands[head] = "$owner's SLAYER BOSS" to x
+        listOf("Warrior", "Ranger", "Howling", "Explosive").forEachIndexed { i, kind -> wolf(head + 1 + 2 * i, "[Lv356] ☠ $kind Wolf 8M/8M❤", x + i) }
+        for (i in 0 until 4) stands[chiefStands + i] = "$owner's SLAYER BOSS" to x + i
+    }
+
+    @Test
+    fun fightByIdsEvenWhileTheBossSitsOnAChief() {
+        val e = Ids().apply { fight(1437144, 1437147, "SoulReturns", 0.0) }
+        val f = PackmasterFights.fight(1437147, e)!!
+        assertEquals("SoulReturns", f.owner)
+        assertEquals(1437144, f.boss)
+        assertEquals(listOf(1437148, 1437150, 1437152, 1437154), f.chiefs)
+        // The chiefs' own owner stands are no fight heads.
+        assertNull(PackmasterFights.fight(1437156, e))
+    }
+
+    @Test
+    fun twoFightsFromOneMinibossInterleaveTheirIds() {
+        // Recording 2026-12-12_12-29-31: bosses 266194 (Dream5) and 266197 (ClocksGPT), heads 266209 and 266200.
+        val e = Ids().apply {
+            fight(266197, 266200, "ClocksGPT", 0.0, chiefStands = 266219)
+            fight(266194, 266209, "Dream5", 0.0, chiefStands = 266223)
+        }
+        // Spawned on one spot: the chiefs are known, the boss not yet.
+        assertEquals(listOf(266210, 266212, 266214, 266216), PackmasterFights.fight(266209, e)!!.chiefs)
+        assertNull(PackmasterFights.fight(266209, e)!!.boss)
+        // Apart: each head stand rides its own boss.
+        e.wolves[266194] = 10.0
+        e.stands[266209] = "Dream5's SLAYER BOSS" to 10.0
+        assertEquals(266194, PackmasterFights.fight(266209, e)!!.boss)
+        assertEquals(266197, PackmasterFights.fight(266200, e)!!.boss)
     }
 }
