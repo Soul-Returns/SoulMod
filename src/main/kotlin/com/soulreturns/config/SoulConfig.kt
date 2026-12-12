@@ -1443,8 +1443,10 @@ data class PackmasterConfig(
     /** The line also while the boss itself is the marked wolf (not only to a possessed chief). */
     val lineToBoss: Boolean = true,
     val lineWidth: Float = 4f,
-    /** Draw the other chiefs at 50% opacity while a wolf is marked. */
+    /** Draw the other chiefs at 30% opacity while a wolf is marked. */
     val fadeOthers: Boolean = true,
+    /** Tint the marked wolf's whole body in [color]. */
+    val tint: Boolean = true,
 )
 
 /** Time-limited SkyBlock events (`features/events`); everything defaults off. */

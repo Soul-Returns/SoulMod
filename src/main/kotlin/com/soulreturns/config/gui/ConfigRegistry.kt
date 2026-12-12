@@ -858,8 +858,9 @@ object ConfigRegistry {
                     "While the boss possesses an Alpha Chief, that chief is outlined, in the first phase already while the boss glides towards it; otherwise the boss itself, unless it hovers before picking a chief. Only your own boss, and only wolves in sight.",
                     master = toggle("Packmaster Soul target", null, { c().enabled }, { v -> packmaster { copy(enabled = v) } }, d.combat.packmaster.enabled),
                     simple = listOf(
-                        color("Outline color", null, { c().color }, { v -> packmaster { copy(color = v) } }, d.combat.packmaster.color),
-                        toggle("Fade the other wolves", "Your other Alpha Chiefs at half opacity while a wolf is marked: killing one makes the boss rush you", { c().fadeOthers }, { v -> packmaster { copy(fadeOthers = v) } }, d.combat.packmaster.fadeOthers),
+                        color("Color", "Outline, tint and line", { c().color }, { v -> packmaster { copy(color = v) } }, d.combat.packmaster.color),
+                        toggle("Tint the marked wolf", "Its whole body in the color", { c().tint }, { v -> packmaster { copy(tint = v) } }, d.combat.packmaster.tint),
+                        toggle("Fade the other wolves", "Your other Alpha Chiefs see-through while a wolf is marked: killing one makes the boss rush you", { c().fadeOthers }, { v -> packmaster { copy(fadeOthers = v) } }, d.combat.packmaster.fadeOthers),
                         toggle("Line", "A line from your crosshair to the marked wolf", { c().line }, { v -> packmaster { copy(line = v) } }, d.combat.packmaster.line),
                         toggle("Line to the boss too", "Off: only to a possessed Alpha Chief", { c().lineToBoss }, { v -> packmaster { copy(lineToBoss = v) } }, d.combat.packmaster.lineToBoss, visible = { c().line }),
                         slider("Line width", null, { c().lineWidth.toDouble() }, { v -> packmaster { copy(lineWidth = v.toFloat()) } }, d.combat.packmaster.lineWidth.toDouble(), 1.0, 10.0, 0.5, visible = { c().line }),

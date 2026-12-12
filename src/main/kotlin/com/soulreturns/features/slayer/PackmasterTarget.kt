@@ -25,11 +25,12 @@ import net.minecraft.world.entity.decoration.ArmorStand
 object PackmasterTarget {
     private const val SCAN_TICKS = 10
 
-    /** Body tint of a faded wolf: white at 50% opacity. */
-    const val FADE_TINT = 0x80FFFFFF.toInt()
+    /** Body tint of a faded wolf: white at 30% opacity. */
+    const val FADE_TINT = 0x4DFFFFFF
 
-    /** Render states drawn faded this frame; states are reused per entity, so membership is rewritten on every extract. */
+    /** Render states drawn faded / tinted this frame; states are reused per entity, so membership is rewritten on every extract. */
     private val fadedStates: MutableSet<LivingEntityRenderState> = Collections.newSetFromMap(WeakHashMap())
+    private val tintedStates: MutableSet<LivingEntityRenderState> = Collections.newSetFromMap(WeakHashMap())
 
     private val model = PackmasterModel()
     private var boss: Wolf? = null
@@ -53,19 +54,26 @@ object PackmasterTarget {
         if (entity === target) ARGB.opaque(cfg.combat.packmaster.color.flat()) else 0
 
     /**
-     * Whether [entity] is one of the player's own chiefs not to hit while another wolf is marked; records the
-     * answer for [isFaded] on [state].
+     * Whether [entity] is one of the player's own chiefs not to hit while another wolf is marked; records that for
+     * [isFaded] and whether it is the marked wolf to tint for [modelTint].
      */
     @JvmStatic
     fun fade(entity: Entity, state: LivingEntityRenderState): Boolean {
         val t = target
-        val faded = t != null && entity !== t && cfg.combat.packmaster.fadeOthers && chiefs.any { it === entity }
+        val c = cfg.combat.packmaster
+        val faded = t != null && entity !== t && c.fadeOthers && chiefs.any { it === entity }
         if (faded) fadedStates.add(state) else fadedStates.remove(state)
+        if (t != null && entity === t && c.tint) tintedStates.add(state) else tintedStates.remove(state)
         return faded
     }
 
     @JvmStatic
     fun isFaded(state: LivingEntityRenderState): Boolean = state in fadedStates
+
+    /** Vanilla's model tint, multiplied with the mark color for the marked wolf. */
+    @JvmStatic
+    fun modelTint(state: LivingEntityRenderState, tint: Int): Int =
+        if (state in tintedStates) ARGB.multiply(tint, ARGB.opaque(cfg.combat.packmaster.color.flat())) else tint
 
     private fun reset() {
         boss = null

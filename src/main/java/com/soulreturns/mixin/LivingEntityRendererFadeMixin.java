@@ -38,4 +38,12 @@ public class LivingEntityRendererFadeMixin {
     private int soul$fadeAlpha(int original, @Local(argsOnly = true) LivingEntityRenderState state) {
         return PackmasterTarget.isFaded(state) ? PackmasterTarget.FADE_TINT : original;
     }
+
+    @ModifyExpressionValue(
+        method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;getModelTint(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;)I")
+    )
+    private int soul$tint(int original, @Local(argsOnly = true) LivingEntityRenderState state) {
+        return PackmasterTarget.modelTint(state, original);
+    }
 }
