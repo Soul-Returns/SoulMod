@@ -105,28 +105,41 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
 
     override fun keyPressed(event: KeyEvent): Boolean {
         val key = kitKey(event.key())
-        val mods = if (event.modifiers() and InputConstants.MOD_SHIFT != 0) Keys.SHIFT else 0
+        val m = event.modifiers()
+        var mods = 0
+        if (m and InputConstants.MOD_SHIFT != 0) mods = mods or Keys.SHIFT
+        if (m and InputConstants.MOD_CONTROL != 0) mods = mods or Keys.CTRL
+        if (m and InputConstants.MOD_ALT != 0) mods = mods or Keys.ALT
+        if (m and InputConstants.MOD_SUPER != 0) mods = mods or Keys.SUPER
         return tree.key(key, mods) || super.keyPressed(event)
     }
 
     override fun charTyped(event: CharacterEvent): Boolean = tree.char(event.codepoint()) || super.charTyped(event)
 
-    /** Minecraft's key code (GLFW on 26.2, SDL-mapped later) as [Keys]' codes. */
-    private fun kitKey(k: Int): Int =
-        if (k == InputConstants.KEY_TAB) Keys.TAB
-        else if (k == InputConstants.KEY_RETURN) Keys.ENTER
-        else if (k == InputConstants.KEY_NUMPADENTER) Keys.KP_ENTER
-        else if (k == InputConstants.KEY_SPACE) Keys.SPACE
-        else if (k == InputConstants.KEY_ESCAPE) Keys.ESCAPE
-        else if (k == InputConstants.KEY_RIGHT) Keys.RIGHT
-        else if (k == InputConstants.KEY_LEFT) Keys.LEFT
-        else if (k == InputConstants.KEY_DOWN) Keys.DOWN
-        else if (k == InputConstants.KEY_UP) Keys.UP
-        else if (k == InputConstants.KEY_PAGEUP) Keys.PAGE_UP
-        else if (k == InputConstants.KEY_PAGEDOWN) Keys.PAGE_DOWN
-        else if (k == InputConstants.KEY_HOME) Keys.HOME
-        else if (k == InputConstants.KEY_END) Keys.END
-        else -1000 - k
+    /** Minecraft's key code (GLFW on 26.2, SDL scancodes from 26.3) as [Keys]' codes. */
+    private fun kitKey(k: Int): Int {
+        if (k == InputConstants.KEY_TAB) return Keys.TAB
+        if (k == InputConstants.KEY_RETURN) return Keys.ENTER
+        if (k == InputConstants.KEY_NUMPADENTER) return Keys.KP_ENTER
+        if (k == InputConstants.KEY_SPACE) return Keys.SPACE
+        if (k == InputConstants.KEY_ESCAPE) return Keys.ESCAPE
+        if (k == InputConstants.KEY_RIGHT) return Keys.RIGHT
+        if (k == InputConstants.KEY_LEFT) return Keys.LEFT
+        if (k == InputConstants.KEY_DOWN) return Keys.DOWN
+        if (k == InputConstants.KEY_UP) return Keys.UP
+        if (k == InputConstants.KEY_PAGEUP) return Keys.PAGE_UP
+        if (k == InputConstants.KEY_PAGEDOWN) return Keys.PAGE_DOWN
+        if (k == InputConstants.KEY_HOME) return Keys.HOME
+        if (k == InputConstants.KEY_END) return Keys.END
+        if (k == InputConstants.KEY_BACKSPACE) return Keys.BACKSPACE
+        if (k == InputConstants.KEY_DELETE) return Keys.DELETE
+        if (k == InputConstants.KEY_INSERT) return Keys.INSERT
+        // Letters are contiguous in both code sets; digits and function keys are looked up.
+        if (k >= InputConstants.KEY_A && k <= InputConstants.KEY_Z) return Keys.A + (k - InputConstants.KEY_A)
+        for (i in DIGITS.indices) if (DIGITS[i] == k) return Keys.DIGIT_0 + i
+        for (i in FUNCTION.indices) if (FUNCTION[i] == k) return Keys.F1 + i
+        return Keys.PLATFORM_BASE - k
+    }
 
     override fun shouldCloseOnEsc(): Boolean = true
 
@@ -141,6 +154,15 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     private companion object {
         const val BACKDROP_A = 0xFF3B82F6.toInt()
         const val BACKDROP_B = 0xFF8B5CF6.toInt()
+        val DIGITS = intArrayOf(
+            InputConstants.KEY_0, InputConstants.KEY_1, InputConstants.KEY_2, InputConstants.KEY_3, InputConstants.KEY_4,
+            InputConstants.KEY_5, InputConstants.KEY_6, InputConstants.KEY_7, InputConstants.KEY_8, InputConstants.KEY_9,
+        )
+        val FUNCTION = intArrayOf(
+            InputConstants.KEY_F1, InputConstants.KEY_F2, InputConstants.KEY_F3, InputConstants.KEY_F4, InputConstants.KEY_F5,
+            InputConstants.KEY_F6, InputConstants.KEY_F7, InputConstants.KEY_F8, InputConstants.KEY_F9, InputConstants.KEY_F10,
+            InputConstants.KEY_F11, InputConstants.KEY_F12,
+        )
     }
 }
 

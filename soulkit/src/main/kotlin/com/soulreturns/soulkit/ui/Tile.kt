@@ -34,13 +34,17 @@ public class Tile(
 
     override fun drawScale(now: Long): Float = 1f - 0.015f * state.press.value(now)
 
-    override fun dynamic(now: Long): Boolean = state.hovered
+    override fun dynamic(now: Long): Boolean = state.hovered && forced == null
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
         val st = state as TileState
         val h = if (onClick == null) 0f else st.hover.value(d.now)
-        if (st.hovered && d.hasPointer) {
+        val f = forced
+        if (f != null) {
+            st.lightX = w * f.pointerX
+            st.lightY = this.h * f.pointerY
+        } else if (st.hovered && d.hasPointer) {
             st.lightX = d.pointerX - x
             st.lightY = d.pointerY - y
         }
@@ -100,6 +104,9 @@ public class TileHead(
         val textH = lineHeightOf(titleStyle) + if (sub != null) lineHeightOf(subStyle) else 0
         return size(maxW, maxOf(box, textH))
     }
+
+    /** The icon box and the chips stay whole; title and sub ellipsize. */
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = box + if (kids.isEmpty()) 0 else GAP + chipW
 
     override fun layoutContent(ctx: LayoutContext) {
         fitWidth = -1

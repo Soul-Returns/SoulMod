@@ -92,6 +92,23 @@ public class Enter(
     }
 }
 
+/**
+ * An interaction state a node shows without input ([Node.forced], set with [force]): what a gallery's states row, a
+ * screenshot or a test needs to hold still. A forced node takes no hover, presses or focus of its own.
+ */
+public class Forced(
+    /** Shows hovered. */
+    public val hover: Boolean = false,
+    /** Shows pressed. */
+    public val press: Boolean = false,
+    /** Shows keyboard focus with its ring. */
+    public val focus: Boolean = false,
+    /** Where the pointer is taken to be, as a fraction of the node's width, for parts lit by the pointer. */
+    public val pointerX: Float = 0.72f,
+    /** Where the pointer is taken to be, as a fraction of the node's height. */
+    public val pointerY: Float = 0.3f,
+)
+
 /** Two non-negative ints packed in a long (width high, height low): measuring returns sizes without allocating. */
 internal object Size {
     fun of(w: Int, h: Int): Long = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL)

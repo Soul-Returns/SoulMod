@@ -165,6 +165,7 @@ public class KitTree(
         dirty = false
         val previous = building
         building = this
+        buildThread = Thread.currentThread()
         val rootNode: Node
         try {
             val nodes = ArrayList<Node>()
@@ -178,6 +179,7 @@ public class KitTree(
             }
         } finally {
             building = previous
+            if (previous == null) buildThread = null
         }
         seen.clear()
         focusOrder.clear()
@@ -196,6 +198,16 @@ public class KitTree(
                 retained[path] = st
             }
             n.retained = st
+            n.tree = this
+            val f = n.forced
+            if (f != null) {
+                st!!.hovered = f.hover
+                st.hover.snap(if (f.hover) 1f else 0f)
+                st.pressed = f.press
+                st.press.snap(if (f.press) 1f else 0f)
+                st.focused = f.focus
+                st.focus.snap(if (f.focus) 1f else 0f)
+            }
             val e = n.enter
             if (e != null) {
                 val index = if (e.stagger) enterIndex++ else 0
@@ -205,7 +217,7 @@ public class KitTree(
                     st.enter.to(1f, e.durationMs, e.easing, e.delayMs + index * Tokens.Motion.STAGGER, now)
                 }
             }
-            if (n.focusable) focusOrder.add(n)
+            if (n.focusable && n.forced == null) focusOrder.add(n)
             val kids = n.children
             if (kids.isEmpty()) return
             val counts = HashMap<Class<*>, Int>()
@@ -295,7 +307,9 @@ public class KitTree(
     private fun hoverPass(n: Node, px: Float, py: Float, blocked: Boolean, now: Long) {
         val st = n.retained ?: return
         val inside = !blocked && n.contains(px, py)
-        if (n.hoverable) {
+        if (n.forced != null) {
+            // Held in its state by [Node.forced]; only its children follow the pointer.
+        } else if (n.hoverable) {
             if (inside != st.hovered) {
                 st.hovered = inside
                 st.hover.to(if (inside) 1f else 0f, Tokens.Motion.HOVER, now = now)
@@ -411,11 +425,14 @@ public class KitTree(
         val kids = n.children
         val cy = py + n.scrollOffsetY
         for (i in kids.indices.reversed()) pressTarget(kids[i], px, cy)?.let { return it }
-        return if (inside && n.enabled && n.wantsPress(px, py)) n else null
+        return if (inside && n.enabled && n.forced == null && n.wantsPress(px, py)) n else null
     }
 
-    /** The total scroll offset of [n]'s ancestors: pointer y plus this is y in [n]'s coordinates. */
-    private fun scrollAbove(n: Node): Float {
+    /**
+     * The total scroll offset of [n]'s ancestors: a pointer y plus this is y in [n]'s coordinates, and [n]'s y minus
+     * this is where it shows (for anchoring an overlay to a node inside a scroll).
+     */
+    public fun scrollAbove(n: Node): Float {
         var s = 0f
         var p = n.parent
         while (p != null) {
@@ -551,6 +568,10 @@ public class KitTree(
         @JvmStatic
         public var building: KitTree? = null
             internal set
+
+        /** The thread running that build: reads of a [KitState] on other threads never subscribe. */
+        @Volatile
+        internal var buildThread: Thread? = null
     }
 }
 
@@ -597,4 +618,37 @@ public object Keys {
 
     /** The Shift modifier bit. */
     public const val SHIFT: Int = 1
+
+    /** The Ctrl modifier bit. */
+    public const val CTRL: Int = 2
+
+    /** The Alt modifier bit. */
+    public const val ALT: Int = 4
+
+    /** The Super (Windows, Command) modifier bit. */
+    public const val SUPER: Int = 8
+
+    /** Backspace. */
+    public const val BACKSPACE: Int = 259
+
+    /** Insert. */
+    public const val INSERT: Int = 260
+
+    /** Delete. */
+    public const val DELETE: Int = 261
+
+    /** The letter keys are [A] + 0..25 ('A'..'Z'), whatever the keyboard layout (a physical key position). */
+    public const val A: Int = 65
+
+    /** The digit keys of the main block are [DIGIT_0] + 0..9. */
+    public const val DIGIT_0: Int = 48
+
+    /** The function keys are [F1] + 0..11. */
+    public const val F1: Int = 290
+
+    /** Keys without a code here arrive as [PLATFORM_BASE] minus Minecraft's key code ([platformCode] recovers it). */
+    public const val PLATFORM_BASE: Int = -1000
+
+    /** Minecraft's own key code of a [key] below [PLATFORM_BASE], or -1. */
+    public fun platformCode(key: Int): Int = if (key <= PLATFORM_BASE) PLATFORM_BASE - key else -1
 }

@@ -21,6 +21,7 @@ import com.soulreturns.soulkit.ui.Enter
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitOverlay
 import com.soulreturns.soulkit.ui.Placement
+import com.soulreturns.soulkit.ui.Redraw
 import com.soulreturns.soulkit.ui.Run
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.Track
@@ -59,6 +60,25 @@ internal fun KitBuilder.section(title: String, block: KitBuilder.() -> Unit) {
     }.enter(Enter.RISE)
 }
 
+/**
+ * A component's states row, held without a pointer: each of [states] is a name and a block adding the component in
+ * that state (held with `force(…)`, `enabled(false)` or its value), shown side by side in columns of at most [perRow],
+ * the name under each, then [code], the line that holds a state.
+ */
+internal fun KitBuilder.statesRow(code: String, vararg states: Pair<String, KitBuilder.() -> Unit>, perRow: Int = 6) {
+    section("States") {
+        grid(Track.repeat(minOf(states.size, perRow)), gap = 14) {
+            for ((name, block) in states) {
+                column(gap = 6, align = Align.START) {
+                    block()
+                    text(name, Tokens.Type.SMALL)
+                }.shrinks()
+            }
+        }
+        text(code, CODE, CODE_COLOR, wrap = true)
+    }
+}
+
 private fun hex(c: Int): String =
     if ((c ushr 24) == 0xFF) String.format(Locale.ROOT, "#%06X", c and 0xFFFFFF) else String.format(Locale.ROOT, "#%06X @%.2f", c and 0xFFFFFF, (c ushr 24) / 255f)
 
@@ -66,7 +86,7 @@ private fun KitBuilder.swatches(items: List<Pair<String, Int>>) {
     grid(Track.repeat(4), gap = 10) {
         for ((name, c) in items) {
             row(gap = 10) {
-                custom(44, 32) { d, n ->
+                custom(44, 32, Redraw.ON_CHANGE) { d, n ->
                     d.panel(n.x, n.y, n.x + n.w, n.y + n.h, 8f, CHECKER, 0x1AFFFFFF)
                     d.panel(n.x, n.y, n.x + n.w, n.y + n.h, 8f, d.color(c), 0x14FFFFFF)
                 }
@@ -91,7 +111,7 @@ private val EASINGS: List<Pair<String, Easing>> = listOf(
     "POP" to Easings.POP,
 )
 
-internal val PAGES: List<Page> = listOf(
+internal val CORE_PAGES: List<Page> = listOf(
     Page("colors", "Colors", "spark", "Foundations") { g ->
         val t = g.tree.theme
         section("Surfaces") {
@@ -126,7 +146,7 @@ internal val PAGES: List<Page> = listOf(
             )
         }
     },
-    Page("type", "Type", "list", "Foundations") { _ ->
+    Page("type", "Type", "book", "Foundations") { _ ->
         val levels = listOf(
             "DISPLAY" to Tokens.Type.DISPLAY, "PAGE_TITLE" to Tokens.Type.PAGE_TITLE, "HEADING" to Tokens.Type.HEADING, "TITLE" to Tokens.Type.TITLE,
             "TOOL_TITLE" to Tokens.Type.TOOL_TITLE, "LABEL" to Tokens.Type.LABEL, "BODY" to Tokens.Type.BODY, "DETAIL" to Tokens.Type.DETAIL,
@@ -149,7 +169,7 @@ internal val PAGES: List<Page> = listOf(
             row(gap = 14, align = Align.END) {
                 for ((name, r) in listOf("WINDOW" to Tokens.Radius.WINDOW, "TILE" to Tokens.Radius.TILE, "ICON_BOX" to Tokens.Radius.ICON_BOX, "CONTROL" to Tokens.Radius.CONTROL, "ROW" to Tokens.Radius.ROW, "TOOLTIP" to Tokens.Radius.TOOLTIP, "KBD" to Tokens.Radius.KBD, "PILL" to Tokens.Radius.PILL)) {
                     specimen("${name.lowercase(Locale.ROOT)} ${if (r < 0) "pill" else Gallery.fmt(r)}", Align.CENTER) {
-                        custom(64, 48) { d, n -> d.panel(n.x, n.y, n.x + n.w, n.y + n.h, r, d.theme.surfaceTileHover, d.theme.borderTileHover) }
+                        custom(64, 48, Redraw.ON_CHANGE) { d, n -> d.panel(n.x, n.y, n.x + n.w, n.y + n.h, r, d.theme.surfaceTileHover, d.theme.borderTileHover) }
                     }
                 }
             }
@@ -158,7 +178,7 @@ internal val PAGES: List<Page> = listOf(
             for (s in Tokens.Space.ALL) {
                 row(gap = 12) {
                     text("S$s", Tokens.Type.LABEL, Tokens.Text.BODY).fixedWidth(50)
-                    custom(s * 8, 10) { d, n -> d.panel(n.x, n.y, n.x + n.w, n.y + n.h, 3f, d.color(d.theme.accent, 0.6f)) }
+                    custom(s * 8, 10, Redraw.ON_CHANGE) { d, n -> d.panel(n.x, n.y, n.x + n.w, n.y + n.h, 3f, d.color(d.theme.accent, 0.6f)) }
                     text("$s px", Tokens.Type.SMALL)
                 }
             }
@@ -177,7 +197,7 @@ internal val PAGES: List<Page> = listOf(
                     tile(Tokens.Tint.BLUE, icon("sliders"), "Hover me", "The light follows the pointer", onClick = {}).sized(260, 110)
                 }
                 specimen("Surfaces.draw(…, light = 1f) — the lit border held") {
-                    custom(240, 110, animated = true) { d, n ->
+                    custom(240, 110, Redraw.EVERY_FRAME) { d, n ->
                         val lx = 40f + 160f * (0.5f + 0.5f * kotlin.math.sin(d.now / 900.0).toFloat())
                         d.surface(n.x, n.y, n.x + n.w, n.y + n.h, Tokens.Radius.TILE, d.theme.surfaceTileHover, d.theme.borderTileHover, tint = Tokens.Tint.PINK, light = 1f, lightX = lx, lightY = 0f)
                     }
@@ -187,10 +207,10 @@ internal val PAGES: List<Page> = listOf(
         section("Glow, icon box, pulse, progress") {
             row(gap = 28, align = Align.CENTER) {
                 specimen("Orb.draw(g, cx, cy, 20f, accent, breath)", Align.CENTER) {
-                    custom(60, 60, animated = true) { d, n -> Orb.draw(d.g, n.x + 30f, n.y + 30f, 28f, d.theme.accent, Motion.pingPong(4000, d.now)) }
+                    custom(60, 60, Redraw.EVERY_FRAME) { d, n -> Orb.draw(d.g, n.x + 30f, n.y + 30f, 28f, d.theme.accent, Motion.pingPong(4000, d.now)) }
                 }
                 specimen("icon box with glow (deck card)", Align.CENTER) {
-                    custom(72, 72) { d, n ->
+                    custom(72, 72, Redraw.ON_CHANGE) { d, n ->
                         val c = Tokens.Tint.VIOLET
                         Shadows.box(d.g, n.x + 10, n.y + 10, n.x + 62, n.y + 62, 15f, 26f, d.color(c, 0.28f))
                         d.panel(n.x + 10, n.y + 10, n.x + 62, n.y + 62, 15f, d.color(c, 0.13f), d.color(c, 0.25f))
@@ -198,17 +218,17 @@ internal val PAGES: List<Page> = listOf(
                     }
                 }
                 specimen("PulseDot.draw(g, cx, cy, 3f, tint, phase)", Align.CENTER) {
-                    custom(40, 40, animated = true) { d, n ->
+                    custom(40, 40, Redraw.EVERY_FRAME) { d, n ->
                         PulseDot.draw(d.g, n.x + 20f, n.y + 20f, 3f, Tokens.Tint.GREEN, if (Motion.reduced) -1f else Motion.loop(Tokens.Motion.PULSE.toLong(), d.now))
                     }
                 }
                 specimen("Progress.bar(g, …, 0.62f, track, fill)", Align.START) {
-                    custom(220, 24) { d, n ->
+                    custom(220, 24, Redraw.ON_CHANGE) { d, n ->
                         Progress.bar(d.g, n.x, n.y + 2, n.x + n.w, n.y + 22, 0.62f, d.color(Tokens.Tint.AMBER, 0.09f), d.color(Tokens.Tint.AMBER, 0.2f), 6f)
                     }
                 }
                 specimen("Shadows.circle(g, cx, cy, r, blur, color)", Align.CENTER) {
-                    custom(80, 60) { d, n -> Shadows.circle(d.g, n.x + 40f, n.y + 30f, 12f, 24f, d.color(Tokens.Tint.CYAN, 0.6f)) }
+                    custom(80, 60, Redraw.ON_CHANGE) { d, n -> Shadows.circle(d.g, n.x + 40f, n.y + 30f, 12f, 24f, d.color(Tokens.Tint.CYAN, 0.6f)) }
                 }
             }
         }
@@ -216,7 +236,7 @@ internal val PAGES: List<Page> = listOf(
             text("The screen's backdrop (behind this window): the world blurred once per frame, a radial dim and two slow lights in blue and violet. On the title screen the panorama shows through instead of the world.", Tokens.Type.BODY, wrap = true)
         }
     },
-    Page("motion", "Motion", "clock", "Foundations") { g ->
+    Page("motion", "Motion", "run", "Foundations") { g ->
         val start = g.motionStart.value
         section("Easings (one cycle, replay to run again)") {
             row(gap = 10) {
@@ -226,18 +246,18 @@ internal val PAGES: List<Page> = listOf(
             grid(Track.repeat(4), gap = 12) {
                 for ((name, e) in EASINGS) {
                     specimen(name) {
-                        custom(170, 96, animated = true) { d, n -> curve(d, n.x, n.y, n.w, n.h, e, start) }
+                        custom(170, 96, Redraw.EVERY_FRAME) { d, n -> curve(d, n.x, n.y, n.w, n.h, e, start) }
                     }
                 }
                 specimen("Spring(170, 26)") {
-                    custom(170, 96, animated = true) { d, n -> springCurve(d, n.x, n.y, n.w, n.h, start) }
+                    custom(170, 96, Redraw.EVERY_FRAME) { d, n -> springCurve(d, n.x, n.y, n.w, n.h, start) }
                 }
             }
         }
         section("Staggered entrance (Enter.RISE, 40 ms apart)") {
             row(gap = 8) {
                 for (i in 0 until 8) {
-                    custom(56, 40, animated = true) { d, n ->
+                    custom(56, 40, Redraw.EVERY_FRAME) { d, n ->
                         val t = ((d.now - start - 140 - i * Tokens.Motion.STAGGER) / Tokens.Motion.ENTER.toFloat()).coerceIn(0f, 1f)
                         val p = if (Motion.reduced) 1f else Easings.STANDARD.ease(t)
                         val dy = (14f * (1 - p)).toInt()
@@ -248,10 +268,10 @@ internal val PAGES: List<Page> = listOf(
         }
         section("Counting number (CountUp, 700 ms after 300 ms)") {
             val count = CountUp(212).also { it.start(start) }
-            custom(200, 40, animated = true) { d, n -> d.text(count.value(d.now).toString(), n.x.toFloat(), n.y.toFloat(), Tokens.Type.DISPLAY, d.theme.textStrong) }
+            custom(200, 40, Redraw.EVERY_FRAME) { d, n -> d.text(count.value(d.now).toString(), n.x.toFloat(), n.y.toFloat(), Tokens.Type.DISPLAY, d.theme.textStrong) }
         }
     },
-    Page("icons", "Icons", "grid", "Foundations") { _ ->
+    Page("icons", "Icons", "gem", "Foundations") { _ ->
         section("${KitIcons.all.size} icons · KitIcons[\"name\"]") {
             grid(Track.repeat(6), gap = 10) {
                 for (ic in KitIcons.all) {
@@ -263,7 +283,7 @@ internal val PAGES: List<Page> = listOf(
             }
         }
     },
-    Page("text", "Text", "list", "Components") { _ ->
+    Page("text", "Text", "page", "Foundations") { _ ->
         section("Levels") {
             specimen("text(\"Good evening\", Tokens.Type.HEADING)") { text("Good evening", Tokens.Type.HEADING) }
             specimen("text(\"Contests\", Tokens.Type.TITLE)") { text("Contests", Tokens.Type.TITLE) }
@@ -289,7 +309,7 @@ internal val PAGES: List<Page> = listOf(
             }
         }
     },
-    Page("icon", "Icon", "spark", "Components") { _ ->
+    Page("icon", "Icon", "target", "Foundations") { _ ->
         section("Sizes") {
             row(gap = 18, align = Align.END) {
                 for (s in intArrayOf(12, 15, 18, 24, 32, 48)) specimen("icon(icon(\"trophy\"), $s)", Align.CENTER) { icon(icon("trophy"), s, Tokens.Text.STRONG) }
@@ -304,7 +324,7 @@ internal val PAGES: List<Page> = listOf(
             }
         }
     },
-    Page("button", "Button", "keys", "Components") { _ ->
+    Page("button", "Button", "cursor", "Inputs") { _ ->
         section("Variants") {
             row(gap = 18) {
                 specimen("button(\"What's new\") { }") { button("What's new") {} }
@@ -325,7 +345,7 @@ internal val PAGES: List<Page> = listOf(
             text("Tab and Shift+Tab move focus, arrows move it to the nearest control in that direction, Enter or Space presses.", Tokens.Type.BODY, wrap = true)
         }
     },
-    Page("toggle", "Toggle", "sliders", "Components") { g ->
+    Page("toggle", "Toggle", "sliders", "Inputs") { g ->
         section("States") {
             row(gap = 24) {
                 specimen("toggle(on = false, \"Sound\") { }") { toggle(false, "Off") {} }
@@ -344,7 +364,7 @@ internal val PAGES: List<Page> = listOf(
             }
         }
     },
-    Page("tile", "Tile", "layout", "Components") { _ ->
+    Page("tile", "Tile", "panel", "Structure") { _ ->
         section("Tile: header, chip, arrow on hover, lit border, lift, press") {
             grid(listOf(Track.fr(), Track.fr()), gap = 10) {
                 specimen("tile(AMBER, icon(\"trophy\"), \"Contests\", \"Nucleus profit · 50 runs\", chip = { chip(\"LIVE\", AMBER, dot = true) })") {
@@ -364,7 +384,7 @@ internal val PAGES: List<Page> = listOf(
             }
         }
     },
-    Page("chip", "Chip and badge", "pin", "Components") { _ ->
+    Page("chip", "Chip and badge", "tag", "Inputs") { _ ->
         section("Chips") {
             row(gap = 16) {
                 specimen("chip(\"LIVE\", AMBER, dot = true)") { chip("LIVE", Tokens.Tint.AMBER, dot = true) }
@@ -384,7 +404,7 @@ internal val PAGES: List<Page> = listOf(
             }
         }
     },
-    Page("tooltip", "Tooltip and overlays", "chat", "Components") { g ->
+    Page("tooltip", "Tooltip and overlays", "chat", "Feedback") { g ->
         section("Tooltip (.tooltip(text) on any node)") {
             row(gap = 14) {
                 for ((name, ic) in listOf("Dungeons" to "skull", "Mining" to "pick", "Foraging" to "leaf", "Fishing" to "fish", "Combat" to "sword")) {
@@ -411,7 +431,7 @@ internal val PAGES: List<Page> = listOf(
             }
         }
     },
-    Page("scroll", "Scroll", "list", "Components") { _ ->
+    Page("scroll", "Scroll", "list", "Structure") { _ ->
         section("scroll { … }.fixedHeight(220): wheel, drag the thumb, click the track") {
             scroll {
                 column(gap = 4) {

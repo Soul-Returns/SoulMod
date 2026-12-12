@@ -15,6 +15,7 @@ import com.soulreturns.soulkit.ui.KitDraw
 import com.soulreturns.soulkit.ui.KitScreen
 import com.soulreturns.soulkit.ui.LayoutContext
 import com.soulreturns.soulkit.ui.Node
+import com.soulreturns.soulkit.ui.Redraw
 import com.soulreturns.soulkit.ui.Run
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.Track
@@ -357,7 +358,7 @@ internal class BentoExample(private val back: Gallery?, private val frozenAt: Lo
             } else {
                 scroll { column(align = Align.CENTER) { bento { onClose() } }.pad(0, 10, 0, 10) }
             }
-            if (frozenAt >= 0) custom(1, 1) { _, _ -> Motion.clock = { t0 + frozenAt } }
+            if (frozenAt >= 0) custom(1, 1, Redraw.ON_CHANGE) { _, _ -> Motion.clock = { t0 + frozenAt } }
         }
     }
 

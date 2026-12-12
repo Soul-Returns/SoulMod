@@ -72,12 +72,26 @@ public open class Flex(
             if (last >= 0) sizes[last] += free - given
             free = 0
         } else if (free < 0 && shrinkBase > 0) {
-            val over = -free
-            for (i in 0 until n) {
-                val c = kids[i]
-                if (!c.shrink) continue
-                val minMain = if (horizontal) c.minWidth else c.minHeight
-                sizes[i] = (sizes[i] - (over.toLong() * sizes[i] / shrinkBase).toInt() - 1).coerceAtLeast(minMain)
+            // Shrinking children give up width in proportion to theirs; one that reaches its min content stops and the
+            // rest take over its share (CSS flex-shrink with min-width: auto).
+            var over = -free
+            var pass = 0
+            while (over > 0 && pass < n) {
+                var base = 0L
+                for (i in 0 until n) if (shrinks(kids[i]) && sizes[i] > minMain(kids[i])) base += sizes[i]
+                if (base == 0L) break
+                var taken = 0
+                for (i in 0 until n) {
+                    val c = kids[i]
+                    val min = minMain(c)
+                    if (!shrinks(c) || sizes[i] <= min) continue
+                    val cut = ((over.toLong() * sizes[i] + base - 1) / base).toInt()
+                    val next = maxOf(sizes[i] - cut, min)
+                    taken += sizes[i] - next
+                    sizes[i] = next
+                }
+                over -= taken
+                pass++
             }
             free = 0
         }
@@ -99,7 +113,12 @@ public open class Flex(
             if (horizontal && mainSize != measuredW(c)) measureChild(c, mainSize, crossAvail, ctx)
             if (!horizontal && a == Align.STRETCH && crossAvail != measuredW(c)) measureChild(c, crossAvail, UNBOUNDED, ctx)
             val natural = if (horizontal) measuredH(c) else measuredW(c)
-            val crossSize = if (a == Align.STRETCH) crossAvail else minOf(natural, crossAvail)
+            // A child never gets narrower than its content can go (a button keeps its label), even when that overflows.
+            val crossSize = if (horizontal) {
+                if (a == Align.STRETCH) crossAvail else minOf(natural, crossAvail)
+            } else {
+                maxOf(if (a == Align.STRETCH) crossAvail else minOf(natural, crossAvail), c.minContent)
+            }
             val crossPos = if (a == Align.CENTER) (crossAvail - crossSize) / 2 else if (a == Align.END) crossAvail - crossSize else 0
             if (horizontal) {
                 placeChild(c, contentX + pos, contentY + crossPos, mainSize, crossSize, ctx)
@@ -108,6 +127,17 @@ public open class Flex(
             }
             pos += mainSize + between
         }
+    }
+
+    private fun shrinks(c: Node): Boolean = c.shrink && c.grow <= 0f
+
+    private fun minMain(c: Node): Int = maxOf(c.minWidth, c.minContent)
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
+        var m = 0
+        for (i in kids.indices) m = if (horizontal) m + kids[i].minContent else maxOf(m, kids[i].minContent)
+        if (horizontal) m += gap * (kids.size - 1).coerceAtLeast(0)
+        return m
     }
 }
 
@@ -135,13 +165,19 @@ public class Stack(
             val sx = alignX == Align.STRETCH && c.width < 0
             val sy = alignY == Align.STRETCH && c.height < 0
             if (sx && measuredW(c) != contentW) measureChild(c, contentW, contentH, ctx)
-            val cw = if (sx) contentW else minOf(measuredW(c), contentW)
+            val cw = maxOf(if (sx) contentW else minOf(measuredW(c), contentW), c.minContent)
             val ch = if (sy) contentH else minOf(measuredH(c), contentH)
             placeChild(c, contentX + offset(alignX, contentW - cw), contentY + offset(alignY, contentH - ch), cw, ch, ctx)
         }
     }
 
     private fun offset(a: Align, free: Int): Int = if (a == Align.CENTER) free / 2 else if (a == Align.END) free else 0
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
+        var m = 0
+        for (i in kids.indices) m = maxOf(m, kids[i].minContent)
+        return m
+    }
 }
 
 /**
@@ -262,6 +298,21 @@ public class Grid(
         var h = rowGap * (rowCount - 1).coerceAtLeast(0)
         for (r in 0 until rowCount) h += rowH[r]
         return size(w, h)
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
+        var w = colGap * (columns.size - 1).coerceAtLeast(0)
+        for (i in columns.indices) {
+            val t = columns[i]
+            if (t.px >= 0) {
+                w += t.px
+            } else {
+                var m = 0
+                for (k in kids.indices) if (cellCol[k] == i && kids[k].colSpan == 1) m = maxOf(m, kids[k].minContent)
+                w += m
+            }
+        }
+        return w
     }
 
     override fun layoutContent(ctx: LayoutContext) {

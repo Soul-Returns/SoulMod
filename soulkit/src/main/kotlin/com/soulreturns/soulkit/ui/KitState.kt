@@ -8,8 +8,13 @@ import java.lang.ref.WeakReference
  * state holders, event handlers write them. Data that lives elsewhere (a service, a config) calls [KitTree.invalidate]
  * instead when it changes.
  *
- * Trees are held weakly, so a state in a long-lived object never keeps a closed screen alive. Write from the client
- * thread, or from any thread for a plain value: the rebuild always runs on the client thread.
+ * **Threads:** write from any thread (a network or event thread included). A write publishes the value safely (the
+ * next build on the client thread sees it, or a later one), and the rebuild itself always runs on the client thread,
+ * in the frame after the write; nothing of the tree runs on the writer's thread. Writes are atomic one by one;
+ * [update] is the atomic read-modify-write. A value whose own insides are mutated from another thread needs its
+ * own synchronization: write a new value instead.
+ *
+ * Trees are held weakly, so a state in a long-lived object never keeps a closed screen alive.
  */
 public class KitState<T>(initial: T) {
     @Volatile private var current: T = initial
@@ -19,23 +24,37 @@ public class KitState<T>(initial: T) {
     public var value: T
         get() {
             val tree = KitTree.building
-            if (tree != null) subscribe(tree)
+            if (tree != null && KitTree.buildThread === Thread.currentThread()) subscribe(tree)
             return current
         }
         set(next) {
-            if (next == current) return
-            current = next
-            synchronized(readers) {
-                var i = 0
-                while (i < readers.size) {
-                    val tree = readers[i].get()
-                    if (tree == null) readers.removeAt(i) else { tree.invalidate(); i++ }
-                }
-            }
+            update { next }
         }
+
+    /** Replaces the value with [transform] of it, atomically with respect to other writes (any thread). */
+    public fun update(transform: (T) -> T) {
+        val changed: Boolean
+        synchronized(this) {
+            val old = current
+            val next = transform(old)
+            changed = next != old
+            if (changed) current = next
+        }
+        if (changed) notifyReaders()
+    }
 
     /** The value without subscribing (draw code, event handlers). */
     public fun peek(): T = current
+
+    private fun notifyReaders() {
+        synchronized(readers) {
+            var i = 0
+            while (i < readers.size) {
+                val tree = readers[i].get()
+                if (tree == null) readers.removeAt(i) else { tree.invalidate(); i++ }
+            }
+        }
+    }
 
     private fun subscribe(tree: KitTree) {
         synchronized(readers) {

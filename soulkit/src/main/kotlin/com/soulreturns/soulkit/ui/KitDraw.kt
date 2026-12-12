@@ -22,6 +22,20 @@ public object KitCapture {
     /** Where submitted elements go while a node draws; null when nothing records. Render thread only. */
     @JvmField
     public var sink: ArrayList<GuiElementRenderState>? = null
+
+    /**
+     * Bumped on every resource reload (F3+T, a pack change): recordings from before hold texture views and atlas
+     * sprites the reload replaced, so no node replays one; each draws afresh once.
+     */
+    @Volatile
+    @JvmStatic
+    public var generation: Int = 0
+        private set
+
+    /** Drops every recording (they are drawn anew on their next frame). Called by SoulKit's resource reload listener. */
+    public fun invalidateAll() {
+        generation++
+    }
 }
 
 /** One node's recorded elements and what they were drawn under. */
@@ -34,6 +48,7 @@ internal class DrawCache {
     var layoutVersion = -1
     var themeVersion = -1
     var drawVersion = -1
+    var generation = -1
     var valid = false
 }
 
@@ -153,7 +168,7 @@ public class KitDraw internal constructor(
             if (!replay) remember(n, cache)
             if (replay) replayedNodes++ else recordedNodes++
             val ring = st.focus.value(now)
-            if (ring > 0.01f && tree.focused === n) focusRing(n, ring)
+            if (ring > 0.01f && (tree.focused === n || n.forced?.focus == true)) focusRing(n, ring)
         }
         alpha = outer
         if (moved) pose.popMatrix()
@@ -161,7 +176,7 @@ public class KitDraw internal constructor(
 
     private fun cacheValid(n: Node, st: NodeState): Boolean {
         val c = n.cache ?: return false
-        if (!c.valid || st.running(now) || n.dynamic(now)) return false
+        if (!c.valid || c.generation != KitCapture.generation || st.running(now) || n.dynamic(now)) return false
         if (c.alpha != alpha || c.scissor !== scissor || c.layoutVersion != tree.layoutVersion) return false
         if (c.themeVersion != tree.themeVersion || c.drawVersion != n.drawVersion) return false
         readPose()
@@ -179,6 +194,7 @@ public class KitDraw internal constructor(
         c.themeVersion = tree.themeVersion
         c.drawVersion = n.drawVersion
         c.valid = true
+        c.generation = KitCapture.generation
     }
 
     private fun readPose() {

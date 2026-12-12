@@ -68,6 +68,16 @@ public abstract class Node {
     /** Called on a click, or Enter/Space while focused. A node with a click action is hoverable and focusable. */
     public var onClick: (() -> Unit)? = null
 
+    /**
+     * Pins this node's interaction state (see [Forced]): it shows hovered, pressed or focused regardless of the pointer
+     * and keyboard, and takes no input. For galleries, documentation and tests; set it with [force].
+     */
+    public var forced: Forced? = null
+
+    /** The tree this node is mounted in (set when mounted). */
+    public var tree: KitTree? = null
+        internal set
+
     /** Left edge after layout. */
     public var x: Int = 0
         internal set
@@ -90,6 +100,11 @@ public abstract class Node {
 
     internal var mw = 0
     internal var mh = 0
+
+    /** The narrowest width this node can be laid out at without cutting its content (CSS min-content), after measuring. */
+    public var minContent: Int = 0
+        private set
+
     internal var path = ""
     internal var enterIndex = -1
     internal var retained: NodeState? = null
@@ -119,10 +134,20 @@ public abstract class Node {
         val h = if (fixedH >= 0) fixedH else (Size.h(content) + padding.vertical).coerceIn(minHeight, maxOf(minHeight, maxHeight))
         mw = w
         mh = h
+        minContent = if (fixedW >= 0) fixedW else (minContentWidth(Size.w(content), ctx) + padding.horizontal).coerceIn(minWidth, maxOf(minWidth, maxWidth))
     }
 
     /** The size of the content (without padding) within [maxW] x [maxH], packed with [Size.of]. */
     protected open fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = 0L
+
+    /**
+     * The narrowest content width (without padding) this node can take without cutting what it shows, given its
+     * [natural] measured content width. A control never gets narrower than its content, so the default is [natural];
+     * one-line text that [shrink]s returns 0 (it ellipsizes), wrapping text its longest word, containers combine their
+     * children's [minContent]. [shrink] lets a node give up width down to this, never below. Called at the end of
+     * [measure], after [measureContent] measured the children.
+     */
+    protected open fun minContentWidth(natural: Int, ctx: LayoutContext): Int = natural
 
     /** Packs a measured content size (for [measureContent] overrides). */
     protected fun size(w: Int, h: Int): Long = Size.of(w.coerceAtLeast(0), h.coerceAtLeast(0))

@@ -58,12 +58,12 @@ public class KitBuilder internal constructor(private val into: MutableList<Node>
         container(SurfaceBox(style, gap), block)
 
     /**
-     * A leaf of [w] x [h] px that draws itself with [draw] (full access to the drawing core). Its output is recorded and
-     * replayed until the tree rebuilds or lays out again; pass [animated] when [draw] reads the time or the pointer, so
-     * it runs every frame.
+     * A leaf of [w] x [h] px that draws itself with [draw] (full access to the drawing core). [redraw] states when it
+     * draws: [Redraw.ON_CHANGE] records the output once and replays it until the tree rebuilds or lays out again;
+     * [Redraw.EVERY_FRAME] runs [draw] every frame (it reads the time or the pointer).
      */
-    public fun custom(w: Int, h: Int, animated: Boolean = false, draw: (KitDraw, Node) -> Unit): CustomNode =
-        add(CustomNode(animated, draw).also { it.width = w; it.height = h })
+    public fun custom(w: Int, h: Int, redraw: Redraw, draw: (KitDraw, Node) -> Unit): CustomNode =
+        add(CustomNode(redraw, draw).also { it.width = w; it.height = h })
 
     // ---------------------------------------------------------------- components
 
@@ -208,3 +208,10 @@ public fun <T : Node> T.enabled(enabled: Boolean): T = apply { this.enabled = en
 
 /** Lets the node shrink below its natural width in a tight row. */
 public fun <T : Node> T.shrinks(): T = apply { shrink = true }
+
+/**
+ * Holds the node in an interaction state without input (a gallery's states row, a screenshot, a test): [hover],
+ * [press] and [focus] (with its ring). The node takes no input while forced. See [Forced].
+ */
+public fun <T : Node> T.force(hover: Boolean = false, press: Boolean = false, focus: Boolean = false): T =
+    apply { forced = Forced(hover, press, focus) }

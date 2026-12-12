@@ -15,6 +15,7 @@ import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitDraw
 import com.soulreturns.soulkit.ui.KitScreen
 import com.soulreturns.soulkit.ui.Node
+import com.soulreturns.soulkit.ui.Redraw
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.Track
 import com.soulreturns.soulkit.ui.enter
@@ -85,7 +86,7 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
         // A narrow window (UI scale 2 on 1080p) keeps the controls and drops their labels.
         val narrow = minOf(1180, width(0.94f)) < 1000
         row(gap = 10) {
-            custom(22, 22, animated = !Motion.reduced) { d, n -> Orb.draw(d.g, n.x + 11f, n.y + 11f, 20f, d.theme.accent, Motion.pingPong(4000, d.now)) }
+            custom(22, 22, if (Motion.reduced) Redraw.ON_CHANGE else Redraw.EVERY_FRAME) { d, n -> Orb.draw(d.g, n.x + 11f, n.y + 11f, 20f, d.theme.accent, Motion.pingPong(4000, d.now)) }
             text("SoulKit", Tokens.Type.TITLE)
             if (!narrow) text("gallery", Tokens.Type.DETAIL)
             spacer()
@@ -216,6 +217,9 @@ internal class NavItem(private val title: String, private val ic: com.soulreturn
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: com.soulreturns.soulkit.ui.LayoutContext): Long =
         (maxW.toLong() shl 32) or 26L
+
+    /** The icon stays; the title can be cut by the rail's width. */
+    override fun minContentWidth(natural: Int, ctx: com.soulreturns.soulkit.ui.LayoutContext): Int = 32
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme

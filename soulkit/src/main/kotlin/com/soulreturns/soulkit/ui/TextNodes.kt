@@ -57,6 +57,14 @@ public class TextNode(
         return size(w, lineH * ls.size.coerceAtLeast(1))
     }
 
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
+        if (!wrap) return if (shrink) 0 else natural
+        // The longest word: wrapping never breaks inside one unless it is wider than the line.
+        var m = 0f
+        for (w in text.split(' ')) m = maxOf(m, ctx.textWidth(w, style))
+        return ceil(m).toInt()
+    }
+
     override fun layoutContent(ctx: LayoutContext) {
         lines = if (wrap) Wrap.lines(text, contentW, style, ctx, maxLines) else listOf(Wrap.ellipsize(text, contentW, style, ctx))
     }
@@ -192,6 +200,13 @@ public class RichTextNode(
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         val w = flow(maxW, ctx)
         return size(w, lineH * lineCount)
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
+        if (!wrap) return natural
+        var m = 0f
+        for (p in pieces) m = maxOf(m, p.width)
+        return ceil(m).toInt()
     }
 
     override fun layoutContent(ctx: LayoutContext) {

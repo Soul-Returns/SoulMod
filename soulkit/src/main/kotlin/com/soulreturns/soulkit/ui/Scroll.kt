@@ -39,6 +39,9 @@ public class Scroll : Container() {
         return size(w, minOf(h, maxH))
     }
 
+    /** A scroll area can be narrower than its content's natural width: the content lays out at the area's width. */
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
+
     override fun layoutContent(ctx: LayoutContext) {
         var y = contentY
         for (c in kids) {
