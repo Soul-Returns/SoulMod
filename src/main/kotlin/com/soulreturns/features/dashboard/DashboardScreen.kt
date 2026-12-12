@@ -7,6 +7,7 @@ import com.soulreturns.config.gui.ConfigRegistry
 import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.config.gui.menu.MenuSearch
 import com.soulreturns.config.gui.menu.MenuState
+import com.soulreturns.config.gui.menu.Releases
 import com.soulreturns.config.gui.menu.RightNow
 import com.soulreturns.features.chat.ChatSettingsScreen
 import com.soulreturns.features.contests.ContestsStore
@@ -68,8 +69,10 @@ import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.dialog
 import com.soulreturns.soulkit.ui.limits
 import com.soulreturns.soulkit.ui.listRow
+import com.soulreturns.soulkit.ui.Node
 import com.soulreturns.soulkit.ui.onClick
 import com.soulreturns.soulkit.ui.openPalette
+import com.soulreturns.soulkit.ui.openMenu
 import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.padHV
 import com.soulreturns.soulkit.ui.profileOf
@@ -558,12 +561,24 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
 
     private fun KitBuilder.tools(cols: Int) {
         val lines = snap.select { it.tools }
+        val ids = DashboardSearch.TOOL_IDS
+        // Wide: two rows, the rest behind "More tools", so the window fits a 1708x960 screen at UI scale 1.5 with the
+        // update banner. Narrower layouts scroll anyway and list every tool.
+        val shown = if (cols == 4 && ids.size > 2 * cols) ids.take(2 * cols - 1) else ids
         grid(Track.repeat(cols), gap = 10) {
-            for (id in DashboardSearch.TOOL_IDS) {
+            for (id in shown) {
                 val d = DashboardSearch.destination(id)
                 val line = toolLine(id, lines)
                 tile(Tokens.Tint.BLUE, ic(d.icon), d.title, line, compact = true, onClick = { openDestination(id) })
                     .label("${d.title}, $line").enter(Enter.RISE)
+            }
+            if (shown.size < ids.size) {
+                val rest = ids.drop(shown.size).map(DashboardSearch::destination)
+                val names = rest.joinToString(", ") { it.title }
+                var more: Node? = null
+                more = tile(Tokens.Tint.BLUE, icon("grid"), "More tools", names, compact = true, onClick = {
+                    more?.let { anchor -> tree.openMenu(anchor, "tools") { for (d in rest) item(d.title, ic(d.icon)) { openDestination(d.id) } } }
+                }).label("More tools: $names").enter(Enter.RISE)
             }
         }
     }
@@ -641,7 +656,7 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
     // ------------------------------------------------------------------ what's new
 
     private fun openNews() {
-        val version = Soul.modVersion
+        val version = Releases.shownVersion(Soul.modVersion)
         tree.dialog(
             "New in Soul $version", null, icon("spark"), width = 420, key = "news",
             actions = listOf(DialogAction("Close", DialogRole.CANCEL)),

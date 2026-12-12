@@ -243,6 +243,13 @@ object Releases {
         )
 
     fun of(version: String): List<ReleaseNote> = notes[version].orEmpty()
+
+    /**
+     * The release whose notes the dashboard shows for [version]: its own, or on a dev build without an entry of its own
+     * (`….dev`) the newest release's (the first entry).
+     */
+    fun shownVersion(version: String): String =
+        if (version in notes || !version.endsWith(".dev")) version else notes.keys.firstOrNull() ?: version
 }
 
 /** Pure rules of the menu state, unit-tested; [MenuState] applies them to the live config. */

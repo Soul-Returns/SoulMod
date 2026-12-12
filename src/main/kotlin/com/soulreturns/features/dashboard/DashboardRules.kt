@@ -262,13 +262,14 @@ internal object DashboardRules {
         val online = body.friends.filter { it.presence.online }.sortedBy { it.name.lowercase(Locale.ROOT) }
         val offline = body.friends.filter { !it.presence.online }.sortedByDescending { it.presence.lastOnlineAt ?: 0L }
         val faces = (online + offline).map { FriendFace(it.uuid, it.name, it.presence.online) }
-        val sub = if (online.isEmpty()) "Nobody online" else "${online.size} online"
+        // Nobody online: the subtitle counts the friends and the headline says it once.
+        val sub = if (online.isEmpty()) plural(body.friends.size, "friend") else "${online.size} online"
         val inContest = if (contestId == null) emptyList() else online.filter { f -> f.contests.any { it.id == contestId } }
         val headline: String
         val line: String
         if (online.isEmpty()) {
             val last = offline.firstOrNull()
-            headline = "${plural(body.friends.size, "friend")}, none online"
+            headline = "Nobody online"
             line = if (last?.presence?.lastOnlineAt != null) "${last.name} was online ${ago(last.presence.lastOnlineAt, now)}" else ""
         } else if (inContest.isNotEmpty()) {
             headline = "${inContest.size} in your contest"

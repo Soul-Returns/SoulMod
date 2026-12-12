@@ -140,6 +140,16 @@ class ConfigMenuLogicTest {
     }
 
     @Test
+    fun devBuildShowsTheNewestNotes() {
+        val newest = Releases.notes.keys.first()
+        assertEquals(newest, Releases.shownVersion("$newest.dev"))
+        assertEquals(newest, Releases.shownVersion("9.9.9-beta.0.dev"))
+        assertEquals("0.1.2", Releases.shownVersion("0.1.2"))
+        // A release without notes stays itself (nothing to show), only dev builds borrow.
+        assertEquals("9.9.9", Releases.shownVersion("9.9.9"))
+    }
+
+    @Test
     fun recentKeepsTheLastThreeNewestFirst() {
         var s = ConfigMenuState()
         for (id in listOf("a", "b", "c", "a", "d")) s = MenuRules.withRecent(s, id)

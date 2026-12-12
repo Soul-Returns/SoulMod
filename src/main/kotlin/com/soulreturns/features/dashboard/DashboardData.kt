@@ -150,9 +150,11 @@ internal class DashboardData(private val openedOver: Screen?) {
         val messages = DashboardRules.messages(c.messages.window, SoulMessages.locked(), SoulMessages.conversationsLoaded, link, chats, now)
 
         val version = Soul.modVersion
-        val news = Releases.of(version).map { n ->
+        // A dev build has no notes of its own: the ticker shows the newest release's.
+        val notesVersion = Releases.shownVersion(version)
+        val news = Releases.of(notesVersion).map { n ->
             val (lead, rest) = DashboardRules.tickerParts(n.text)
-            NewsLine(lead, rest, MenuRules.noteTarget(c.menu, version, n), MenuRules.isNoteNew(c.menu, version, n))
+            NewsLine(lead, rest, MenuRules.noteTarget(c.menu, notesVersion, n), MenuRules.isNoteNew(c.menu, notesVersion, n))
         }
         val buttons = c.inventoryButtons.buttons.size + c.inventoryButtons.profiles.sumOf { it.buttons.size }
         val keys = c.commandBindings.size + c.commandKeybinds.presets.size

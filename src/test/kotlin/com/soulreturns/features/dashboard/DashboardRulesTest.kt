@@ -173,7 +173,8 @@ class DashboardRulesTest {
         // A hidden area stays hidden.
         assertEquals("Kibo_ · Hidden, Tarnished in Dungeon Hub", f.line)
         val nobody = DashboardRules.friends(FriendsBody(friends = listOf(body.friends[2])), false, null, Link.LIVE, null, now)
-        assertEquals("1 friend, none online", nobody.headline)
+        assertEquals("1 friend", nobody.sub)
+        assertEquals("Nobody online", nobody.headline)
         assertEquals("Mirabel was online 12 min ago", nobody.line)
     }
 
