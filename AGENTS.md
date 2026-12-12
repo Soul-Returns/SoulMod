@@ -51,6 +51,7 @@ Read the matching file in **`.agents/rules/` before changing its area**. These f
 | [backend](.agents/rules/backend.md), [updater](.agents/rules/updater.md) | HTTP/auth/realtime contracts, update verification |
 | [skyblock-state](.agents/rules/skyblock-state.md), [profile-data](.agents/rules/profile-data.md), [stats](.agents/rules/stats.md), [catalogs-prices](.agents/rules/catalogs-prices.md) | State readers, profiles, persistence, catalogs/prices |
 | [party](.agents/rules/party.md) | Party state: chat lines, `/party list`, mod API party info |
+| [dashboard](.agents/rules/dashboard.md) | The `/soul` dashboard: tiles, data sources, tile states, search palette, entry points |
 | [cosmetics](.agents/rules/cosmetics.md) | Cosmetics: catalog, loadouts, watch tracker, name glint, badge, companion, dev override |
 | [waypoints](.agents/rules/waypoints.md) | Mob waypoints: line-of-sight sightings, party share line, Pangolin |
 | [slayer](.agents/rules/slayer.md) | Slayer helpers: Packmaster Soul target (Tier V Sven), outline/tint/fade mixins |
