@@ -64,10 +64,10 @@ object PackmasterTarget {
     @JvmStatic
     fun outlineColor(entity: Entity): Int = when {
         marked(entity) -> ARGB.opaque(cfg.combat.packmaster.color.flat())
-        // Hypixel makes the boss and chiefs glow; possessing, the boss is invisible on top of the chief and only its
-        // glow is drawn, and a faded chief's glow would undo the fade.
+        // Hypixel makes the boss and chiefs glow red; possessing, the boss is invisible on top of the chief and only its
+        // glow is drawn. The other chiefs get a dim outline in the mark color instead of the red one.
         entity === boss && entity.isInvisible -> HIDE_OUTLINE
-        target != null && cfg.combat.packmaster.fadeOthers && chiefs.any { it === entity } -> HIDE_OUTLINE
+        chiefs.any { it === entity } -> ARGB.opaque(ARGB.scaleRGB(cfg.combat.packmaster.color.flat(), 0.35f))
         else -> 0
     }
 
