@@ -1,7 +1,6 @@
 package com.soulreturns.soulkit.gallery
 
 import com.mojang.brigadier.arguments.StringArgumentType
-import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.Orb
 import com.soulreturns.soulkit.scale.SoulUi
@@ -20,7 +19,11 @@ import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.Track
 import com.soulreturns.soulkit.ui.enter
 import com.soulreturns.soulkit.ui.fixedHeight
-import com.soulreturns.soulkit.ui.fixedWidth
+import com.soulreturns.soulkit.ui.onSubmit
+import com.soulreturns.soulkit.ui.railGroup
+import com.soulreturns.soulkit.ui.railItem
+import com.soulreturns.soulkit.ui.split
+import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.key
@@ -53,14 +56,16 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
     val motionStart = state(Motion.now())
     private var lastLog = Motion.now()
 
+    /** The rail's filter text. */
+    val filter = state("")
+
     override fun KitBuilder.build() {
         val p = PAGES[page.value]
         val scale = SoulUi.scale
         center {
             surface(SurfaceStyle.WINDOW, gap = 12) {
                 header(scale)
-                row(gap = 18, align = Align.STRETCH) {
-                    rail()
+                split(railWidth = 184, filter = { filterField() }, rail = { rail() }) {
                     scroll {
                         column(gap = 18) {
                             column(gap = 2) {
@@ -75,12 +80,32 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
         }
     }
 
+    /** The pages whose title, id or group contain the filter (all when it is empty). */
+    private fun shown(): List<Int> {
+        val q = filter.value.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return PAGES.indices.toList()
+        return PAGES.indices.filter { i ->
+            val p = PAGES[i]
+            p.title.lowercase(Locale.ROOT).contains(q) || p.id.contains(q) || p.group.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    private fun go(i: Int) {
+        if (page.value != i) {
+            page.value = i
+            tree.replayEntrance()
+        }
+    }
+
+    private fun KitBuilder.filterField() {
+        textField(filter.value, "Filter pages", icon("search")) { filter.value = it }
+            .onSubmit { shown().firstOrNull()?.let { go(it) } }
+            .key("filter")
+    }
+
     private fun width(f: Float): Int = (width / SoulUi.factor() * f).toInt()
 
     private fun height(f: Float): Int = (height / SoulUi.factor() * f).toInt()
-
-    /** Whether the page column is wide enough for the Bento window inline (UI scale 1.5 on 1080p and below). */
-    internal val roomForBento: Boolean get() = minOf(1180, width(0.94f)) >= 1040
 
     private fun KitBuilder.header(scale: Float) {
         // A narrow window (UI scale 2 on 1080p) keeps the controls and drops their labels.
@@ -123,23 +148,20 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
     }
 
     private fun KitBuilder.rail() {
-        scroll {
-            column(gap = 2) {
-                var group = ""
-                for ((i, p) in PAGES.withIndex()) {
-                    if (p.group != group) {
-                        group = p.group
-                        text(group, Tokens.Type.CAPTION, color = RAIL_CAPTION).pad(8, if (i == 0) 0 else 10, 0, 3)
-                    }
-                    add(NavItem(p.title, icon(p.icon), i == page.value) {
-                        if (page.value != i) {
-                            page.value = i
-                            tree.replayEntrance()
-                        }
-                    }).key("nav-" + p.id)
-                }
-            }.pad(0, 0, 8, 0)
-        }.fixedWidth(184)
+        val shown = shown()
+        if (shown.isEmpty()) {
+            text("No page matches.", Tokens.Type.DETAIL).pad(8, 4, 0, 0)
+            return
+        }
+        var group = ""
+        for (i in shown) {
+            val p = PAGES[i]
+            if (p.group != group) {
+                railGroup(p.group, first = group.isEmpty())
+                group = p.group
+            }
+            railItem(p.title, icon(p.icon), i == page.value) { go(i) }.key("nav-" + p.id)
+        }
     }
 
     fun invalidateTree() = tree.invalidate()
@@ -183,6 +205,7 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
                             ClientCommands.argument("page", StringArgumentType.word())
                                 .suggests { _, b ->
                                     PAGES.forEach { b.suggest(it.id) }
+                                    EXAMPLES.forEach { b.suggest(it.id) }
                                     b.buildFuture()
                                 }
                                 .executes { ctx ->
@@ -194,53 +217,17 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
             }
         }
 
+        /** Opens the gallery at [page], or the example with that id (`bento-<ms>` freezes the dashboard's entrance). */
         private fun open(page: String?) {
             val mc = Minecraft.getInstance()
             val frozen = page?.substringAfter("bento-", "")?.toLongOrNull()
+            val example = EXAMPLES.firstOrNull { it.id == page }
             mc.execute {
                 mc.setScreenAndShow(
-                    if (frozen != null) BentoExample(null, frozen) else if (page == "bento") BentoExample(null) else Gallery(page),
+                    if (frozen != null) BentoExample(null, frozen) else example?.open?.invoke(null) ?: Gallery(page),
                 )
             }
         }
-    }
-}
-
-/** A rail entry (the mock's `.nav`): icon and title; hover brightens and nudges it right, the current page is marked. */
-internal class NavItem(private val title: String, private val ic: com.soulreturns.soulkit.icon.KitIcon, private val current: Boolean, action: () -> Unit) : Node() {
-    init {
-        onClick = action
-        label = title
-    }
-
-    override val radius: Float get() = Tokens.Radius.CONTROL
-
-    override fun measureContent(maxW: Int, maxH: Int, ctx: com.soulreturns.soulkit.ui.LayoutContext): Long =
-        (maxW.toLong() shl 32) or 26L
-
-    /** The icon stays; the title can be cut by the rail's width. */
-    override fun minContentWidth(natural: Int, ctx: com.soulreturns.soulkit.ui.LayoutContext): Int = 32
-
-    override fun drawSelf(d: KitDraw) {
-        val t = d.theme
-        val h = state.hover.value(d.now)
-        val x1 = x + w
-        val y1 = y + this.h
-        if (current) {
-            d.panel(x, y, x1, y1, radius, d.color(t.accent, 0.16f))
-            d.glow(x - 10, y + 6, x - 7, y1 - 6, 2f, 10f, d.color(t.accent, 0.8f))
-            d.panel(x - 10, y + 6, x - 7, y1 - 6, 2f, t.accent)
-        } else if (h > 0.01f) {
-            d.panel(x, y, x1, y1, radius, d.color(t.surfaceRowHover, h * 1.2f))
-        }
-        val shift = if (current) 0f else 4f * h
-        val color = if (current) t.textStrong else Lerp.color(NAV_TEXT, t.textStrong, h)
-        d.icon(ic, x + 8f + shift, y + 5.5f, 15f, color)
-        d.text(title, x + 32f + shift, y + (this.h - 15) / 2f, Tokens.Type.LABEL, color)
-    }
-
-    private companion object {
-        const val NAV_TEXT = 0xFFA9ADB6.toInt()
     }
 }
 
