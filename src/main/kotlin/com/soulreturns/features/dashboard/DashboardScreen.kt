@@ -250,8 +250,9 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
                 }
                 column(gap = 2) {
                     val hello = if (fresh) "Welcome to Soul, " else DashboardRules.greeting(LocalTime.now().hour) + ", "
-                    // Narrow: the name wraps under the greeting, so the search and close buttons keep their place.
-                    rich(listOf(Run(hello), Run(name, Tokens.Text.STRONG, bold = true)), Tokens.Type.HEADING, wrap = narrow).shrinks()
+                    // Narrow: only the name fits beside the search and close buttons.
+                    val runs = if (narrow) listOf(Run(name, Tokens.Text.STRONG, bold = true)) else listOf(Run(hello), Run(name, Tokens.Text.STRONG, bold = true))
+                    rich(runs, Tokens.Type.HEADING, wrap = false).shrinks()
                     scope {
                         val off = snap.select { it.link == Link.OFFLINE }
                         if (fresh) {
