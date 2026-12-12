@@ -198,16 +198,18 @@ private fun KitBuilder.inspector(s: HudEditorScreen, hud: MovableHud) {
                 i.tookPlaceOf?.let { warnings += "${s.targetName(it)} is hidden: took its place." }
                 if (abs(i.clampX) > 0.5f || abs(i.clampY) > 0.5f) warnings += "Kept on screen: pushed ${i.pushed().roundToInt()} px for now. Its place is kept for when there is room."
                 for (w in warnings) text(w, Tokens.Type.SMALL, Tokens.State.WARN, wrap = true)
-                row(gap = 4) {
-                    text("Position", Tokens.Type.SMALL).fixedWidth(48)
-                    text("x", Tokens.Type.SMALL, Tokens.Text.DIM)
-                    editorField(s, "x:$id", get = { s.box(id)?.x0?.roundToInt()?.toFloat() ?: 0f }) { value, key ->
-                        s.edit(key, id) { s.box(id)?.let { s.edits.moveBy(id, value - it.x0, 0f, true) } }
-                    }.grow()
-                    text("y", Tokens.Type.SMALL, Tokens.Text.DIM)
-                    editorField(s, "y:$id", get = { s.box(id)?.y0?.roundToInt()?.toFloat() ?: 0f }) { value, key ->
-                        s.edit(key, id) { s.box(id)?.let { s.edits.moveBy(id, 0f, value - it.y0, true) } }
-                    }.grow()
+                column(gap = 4) {
+                    text("Position", Tokens.Type.SMALL)
+                    row(gap = 4) {
+                        text("x", Tokens.Type.SMALL, Tokens.Text.DIM)
+                        editorField(s, "x:$id", get = { s.box(id)?.x0?.roundToInt()?.toFloat() ?: 0f }) { value, key ->
+                            s.edit(key, id) { s.box(id)?.let { s.edits.moveBy(id, value - it.x0, 0f, true) } }
+                        }.grow()
+                        text("y", Tokens.Type.SMALL, Tokens.Text.DIM)
+                        editorField(s, "y:$id", get = { s.box(id)?.y0?.roundToInt()?.toFloat() ?: 0f }) { value, key ->
+                            s.edit(key, id) { s.box(id)?.let { s.edits.moveBy(id, 0f, value - it.y0, true) } }
+                        }.grow()
+                    }
                 }
                 row(gap = 6) {
                     text("Scale", Tokens.Type.SMALL).fixedWidth(48)
