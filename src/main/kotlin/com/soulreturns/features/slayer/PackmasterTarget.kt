@@ -16,11 +16,11 @@ import net.minecraft.world.entity.decoration.ArmorStand
 /**
  * Tier V Sven (Packmaster Soul): outlines the wolf to hit right now in the player's own fight ([PackmasterModel]),
  * optionally with a line from the crosshair. Own wolves are the ones under a "<you>'s SLAYER BOSS" stand: the
- * boss (60M max health) and its four Alpha Chiefs (8M). Marked only while in line of sight ([MobSpotter]).
+ * boss (its name stand next to that one reads "Packmaster Soul") and its four Alpha Chiefs. Max health cannot tell
+ * them apart: the client clamps the attribute to 1024. Marked only while in line of sight ([MobSpotter]).
  */
 object PackmasterTarget {
     private const val SCAN_TICKS = 10
-    private const val BOSS_MIN_HEALTH = 30_000_000f
 
     private val model = PackmasterModel()
     private var boss: Wolf? = null
@@ -78,7 +78,9 @@ object PackmasterTarget {
             if (!isOwnLabel(MessageDetector.stripColorCodes(name), me)) continue
             val wolf = level.getEntitiesOfClass(Wolf::class.java, entity.boundingBox.inflate(0.8, 2.5, 0.8))
                 .minByOrNull { it.distanceToSqr(entity) } ?: continue
-            if (wolf.maxHealth >= BOSS_MIN_HEALTH) {
+            val isBoss = level.getEntitiesOfClass(ArmorStand::class.java, entity.boundingBox.inflate(0.3, 0.6, 0.3))
+                .any { it.customName?.string?.contains("Packmaster Soul") == true }
+            if (isBoss) {
                 if (boss !== wolf) { reset(); boss = wolf }
             } else if (chiefs.none { it === wolf } && chiefs.size < 4) {
                 chiefs += wolf
