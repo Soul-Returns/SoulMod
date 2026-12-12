@@ -133,6 +133,10 @@ object UsedSoftware {
             Kind.BUNDLED_CODE, covers = listOf("res:assets/soul/msdf", "res:assets/soul/textures/font", "res:assets/soul/shaders/core/msdf_text"),
         ),
         Entry(
+            "SoulKit", "Soul's UI library (text, panels, chroma, UI scale), bundled", "https://github.com/Soul-Returns/SoulMod/tree/main/soulkit", "MIT",
+            Kind.BUNDLED_LIB, covers = listOf("mod:soulkit"),
+        ),
+        Entry(
             "Hypixel Mod API", "Location / party packets, bundled", "https://github.com/HypixelDev/ModAPI", "MIT",
             Kind.BUNDLED_LIB, covers = listOf("mod:hypixel-mod-api", "lib:maven.modrinth:hypixel-mod-api", "lib:net.hypixel:mod-api"),
         ),

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "soulkit",
+  "version": "${version}",
+  "name": "SoulKit",
+  "description": "UI library: crisp vector text, rounded panels, chroma colors and a UI scale of its own for Minecraft screens and HUDs.",
+  "authors": [
+    "Soul-Returns"
+  ],
+  "contact": {
+    "homepage": "https://sky.soulreturns.com"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "mixins": [
+    "soulkit.mixins.json"
+  ],
+  "entrypoints": {
+    "client": [
+      {
+        "adapter": "kotlin",
+        "value": "com.soulreturns.soulkit.SoulKit"
+      }
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-language-kotlin": ">=1.13.12",
+    "minecraft": "${minecraft_dependency}",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "custom": {
+    "modmenu": {
+      "badges": [
+        "library"
+      ]
+    }
+  }
+}

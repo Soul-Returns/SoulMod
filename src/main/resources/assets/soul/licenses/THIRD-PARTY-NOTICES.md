@@ -164,6 +164,12 @@ Authors) and Baloo 2 (Copyright 2019 The Baloo 2 Project Authors). The MSDF atla
 `assets/soul/msdf/` and `assets/soul/textures/font/` are generated from them; the OFL texts are
 `assets/soul/fonts/OFL-*.txt`. The Nunito and Baloo 2 TTFs are included as well.
 
+### SoulKit — MIT
+Soul's UI library (vector text, rounded panels, chroma colors, the UI scale), https://github.com/Soul-Returns/SoulMod
+(`soulkit/`), Copyright (c) 2026 Soul-Returns. Bundled as the nested jar `META-INF/jars/soulkit-<version>.jar`,
+which carries its MIT license (`LICENSE_soulkit`) and its own third-party notices
+(`assets/soulkit/licenses/THIRD-PARTY-NOTICES.md`).
+
 ### JLayer — LGPL-2.0-or-later
 https://central.sonatype.com/artifact/javazoom/jlayer/1.0.1, by JavaZoom. Bundled unmodified as the
 nested jar `META-INF/jars/jlayer-1.0.1.jar` (a normal replaceable library jar); decodes imported MP3

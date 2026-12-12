@@ -43,6 +43,7 @@ object DependencyGuard {
         "fabric-api" to "Fabric API",
         "fabric-language-kotlin" to "Fabric Language Kotlin",
         "hypixel-mod-api" to "Hypixel Mod API",
+        "soulkit" to "SoulKit",
     )
 
     fun displayName(id: String): String = NAMES[id] ?: id

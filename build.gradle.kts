@@ -18,6 +18,11 @@ base {
 // The jar's version (file name, fabric.mod.json): the mod version plus `+mc<minecraft>`.
 version = ModVersion.forMinecraft(rootProject.version.toString(), stonecutter.current.version)
 
+// SoulKit (soulkit/), the UI library, built for the same Minecraft version: compiled against, nested in the jar
+// (jar-in-jar, like the Hypixel Mod API) and loaded next to the mod in dev runs.
+val soulkit: Project = project(":soulkit:${stonecutter.current.project}")
+evaluationDependsOn(soulkit.path)
+
 repositories {
     maven("https://maven.fabricmc.net/") { name = "Fabric" }
     maven("https://api.modrinth.com/maven") { name = "Modrinth" }
@@ -38,6 +43,8 @@ dependencies {
     implementation("net.fabricmc:fabric-loader:${property("loader_version")}")
     implementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_api_version")}")
     implementation("net.fabricmc:fabric-language-kotlin:${property("fabric_kotlin_version")}")
+    implementation(soulkit)
+    include(soulkit)
 
     // kotlinx.serialization runtime is bundled by Fabric Language Kotlin (jar-in-jar) and is
     // present in both the dev runtime and production. Declared compileOnly so we compile
@@ -118,6 +125,7 @@ loom {
 
     mods {
         register("soul") { sourceSet(sourceSets.main.get()) }
+        register("soulkit") { sourceSet("main", soulkit.path) }
         register("soul-devbridge") { sourceSet(devbridge) }
     }
 
@@ -184,6 +192,8 @@ tasks.processResources {
         "minecraft_dependency" to minecraftDependency,
         // The loader this version builds against is its floor (26.4's Fabric API needs 0.20).
         "loader_version" to project.property("loader_version").toString(),
+        // The SoulKit this jar nests is the least it needs (a newer copy another mod brings wins in Fabric).
+        "soulkit_version" to project.property("soulkit_version").toString(),
     )
     inputs.properties(expansions)
     filesMatching("fabric.mod.json") {

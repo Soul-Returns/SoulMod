@@ -34,6 +34,7 @@
     "minecraft": "${minecraft_dependency}",
     "java": ">=25",
     "fabric-api": "*",
-    "hypixel-mod-api": ">=1.0.2"
+    "hypixel-mod-api": ">=1.0.2",
+    "soulkit": ">=${soulkit_version}"
   }
 }

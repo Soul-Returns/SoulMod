@@ -61,6 +61,7 @@ Wrap a whole session in the lock so agents take turns:
 """
 import fcntl
 import hashlib
+import io
 import json
 import os
 import re
@@ -205,7 +206,9 @@ def use_mc(mc):
     MC, MC_GAME, LOADER = mc, own["minecraft_version"], own.get("loader_version", shared["loader_version"])
     MODS = (("fabric-api", own["fabric_api_version"]), ("fabric-language-kotlin", shared["fabric_kotlin_version"]))
     BUILD = REPO / "versions" / mc / "build"
-    CLASS_DIRS = (BUILD / "classes/kotlin/main", BUILD / "classes/java/main")
+    # SoulKit (soulkit/, nested in the Soul jar) builds per version too; its classes hot-reload like Soul's.
+    kit = REPO / "soulkit" / "versions" / mc / "build"
+    CLASS_DIRS = (BUILD / "classes/kotlin/main", BUILD / "classes/java/main", kit / "classes/kotlin/main", kit / "classes/java/main")
 
 
 def lwjgl_version():
@@ -660,12 +663,13 @@ def agent_request(verb, *args, timeout=20):
 
 
 def hot_class(rel):
-    """Soul classes the reload handles; mixins stay as launched (Mixin applies them once, at target load)."""
-    return rel.startswith("com/soulreturns/") and rel.endswith(".class") and not rel.startswith("com/soulreturns/mixin/")
+    """Soul and SoulKit classes the reload handles; mixins stay as launched (Mixin applies them once, at target load)."""
+    return (rel.startswith("com/soulreturns/") and rel.endswith(".class")
+            and not rel.startswith(("com/soulreturns/mixin/", "com/soulreturns/soulkit/mixin/")))
 
 
 def seed_live():
-    """cache/hotswap/live = the installed jar's Soul classes, what the game runs at launch."""
+    """cache/hotswap/live = the installed jar's Soul classes and its nested SoulKit's, what the game runs at launch."""
     jars = [j for j in (GAME / "mods").glob("soul-*.jar") if not j.name.startswith("soul-devbridge")]
     if len(jars) != 1:
         sys.exit("expected one Soul jar in %s: c update first" % (GAME / "mods"))
@@ -673,6 +677,9 @@ def seed_live():
     LAST_RUN.unlink(missing_ok=True)
     with zipfile.ZipFile(jars[0]) as z:
         z.extractall(LIVE, [n for n in z.namelist() if hot_class(n)])
+        for nested in (n for n in z.namelist() if n.startswith("META-INF/jars/soulkit-") and n.endswith(".jar")):
+            with zipfile.ZipFile(io.BytesIO(z.read(nested))) as kit:
+                kit.extractall(LIVE, [n for n in kit.namelist() if hot_class(n)])
 
 
 class ReloadError(Exception):
