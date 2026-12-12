@@ -95,7 +95,7 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     }
 
     override fun mouseClicked(click: MouseButtonEvent, doubleClick: Boolean): Boolean =
-        tree.pointerDown(logical(click.x()), logical(click.y()), click.button()) || super.mouseClicked(click, doubleClick)
+        tree.pointerDown(logical(click.x()), logical(click.y()), click.button(), kitMods(click.modifiers())) || super.mouseClicked(click, doubleClick)
 
     override fun mouseReleased(click: MouseButtonEvent): Boolean =
         tree.pointerUp(logical(click.x()), logical(click.y()), click.button()) || super.mouseReleased(click)
@@ -106,15 +106,16 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontal: Double, vertical: Double): Boolean =
         tree.scroll(logical(mouseX), logical(mouseY), horizontal.toFloat(), vertical.toFloat())
 
-    override fun keyPressed(event: KeyEvent): Boolean {
-        val key = kitKey(event.key())
-        val m = event.modifiers()
+    override fun keyPressed(event: KeyEvent): Boolean = tree.key(kitKey(event.key()), kitMods(event.modifiers())) || super.keyPressed(event)
+
+    /** Minecraft's modifier bits as [Keys]' ([Keys.SHIFT], [Keys.CTRL], [Keys.ALT], [Keys.SUPER]). */
+    private fun kitMods(m: Int): Int {
         var mods = 0
         if (m and InputConstants.MOD_SHIFT != 0) mods = mods or Keys.SHIFT
         if (m and InputConstants.MOD_CONTROL != 0) mods = mods or Keys.CTRL
         if (m and InputConstants.MOD_ALT != 0) mods = mods or Keys.ALT
         if (m and InputConstants.MOD_SUPER != 0) mods = mods or Keys.SUPER
-        return tree.key(key, mods) || super.keyPressed(event)
+        return mods
     }
 
     override fun charTyped(event: CharacterEvent): Boolean = tree.char(event.codepoint()) || super.charTyped(event)

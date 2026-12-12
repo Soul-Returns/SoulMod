@@ -14,6 +14,7 @@ import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitDraw
 import com.soulreturns.soulkit.ui.KitScreen
 import com.soulreturns.soulkit.ui.LayoutContext
+import com.soulreturns.soulkit.ui.MoreFaces
 import com.soulreturns.soulkit.ui.Node
 import com.soulreturns.soulkit.ui.Redraw
 import com.soulreturns.soulkit.ui.Run
@@ -106,13 +107,15 @@ internal fun KitBuilder.bento(onClose: () -> Unit) {
                         add(Head(FACE_KIBO, 26, ring = 0xFF1B1C21.toInt(), online = Tokens.Tint.GREEN))
                         add(Head(FACE_LUMI, 26, ring = 0xFF1B1C21.toInt(), online = Tokens.Tint.GREEN))
                         add(Head(FACE_TARN, 26, ring = 0xFF1B1C21.toInt(), online = Tokens.Tint.GREEN))
+                        add(MoreFaces(2, 26, 26 * 0.22f, 0xFF1B1C21.toInt()))
                     }
-                    gap(w = 16)
+                    gap(w = 14)
                     column {
                         text("2 in your contest", P11B, Tokens.Text.STRONG)
-                        text("Kibo_, Lumiya · Tarnished in Dungeon Hub", TINY)
+                        // The mock ellipsizes this line; it wraps instead so every name stays readable.
+                        text("Kibo_, Lumiya · Tarnished in Dungeon Hub", TINY, wrap = true, maxLines = 2)
                     }.grow()
-                }.pad(0, 12, 0, 0)
+                }.pad(0, 10, 0, 0)
             }.enter(Enter.RISE)
             tile(Tokens.Tint.VIOLET, icon("chat"), "Messages", "Soul · encrypted", chip = { badge(2, Tokens.Tint.VIOLET) }, onClick = {}) {
                 row(gap = 9) {
