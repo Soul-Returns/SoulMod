@@ -46,9 +46,14 @@ public object SliderMath {
         return steps * step
     }
 
-    /** [value] moved by [delta] and snapped (keyboard steps). */
-    public fun moved(value: Double, delta: Double, min: Double, max: Double, step: Double): Double =
-        snap(snap(value, min, max, step) + delta, min, max, step)
+    /** [value] moved by [delta] and snapped (keyboard steps). An off-grid maximum counts as one step past the last stop, so a step back from it lands on that stop. */
+    public fun moved(value: Double, delta: Double, min: Double, max: Double, step: Double): Double {
+        val v = snap(value, min, max, step)
+        if (step <= 0.0 || max <= min) return snap(v + delta, min, max, step)
+        val last = min + floor((max - min) / step + EPS) * step
+        val base = if (last < max - EPS * step && v >= max) last + step else v
+        return snap(base + delta, min, max, step)
+    }
 
     /** The stops of a stepped slider, minimum to maximum (empty for a continuous one); what ticks mark. */
     public fun stops(min: Double, max: Double, step: Double): List<Double> {

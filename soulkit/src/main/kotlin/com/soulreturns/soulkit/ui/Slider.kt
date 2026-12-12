@@ -1,0 +1,216 @@
+package com.soulreturns.soulkit.ui
+
+import com.soulreturns.soulkit.motion.Easings
+import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.motion.Tween
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.theme.TypeStyle
+import kotlin.math.ceil
+
+/**
+ * A slider: a track with the part up to the value filled in the accent, a knob that grows on hover and press, and the
+ * value as text at the right (made by [format]). Drag the knob, click the track to jump there, or use the keyboard:
+ * arrows move one step (a hundredth of the range when continuous), PageUp/PageDown a tenth, Home/End the ends. All
+ * values go through [SliderMath] (clamped to `min..max`, snapped to [step]).
+ *
+ * Values flow in ([value] of this build) and out ([onChange]). By default [onChange] fires while dragging, on every new
+ * snapped value. With [applyOnRelease] the knob and the label follow the pointer but [onChange] fires once, when the
+ * button is released (keyboard steps still fire at once): for a value whose change is costly (a font size, a world
+ * setting). [ticks] marks the stops of a stepped slider under the track.
+ */
+public class Slider(
+    /** The value in this build. */
+    public val value: Double,
+    /** Smallest value. */
+    public val min: Double,
+    /** Largest value. */
+    public val max: Double,
+    /** Distance between stops; 0 or less is continuous. */
+    public val step: Double,
+    /** Makes the label text of a value. */
+    public val format: (Double) -> String,
+    /** Called with the new (clamped, snapped) value. */
+    public val onChange: (Double) -> Unit,
+) : Node() {
+    /** Marks the stops of a stepped slider. */
+    public var ticks: Boolean = false
+
+    /** Fire [onChange] once on release instead of while dragging. */
+    public var applyOnRelease: Boolean = false
+
+    /** Whether the value is shown at the right. */
+    public var showValue: Boolean = true
+
+    private var labelW = 0
+
+    override val radius: Float get() = Tokens.Radius.CONTROL
+
+    override fun newState(): NodeState = SliderState(SliderMath.fraction(value, min, max))
+
+    override fun accepts(state: NodeState): Boolean = state is SliderState
+
+    override val hoverable: Boolean get() = true
+
+    override val focusable: Boolean get() = enabled
+
+    override val pressable: Boolean get() = enabled
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        labelW = if (showValue) ceil(maxOf(ctx.textWidth(format(min), TEXT), ctx.textWidth(format(max), TEXT), ctx.textWidth(format(value), TEXT))).toInt() else 0
+        return size(minOf(NATURAL_W + labelW, maxW), ROW_H)
+    }
+
+    /** A slider can be as narrow as its knob travel plus the label. */
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = minOf(natural, MIN_TRACK + labelW + LABEL_GAP)
+
+    private val trackX0: Int get() = x + KNOB_MAX / 2 + 1
+    private val trackX1: Int get() = x + w - (if (showValue) labelW + LABEL_GAP else 0) - KNOB_MAX / 2 - 1
+
+    private fun valueOf(px: Float): Double {
+        val span = (trackX1 - trackX0).coerceAtLeast(1)
+        return SliderMath.valueAt((px - trackX0) / span, min, max, step)
+    }
+
+    /** The value shown now: the dragged one while dragging, else this build's. */
+    private fun shown(st: SliderState): Double = if (st.dragging) st.dragValue else SliderMath.snap(value, min, max, step)
+
+    // ---------------------------------------------------------------- drawing
+
+    override fun drawSelf(d: KitDraw) {
+        val st = state as SliderState
+        val now = d.now
+        val t = d.theme
+        val v = shown(st)
+        val target = SliderMath.fraction(v, min, max)
+        if (st.dragging) st.pos.snap(target) else st.pos.to(target, Tokens.Motion.QUICK, Easings.OUT_CUBIC, now = now)
+        val frac = st.pos.value(now)
+        val hv = st.hover.value(now)
+        val pr = st.press.value(now)
+        val grab = if (st.dragging) maxOf(pr, 1f) else pr
+
+        val x0 = trackX0
+        val x1 = trackX1
+        val cy = y + h / 2
+        val kx = x0 + Math.round((x1 - x0) * frac)
+        // Track and filled part.
+        d.panel(x0 - KNOB_MAX / 2, cy - TRACK_H / 2, x1 + KNOB_MAX / 2, cy + TRACK_H / 2, SoulPanel.PILL, t.surfaceSwitchOff)
+        val fillEnd = kx
+        if (fillEnd > x0 - KNOB_MAX / 2) d.panel(x0 - KNOB_MAX / 2, cy - TRACK_H / 2, fillEnd, cy + TRACK_H / 2, SoulPanel.PILL, Lerp.color(t.accent, t.accentHover, hv))
+        // Ticks.
+        if (ticks) {
+            val stops = SliderMath.stops(min, max, step)
+            val every = if (stops.size > 1) maxOf(1, ceil(stops.size * TICK_MIN_GAP / (x1 - x0).coerceAtLeast(1).toFloat()).toInt()) else 1
+            for (i in stops.indices) {
+                if (i % every != 0 && i != stops.size - 1) continue
+                val tx = x0 + Math.round((x1 - x0) * SliderMath.fraction(stops[i], min, max))
+                val lit = tx <= kx
+                d.panel(tx, cy + TRACK_H / 2 + 3, tx + 1, cy + TRACK_H / 2 + 7, 0f, if (lit) d.color(t.accent, 0.7f) else t.textFaint)
+            }
+        }
+        // Knob: grows with hover and press, glows with the accent.
+        val r = (KNOB_MIN + (KNOB_MAX - KNOB_MIN) * (0.55f * hv + 0.45f * grab)) / 2f
+        val ir = Math.round(r)
+        if (hv > 0.01f || grab > 0.01f) {
+            d.glow(kx - ir, cy - ir, kx + ir, cy + ir, SoulPanel.PILL, 8f, d.color(t.accent, 0.45f * maxOf(hv * 0.6f, grab)))
+        }
+        d.panel(kx - ir, cy - ir, kx + ir, cy + ir, SoulPanel.PILL, Lerp.color(0xFFE8EAF0.toInt(), 0xFFFFFFFF.toInt(), maxOf(hv, grab)), Lerp.color(0x33000000, d.color(t.accent, 0.9f), grab))
+        // Value label, cached while the value does not change.
+        if (showValue) {
+            if (st.labelFor != v || st.labelText == null) {
+                st.labelFor = v
+                st.labelText = format(v)
+            }
+            val text = st.labelText!!
+            val tw = ceil(d.textWidth(text, TEXT)).toInt()
+            d.text(text, (x + w - tw).toFloat(), y + (h - lineHeightOf(TEXT)) / 2f, TEXT, Lerp.color(t.textSecondary, t.textStrong, maxOf(hv, grab)))
+        }
+    }
+
+    override fun narration(): String = (label ?: "") + ", slider, " + format(shown(state as SliderState))
+
+    // ---------------------------------------------------------------- input
+
+    override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
+        if (button != 0) return false
+        val st = state as SliderState
+        st.dragging = true
+        move(st, valueOf(px), true)
+        return true
+    }
+
+    override fun pointerDrag(px: Float, py: Float) {
+        val st = state as SliderState
+        if (st.dragging) move(st, valueOf(px), false)
+    }
+
+    override fun pointerUp(px: Float, py: Float) {
+        val st = state as SliderState
+        if (!st.dragging) return
+        st.dragging = false
+        drawVersion++
+        if (applyOnRelease && st.dragValue != SliderMath.snap(value, min, max, step)) onChange(st.dragValue)
+    }
+
+    private fun move(st: SliderState, v: Double, first: Boolean) {
+        val previous = if (first) SliderMath.snap(value, min, max, step) else st.dragValue
+        st.dragValue = v
+        drawVersion++
+        if (!applyOnRelease && v != previous) onChange(v)
+    }
+
+    override fun key(key: Int, modifiers: Int): Boolean {
+        val small = SliderMath.smallStep(min, max, step)
+        val big = SliderMath.bigStep(min, max, step)
+        val next = if (key == Keys.LEFT || key == Keys.DOWN) SliderMath.moved(value, -small, min, max, step)
+        else if (key == Keys.RIGHT || key == Keys.UP) SliderMath.moved(value, small, min, max, step)
+        else if (key == Keys.PAGE_DOWN) SliderMath.moved(value, -big, min, max, step)
+        else if (key == Keys.PAGE_UP) SliderMath.moved(value, big, min, max, step)
+        else if (key == Keys.HOME) SliderMath.snap(min, min, max, step)
+        else if (key == Keys.END) SliderMath.snap(max, min, max, step)
+        else return false
+        if (next != SliderMath.snap(value, min, max, step)) onChange(next)
+        return true
+    }
+
+    private companion object {
+        val TEXT = TypeStyle(11f, 600, 0f, false, 14f)
+        const val ROW_H = 22
+        const val NATURAL_W = 160
+        const val MIN_TRACK = 48
+        const val LABEL_GAP = 12
+        const val TRACK_H = 4
+        const val KNOB_MIN = 12
+        const val KNOB_MAX = 16
+        const val TICK_MIN_GAP = 6f
+    }
+}
+
+/** A [Slider]'s retained knob position, drag and cached label. */
+public class SliderState(fraction: Float) : NodeState() {
+    internal val pos = Tween(fraction)
+    internal var dragging = false
+    internal var dragValue = 0.0
+    internal var labelFor = Double.NaN
+    internal var labelText: String? = null
+
+    override fun running(now: Long): Boolean = super.running(now) || pos.running(now)
+}
+
+/**
+ * A slider over `min..max` showing [value]; [onChange] gets the new value (clamped, snapped to [step], 0 = continuous).
+ * [format] makes the value label (default: [SliderMath.format]); [ticks] marks the stops; [applyOnRelease] defers
+ * [onChange] to the end of a drag. [label] names it for the narrator.
+ */
+public fun KitBuilder.slider(
+    value: Double,
+    min: Double,
+    max: Double,
+    step: Double = 0.0,
+    label: String? = null,
+    ticks: Boolean = false,
+    applyOnRelease: Boolean = false,
+    format: (Double) -> String = SliderMath::format,
+    onChange: (Double) -> Unit,
+): Slider =
+    add(Slider(value, min, max, step, format, onChange).also { it.label = label; it.ticks = ticks; it.applyOnRelease = applyOnRelease })
