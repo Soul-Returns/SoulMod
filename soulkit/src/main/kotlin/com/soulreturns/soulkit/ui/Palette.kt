@@ -129,6 +129,16 @@ public class PaletteState(query: String = "") {
     /** The results of the last build, in the order Up/Down walks. */
     public val items: List<PaletteItem> get() = results
 
+    internal val revision: KitState<Int> = state(0)
+
+    /**
+     * Asks the palette for its items again (same query and selection): after an item changed what it shows, such as a
+     * switch an item flipped ([KitTree.openPalette]'s `keepOpen`). Any thread.
+     */
+    public fun refresh() {
+        revision.update { it + 1 }
+    }
+
     /** Moves the selection by [delta] rows (wrapping) and scrolls it into view. */
     public fun move(delta: Int) {
         if (count == 0) return
@@ -312,6 +322,7 @@ public fun KitBuilder.palette(
     items: (query: String) -> List<PaletteItem>,
 ): PalettePanel {
     val q = state.query.value
+    state.revision.value
     KitTree.building?.let { state.tree = it }
     val sel = state.selected.value
     val groups = PaletteRanking.grouped(PaletteRanking.rank(q, items(q), ranker))
@@ -381,12 +392,14 @@ private fun paletteKey(state: PaletteState, panel: PalettePanel, key: Int, modif
 
 /**
  * Opens a search palette (Ctrl K style) as a modal overlay near the top: blurred and dimmed backdrop, the field
- * focused. Esc or a click outside closes it; running an item closes it first. Returns its state.
+ * focused. Esc or a click outside closes it; running an item closes it first, unless [keepOpen] says the item stays (a
+ * switch it flips: the item runs, then the palette asks [items] again so the row shows its new state). Returns its state.
  */
 public fun KitTree.openPalette(
     placeholder: String = "Search",
     ranker: PaletteRanker = PaletteRanking.DEFAULT,
     key: String = PALETTE_KEY,
+    keepOpen: (PaletteItem) -> Boolean = { false },
     items: (query: String) -> List<PaletteItem>,
 ): PaletteState {
     val st = PaletteState()
@@ -401,8 +414,13 @@ public fun KitTree.openPalette(
             add(PaletteLayer { tree.close(key) }).also { layer ->
                 KitBuilder(layer.kids).apply {
                     palette(st, placeholder, ranker, autoFocus = true, onRun = { item ->
-                        tree.close(key)
-                        item.action()
+                        if (keepOpen(item)) {
+                            item.action()
+                            st.refresh()
+                        } else {
+                            tree.close(key)
+                            item.action()
+                        }
                     }, items = items).enter(Enter(dy = -12f, scale = 0.97f, durationMs = Tokens.Motion.FADE))
                 }
             }

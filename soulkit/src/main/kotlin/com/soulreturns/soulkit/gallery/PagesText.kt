@@ -48,6 +48,7 @@ private object TextDemo {
     val inline = state(ChromaColor(Tokens.Tint.GREEN))
     val ran = state("")
     val preview = PaletteState("nuc")
+    val tracker = state(true)
 }
 
 private const val NOTE_MAX = 280
@@ -227,9 +228,21 @@ internal val TEXT_PAGES: List<Page> = listOf(
                     kbd("Ctrl K")
                 }
             }
+            specimen("openPalette(keepOpen = { it.group == \"Switches\" }) { … }: Enter flips, the palette stays") {
+                row(gap = 10) {
+                    button("Open with a switch", icon("sliders")) {
+                        g.tree.openPalette(placeholder = "Search features", keepOpen = { it.group == "Switches" }) { q ->
+                            val on = TextDemo.tracker.peek()
+                            listOf(PaletteItem("Nucleus run tracker", "Switches", if (on) "On · Enter turns it off" else "Off · Enter turns it on", icon("pick")) { TextDemo.tracker.update { !it } }) + paletteItems(q)
+                        }
+                    }
+                    text(if (TextDemo.tracker.value) "Tracker on" else "Tracker off", Tokens.Type.SMALL)
+                }
+            }
             keyHelp(
                 "Results rank exact > prefix > word start > letters in order (ties keep the caller's order); pass a PaletteRanker to rank " +
-                    "your own way. Groups follow their best result. The host binds its own shortcut (Ctrl K) to openPalette.",
+                    "your own way. Groups follow their best result. The host binds its own shortcut (Ctrl K) to openPalette. An item keepOpen " +
+                    "accepts runs without closing the palette, which then asks for its items again (PaletteState.refresh()).",
             )
         }
     },
