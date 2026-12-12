@@ -234,7 +234,7 @@ public object SoulText {
     /**
      * Draw [text] (MSDF [font] only, no fallback glyphs) with its top-left at ([x], [y]), [tracking] px
      * added after every glyph (CSS letter-spacing), over [copies] of the same glyph run: one layout,
-     * one quad list for every copy. Fractional positions; the origin snaps like [draw].
+     * one quad list for every copy. Fractional positions; the origin snaps like [draw]. Clipped to [scissor] when given.
      */
     public fun drawWithCopies(
         g: GuiGraphicsExtractor,
@@ -246,6 +246,7 @@ public object SoulText {
         font: MsdfFont,
         tracking: Float,
         copies: List<Copy>,
+        scissor: ScreenRectangle? = null,
     ) {
         if (text.isEmpty() || !font.loaded) return
         val setup = textureSetup(font) ?: return
@@ -279,10 +280,10 @@ public object SoulText {
         for (c in copies) {
             val cPose = Matrix3x2f(pose).translate(c.dx, c.dy)
             val pipeline = if (c.soft) SoulRenderPipelines.MSDF_SOFT else SoulRenderPipelines.MSDF_TEXT
-            g.guiRenderState.addGuiElement(MsdfTextRenderState(pipeline, setup, cPose, quads, c.color, null, ink.transformMaxBounds(cPose)))
+            g.guiRenderState.addGuiElement(MsdfTextRenderState(pipeline, setup, cPose, quads, c.color, scissor, ink.transformMaxBounds(cPose)))
         }
         val mainPose = Matrix3x2f(pose)
-        g.guiRenderState.addGuiElement(MsdfTextRenderState(SoulRenderPipelines.MSDF_TEXT, setup, mainPose, quads, color, null, ink.transformMaxBounds(mainPose)))
+        g.guiRenderState.addGuiElement(MsdfTextRenderState(SoulRenderPipelines.MSDF_TEXT, setup, mainPose, quads, color, scissor, ink.transformMaxBounds(mainPose)))
     }
 
     /**

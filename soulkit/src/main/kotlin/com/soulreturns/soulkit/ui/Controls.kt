@@ -1,0 +1,414 @@
+package com.soulreturns.soulkit.ui
+
+import com.soulreturns.soulkit.icon.KitIcon
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.motion.Motion
+import com.soulreturns.soulkit.motion.Tween
+import com.soulreturns.soulkit.render.PulseDot
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.theme.TypeStyle
+import kotlin.math.ceil
+
+/** An [icon] of [size] px in [color] (null: dim text). */
+public class IconNode(
+    /** The icon. */
+    public val icon: KitIcon,
+    /** Size in px. */
+    public val size: Int,
+    /** Color, or null for dim text. */
+    public val color: Int?,
+    /** Stroke width in the icon's 24-unit box. */
+    public val stroke: Float,
+) : Node() {
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(size, size)
+
+    override fun drawSelf(d: KitDraw) {
+        d.icon(icon, contentX.toFloat(), contentY.toFloat(), size.toFloat(), color ?: d.theme.textDim, stroke)
+    }
+}
+
+/** How a [Button] looks. */
+public enum class ButtonVariant {
+    /** A light wash (the mock's `.btn`). */
+    DEFAULT,
+
+    /** Filled with the accent (`.btn.acc`). */
+    ACCENT,
+
+    /** No fill until hovered. */
+    GHOST,
+
+    /** A square icon button (`.iconbtn`). */
+    ICON,
+}
+
+/**
+ * A button: [label] with an optional [icon] before it, in one of the [ButtonVariant]s. Hover lifts it by a pixel and
+ * brightens it, the accent variant gains a ring; disabled buttons are dimmed and inert.
+ */
+public class Button(
+    /** The text (empty for an icon button). */
+    public val text: String,
+    /** The icon, or null. */
+    public val icon: KitIcon?,
+    /** The look. */
+    public val variant: ButtonVariant,
+) : Node() {
+    /** For [ButtonVariant.ICON]: the icon turns a quarter on hover (the close button). */
+    public var spin: Boolean = false
+
+    init {
+        if (text.isNotEmpty()) label = text
+    }
+
+    private val isIcon: Boolean get() = variant == ButtonVariant.ICON
+
+    override val radius: Float get() = if (isIcon) Tokens.Radius.ICON_BOX else Tokens.Radius.CONTROL
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        if (isIcon) return size(ICON_BOX, ICON_BOX)
+        var w = ceil(ctx.textWidth(text, STYLE)).toInt() + PAD_X * 2
+        if (icon != null) w += ICON + if (text.isEmpty()) 0 else GAP
+        return size(w, HEIGHT)
+    }
+
+    override fun lift(now: Long): Float = if (!enabled || isIcon || variant == ButtonVariant.GHOST) 0f else state.hover.value(now)
+
+    override fun drawSelf(d: KitDraw) {
+        val t = d.theme
+        val h = if (enabled) state.hover.value(d.now) else 0f
+        val x1 = x + w
+        val y1 = y + this.h
+        val textColor: Int
+        if (variant == ButtonVariant.ACCENT) {
+            if (h > 0.01f) {
+                val o = 3
+                d.panel(x - o, y - o, x1 + o, y1 + o, SoulPanel.outer(radius, o.toFloat()), 0, d.color(t.accent, 0.25f * h), 3f)
+            }
+            d.panel(x, y, x1, y1, radius, Lerp.color(t.accent, t.accentHover, h))
+            textColor = t.textOnAccent
+        } else if (variant == ButtonVariant.DEFAULT) {
+            d.panel(x, y, x1, y1, radius, Lerp.color(t.surfaceControl, t.surfaceControlHover, h))
+            textColor = t.textPrimary
+        } else {
+            d.panel(x, y, x1, y1, radius, d.color(t.surfaceIconNeutralHover, h))
+            textColor = Lerp.color(t.textDim, t.textStrong, h)
+        }
+        if (isIcon) {
+            val ic = icon ?: return
+            val size = ICON_BIG.toFloat()
+            val cx = x + w / 2f
+            val cy = y + this.h / 2f
+            val turn = if (spin) h * 90f else 0f
+            if (turn != 0f) {
+                val pose = d.g.pose()
+                pose.pushMatrix()
+                pose.translate(cx, cy)
+                pose.rotate(Math.toRadians(turn.toDouble()).toFloat())
+                pose.translate(-cx, -cy)
+                d.icon(ic, cx - size / 2f, cy - size / 2f, size, textColor)
+                pose.popMatrix()
+            } else {
+                d.icon(ic, cx - size / 2f, cy - size / 2f, size, textColor)
+            }
+            return
+        }
+        var cx = x + PAD_X.toFloat()
+        val ic = icon
+        if (ic != null) {
+            d.icon(ic, cx, y + (this.h - ICON) / 2f, ICON.toFloat(), textColor)
+            cx += ICON + GAP
+        }
+        d.text(text, cx, y + (this.h - lineHeightOf(STYLE)) / 2f, STYLE, textColor)
+    }
+
+    private companion object {
+        val STYLE = TypeStyle(11.5f, 600, 0f, false, 14f)
+        const val HEIGHT = 28
+        const val PAD_X = 12
+        const val GAP = 6
+        const val ICON = 12
+        const val ICON_BOX = 34
+        const val ICON_BIG = 15
+    }
+}
+
+/** A switch (the mock's `.sw`): a pill that turns accent with its knob sliding right; the slide animates by itself. */
+public class Toggle(
+    /** Whether it is on in this build. */
+    public val on: Boolean,
+    /** Called with the new value on a click or Enter/Space. */
+    public val onChange: (Boolean) -> Unit,
+) : Node() {
+    init {
+        onClick = { onChange(!on) }
+    }
+
+    override val radius: Float get() = SoulPanel.PILL
+
+    override fun newState(): NodeState = ToggleState(on)
+
+    override fun accepts(state: NodeState): Boolean = state is ToggleState
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(W, H)
+
+    override fun drawSelf(d: KitDraw) {
+        val st = state as ToggleState
+        if (st.knob.target != (if (on) 1f else 0f)) st.knob.to(if (on) 1f else 0f, Tokens.Motion.QUICK, now = d.now)
+        val k = st.knob.value(d.now)
+        val t = d.theme
+        d.panel(x, y, x + W, y + H, SoulPanel.PILL, Lerp.color(t.surfaceSwitchOff, t.accent, k))
+        val kx = x + 2 + Math.round(11f * k)
+        d.panel(kx, y + 2, kx + 9, y + 11, SoulPanel.PILL, Lerp.color(t.surfaceSwitchKnobOff, 0xFFFFFFFF.toInt(), k))
+    }
+
+    override fun narration(): String = (label ?: "") + if (on) ": on" else ": off"
+
+    private companion object {
+        const val W = 24
+        const val H = 13
+    }
+}
+
+/** A [Toggle]'s retained knob position. */
+public class ToggleState(on: Boolean) : NodeState() {
+    /** 0 off .. 1 on. */
+    public val knob: Tween = Tween(if (on) 1f else 0f)
+
+    override fun running(now: Long): Boolean = super.running(now) || knob.running(now)
+}
+
+/** How a [Chip] is drawn. */
+public enum class ChipStyle {
+    /** Small caps on a wash of its tint (LIVE, 1 REQUEST, NEW). */
+    WASH,
+
+    /** A status line: normal case, no wash (Connected). */
+    PLAIN,
+
+    /** A status line on a wash (Offline · retrying). */
+    STATUS,
+}
+
+/** A chip (the mock's `.chip`): a short label in [tint], with an optional pulsing [dot]. */
+public class Chip(
+    /** The label (upper-cased in the wash style). */
+    text: String,
+    /** The tint. */
+    public val tint: Int,
+    /** Whether a pulsing dot leads. */
+    public val dot: Boolean,
+    /** The look. */
+    public val style: ChipStyle,
+) : Node() {
+    /** The label as drawn. */
+    public val text: String = if (style == ChipStyle.WASH) text.uppercase(java.util.Locale.ROOT) else text
+
+    /** Text color, or null for the tint. */
+    public var textColor: Int? = null
+
+    init {
+        label = text
+    }
+
+    private val type: TypeStyle get() = if (style == ChipStyle.WASH) WASH_TYPE else STATUS_TYPE
+
+    private val padX: Int get() = if (style == ChipStyle.PLAIN) 0 else 7
+
+    override val radius: Float get() = SoulPanel.PILL
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        var w = ceil(ctx.textWidth(text, type)).toInt() + padX * 2
+        if (dot) w += DOT + GAP
+        return size(w, HEIGHT)
+    }
+
+    override fun dynamic(now: Long): Boolean = dot && !Motion.reduced
+
+    override fun drawSelf(d: KitDraw) {
+        if (style != ChipStyle.PLAIN) d.panel(x, y, x + w, y + h, SoulPanel.PILL, d.color(tint, 0.15f))
+        var tx = (x + padX).toFloat()
+        if (dot) {
+            drawDot(d, tx + DOT / 2f, y + h / 2f, tint, true)
+            tx += DOT + GAP
+        }
+        d.text(text, tx, y + (h - lineHeightOf(type)) / 2f, type, textColor ?: tint)
+    }
+
+    private companion object {
+        val WASH_TYPE = TypeStyle(9f, 600, 0.08f, true, 11f)
+        val STATUS_TYPE = TypeStyle(10f, 600, 0f, false, 12f)
+        const val HEIGHT = 18
+        const val DOT = 6
+        const val GAP = 5
+    }
+}
+
+/** A pulsing dot (the mock's `.dot`) at ([cx], [cy]) in [tint]. */
+internal fun drawDot(d: KitDraw, cx: Float, cy: Float, tint: Int, pulse: Boolean) {
+    val phase = if (pulse && !Motion.reduced) Motion.loop(Tokens.Motion.PULSE.toLong(), d.now) else -1f
+    PulseDot.draw(d.g, cx, cy, 3f, d.color(tint), phase)
+}
+
+/** A status dot (6 px) in [tint], pulsing unless [pulse] is false or motion is reduced. */
+public class Dot(
+    /** The tint. */
+    public val tint: Int,
+    /** Whether it pulses. */
+    public val pulse: Boolean,
+) : Node() {
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(6, 6)
+
+    override fun dynamic(now: Long): Boolean = pulse && !Motion.reduced
+
+    override fun drawSelf(d: KitDraw): Unit = drawDot(d, x + w / 2f, y + h / 2f, tint, pulse)
+}
+
+/** A count badge (the mock's `.bdg` solid, `.cnt` washed); pops in when its screen opens. */
+public class Badge(
+    /** The count. */
+    public val count: Int,
+    /** The tint. */
+    public val tint: Int,
+    /** Solid fill (dark text) or wash (tinted text). */
+    public val solid: Boolean,
+) : Node() {
+    private val text = count.toString()
+
+    init {
+        label = text
+        enter = Enter.POP
+    }
+
+    override val radius: Float get() = SoulPanel.PILL
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long =
+        size(maxOf(SIZE, ceil(ctx.textWidth(text, TYPE)).toInt() + 10), SIZE)
+
+    override fun drawSelf(d: KitDraw) {
+        d.panel(x, y, x + w, y + h, SoulPanel.PILL, if (solid) tint else d.color(tint, 0.16f))
+        val tw = d.textWidth(text, TYPE)
+        d.text(text, x + (w - tw) / 2f, y + (h - lineHeightOf(TYPE)) / 2f, TYPE, if (solid) d.theme.textOnBadge else tint)
+    }
+
+    private companion object {
+        val TYPE = TypeStyle(10.5f, 600, 0f, false, 13f)
+        const val SIZE = 18
+    }
+}
+
+/** A keycap (the mock's `kbd`). */
+public class Kbd(
+    /** The key text. */
+    public val text: String,
+) : Node() {
+    override val radius: Float get() = Tokens.Radius.KBD
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(ceil(ctx.textWidth(text, TYPE)).toInt() + 10, 14)
+
+    override fun drawSelf(d: KitDraw) {
+        val t = d.theme
+        d.panel(x, y, x + w, y + h, Tokens.Radius.KBD, t.surfaceKbd, t.borderControl)
+        d.text(text, x + 5f, y + (h - lineHeightOf(TYPE)) / 2f, TYPE, KBD_TEXT)
+    }
+
+    private companion object {
+        val TYPE = TypeStyle(9.5f, 600, 0f, false, 12f)
+        const val KBD_TEXT = 0xFF9A9DA6.toInt()
+    }
+}
+
+/** The kinds of [SurfaceBox]. */
+public enum class SurfaceStyle {
+    /** The glass window (`.win`): translucent dark, hairline ring, top highlight, deep shadow, radius 16. */
+    WINDOW,
+
+    /** A plain tile surface, no interaction (radius 12). */
+    TILE,
+
+    /** A field-like inset (`.fake`, radius 8). */
+    FIELD,
+
+    /** An opaque popup (`.pal`, radius 14). */
+    POPUP,
+}
+
+/** A column of children on a [SurfaceStyle] surface. */
+public class SurfaceBox(
+    /** The surface. */
+    public val style: SurfaceStyle,
+    gap: Int,
+) : Flex(false, gap) {
+    override val radius: Float
+        get() = if (style == SurfaceStyle.WINDOW) Tokens.Radius.WINDOW else if (style == SurfaceStyle.TILE) Tokens.Radius.TILE else if (style == SurfaceStyle.FIELD) Tokens.Radius.CONTROL else 14f
+
+    override fun drawSelf(d: KitDraw) {
+        val t = d.theme
+        val x1 = x + w
+        val y1 = y + h
+        if (style == SurfaceStyle.WINDOW) {
+            d.shadow(x, y, x1, y1, radius, Tokens.Shadow.WINDOW)
+            d.surface(x, y, x1, y1, radius, t.surfaceWindow, t.borderWindow, t.borderWindowHighlight)
+        } else if (style == SurfaceStyle.TILE) {
+            d.surface(x, y, x1, y1, radius, t.surfaceTile, t.borderTile)
+        } else if (style == SurfaceStyle.FIELD) {
+            d.surface(x, y, x1, y1, radius, t.surfaceField, t.borderWindow)
+        } else {
+            d.shadow(x, y, x1, y1, radius, Tokens.Shadow.POPUP)
+            d.surface(x, y, x1, y1, radius, t.surfacePopup, POPUP_RING)
+        }
+    }
+
+    private companion object {
+        const val POPUP_RING = 0x17FFFFFF
+    }
+}
+
+/** A leaf that draws itself with [draw]; redrawn every frame (it may read time or the pointer). */
+public class CustomNode(
+    private val draw: (KitDraw, Node) -> Unit,
+) : Node() {
+    override fun dynamic(now: Long): Boolean = true
+
+    override fun drawSelf(d: KitDraw): Unit = draw(d, this)
+}
+
+/**
+ * A row (or column) of children on a plain rounded background: [fill] and [ring], turning [hoverFill]/[hoverRing] with
+ * an outer [halo] ring while hovered (the mock's search pill). Clickable when given an action.
+ */
+public class Box(
+    horizontal: Boolean,
+    gap: Int,
+    /** Corner radius. */
+    public val boxRadius: Float,
+    /** Fill. */
+    public val fill: Int,
+    /** Hairline ring. */
+    public val ring: Int = 0,
+    /** Fill while hovered (0: same as [fill]). */
+    public val hoverFill: Int = 0,
+    /** Ring while hovered (0: same as [ring]). */
+    public val hoverRing: Int = 0,
+    /** A 3 px ring outside while hovered (0: none). */
+    public val halo: Int = 0,
+) : Flex(horizontal, gap) {
+    override val radius: Float get() = boxRadius
+
+    override val hoverable: Boolean get() = super.hoverable || hoverFill != 0 || hoverRing != 0 || halo != 0
+
+    override fun drawSelf(d: KitDraw) {
+        val h = state.hover.value(d.now)
+        val f = if (hoverFill != 0) Lerp.color(fill, hoverFill, h) else fill
+        val r = if (hoverRing != 0) Lerp.color(ring, hoverRing, h) else ring
+        if (halo != 0 && h > 0.01f) {
+            d.panel(x - 3, y - 3, x + w + 3, y + this.h + 3, SoulPanel.outer(boxRadius, 3f), 0, d.color(halo, h), 3f)
+        }
+        d.panel(x, y, x + w, y + this.h, boxRadius, f, r)
+    }
+}
+
+/** The icon named [name] in SoulKit's set (fails for an unknown name). */
+public fun icon(name: String): KitIcon = KitIcons[name]

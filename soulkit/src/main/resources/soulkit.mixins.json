@@ -3,7 +3,8 @@
   "package": "com.soulreturns.soulkit.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "GuiRendererMixin"
+    "GuiRendererMixin",
+    "GuiRenderStateMixin"
   ],
   "injectors": {
     "defaultRequire": 1
