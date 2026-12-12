@@ -126,6 +126,8 @@ public class Button(
         d.text(text, cx, y + (this.h - lineHeightOf(STYLE)) / 2f, STYLE, textColor)
     }
 
+    override fun narration(): String = named(label ?: tooltip, "button") + if (enabled) "" else ", disabled"
+
     private companion object {
         val STYLE = TypeStyle(11.5f, 600, 0f, false, 14f)
         const val HEIGHT = 28
@@ -171,7 +173,7 @@ public class Toggle(
         d.panel(kx, y + 2, kx + 9 + stretch, y + 11, SoulPanel.PILL, Lerp.color(t.surfaceSwitchKnobOff, 0xFFFFFFFF.toInt(), maxOf(k, h * 0.5f)))
     }
 
-    override fun narration(): String = (label ?: "") + if (on) ": on" else ": off"
+    override fun narration(): String = named(label ?: tooltip, "switch") + (if (on) ", on" else ", off") + if (enabled) "" else ", disabled"
 
     private companion object {
         const val W = 24

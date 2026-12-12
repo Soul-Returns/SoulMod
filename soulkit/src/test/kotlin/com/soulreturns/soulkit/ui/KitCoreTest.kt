@@ -126,4 +126,30 @@ class KitCoreTest {
         assertNull(KitTree.building)
         assertFalse(t.root == null)
     }
+
+    @Test
+    fun `the narrator hears the name, the role and the state`() {
+        lateinit var save: Button
+        lateinit var off: Button
+        lateinit var named: Toggle
+        lateinit var bare: Toggle
+        lateinit var field: TextField
+        lateinit var pass: TextField
+        tree {
+            column {
+                save = button("Save") { }
+                off = button("Delete") { }.enabled(false)
+                named = toggle(true, "Show the HUD") { }
+                bare = toggle(false, "") { }
+                field = textField("Kibo", "Your name") { }
+                pass = passwordField("hunter2", "Password") { }
+            }
+        }.update(400, 400)
+        assertEquals("Save, button", save.narration())
+        assertEquals("Delete, button, disabled", off.narration())
+        assertEquals("Show the HUD, switch, on", named.narration())
+        assertEquals("switch, off", bare.narration())
+        assertEquals("Your name, text field, Kibo", field.narration())
+        assertEquals("Password, password field, 7 characters", pass.narration())
+    }
 }

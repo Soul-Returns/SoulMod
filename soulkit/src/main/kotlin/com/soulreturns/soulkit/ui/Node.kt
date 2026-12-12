@@ -286,6 +286,9 @@ public abstract class Node {
     /** The text the narrator reads for this node. */
     public open fun narration(): String? = label ?: tooltip
 
+    /** "[name], [role]" for the narrator, or only the role when the node has no name. */
+    protected fun named(name: String?, role: String): String = if (name.isNullOrEmpty()) role else "$name, $role"
+
     /** Whether ([px], [py]) (in this node's coordinates) is inside it. */
     public open fun contains(px: Float, py: Float): Boolean = px >= x && py >= y && px < x + w && py < y + h
 

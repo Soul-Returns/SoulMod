@@ -633,11 +633,11 @@ public open class TextField(
 
     override fun narration(): String {
         val e = sync().edit
-        val name = label ?: placeholder
         val kind = if (multiline) "text area" else if (masked) "password field" else "text field"
         val v = if (e.text.isEmpty()) "empty" else if (masked) "${e.text.length} characters" else e.text
         val err = currentError()
-        return if (err == null) "$name, $kind, $v" else "$name, $kind, $v, $err"
+        val s = named(label ?: placeholder, kind) + ", " + v
+        return if (err == null) s else "$s, $err"
     }
 
     /** Sizes and timings of text inputs. */
