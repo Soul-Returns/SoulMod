@@ -123,8 +123,8 @@ public open class Scroll : Container() {
         pose.translate(0f, -offset)
         val outerTop = d.viewTop
         val outerBottom = d.viewBottom
-        d.viewTop = maxOf(outerTop, y + offset)
-        d.viewBottom = minOf(outerBottom, y + offset + h)
+        d.viewTop = innerViewTop(outerTop, y, offset)
+        d.viewBottom = innerViewBottom(outerBottom, y, h, offset)
         for (c in kids) d.drawNode(c)
         d.viewTop = outerTop
         d.viewBottom = outerBottom
@@ -248,3 +248,13 @@ internal class ClipCache {
         return next
     }
 }
+
+/**
+ * The top of what a scroll box at [y] scrolled by [offset] shows, in its content's coordinates, within an outer view
+ * starting at [outerTop] (in the outer content's coordinates). Content at y shows at y - offset in the outer
+ * coordinates, so the outer bound moves by the offset too; comparing it unshifted culled a scrolled inner list's rows.
+ */
+internal fun innerViewTop(outerTop: Float, y: Int, offset: Float): Float = maxOf(outerTop + offset, y + offset)
+
+/** The bottom matching [innerViewTop], for a box [h] px tall within an outer view ending at [outerBottom]. */
+internal fun innerViewBottom(outerBottom: Float, y: Int, h: Int, offset: Float): Float = minOf(outerBottom + offset, y + offset + h)

@@ -124,6 +124,39 @@ class StructureTest {
     }
 
     @Test
+    fun `a scrolled list inside a scrolled page builds and draws the rows in view`() {
+        lateinit var page: Scroll
+        lateinit var list: VirtualList
+        val t = tree {
+            column {
+                page = scroll {
+                    column {
+                        add(leaf(100, 400))
+                        list = virtualList(1_000, estimate = 20) { add(leaf(100, 20)) }.fixedHeight(200)
+                        add(leaf(100, 400))
+                    }
+                }.fixedHeight(300)
+            }
+        }
+        t.update(400, 400)
+        val pageSt = page.state as ScrollState
+        val listSt = list.state as VirtualState
+        // The page scrolled so the list shows at 100..300 on screen, the list scrolled 500 px into its rows.
+        pageSt.jumpTo(300f)
+        listSt.jumpTo(500f)
+        t.update(400, 400)
+        for (i in 25..34) assertNotNull(list.builtRow(i), "row $i in view is built")
+        // The draw pass's cull, as Scroll.drawChildren nests it: the page's view, then the list's within it.
+        val pageTop = innerViewTop(Float.NEGATIVE_INFINITY, page.y, pageSt.pos.value())
+        val pageBottom = innerViewBottom(Float.POSITIVE_INFINITY, page.y, page.h, pageSt.pos.value())
+        val top = innerViewTop(pageTop, list.y, listSt.pos.value())
+        val bottom = innerViewBottom(pageBottom, list.y, list.h, listSt.pos.value())
+        val drawn = list.children.filter { !(it.y + it.h < top || it.y > bottom) }.map { rowIndex(it) }
+        assertTrue((25..34).all { it in drawn }, "rows 25..34 drawn, drew $drawn")
+        assertTrue(drawn.size <= 12, "only what shows: $drawn")
+    }
+
+    @Test
     fun `stable keys keep row state when the data reorders`() {
         val data = state((0 until 50).toList())
         lateinit var list: VirtualList
