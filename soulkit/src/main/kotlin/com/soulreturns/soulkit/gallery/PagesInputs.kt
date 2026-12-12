@@ -167,23 +167,22 @@ internal val INPUT_PAGES: List<Page> = listOf(
             perRow = 3,
         )
         section("Live: drag, click the track, or use the keyboard (arrows, PageUp/PageDown, Home/End)") {
-            specimen("slider(volume.value, 0.0, 100.0) { volume.value = it }") {
-                slider(sliderPlain.value, 0.0, 100.0, label = "Volume") { sliderPlain.value = it }.fixedWidth(300)
+            specimen("slider(volume, 0.0, 100.0) — bound state; dragging redraws only the control") {
+                slider(sliderPlain, 0.0, 100.0, label = "Volume").fixedWidth(300)
             }
-            specimen("slider(v, 0.0, 6.0, step = 1.0, ticks = true, format = { \"x\" + it.toInt() })") {
-                slider(sliderStep.value, 0.0, 6.0, step = 1.0, label = "Zoom", ticks = true, format = { "x" + it.toInt() }) { sliderStep.value = it }.fixedWidth(300)
+            specimen("slider(zoom, 0.0, 6.0, step = 1.0, ticks = true, format = { \"x\" + it.toInt() })") {
+                slider(sliderStep, 0.0, 6.0, step = 1.0, label = "Zoom", ticks = true, format = { "x" + it.toInt() }).fixedWidth(300)
             }
-            specimen("slider(v, 0.0, 1.0, step = 0.05, format = { (it * 100).toInt().toString() + \" %\" })") {
-                slider(sliderPercent.value, 0.0, 1.0, step = 0.05, label = "Opacity", format = { (it * 100 + 0.5).toInt().toString() + " %" }) { sliderPercent.value = it }.fixedWidth(300)
+            specimen("slider(opacity, 0.0, 1.0, step = 0.05, format = { (it * 100).toInt().toString() + \" %\" })") {
+                slider(sliderPercent, 0.0, 1.0, step = 0.05, label = "Opacity", format = { (it * 100 + 0.5).toInt().toString() + " %" }).fixedWidth(300)
             }
         }
         section("applyOnRelease: the knob follows, onChange fires once when you let go") {
-            specimen("slider(v, 10.0, 90.0, step = 0.5, applyOnRelease = true) { applied++ }") {
-                slider(sliderRelease.value, 10.0, 90.0, step = 0.5, label = "Size", applyOnRelease = true, format = ::fmt1) {
-                    sliderRelease.value = it
-                    sliderApplied.value = sliderApplied.value + 1
+            specimen("slider(size, 10.0, 90.0, step = 0.5, applyOnRelease = true) { applied++ }") {
+                slider(sliderRelease, 10.0, 90.0, step = 0.5, label = "Size", applyOnRelease = true, format = ::fmt1) {
+                    sliderApplied.update { it + 1 }
                 }.fixedWidth(300)
-                text("applied ${sliderApplied.value} times, last ${SliderMath.format(sliderRelease.value)}", Tokens.Type.DETAIL)
+                scope { text("applied ${sliderApplied.value} times, last ${SliderMath.format(sliderRelease.value)}", Tokens.Type.DETAIL) }
             }
         }
     },

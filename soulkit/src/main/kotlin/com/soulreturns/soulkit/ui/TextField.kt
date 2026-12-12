@@ -24,13 +24,20 @@ import kotlin.math.floor
  * changed from outside replaces the text.
  */
 public open class TextField(
-    /** The text of this build. */
-    public val value: String,
+    value: String,
     /** Called with the whole text after every edit. */
     public val onChange: (String) -> Unit,
     /** A text area: Enter inserts a newline, lines wrap, Up/Down move by visual line. */
     public val multiline: Boolean = false,
 ) : Node() {
+    private val initial = value
+
+    /** The state a bound field shows (`textField(state, …)`); null shows this build's text. */
+    internal var source: KitState<String>? = null
+
+    /** The text: this build's, or the bound state's current one. */
+    public val value: String get() = source?.peek() ?: initial
+
     /** Dim text shown while the field is empty. */
     public var placeholder: String = ""
 
@@ -108,6 +115,12 @@ public open class TextField(
     // ---------------------------------------------------------------- value in
 
     private var synced = false
+
+    /** The bound state changed (an edit's echo, or a write from outside): take the value in again. */
+    override fun boundChanged() {
+        synced = false
+        drawVersion++
+    }
 
     private fun sync(): TextFieldState {
         val s = st
@@ -753,13 +766,43 @@ internal object EditLines {
 public fun KitBuilder.textField(value: String, placeholder: String = "", icon: KitIcon? = null, onChange: (String) -> Unit): TextField =
     add(TextField(value, onChange).also { it.placeholder = placeholder; it.icon = icon })
 
+/**
+ * A single-line text field bound to [state]: it shows the state's text and writes every edit to it (then calls
+ * [onChange], if given). Typing does not rebuild the page around it; only the field redraws, and scopes that read the
+ * state rebuild (a list the field filters).
+ */
+public fun KitBuilder.textField(state: KitState<String>, placeholder: String = "", icon: KitIcon? = null, onChange: ((String) -> Unit)? = null): TextField =
+    add(bound(TextField(state.peek(), boundWrite(state, onChange)), state).also { it.placeholder = placeholder; it.icon = icon })
+
 /** A masked field (dots, an eye button to reveal, no copy). */
 public fun KitBuilder.passwordField(value: String, placeholder: String = "", onChange: (String) -> Unit): TextField =
     add(TextField(value, onChange).also { it.placeholder = placeholder; it.masked = true; it.clearable = false })
 
+/** A masked field bound to [state] (see the bound [textField]). */
+public fun KitBuilder.passwordField(state: KitState<String>, placeholder: String = "", onChange: ((String) -> Unit)? = null): TextField =
+    add(bound(TextField(state.peek(), boundWrite(state, onChange)), state).also { it.placeholder = placeholder; it.masked = true; it.clearable = false })
+
 /** A text area: wraps to its width, grows from [minRows] to [maxRows] and then scrolls. */
 public fun KitBuilder.textArea(value: String, placeholder: String = "", minRows: Int = 3, maxRows: Int = 8, onChange: (String) -> Unit): TextField =
     add(TextField(value, onChange, multiline = true).also { it.placeholder = placeholder; it.minRows = minRows; it.maxRows = maxRows; it.clearable = false })
+
+/** A text area bound to [state] (see the bound [textField]). */
+public fun KitBuilder.textArea(state: KitState<String>, placeholder: String = "", minRows: Int = 3, maxRows: Int = 8, onChange: ((String) -> Unit)? = null): TextField =
+    add(
+        bound(TextField(state.peek(), boundWrite(state, onChange), multiline = true), state)
+            .also { it.placeholder = placeholder; it.minRows = minRows; it.maxRows = maxRows; it.clearable = false },
+    )
+
+private fun boundWrite(state: KitState<String>, onChange: ((String) -> Unit)?): (String) -> Unit = { v ->
+    state.value = v
+    onChange?.invoke(v)
+}
+
+private fun bound(field: TextField, state: KitState<String>): TextField {
+    field.source = state
+    field.bindState(state)
+    return field
+}
 
 /** Checks the text as it is typed: [check] returns the problem to show under the field, or null. */
 public fun <T : TextField> T.validate(check: (String) -> String?): T = apply { validator = check }

@@ -91,19 +91,21 @@ internal val TEXT_PAGES: List<Page> = listOf(
         )
         section("Live: the value lives in a state") {
             grid(Track.repeat(2), gap = 18) {
-                specimen("textField(name.value, \"Your name\") { name.value = it }.validate { … }.onSubmit { … }") {
-                    textField(TextDemo.name.value, "Your name", icon("user")) { TextDemo.name.value = it }
+                specimen("textField(name, \"Your name\").validate { … }.onSubmit { … } — state-bound field + scoped greeting") {
+                    textField(TextDemo.name, "Your name", icon("user"))
                         .validate(::minThree)
                         .onSubmit { TextDemo.submitted.value = it }
-                    val n = TextDemo.name.value
-                    text(if (n.isEmpty()) "Type a name, Enter submits" else "Hello, $n", Tokens.Type.SMALL)
-                    if (TextDemo.submitted.value.isNotEmpty()) text("Submitted: ${TextDemo.submitted.value}", Tokens.Type.SMALL, Tokens.State.OK)
+                    scope {
+                        val n = TextDemo.name.value
+                        text(if (n.isEmpty()) "Type a name, Enter submits" else "Hello, $n", Tokens.Type.SMALL)
+                        if (TextDemo.submitted.value.isNotEmpty()) text("Submitted: ${TextDemo.submitted.value}", Tokens.Type.SMALL, Tokens.State.OK)
+                    }
                 }
-                specimen("passwordField(password.value, \"Password\") { … } — the eye reveals, copy is off") {
-                    passwordField(TextDemo.password.value, "Password") { TextDemo.password.value = it }
+                specimen("passwordField(password, \"Password\") — the eye reveals, copy is off") {
+                    passwordField(TextDemo.password, "Password")
                 }
-                specimen("textField(pin.value, \"PIN\") { … }.maxLength(6).allow { it in '0'.code..'9'.code }") {
-                    textField(TextDemo.pin.value, "PIN, digits only") { TextDemo.pin.value = it }
+                specimen("textField(pin, \"PIN\").maxLength(6).allow { it in '0'.code..'9'.code }") {
+                    textField(TextDemo.pin, "PIN, digits only")
                         .maxLength(6)
                         .allow { it in '0'.code..'9'.code }
                 }
@@ -130,9 +132,9 @@ internal val TEXT_PAGES: List<Page> = listOf(
             perRow = 2,
         )
         section("Live: wraps to the width, grows to 6 rows, then scrolls") {
-            specimen("textArea(note.value, \"Notes\", maxRows = 6) { note.value = it }.maxLength($NOTE_MAX)") {
-                textArea(TextDemo.note.value, "Notes", minRows = 3, maxRows = 6) { TextDemo.note.value = it }.maxLength(NOTE_MAX).fixedWidth(380)
-                text("${TextDemo.note.value.length} / $NOTE_MAX", Tokens.Type.SMALL)
+            specimen("textArea(note, \"Notes\", maxRows = 6).maxLength($NOTE_MAX)") {
+                textArea(TextDemo.note, "Notes", minRows = 3, maxRows = 6).maxLength(NOTE_MAX).fixedWidth(380)
+                scope { text("${TextDemo.note.value.length} / $NOTE_MAX", Tokens.Type.SMALL) }
             }
             keyHelp("Enter starts a new line, Up/Down move by visual line, Home/End go to the line's ends (with Ctrl: the text's), Page Up/Down by a screen; the wheel scrolls.")
         }

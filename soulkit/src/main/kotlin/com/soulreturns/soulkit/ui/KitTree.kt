@@ -8,12 +8,14 @@ import com.soulreturns.soulkit.theme.Tokens
  * A SoulKit UI: a tree built from [content], laid out in a box of [width] x [height] logical px, drawn and fed input
  * by a host ([KitScreen] for a screen; a HUD or another screen can host one too, pointer input optional).
  *
- * Rebuilds happen only when a [KitState] the last build read changes, or after [invalidate]; layout runs after a
- * rebuild, a size change or [requestLayout]. Between those, frames only update hover, run animations and draw, and
- * draw nodes that did not change by replaying what they submitted the frame before (no allocation, see [KitDraw]).
- * Identity (and with it [NodeState]: hover, focus, scroll, running animations) survives rebuilds; see [Node].
+ * Rebuilds happen only where a [KitState] was read: a write rebuilds the [KitBuilder.scope] (or overlay content) that
+ * read it, or the whole tree when [content] itself read it, and [invalidate] rebuilds everything. A scope's rebuild
+ * lays out only as far up as its new size reaches; a full rebuild, a size change or [requestLayout] lays out
+ * everything. Between those, frames only update hover, run animations and draw, and draw nodes that did not change by
+ * replaying what they submitted the frame before (no allocation, see [KitDraw]). Identity (and with it [NodeState]:
+ * hover, focus, scroll, running animations) survives rebuilds; see [Node].
  *
- * Not thread-safe: build, input and drawing on the client thread. [invalidate] may be called from any thread.
+ * Not thread-safe: build, input and drawing on the client thread. [invalidate] and state writes may come from any thread.
  */
 public class KitTree(
     theme: KitTheme = KitTheme.DEFAULT,
@@ -50,8 +52,22 @@ public class KitTree(
     private var replayEnter = true
     internal var layoutVersion = 0
 
+    /** Numbers measure passes (a full layout or one local relayout step) for [Node]'s measure records. */
+    internal var measurePass = 0
+
+    /** The reader of [content] itself: a state it read rebuilds the whole tree. */
+    internal val rootReader: StateReader = StateReader(this, null)
+
+    private val pending = ArrayList<StateReader>()
+    private val pendingWork = ArrayList<StateReader>()
+    @Volatile private var hasPending = false
+    private val replaced = ArrayList<Node>()
+    private var mountStamp = 0
+
+    /** The [FrameSync] node whose [FrameSync.beforeMount] or [FrameSync.sync] runs, for [buildLazy]'s reader. */
+    private var syncing: Node? = null
+
     private val retained = HashMap<String, NodeState>()
-    private val seen = HashSet<String>()
     internal val focusOrder = ArrayList<Node>()
     private val overlays = ArrayList<KitOverlay>()
     private val frameNodes = ArrayList<FrameSync>()
@@ -181,20 +197,200 @@ public class KitTree(
             dirty = true
             layoutDirty = true
         }
-        if (dirty) rebuild()
+        if (dirty) {
+            rebuild()
+        } else if (hasPending) {
+            processPending()
+        }
         if (layoutDirty) layout()
         if (frameNodes.isNotEmpty()) {
             val now = Motion.now()
             var i = 0
             while (i < frameNodes.size) {
-                frameNodes[i].sync(this, metrics, now)
+                val f = frameNodes[i]
+                syncing = f as? Node
+                f.sync(this, metrics, now)
                 i++
             }
+            syncing = null
             // A node asked for layout while syncing (an animating height): lay out again before this frame's input.
             if (layoutDirty) layout()
         }
+        followAnchors()
         if (focusStale) collectFocus()
         settleFocus()
+    }
+
+    /** Queues [reader] (a scope, overlay content or bound control whose state changed) for the next [update]. Any thread. */
+    internal fun enqueue(reader: StateReader) {
+        if (reader.queued) return
+        synchronized(pending) {
+            if (reader.queued) return
+            reader.queued = true
+            pending.add(reader)
+            hasPending = true
+        }
+    }
+
+    private fun clearPending() {
+        synchronized(pending) {
+            for (i in pending.indices) pending[i].queued = false
+            pending.clear()
+            hasPending = false
+        }
+    }
+
+    /** Rebuilds the queued scopes (outer ones first) and refreshes queued bound controls, each laid out locally. */
+    private fun processPending() {
+        val work = pendingWork
+        synchronized(pending) {
+            for (i in pending.indices) work.add(pending[i])
+            pending.clear()
+            hasPending = false
+        }
+        // Outer scopes first: their rebuild replaces queued inner ones, which are then skipped.
+        for (i in 1 until work.size) {
+            val r = work[i]
+            val d = depth(r.owner)
+            var j = i - 1
+            while (j >= 0 && depth(work[j].owner) > d) {
+                work[j + 1] = work[j]
+                j--
+            }
+            work[j + 1] = r
+        }
+        for (i in work.indices) {
+            val r = work[i]
+            r.queued = false
+            val owner = r.owner ?: continue
+            if (owner.unmounted || owner.tree !== this) continue
+            if (owner is Scope) {
+                rebuildPart(owner, null)
+            } else if (owner is OverlayRoot) {
+                if (!overlays.contains(owner.overlay)) continue
+                rebuildPart(owner, owner.overlay)
+            } else {
+                owner.boundChanged()
+            }
+            if (!layoutDirty) relayoutFrom(owner)
+        }
+        work.clear()
+    }
+
+    private fun depth(n: Node?): Int {
+        var d = 0
+        var p = n?.parent
+        while (p != null) {
+            d++
+            p = p.parent
+        }
+        return d
+    }
+
+    /**
+     * Rebuilds the children of [part] (a [Scope], or the root of [overlay]) alone: its block runs again under its own
+     * reader, the new children mount at the same paths (taking over retained state), states only the old children
+     * held are dropped, and focus and a press move to the new node at the same path.
+     */
+    private fun rebuildPart(part: Container, overlay: KitOverlay?) {
+        val old = replaced
+        old.clear()
+        val kids = part.kids
+        for (i in kids.indices) old.add(kids[i])
+        kids.clear()
+        for (i in old.indices) markUnmounted(old[i])
+        val previous = building
+        val previousThread = buildThread
+        val previousReader = reader
+        building = this
+        buildThread = Thread.currentThread()
+        try {
+            if (overlay != null) buildOverlay(overlay) else (part as Scope).fill()
+        } finally {
+            building = previous
+            buildThread = previousThread
+            reader = previousReader
+        }
+        mountStamp++
+        mountEnter = 0
+        mountReplay = false
+        mountNow = Motion.now()
+        mountChildren(part, part.path, false)
+        val stamp = mountStamp
+        for (i in old.indices) sweep(old[i], stamp)
+        old.clear()
+        tipNode = null
+        collectFocus()
+        val f = focused
+        if (f != null && f.unmounted) {
+            val p = focusPath
+            focused = focusOrder.firstOrNull { it.path == p }
+            if (focused == null) focusPath = null
+        }
+        val pr = pressed
+        if (pr != null && pr.unmounted) {
+            pressed = findPath(part, pr.path)
+            if (pressed == null) dragging = false
+        }
+    }
+
+    /** Builds [o]'s content into its root under the overlay's own reader (a build must be running). */
+    private fun buildOverlay(o: KitOverlay) {
+        val r = o.root.reader ?: StateReader(this, o.root).also { o.root.reader = it }
+        r.generation++
+        reader = r
+        KitBuilder(o.root.kids).apply(o.content)
+        reader = null
+    }
+
+    private fun markUnmounted(n: Node) {
+        n.unmounted = true
+        val kids = n.children
+        for (i in kids.indices) markUnmounted(kids[i])
+    }
+
+    /** Drops the retained state of [n]'s subtree where the last mount (stamp [stamp]) did not hand it out again. */
+    private fun sweep(n: Node, stamp: Int) {
+        val st = n.retained
+        if (st != null && st.stamp != stamp && retained[n.path] === st) retained.remove(n.path)
+        if (n is FrameSync) frameNodes.remove(n)
+        val kids = n.children
+        for (i in kids.indices) sweep(kids[i], stamp)
+    }
+
+    /**
+     * Lays out again after [start] changed (a scope rebuilt, a bound control's value): [start] is measured again with
+     * the constraints its parent gave it; when every result is the same it is placed again in its own box, else its
+     * parent is, and so on up to a root. Nodes outside keep their layout and recorded draws; nodes that move draw anew.
+     */
+    private fun relayoutFrom(start: Node) {
+        var n = start
+        while (true) {
+            measurePass++
+            n.drawVersion++
+            if (n.parent == null) {
+                // A root (the tree's or an overlay's) always takes the whole box, whatever it measures.
+                n.measure(width, height, metrics)
+                n.place(0, 0, width, height, metrics)
+                return
+            }
+            if (n.remeasure(metrics)) {
+                n.place(n.x, n.y, n.w, n.h, metrics)
+                return
+            }
+            n = n.parent!!
+        }
+    }
+
+    /** Lays out again every anchored overlay whose anchor moved (a scroll, a relayout), so it follows in the same frame. */
+    internal fun followAnchors() {
+        for (i in overlays.indices) {
+            val o = overlays[i].root
+            if (!o.anchorMoved()) continue
+            measurePass++
+            o.measure(width, height, metrics)
+            o.place(0, 0, width, height, metrics)
+        }
     }
 
     /** Moves focus into an overlay that just opened, or back to where it was when one closed (after layout). */
@@ -237,25 +433,31 @@ public class KitTree(
 
     private fun rebuild() {
         dirty = false
+        clearPending()
+        root?.let { markUnmounted(it) }
+        for (i in overlays.indices) markUnmounted(overlays[i].root)
         val previous = building
+        val previousThread = buildThread
+        val previousReader = reader
         building = this
         buildThread = Thread.currentThread()
+        rootReader.generation++
+        reader = rootReader
         val rootNode: Node
         try {
             val nodes = ArrayList<Node>()
             KitBuilder(nodes).content()
             rootNode = if (nodes.size == 1) nodes[0] else Stack().also { it.kids.addAll(nodes) }
             for (o in overlays) {
-                val list = ArrayList<Node>()
-                KitBuilder(list).apply(o.content)
                 o.root.kids.clear()
-                o.root.kids.addAll(list)
+                buildOverlay(o)
             }
         } finally {
             building = previous
-            if (previous == null) buildThread = null
+            buildThread = previousThread
+            reader = previousReader
         }
-        seen.clear()
+        mountStamp++
         focusOrder.clear()
         frameNodes.clear()
         focusStale = false
@@ -270,7 +472,8 @@ public class KitTree(
             mountNode(o.root, null, "!" + o.key, false)
         }
         trapFocus()
-        retained.keys.retainAll(seen)
+        val stamp = mountStamp
+        retained.values.removeIf { it.stamp != stamp }
         focused = focusPath?.let { p -> focusOrder.firstOrNull { it.path == p } }
         if (focused == null) focusPath = null
         pressed = pressed?.path?.let { p -> findPath(rootNode, p) ?: overlays.firstNotNullOfOrNull { findPath(it.root, p) } }
@@ -285,14 +488,14 @@ public class KitTree(
     private fun mountNode(n: Node, parent: Node?, path: String, lazy: Boolean) {
         n.parent = parent
         n.path = path
-        // Only a rebuild reads [seen]; a lazy mount between rebuilds would only grow it (the next rebuild remounts what shows).
-        if (!lazy) seen.add(path)
+        n.unmounted = false
         var st = retained[path]
         val fresh = st == null || !n.accepts(st)
         if (fresh) {
             st = n.newState()
             retained[path] = st
         }
+        st!!.stamp = mountStamp
         n.retained = st
         n.tree = this
         val f = n.forced
@@ -319,18 +522,27 @@ public class KitTree(
         }
         if (n is FrameSync) {
             frameNodes.add(n)
-            n.beforeMount(this)
+            val previous = syncing
+            syncing = n
+            try {
+                n.beforeMount(this)
+            } finally {
+                syncing = previous
+            }
         }
+        mountChildren(n, path, lazy)
+    }
+
+    private fun mountChildren(n: Node, path: String, lazy: Boolean) {
         val kids = n.children
-        if (kids.isEmpty()) return
-        val counts = HashMap<Class<*>, Int>()
-        for (k in kids) {
+        for (i in kids.indices) {
+            val k = kids[i]
             val id = k.key
             val part = if (id != null) {
                 "#$id"
             } else {
-                val c = counts.getOrDefault(k.javaClass, 0)
-                counts[k.javaClass] = c + 1
+                var c = 0
+                for (j in 0 until i) if (kids[j].key == null && kids[j].javaClass == k.javaClass) c++
                 k.javaClass.simpleName + c
             }
             mountNode(k, n, "$path/$part", lazy)
@@ -340,15 +552,18 @@ public class KitTree(
     // ---------------------------------------------------------------- lazy mounting
 
     /**
-     * Runs [block] as part of this tree's build (a [KitState] read in it subscribes the tree) and returns the nodes it
-     * declared, not yet mounted. For [FrameSync] containers that build children outside the tree's build: a virtualized
-     * list builds only the rows in view, as they scroll in.
+     * Runs [block] as part of this tree's build and returns the nodes it declared, not yet mounted. A [KitState] read
+     * subscribes the scope currently building, or the nearest scope of the [FrameSync] node being mounted or synced;
+     * else the tree. For containers that build children outside the tree's build: a virtualized list builds only the
+     * rows in view, as they scroll in. State-bound controls and explicit [KitBuilder.scope] blocks subscribe locally.
      */
     public fun buildLazy(block: KitBuilder.() -> Unit): List<Node> {
         val previous = building
         val previousThread = buildThread
+        val previousReader = reader
         building = this
         buildThread = Thread.currentThread()
+        reader = if (previous === this && previousReader != null) previousReader else nearestReader(syncing)
         try {
             val nodes = ArrayList<Node>()
             KitBuilder(nodes).block()
@@ -356,7 +571,17 @@ public class KitTree(
         } finally {
             building = previous
             buildThread = previousThread
+            reader = previousReader
         }
+    }
+
+    private fun nearestReader(from: Node?): StateReader {
+        var n = from
+        while (n != null) {
+            n.scopeReader?.let { return it }
+            n = n.parent
+        }
+        return rootReader
     }
 
     /**
@@ -393,6 +618,7 @@ public class KitTree(
     }
 
     private fun dropRetained(n: Node) {
+        n.unmounted = true
         val st = n.retained
         if (st != null && retained[n.path] === st) retained.remove(n.path)
         if (n === focused) {
@@ -427,6 +653,7 @@ public class KitTree(
     private fun layout() {
         layoutDirty = false
         layoutVersion++
+        measurePass++
         val r = root ?: return
         r.measure(width, height, metrics)
         r.place(0, 0, width, height, metrics)
@@ -580,16 +807,19 @@ public class KitTree(
         return true
     }
 
-    /** The wheel turned by ([dx], [dy]) notches over ([x], [y]). */
-    public fun scroll(x: Float, y: Float, dx: Float, dy: Float): Boolean {
+    /** The wheel turned by ([dx], [dy]) notches over ([x], [y]); Shift turns a vertical wheel sideways. */
+    public fun scroll(x: Float, y: Float, dx: Float, dy: Float, modifiers: Int = 0): Boolean {
         pointerMoved(x, y)
+        val sideways = modifiers and Keys.SHIFT != 0 && dx == 0f
+        val sx = if (sideways) dy else dx
+        val sy = if (sideways) 0f else dy
         // From the top: a popup under the pointer takes the wheel (a dropdown's list over a dialog); a modal takes it all.
         for (i in overlays.indices.reversed()) {
             val o = overlays[i]
-            if (o.root.contentContains(x, y) || o.modal) return scrollIn(o.root, x, y, dx, dy) || true
+            if (o.root.contentContains(x, y) || o.modal) return scrollIn(o.root, x, y, sx, sy) || true
         }
         val r = root ?: return false
-        return scrollIn(r, x, y, dx, dy)
+        return scrollIn(r, x, y, sx, sy)
     }
 
     private fun scrollIn(n: Node, px: Float, py: Float, dx: Float, dy: Float): Boolean {
@@ -751,6 +981,9 @@ public class KitTree(
 
     internal fun overlayRoots(): List<KitOverlay> = overlays
 
+    /** A key released; goes to the focused node (ends a hold-to-repeat control's hold). */
+    public fun keyUp(key: Int): Boolean = focused?.keyUp(key) ?: false
+
     /** The current builder context. */
     public companion object {
         /** The tree whose build is running, for [KitState] subscriptions. */
@@ -761,6 +994,15 @@ public class KitTree(
         /** The thread running that build: reads of a [KitState] on other threads never subscribe. */
         @Volatile
         internal var buildThread: Thread? = null
+
+        /** The innermost scope being built (or [KitTree.rootReader] for a tree build), client thread only. */
+        internal var reader: StateReader? = null
+
+        /** The innermost reader for this thread's build; reads on any other thread never subscribe. */
+        internal fun currentReader(): StateReader? {
+            if (buildThread !== Thread.currentThread()) return null
+            return reader ?: building?.rootReader
+        }
     }
 }
 

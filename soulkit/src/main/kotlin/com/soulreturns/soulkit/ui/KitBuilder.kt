@@ -47,6 +47,21 @@ public class KitBuilder internal constructor(private val into: MutableList<Node>
     /** A vertical scroll area; give it a height ([fixedHeight], [grow] in a column, or a fixed parent). */
     public fun scroll(block: KitBuilder.() -> Unit): Scroll = container(Scroll(), block)
 
+    /**
+     * A rebuild boundary: a column (with [gap] and [align]) built by [block] on its own. A [KitState] read inside
+     * [block] rebuilds only this scope when it changes, not the screen around it; the rest of the tree keeps its nodes,
+     * layout and recorded draws, and layout reaches only as far up as the scope's new size does. The rule: **read a
+     * state in the smallest scope that shows it** (a label showing a value, the list a search filters), and give
+     * controls the state itself (`slider(state)`, `textField(state)`, `toggle(state)`, `checkbox(state)`), which redraw
+     * without rebuilding anything. Scopes nest; an outer rebuild runs the inner blocks again. Modifiers set on the
+     * returned node stay; modifiers set inside [block] are part of what it rebuilds.
+     */
+    public fun scope(gap: Int = 0, align: Align = Align.STRETCH, block: KitBuilder.() -> Unit): Scope {
+        val s = Scope(gap, align, block)
+        s.fill()
+        return add(s)
+    }
+
     /** Flexible empty space (CSS `margin-left: auto`). */
     public fun spacer(grow: Float = 1f): Spacer = add(Spacer().also { it.grow = grow })
 
@@ -104,6 +119,18 @@ public class KitBuilder internal constructor(private val into: MutableList<Node>
 
     /** A switch showing [on]; a click (or Enter/Space) calls [onChange] with the new value. */
     public fun toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit): Toggle = add(Toggle(on, onChange).also { it.label = label })
+
+    /**
+     * A switch bound to [state]: it shows the state's value and a click writes it (then calls [onChange], if given).
+     * The page around it does not rebuild when the value changes; only the switch redraws.
+     */
+    public fun toggle(state: KitState<Boolean>, label: String, onChange: ((Boolean) -> Unit)? = null): Toggle {
+        val t = Toggle(state.peek()) { v -> state.value = v; onChange?.invoke(v) }
+        t.source = state
+        t.bindState(state)
+        t.label = label
+        return add(t)
+    }
 
     /**
      * A tile: a lit card in [tint] with a header (icon box, [title], [sub], an optional [chip] at the right and an arrow

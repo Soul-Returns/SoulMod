@@ -20,8 +20,7 @@ import kotlin.math.ceil
  * setting). [ticks] marks the stops of a stepped slider under the track.
  */
 public class Slider(
-    /** The value in this build. */
-    public val value: Double,
+    value: Double,
     /** Smallest value. */
     public val min: Double,
     /** Largest value. */
@@ -41,6 +40,14 @@ public class Slider(
 
     /** Whether the value is shown at the right. */
     public var showValue: Boolean = true
+
+    private val initial = value
+
+    /** The state a bound slider shows (`slider(state, …)`); null shows this build's value. */
+    internal var source: KitState<Double>? = null
+
+    /** The value: this build's, or the bound state's current one. */
+    public val value: Double get() = source?.peek() ?: initial
 
     private var labelW = 0
 
@@ -214,3 +221,28 @@ public fun KitBuilder.slider(
     onChange: (Double) -> Unit,
 ): Slider =
     add(Slider(value, min, max, step, format, onChange).also { it.label = label; it.ticks = ticks; it.applyOnRelease = applyOnRelease })
+
+/**
+ * A slider bound to [state]: it shows the state's value and writes every new value to it (then calls [onChange], if
+ * given); with [applyOnRelease] the write comes at the end of a drag. The page around it does not rebuild while the
+ * value changes; only the slider redraws. Other parameters as in the unbound [slider].
+ */
+public fun KitBuilder.slider(
+    state: KitState<Double>,
+    min: Double,
+    max: Double,
+    step: Double = 0.0,
+    label: String? = null,
+    ticks: Boolean = false,
+    applyOnRelease: Boolean = false,
+    format: (Double) -> String = SliderMath::format,
+    onChange: ((Double) -> Unit)? = null,
+): Slider {
+    val s = Slider(state.peek(), min, max, step, format) { v -> state.value = v; onChange?.invoke(v) }
+    s.label = label
+    s.ticks = ticks
+    s.applyOnRelease = applyOnRelease
+    s.source = state
+    s.bindState(state)
+    return add(s)
+}

@@ -124,6 +124,13 @@ internal object Anchoring {
         val x = if (preferAbove) ax + (aw - w) / 2 else ax
         return Placed(x.coerceIn(MARGIN, maxX), y, hh, above)
     }
+
+    /** Opening translation: anchored content moves away from its trigger, never back across the gap onto it. */
+    fun openingOffset(placement: Placement, above: Boolean, remaining: Float): Float {
+        if (placement == Placement.CENTER) return -10f * remaining
+        if (placement == Placement.POINTER) return (if (above) 4f else -4f) * remaining
+        return (if (above) -6f else 6f) * remaining
+    }
 }
 
 /** The full-screen root of an overlay: places its content next to its anchor, draws the scrim, fades in and out. */
@@ -134,6 +141,10 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
     private var above = false
     private var anchorNode: Node? = null
     private var anchorShownY = 0f
+
+    internal var reader: StateReader? = null
+
+    override val scopeReader: StateReader? get() = reader
     private var boxX = o.anchorX
     private var boxY = o.anchorY
     private var boxW = o.anchorW
@@ -165,13 +176,21 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
     private fun resolveAnchor() {
         val path = o.anchorPath ?: return
         val t = tree ?: return
-        val n = t.nodeAt(path) ?: return
+        val n = anchorNode?.takeUnless { it.unmounted } ?: t.nodeAt(path) ?: return
         anchorNode = n
         anchorShownY = n.y - t.scrollAbove(n)
         boxX = n.x
         boxY = anchorShownY.toInt()
         boxW = n.w
         boxH = n.h
+    }
+
+    /** Whether the current anchor box differs from the one last laid out (checked before input and before drawing). */
+    fun anchorMoved(): Boolean {
+        val path = o.anchorPath ?: return false
+        val t = tree ?: return false
+        val n = anchorNode?.takeUnless { it.unmounted } ?: t.nodeAt(path) ?: return false
+        return n !== anchorNode || n.x != boxX || n.y - t.scrollAbove(n) != anchorShownY || n.w != boxW || n.h != boxH
     }
 
     override fun layoutContent(ctx: LayoutContext) {
@@ -199,10 +218,6 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
     }
 
     override fun drawChildren(d: KitDraw) {
-        // The anchor scrolled (smooth wheel, a drag) since the last layout: lay out again so the content follows it.
-        val a = anchorNode
-        val t = tree
-        if (a != null && t != null && !closing && a.y - t.scrollAbove(a) != anchorShownY) t.requestLayout()
         val p = opened.value(d.now)
         if (p >= 0.999f) {
             super.drawChildren(d)
@@ -214,11 +229,10 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
         val dy: Float
         val cy: Float
         if (o.placement == Placement.CENTER) {
-            dy = -10f * q
+            dy = Anchoring.openingOffset(o.placement, above, q)
             cy = k.y + k.h / 2f
         } else {
-            val dist = if (o.placement == Placement.POINTER) 4f else 6f
-            dy = if (above) dist * q else -dist * q
+            dy = Anchoring.openingOffset(o.placement, above, q)
             cy = if (above) (k.y + k.h).toFloat() else k.y.toFloat()
         }
         val cx = k.x + k.w / 2f
@@ -322,6 +336,7 @@ internal class TooltipState {
 public fun KitTree.draw(g: GuiGraphicsExtractor, now: Long = Motion.now()) {
     val d = drawer
     d.begin(g, now)
+    followAnchors()
     val r = root ?: return
     d.drawNode(r)
     val tipNode = tipNode

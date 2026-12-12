@@ -72,22 +72,21 @@ internal val PLAYGROUND_PAGES: List<Page> = listOf(
             segmented(COMPONENTS, component.value, "Component") { component.value = it }
         }
         val c = component.value
-        val code = codeFor(c)
         // Side by side when the page is wide (UI scale 1.5 and below on 1080p), else the result under the options.
         if (g.tree.width >= 1000) {
             grid(listOf(Track.fr(), Track.fr()), gap = 22) {
                 column(gap = 10) {
                     caption("Options")
-                    options(c)
+                    scope(gap = 10) { options(c) }
                 }
                 column(gap = 10) {
                     caption("Result")
-                    result(c, code)
+                    result(c)
                 }
             }
         } else {
-            section("Options") { options(c) }
-            section("Result") { result(c, code) }
+            section("Options") { scope(gap = 10) { options(c) } }
+            section("Result") { result(c) }
         }
     },
 )
@@ -106,21 +105,21 @@ private fun KitBuilder.switch(label: String, value: Boolean, enabled: Boolean = 
 private fun KitBuilder.options(c: Int) {
     if (c == 0) {
         val iconOnly = variant.value == ButtonVariant.ICON
-        option(if (iconOnly) "Label (tooltip)" else "Label") { textField(buttonLabel.value, "Label") { buttonLabel.value = it }.maxLength(24).fixedWidth(180).key("label") }
+        option(if (iconOnly) "Label (tooltip)" else "Label") { textField(buttonLabel, "Label").maxLength(24).fixedWidth(180).key("label") }
         option("Variant") { dropdown(variant.value, VARIANTS, "Variant") { variant.value = it } }
         // An icon button always has its icon.
         switch("Icon", withIcon.value || iconOnly, enabled = !iconOnly) { withIcon.value = it }
         if (withIcon.value || iconOnly) option("Which icon") { dropdown(iconName.value, ICON_OPTIONS, "Icon") { iconName.value = it } }
     } else if (c == 1) {
-        option("Label") { textField(toggleLabel.value, "Narration label") { toggleLabel.value = it }.maxLength(24).fixedWidth(180).key("label") }
+        option("Label") { textField(toggleLabel, "Narration label").maxLength(24).fixedWidth(180).key("label") }
         switch("On", toggleOn.value) { toggleOn.value = it }
     } else if (c == 2) {
-        option("Text") { textField(chipText.value, "Chip text") { chipText.value = it }.maxLength(20).fixedWidth(180).key("label") }
+        option("Text") { textField(chipText, "Chip text").maxLength(20).fixedWidth(180).key("label") }
         option("Tint") { dropdown(chipTint.value, TINTS, "Tint") { chipTint.value = it } }
         option("Style") { dropdown(chipStyle.value, CHIP_STYLES, "Style") { chipStyle.value = it } }
         switch("Pulsing dot", chipDot.value) { chipDot.value = it }
     } else {
-        option("Label") { textField(sliderLabel.value, "Narration label") { sliderLabel.value = it }.maxLength(24).fixedWidth(180).key("label") }
+        option("Label") { textField(sliderLabel, "Narration label").maxLength(24).fixedWidth(180).key("label") }
         option("Step") { dropdown(sliderStep.value, STEPS, "Step") { sliderStep.value = it } }
         switch("Tick marks", sliderTicks.value, enabled = sliderStep.value != "continuous") { sliderTicks.value = it }
         switch("Apply on release", sliderRelease.value) { sliderRelease.value = it }
@@ -134,20 +133,25 @@ private fun KitBuilder.options(c: Int) {
     }
 }
 
-private fun KitBuilder.result(c: Int, code: String) {
+private fun KitBuilder.result(c: Int) {
     surface(SurfaceStyle.FIELD) {
-        center { live(c) }.grow()
+        center { scope(align = Align.CENTER) { live(c) } }.grow()
     }.fixedHeight(120)
-    text(if (c != 2 && forced()) "Forced states hold the look and take no input." else lastEvent.value, Tokens.Type.DETAIL, wrap = true)
-    surface(SurfaceStyle.FIELD, gap = 6) {
-        row(gap = 8, align = Align.START) {
-            text(code, CODE, CODE_COLOR, wrap = true).grow()
-            iconButton(icon("copy"), "Copy the code") {
-                KitClipboard.write(code)
-                lastEvent.value = "Code copied."
+    scope {
+        text(if (c != 2 && forced()) "Forced states hold the look and take no input." else lastEvent.value, Tokens.Type.DETAIL, wrap = true)
+    }
+    scope {
+        val code = codeFor(c)
+        surface(SurfaceStyle.FIELD, gap = 6) {
+            row(gap = 8, align = Align.START) {
+                text(code, CODE, CODE_COLOR, wrap = true).grow()
+                iconButton(icon("copy"), "Copy the code") {
+                    KitClipboard.write(code)
+                    lastEvent.value = "Code copied."
+                }
             }
-        }
-    }.pad(10, 8, 6, 8)
+        }.pad(10, 8, 6, 8)
+    }
 }
 
 private fun forced(): Boolean = forceHover.value || forcePress.value || forceFocus.value
@@ -173,15 +177,13 @@ private fun KitBuilder.live(c: Int) {
             button(label, if (withIcon.value) icon(iconName.value) else null, variant.value, onClick).states()
         }
     } else if (c == 1) {
-        toggle(toggleOn.value, toggleLabel.value) {
-            toggleOn.value = it
+        toggle(toggleOn, toggleLabel.value) {
             lastEvent.value = "onChange(" + it + ")"
         }.states()
     } else if (c == 2) {
         chip(chipText.value.ifBlank { "Chip" }, Tokens.Tint.ALL[chipTint.value], dot = chipDot.value, style = chipStyle.value)
     } else {
-        slider(sliderValue.value, 0.0, 100.0, step = stepOf(sliderStep.value), label = sliderLabel.value, ticks = sliderTicks.value, applyOnRelease = sliderRelease.value) {
-            sliderValue.value = it
+        slider(sliderValue, 0.0, 100.0, step = stepOf(sliderStep.value), label = sliderLabel.value, ticks = sliderTicks.value, applyOnRelease = sliderRelease.value) {
             lastEvent.value = "onChange(" + SliderMath.format(it) + ")"
         }.fixedWidth(240).states()
     }

@@ -28,15 +28,26 @@ public enum class CheckValue {
  * with the value the player asked for: a box that is not [CheckValue.ON] turns on, an `ON` one turns off.
  */
 public class Checkbox(
-    /** The value in this build. */
-    public val value: CheckValue,
+    value: CheckValue,
     /** The label; empty for a bare box. */
     public val text: String,
     /** Called with true to turn on, false to turn off. */
     public val onChange: (Boolean) -> Unit,
 ) : Node() {
+    private val initial = value
+
+    /** The state a bound checkbox shows (`checkbox(state, …)`); null shows this build's value. */
+    internal var source: KitState<Boolean>? = null
+
+    /** The value: this build's, or the bound state's current one. */
+    public val value: CheckValue
+        get() {
+            val s = source ?: return initial
+            return if (s.peek()) CheckValue.ON else CheckValue.OFF
+        }
+
     init {
-        onClick = { onChange(value != CheckValue.ON) }
+        onClick = { onChange(this.value != CheckValue.ON) }
         if (text.isNotEmpty()) label = text
     }
 
@@ -263,6 +274,17 @@ public class RadioState : NodeState() {
 /** A checkbox with [label], on when [checked]; [onChange] gets the new value. */
 public fun KitBuilder.checkbox(checked: Boolean, label: String, onChange: (Boolean) -> Unit): Checkbox =
     add(Checkbox(if (checked) CheckValue.ON else CheckValue.OFF, label, onChange))
+
+/**
+ * A checkbox bound to [state]: it shows the state's value and a click writes it (then calls [onChange], if given). The
+ * page around it does not rebuild when the value changes; only the box redraws.
+ */
+public fun KitBuilder.checkbox(state: KitState<Boolean>, label: String, onChange: ((Boolean) -> Unit)? = null): Checkbox {
+    val c = Checkbox(if (state.peek()) CheckValue.ON else CheckValue.OFF, label) { v -> state.value = v; onChange?.invoke(v) }
+    c.source = state
+    c.bindState(state)
+    return add(c)
+}
 
 /** A checkbox that can show [CheckValue.MIXED]; [onChange] gets true when the player turns it on (from off or mixed). */
 public fun KitBuilder.checkbox(value: CheckValue, label: String, onChange: (Boolean) -> Unit): Checkbox =

@@ -118,6 +118,32 @@ public abstract class Node {
     internal var enterIndex = -1
     internal var retained: NodeState? = null
 
+    /** Set when a rebuild replaced this node or a lazy unmount took it out; mounting clears it. */
+    internal var unmounted = false
+
+    /** A state-bound control's own subscription (see [bindState]); null for other nodes. */
+    internal var binding: StateReader? = null
+
+    /** The reader a [Scope] or an overlay's content builds under; null for other nodes. */
+    internal open val scopeReader: StateReader? get() = null
+
+    /**
+     * Subscribes this node alone to [state] (a state-bound control): a write redraws and re-measures it through
+     * [boundChanged], without any rebuild. Only while a tree builds on its thread; outside a build nothing subscribes.
+     */
+    internal fun bindState(state: KitState<*>) {
+        val t = KitTree.building ?: return
+        if (KitTree.buildThread !== Thread.currentThread()) return
+        val r = StateReader(t, this)
+        binding = r
+        state.subscribe(r, null)
+    }
+
+    /** The state this control is bound to changed (client thread): show the new value. Layout runs after it. */
+    internal open fun boundChanged() {
+        drawVersion++
+    }
+
     /** The state that survives rebuilds (valid once the node is mounted, i.e. during layout, drawing and input). */
     public val state: NodeState get() = retained ?: error("node not mounted")
 
@@ -144,6 +170,97 @@ public abstract class Node {
         mw = w
         mh = h
         minContent = if (fixedW >= 0) fixedW else (minContentWidth(Size.w(content), ctx) + padding.horizontal).coerceIn(minWidth, maxOf(minWidth, maxWidth))
+        log(maxW, maxH)
+    }
+
+    // The distinct measure calls of the last layout pass (constraints and results, up to [LOG] of them), so a part of the
+    // tree can be laid out again alone: replaying them tells whether the parent would see any difference.
+    private var logPass = -1
+    private var logCount = 0
+    private var logLast = 0
+    private var c0w = 0
+    private var c0h = 0
+    private var r0w = 0
+    private var r0h = 0
+    private var r0m = 0
+    private var c1w = 0
+    private var c1h = 0
+    private var r1w = 0
+    private var r1h = 0
+    private var r1m = 0
+    private var c2w = 0
+    private var c2h = 0
+    private var r2w = 0
+    private var r2h = 0
+    private var r2m = 0
+
+    private fun log(maxW: Int, maxH: Int) {
+        val pass = tree?.measurePass ?: return
+        if (logPass != pass) {
+            logPass = pass
+            logCount = 0
+        }
+        val n = minOf(logCount, LOG)
+        for (i in 0 until n) {
+            if (logW(i) == maxW && logH(i) == maxH) {
+                setLog(i, maxW, maxH)
+                logLast = i
+                return
+            }
+        }
+        if (logCount >= LOG) {
+            logCount = LOG + 1
+            return
+        }
+        setLog(logCount, maxW, maxH)
+        logLast = logCount
+        logCount++
+    }
+
+    private fun logW(i: Int): Int = if (i == 0) c0w else if (i == 1) c1w else c2w
+
+    private fun logH(i: Int): Int = if (i == 0) c0h else if (i == 1) c1h else c2h
+
+    private fun setLog(i: Int, cw: Int, ch: Int) {
+        if (i == 0) {
+            c0w = cw; c0h = ch; r0w = mw; r0h = mh; r0m = minContent
+        } else if (i == 1) {
+            c1w = cw; c1h = ch; r1w = mw; r1h = mh; r1m = minContent
+        } else {
+            c2w = cw; c2h = ch; r2w = mw; r2h = mh; r2m = minContent
+        }
+    }
+
+    /**
+     * Measures this node again with every constraint its parent measured it with in the last pass (the last one last,
+     * so its children end as that pass left them) and returns whether every result is the same: then the parent's
+     * layout stands and this node can be placed again in its box alone. False when there is no usable record. The
+     * caller starts a new measure pass first.
+     */
+    internal fun remeasure(ctx: LayoutContext): Boolean {
+        val n = logCount
+        if (n == 0 || n > LOG) return false
+        val last = logLast
+        // The records are overwritten while measuring: keep them in locals (three slots at most).
+        val w0 = c0w; val h0 = c0h; val a0 = r0w; val b0 = r0h; val m0 = r0m
+        val w1 = c1w; val h1 = c1h; val a1 = r1w; val b1 = r1h; val m1 = r1m
+        val w2 = c2w; val h2 = c2h; val a2 = r2w; val b2 = r2h; val m2 = r2m
+        var same = true
+        for (k in 0..n) {
+            val i = if (k == n) last else k
+            if (k < n && i == last) continue
+            if (i == 0) {
+                measure(w0, h0, ctx)
+                if (mw != a0 || mh != b0 || minContent != m0) same = false
+            } else if (i == 1) {
+                measure(w1, h1, ctx)
+                if (mw != a1 || mh != b1 || minContent != m1) same = false
+            } else {
+                measure(w2, h2, ctx)
+                if (mw != a2 || mh != b2 || minContent != m2) same = false
+            }
+        }
+        return same
     }
 
     /** The size of the content (without padding) within [maxW] x [maxH], packed with [Size.of]. */
@@ -161,8 +278,9 @@ public abstract class Node {
     /** Packs a measured content size (for [measureContent] overrides). */
     protected fun size(w: Int, h: Int): Long = Size.of(w.coerceAtLeast(0), h.coerceAtLeast(0))
 
-    /** Sets this node's bounds and lays its content out. */
+    /** Sets this node's bounds and lays its content out. A new box draws anew (recorded draws hold positions). */
     internal fun place(x: Int, y: Int, w: Int, h: Int, ctx: LayoutContext) {
+        if (x != this.x || y != this.y || w != this.w || h != this.h) drawVersion++
         this.x = x
         this.y = y
         this.w = w
@@ -274,6 +392,9 @@ public abstract class Node {
     /** A key while this node is focused; return true when taken (arrows not taken move focus). */
     public open fun key(key: Int, modifiers: Int): Boolean = false
 
+    /** A key released while this node is focused; return true when taken (ends a hold-to-repeat control's hold). */
+    public open fun keyUp(key: Int): Boolean = false
+
     /**
      * While true and focused, this node gets every key before the tree acts on it, Esc and Tab included (a key-capture
      * button that is listening). Keys it does not take ([key] returns false) go on as usual.
@@ -300,6 +421,7 @@ public abstract class Node {
 
     private companion object {
         val NO_CHILDREN: List<Node> = emptyList()
+        const val LOG = 3
     }
 }
 
@@ -334,6 +456,9 @@ public open class NodeState {
 
     /** Whether any transition still runs at [now] (subclasses add theirs). */
     public open fun running(now: Long): Boolean = hover.running(now) || press.running(now) || focus.running(now) || enter.running(now)
+
+    /** The mount that last gave this state to a node; a rebuild drops the states it did not hand out. */
+    internal var stamp = 0
 }
 
 /** What layout needs from outside: text measurement. Tests pass their own. */

@@ -141,13 +141,20 @@ public class Button(
 
 /** A switch (the mock's `.sw`): a pill that turns accent with its knob sliding right; the slide animates by itself. */
 public class Toggle(
-    /** Whether it is on in this build. */
-    public val on: Boolean,
+    on: Boolean,
     /** Called with the new value on a click or Enter/Space. */
     public val onChange: (Boolean) -> Unit,
 ) : Node() {
+    private val initial = on
+
+    /** The state a bound switch shows (`toggle(state, …)`); null shows this build's value. */
+    internal var source: KitState<Boolean>? = null
+
+    /** Whether it is on: this build's value, or the bound state's current one. */
+    public val on: Boolean get() = source?.peek() ?: initial
+
     init {
-        onClick = { onChange(!on) }
+        onClick = { onChange(!this.on) }
     }
 
     override val radius: Float get() = SoulPanel.PILL

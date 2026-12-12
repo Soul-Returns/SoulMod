@@ -104,9 +104,11 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
         tree.pointerDragged(logical(click.x()), logical(click.y())) || super.mouseDragged(click, dragX, dragY)
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontal: Double, vertical: Double): Boolean =
-        tree.scroll(logical(mouseX), logical(mouseY), horizontal.toFloat(), vertical.toFloat())
+        tree.scroll(logical(mouseX), logical(mouseY), horizontal.toFloat(), vertical.toFloat(), if (minecraft?.hasShiftDown() == true) Keys.SHIFT else 0)
 
     override fun keyPressed(event: KeyEvent): Boolean = tree.key(kitKey(event.key()), kitMods(event.modifiers())) || super.keyPressed(event)
+
+    override fun keyReleased(event: KeyEvent): Boolean = tree.keyUp(kitKey(event.key())) || super.keyReleased(event)
 
     /** Minecraft's modifier bits as [Keys]' ([Keys.SHIFT], [Keys.CTRL], [Keys.ALT], [Keys.SUPER]). */
     private fun kitMods(m: Int): Int {

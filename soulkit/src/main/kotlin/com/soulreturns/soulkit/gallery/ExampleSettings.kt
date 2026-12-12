@@ -97,6 +97,7 @@ private class SettingRow(
  */
 internal class SettingsExample(back: Screen?) : ExampleScreen(back, "SoulKit settings") {
     private val query = state("")
+    private val settingRows: List<SettingRow> by lazy { rows() }
 
     override fun KitBuilder.build() {
         frame(760, 600) { w, h ->
@@ -104,7 +105,7 @@ internal class SettingsExample(back: Screen?) : ExampleScreen(back, "SoulKit set
                 title = "Settings",
                 icon = icon("sliders"),
                 actions = {
-                    textField(query.value, "Search settings", icon("search")) { query.value = it }
+                    textField(query, "Search settings", icon("search"))
                         .also { f ->
                             f.autoFocus = true
                             // Esc clears the search first, then closes.
@@ -118,17 +119,26 @@ internal class SettingsExample(back: Screen?) : ExampleScreen(back, "SoulKit set
                     text("Changes apply at once", Tokens.Type.DETAIL)
                     spacer()
                     kbd("Esc")
-                    text(if (query.value.isEmpty()) "close" else "clear search", Tokens.Type.DETAIL)
+                    scope { text(if (query.select { it.isEmpty() }) "close" else "clear search", Tokens.Type.DETAIL) }
                 },
             ) {
-                rowsFor(query.value.trim().lowercase(Locale.ROOT))
+                scope { rowsFor(query.select(::matches)) }
             }.sized(w, h).enter(Enter.WINDOW)
         }
     }
 
-    private fun KitBuilder.rowsFor(q: String) {
-        val rows = rows()
-        if (q.isEmpty()) {
+    /** A match set, not the query itself: more typing that leaves the same rows visible does not rebuild them. */
+    private fun matches(query: String): Int {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return -1
+        var mask = 0
+        for (i in settingRows.indices) if (settingRows[i].matches(q)) mask = mask or (1 shl i)
+        return mask
+    }
+
+    private fun KitBuilder.rowsFor(mask: Int) {
+        val rows = settingRows
+        if (mask == -1) {
             for (s in MAIN_SECTIONS) {
                 column(gap = 2) {
                     sectionHeader(s)
@@ -142,12 +152,14 @@ internal class SettingsExample(back: Screen?) : ExampleScreen(back, "SoulKit set
             }.key("advanced")
             return
         }
-        val found = rows.filter { it.matches(q) }
+        val found = rows.filterIndexed { i, _ -> mask and (1 shl i) != 0 }
         if (found.isEmpty()) {
-            emptyState(
-                icon("search"), "No setting matches \"${query.value.trim()}\"", "Try another word, or clear the search to see every section.",
-                actionLabel = "Clear search", onAction = { query.value = "" },
-            ).limits(minH = 220)
+            scope {
+                emptyState(
+                    icon("search"), "No setting matches \"${query.value.trim()}\"", "Try another word, or clear the search to see every section.",
+                    actionLabel = "Clear search", onAction = { query.value = "" },
+                ).limits(minH = 220)
+            }
             return
         }
         // Matches stay under their section's header, Advanced ones included (open, so nothing is hidden).
@@ -162,14 +174,14 @@ internal class SettingsExample(back: Screen?) : ExampleScreen(back, "SoulKit set
     }
 
     private fun KitBuilder.settingRow(r: SettingRow) {
-        listRow(r.title, r.sub, icon(r.icon), trailing = r.control, onClick = r.click).key(r.title)
+        listRow(r.title, r.sub, icon(r.icon), trailing = { scope(block = r.control) }, onClick = r.click).key(r.title)
     }
 
     private fun rows(): List<SettingRow> {
         val v = SettingsValues
         return listOf(
             SettingRow("General", "Show the HUD", "Trackers and timers over the world", "eye", "overlay display", { v.showHud.value = !v.showHud.peek() }) {
-                toggle(v.showHud.value, "Show the HUD") { v.showHud.value = it }
+                toggle(v.showHud, "Show the HUD")
             },
             SettingRow("General", "UI scale", "Applies when you let go of the slider", "monitor", "size zoom bigger smaller") {
                 slider(SoulUi.scale.toDouble(), 1.0, 3.0, step = 0.5, label = "UI scale", ticks = true, applyOnRelease = true, format = { Gallery.fmt(it.toFloat()) + "x" }) { s ->
@@ -184,11 +196,11 @@ internal class SettingsExample(back: Screen?) : ExampleScreen(back, "SoulKit set
                 colorButton(v.accent.value, alpha = false, chroma = true) { v.accent.value = it }
             },
             SettingRow("Appearance", "Panel opacity", "How much of the world shows through", "layout", "transparency background alpha") {
-                slider(v.opacity.value, 20.0, 100.0, step = 5.0, label = "Panel opacity", format = { String.format(Locale.ROOT, "%.0f %%", it) }) { v.opacity.value = it }
+                slider(v.opacity, 20.0, 100.0, step = 5.0, label = "Panel opacity", format = { String.format(Locale.ROOT, "%.0f %%", it) })
                     .fixedWidth(170)
             },
             SettingRow("Appearance", "Compact rows", "Less space between list rows", "list", "dense density spacing", { v.compact.value = !v.compact.peek() }) {
-                toggle(v.compact.value, "Compact rows") { v.compact.value = it }
+                toggle(v.compact, "Compact rows")
             },
             SettingRow("Controls", "Open the menu", "Click, then press a key; Esc clears it", "keys", "keybind hotkey shortcut") {
                 keyCapture(v.openMenu.value, "Open the menu") { v.openMenu.value = it }
@@ -200,19 +212,19 @@ internal class SettingsExample(back: Screen?) : ExampleScreen(back, "SoulKit set
                 keyCapture(v.peek.value, "Hold to peek") { v.peek.value = it }
             },
             SettingRow("Notifications", "Friend joins", "A toast when a friend comes online", "users", "toast alert online", { v.friendJoins.value = !v.friendJoins.peek() }) {
-                toggle(v.friendJoins.value, "Friend joins") { v.friendJoins.value = it }
+                toggle(v.friendJoins, "Friend joins")
             },
             SettingRow("Notifications", "Party invites", "A toast with Accept and Decline", "bell", "toast alert party", { v.partyInvites.value = !v.partyInvites.peek() }) {
-                toggle(v.partyInvites.value, "Party invites") { v.partyInvites.value = it }
+                toggle(v.partyInvites, "Party invites")
             },
             SettingRow("Notifications", "Alert sound", "Played with every toast", "sound", "audio noise volume") {
                 dropdown(v.sound.value, SOUNDS, "Alert sound") { v.sound.value = it }
             },
             SettingRow(ADVANCED, "Debug overlay", "Frame times and node counts in a corner", "flask", "developer performance fps", { v.debug.value = !v.debug.peek() }) {
-                toggle(v.debug.value, "Debug overlay") { v.debug.value = it }
+                toggle(v.debug, "Debug overlay")
             },
             SettingRow(ADVANCED, "Frame budget", "Work per frame before the rest waits", "chart", "performance milliseconds lag") {
-                slider(v.budget.value, 1.0, 16.0, step = 1.0, label = "Frame budget", format = { String.format(Locale.ROOT, "%.0f ms", it) }) { v.budget.value = it }
+                slider(v.budget, 1.0, 16.0, step = 1.0, label = "Frame budget", format = { String.format(Locale.ROOT, "%.0f ms", it) })
                     .fixedWidth(170)
             },
             SettingRow(ADVANCED, "Log level", "How much goes to the log file", "page", "logging verbose debug") {

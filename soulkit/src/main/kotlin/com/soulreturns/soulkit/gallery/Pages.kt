@@ -44,10 +44,10 @@ import java.util.Locale
 private val CODE = TypeStyle(10f, 400, 0f, false, 13f)
 private const val CODE_COLOR = 0xFF8FA6C8.toInt()
 
-/** A sample with the code line that makes it under it. */
+/** A sample with its code line; its scope keeps live inputs from rebuilding the page around them. */
 internal fun KitBuilder.specimen(code: String, align: Align = Align.START, block: KitBuilder.() -> Unit) {
     // A row too narrow for its specimens narrows them: the code lines wrap.
-    column(gap = 6, align = align) {
+    scope(gap = 6, align = align) {
         block()
         text(code, CODE, CODE_COLOR, wrap = true)
     }.shrinks()
