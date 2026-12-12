@@ -1,92 +1,133 @@
-package com.soulreturns.ui.hud.movable
+package com.soulreturns.soulkit.hud
 
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** What [HudLayout] reads about the HUDs; the live HUD and the Move GUI each provide one. */
-interface HudSource {
+/** What [HudLayout] reads about the HUDs, by HUD key (`<modId>:<id>`); the live HUD and the HUD editor each provide one. */
+public interface HudSource {
     /** The HUD's transform, or null for an unknown id. */
-    fun transform(id: String): HudTransform?
+    public fun transform(id: String): HudTransform?
 
     /** Content size at scale 1 (before [HudTransform.scale]), Soul px. */
-    fun size(id: String): FloatArray
+    public fun size(id: String): FloatArray
 
     /** Whether the HUD shows (a hidden target makes its followers fall back). */
-    fun shown(id: String): Boolean
+    public fun shown(id: String): Boolean
 }
 
 /**
- * A vanilla HUD element in Soul px. [hidden] ones (no scoreboard objective, no boss bar) collapse to
+ * A vanilla HUD element in SoulKit px. [hidden] ones (no scoreboard objective, no boss bar) collapse to
  * [collapsed], a zero-size box where they would be, for a follower that takes their place.
  */
-class VanillaElement(
-    val id: String,
-    val name: String,
-    val rect: FloatArray,
-    val hidden: Boolean,
-    val collapsed: FloatArray,
+public class VanillaElement(
+    /** The element's id ([VanillaIds]). */
+    public val id: String,
+    /** Its name in the editor. */
+    public val name: String,
+    /** Its rect (left, top, right, bottom). */
+    public val rect: FloatArray,
+    /** Not on screen right now: no snap guide or pick target, and its followers fall back. */
+    public val hidden: Boolean,
+    /** Where a hidden element would be: a zero-size box at its pin. */
+    public val collapsed: FloatArray,
+    /** Whether the editor's target list offers it while [hidden] (false for an element another mod replaced). */
+    public val listedWhenHidden: Boolean = true,
 )
 
-/** Notes the resolver leaves on a box; target strings are [HudLink.target]s. */
-class HudBoxInfo(
-    val linked: Boolean = false,
-    /** The rect it is placed against (when [linked]). */
-    val target: FloatArray? = null,
-    /** The link closes a cycle: on its screen anchor. */
-    val cycle: String? = null,
-    /** The target is hidden: on its screen anchor. */
-    val hiddenTarget: String? = null,
-    /** The hidden target's place was taken (its anchor, this HUD's size). */
-    val tookPlaceOf: String? = null,
-    /** A hidden vanilla target collapsed to where it would be. */
-    val collapsed: String? = null,
-    /** No room on its side: shown on the opposite side. */
-    val flipped: Boolean = false,
-    /** Shift applied to keep it on screen. */
-    val clampX: Float = 0f,
-    val clampY: Float = 0f,
-    val dragging: Boolean = false,
-) {
-    fun pushed(): Float = kotlin.math.hypot(clampX, clampY)
+/** Where vanilla draws its HUD right now, in SoulKit px; a mod plugs one in as [HudLayouts.vanillaTargets]. */
+public fun interface HudVanillaTargets {
+    /** Every element by id ([VanillaIds]); [guiW]/[guiH] are the GUI-scaled window, [factor] GUI px per SoulKit px. */
+    public fun elements(guiW: Int, guiH: Int, factor: Float): Map<String, VanillaElement>
+}
 
-    companion object {
-        val NONE = HudBoxInfo()
+/** Notes the resolver leaves on a box; target strings are [HudLink.target]s. */
+public class HudBoxInfo(
+    /** Placed against a link target. */
+    public val linked: Boolean = false,
+    /** The rect it is placed against (when [linked]). */
+    public val target: FloatArray? = null,
+    /** The link closes a cycle: on its screen anchor. */
+    public val cycle: String? = null,
+    /** The target is hidden: on its screen anchor. */
+    public val hiddenTarget: String? = null,
+    /** The hidden target's place was taken (its anchor, this HUD's size). */
+    public val tookPlaceOf: String? = null,
+    /** A hidden vanilla target collapsed to where it would be. */
+    public val collapsed: String? = null,
+    /** No room on its side: shown on the opposite side. */
+    public val flipped: Boolean = false,
+    /** Shift on x applied to keep it on screen. */
+    public val clampX: Float = 0f,
+    /** Shift on y applied to keep it on screen. */
+    public val clampY: Float = 0f,
+    /** Pinned by a drag in the editor. */
+    public val dragging: Boolean = false,
+) {
+    /** How far keeping it on screen pushed it. */
+    public fun pushed(): Float = kotlin.math.hypot(clampX, clampY)
+
+    /** Holds [NONE]. */
+    public companion object {
+        /** No notes. */
+        public val NONE: HudBoxInfo = HudBoxInfo()
     }
 }
 
-/** A resolved HUD box in Soul px ([w]/[h] include the HUD's scale). */
-class HudBox(val x0: Float, val y0: Float, val w: Float, val h: Float, val info: HudBoxInfo = HudBoxInfo.NONE) {
-    val x1: Float get() = x0 + w
-    val y1: Float get() = y0 + h
+/** A resolved HUD box in SoulKit px ([w]/[h] include the HUD's scale). */
+public class HudBox(
+    /** Left. */
+    public val x0: Float,
+    /** Top. */
+    public val y0: Float,
+    /** Width. */
+    public val w: Float,
+    /** Height. */
+    public val h: Float,
+    /** The resolver's notes. */
+    public val info: HudBoxInfo = HudBoxInfo.NONE,
+) {
+    /** Right. */
+    public val x1: Float get() = x0 + w
 
-    fun rect(): FloatArray = floatArrayOf(x0, y0, x1, y1)
+    /** Bottom. */
+    public val y1: Float get() = y0 + h
 
-    fun moved(dx: Float, dy: Float): HudBox = HudBox(x0 + dx, y0 + dy, w, h, info)
+    /** (left, top, right, bottom). */
+    public fun rect(): FloatArray = floatArrayOf(x0, y0, x1, y1)
 
-    fun at(x: Float, y: Float): HudBox = HudBox(x, y, w, h, info)
+    /** This box moved by ([dx], [dy]). */
+    public fun moved(dx: Float, dy: Float): HudBox = HudBox(x0 + dx, y0 + dy, w, h, info)
 
-    fun contains(x: Float, y: Float): Boolean = x >= x0 && x <= x1 && y >= y0 && y <= y1
+    /** This box with its top-left at ([x], [y]). */
+    public fun at(x: Float, y: Float): HudBox = HudBox(x, y, w, h, info)
 
-    fun withInfo(info: HudBoxInfo): HudBox = HudBox(x0, y0, w, h, info)
+    /** Whether ([x], [y]) is inside (edges included). */
+    public fun contains(x: Float, y: Float): Boolean = x >= x0 && x <= x1 && y >= y0 && y <= y1
+
+    /** This box with [info]. */
+    public fun withInfo(info: HudBoxInfo): HudBox = HudBox(x0, y0, w, h, info)
 }
 
 /**
- * The one position resolver behind the live HUD and the Move GUI: a HUD's link target (or the
+ * The one position resolver behind the live HUD and the HUD editor: a HUD's link target (or the
  * screen) → its placement → offsets → kept on screen. One instance is one frame: boxes are memoized.
- * [overrides] pins boxes (the HUD being dragged), so followers move with it live.
+ * [overrides] pins boxes (the HUD being dragged), so followers move with it live. HUDs are named by key.
  */
-class HudLayout(
-    val screenW: Float,
-    val screenH: Float,
-    val vanilla: Map<String, VanillaElement>,
+public class HudLayout(
+    /** Screen width, SoulKit px. */
+    public val screenW: Float,
+    /** Screen height, SoulKit px. */
+    public val screenH: Float,
+    /** The vanilla elements by id. */
+    public val vanilla: Map<String, VanillaElement>,
     private val source: HudSource,
     private val overrides: Map<String, HudBox> = emptyMap(),
 ) {
     private val memo = HashMap<String, HudBox>()
 
     /** The resolved box of HUD [id], or null for an unknown id. */
-    fun box(id: String): HudBox? = if (source.transform(id) == null) null else resolve(id, emptyList(), null)
+    public fun box(id: String): HudBox? = if (source.transform(id) == null) null else resolve(id, emptyList(), null)
 
     private class Target(
         val rect: FloatArray? = null,
@@ -229,7 +270,7 @@ class HudLayout(
      * The point of HUD [id] on axis [ax] that stays put when it grows (0 start, 1 center, 2 end): its
      * screen anchor, or for an attached HUD the edge facing its target / its glued edge / its target's point.
      */
-    fun anchorK(id: String, ax: Int, depth: Int = 0): Int {
+    public fun anchorK(id: String, ax: Int, depth: Int = 0): Int {
         val t = source.transform(id) ?: return 0
         val link = t.link
         if (link != null && depth < 8) {
@@ -243,25 +284,26 @@ class HudLayout(
     }
 
     /** The anchor point (0/1/2) of a link target on [ax]: a vanilla element's pin, a HUD's [anchorK]. */
-    fun linkAnchorK(to: String, ax: Int, depth: Int = 0): Int {
+    public fun linkAnchorK(to: String, ax: Int, depth: Int = 0): Int {
         HudTargets.vanillaId(to)?.let { return VANILLA_ANCHOR[it]?.get(ax) ?: 0 }
         val tid = HudTargets.hudId(to) ?: return 0
         return if (source.transform(tid) == null) 0 else anchorK(tid, ax, depth)
     }
 
     /** The rect a link target has right now, or null when it has none (hidden HUD, cycle, unknown). */
-    fun targetRect(to: String, forId: String): FloatArray? {
+    public fun targetRect(to: String, forId: String): FloatArray? {
         val tg = targetOf(to, listOf(forId))
         if (tg.cycle || tg.rect == null) return null
         return tg.rect
     }
 
     /** Whether the link target is hidden right now. */
-    fun targetHidden(to: String, forId: String): Boolean = targetOf(to, listOf(forId)).hidden
+    public fun targetHidden(to: String, forId: String): Boolean = targetOf(to, listOf(forId)).hidden
 
-    companion object {
+    /** Pure helpers of the resolver. */
+    public companion object {
         /** Where each vanilla element is pinned (x, y: 0 start, 1 center, 2 end), so it never moves when it grows. */
-        val VANILLA_ANCHOR: Map<String, IntArray> =
+        public val VANILLA_ANCHOR: Map<String, IntArray> =
             mapOf(
                 VanillaIds.HOTBAR to intArrayOf(1, 2),
                 VanillaIds.STATUS to intArrayOf(1, 2),
@@ -271,15 +313,17 @@ class HudLayout(
                 VanillaIds.BOSS_BAR to intArrayOf(1, 0),
             )
 
-        fun overlaps(x0: Float, y0: Float, x1: Float, y1: Float, r: FloatArray): Boolean = x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]
+        /** Whether the rect ([x0], [y0], [x1], [y1]) overlaps [r]. */
+        public fun overlaps(x0: Float, y0: Float, x1: Float, y1: Float, r: FloatArray): Boolean = x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]
 
-        fun overlaps(a: FloatArray, b: FloatArray): Boolean = overlaps(a[0], a[1], a[2], a[3], b)
+        /** Whether rects [a] and [b] overlap. */
+        public fun overlaps(a: FloatArray, b: FloatArray): Boolean = overlaps(a[0], a[1], a[2], a[3], b)
 
         /** Round to half px (stored offsets). */
-        fun r05(v: Float): Float = (v * 2f).roundToInt() / 2f
+        public fun r05(v: Float): Float = (v * 2f).roundToInt() / 2f
 
         /** Nearest screen region per axis: the edge (or the center) the span [a0, a1] is closest to. */
-        fun pickRegion(a0: Float, a1: Float, len: Float): Int {
+        public fun pickRegion(a0: Float, a1: Float, len: Float): Int {
             val ds = a0
             val de = len - a1
             val dc = abs((a0 + a1) / 2f - len / 2f)
@@ -291,7 +335,7 @@ class HudLayout(
          * [t] re-derived so its screen anchor puts it at [box]; [reanchor] re-picks the region when
          * [HudTransform.autoAnchor]. Also the link fallback, so it is kept current while attached.
          */
-        fun screenFromBox(t: HudTransform, box: HudBox, screenW: Float, screenH: Float, reanchor: Boolean): HudTransform {
+        public fun screenFromBox(t: HudTransform, box: HudBox, screenW: Float, screenH: Float, reanchor: Boolean): HudTransform {
             var h = t.hAnchor
             var v = t.vAnchor
             if (reanchor && t.autoAnchor) {
@@ -309,17 +353,30 @@ class HudLayout(
 }
 
 /** Ids of the vanilla elements a HUD can attach to. */
-object VanillaIds {
-    const val HOTBAR = "hotbar"
-    const val STATUS = "status"
-    const val ACTION_BAR = "actionbar"
-    const val CHAT = "chat"
-    const val SCOREBOARD = "scoreboard"
-    const val BOSS_BAR = "bossbar"
+public object VanillaIds {
+    /** The hotbar. */
+    public const val HOTBAR: String = "hotbar"
 
-    val ALL = listOf(HOTBAR, STATUS, ACTION_BAR, CHAT, SCOREBOARD, BOSS_BAR)
+    /** The health / food rows. */
+    public const val STATUS: String = "status"
 
-    fun name(id: String): String =
+    /** The action bar line. */
+    public const val ACTION_BAR: String = "actionbar"
+
+    /** The chat. */
+    public const val CHAT: String = "chat"
+
+    /** The scoreboard sidebar. */
+    public const val SCOREBOARD: String = "scoreboard"
+
+    /** The boss bar. */
+    public const val BOSS_BAR: String = "bossbar"
+
+    /** Every id. */
+    public val ALL: List<String> = listOf(HOTBAR, STATUS, ACTION_BAR, CHAT, SCOREBOARD, BOSS_BAR)
+
+    /** The element's name in the editor. */
+    public fun name(id: String): String =
         when (id) {
             HOTBAR -> "Hotbar"
             STATUS -> "Health / food rows"

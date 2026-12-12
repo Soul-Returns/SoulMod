@@ -64,7 +64,7 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
         center {
             surface(SurfaceStyle.WINDOW, gap = 12) {
                 header(scale)
-                split(railWidth = 184, filter = { filterField() }, rail = { rail() }) {
+                split(railWidth = 184, filter = { filterField() }, rail = { scope { rail() } }) {
                     scroll {
                         column(gap = 18) {
                             column(gap = 2) {
@@ -97,7 +97,7 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
     }
 
     private fun KitBuilder.filterField() {
-        textField(filter.value, "Filter pages", icon("search")) { filter.value = it }
+        textField(filter, "Filter pages", icon("search"))
             .onSubmit { shown().firstOrNull()?.let { go(it) } }
             .key("filter")
     }
@@ -203,6 +203,10 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
         private fun open(page: String?) {
             val mc = Minecraft.getInstance()
             val frozen = page?.substringAfter("bento-", "")?.toLongOrNull()
+            if (page == "hud") {
+                com.soulreturns.soulkit.hud.editor.HudEditor.open(null)
+                return
+            }
             val example = EXAMPLES.firstOrNull { it.id == page }
             mc.execute {
                 mc.setScreenAndShow(

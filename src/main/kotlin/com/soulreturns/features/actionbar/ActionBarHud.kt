@@ -1,16 +1,18 @@
 package com.soulreturns.features.actionbar
 
-import com.soulreturns.config.ConfigManager
+import com.soulreturns.ui.hud.SoulHudDefaults
+import com.soulreturns.soulkit.hud.HudPlacements
+
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.soulkit.text.SoulRichText
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.movable.HudAnchor
-import com.soulreturns.ui.hud.movable.HudTransform
+import com.soulreturns.soulkit.hud.HudAnchor
+import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.ui.hud.movable.VanillaHudLayout
-import com.soulreturns.ui.hud.movable.MovableHud
-import com.soulreturns.ui.hud.SoulHud
+import com.soulreturns.soulkit.hud.MovableHud
+import com.soulreturns.soulkit.hud.SoulKitHud
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -32,7 +34,7 @@ import kotlin.math.abs
  * offset above the bottom at the current GUI and UI scale, [VanillaHudLayout.actionBarOffsetY]) until
  * the player moves it; a bigger scale grows it upward.
  */
-object ActionBarHud : MovableHud("action_bar", "Action Bar", "general") {
+object ActionBarHud : MovableHud("soul", "action_bar", "Action Bar", "general") {
     private const val SIZE = 8f
     private const val LINE_HEIGHT = 9
     private const val PAD = 1
@@ -45,7 +47,7 @@ object ActionBarHud : MovableHud("action_bar", "Action Bar", "general") {
     private var cachedSpans: List<SoulRichText.Span> = emptyList()
 
     fun register() {
-        SoulHud.showVanillaWhen(VanillaHudElements.OVERLAY_MESSAGE) { !cfg.general.soulActionBar }
+        SoulKitHud.showVanillaWhen(VanillaHudElements.OVERLAY_MESSAGE) { !cfg.general.soulActionBar }
     }
 
     override fun isEnabled(): Boolean = cfg.general.soulActionBar && message() != null && alpha() > 0
@@ -56,17 +58,18 @@ object ActionBarHud : MovableHud("action_bar", "Action Bar", "general") {
         SoulConfigScreen.forFeature(parent, "actionbar")
 
     override fun readTransform(): HudTransform {
-        val g = cfg.general
-        return if (g.actionBarCustomPosition) g.actionBarTransform else atVanilla(g.actionBarTransform)
+        val t = super.readTransform()
+        return if (HudPlacements.option(modId, placementKey(), "customPosition") == "true") t else atVanilla(t)
     }
 
     /** Moving it to any other place keeps the position; style edits (scale, font) leave it on vanilla's spot. */
     override fun writeTransform(transform: HudTransform) {
         val custom = !samePlace(transform, atVanilla(transform))
-        ConfigManager.update { copy(general = general.copy(actionBarTransform = transform, actionBarCustomPosition = custom)) }
+        super.writeTransform(transform)
+        HudPlacements.setOption(modId, placementKey(), "customPosition", custom.toString())
     }
 
-    override fun defaultTransform(): HudTransform = atVanilla(SoulConfig().general.actionBarTransform)
+    override fun defaultTransform(): HudTransform = atVanilla(SoulHudDefaults.transform(id))
 
     /**
      * [style] placed where vanilla draws its action bar at the current GUI and UI scale: centered, bottom

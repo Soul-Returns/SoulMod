@@ -1,5 +1,7 @@
 package com.soulreturns.features.notifications
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
@@ -8,9 +10,9 @@ import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
@@ -22,7 +24,7 @@ import org.joml.Matrix3x2f
  * A [MovableHud], so the player positions it in the Move GUI like every other overlay. Each toast
  * is word-wrapped to [MAX_WIDTH] and colored by its severity; the newest is drawn last (bottom).
  */
-object NotificationHud : MovableHud("notifications", "Notifications", "general") {
+object NotificationHud : MovableHud("soul", "notifications", "Notifications", "general") {
     private const val SIZE = 10f
     private const val PAD = 5
 
@@ -44,13 +46,7 @@ object NotificationHud : MovableHud("notifications", "Notifications", "general")
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forSettings(parent, "chat", "backend")
 
-    override fun readTransform(): HudTransform = cfg.notifications.hud
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(notifications = notifications.copy(hud = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().notifications.hud
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> =
         listOf(

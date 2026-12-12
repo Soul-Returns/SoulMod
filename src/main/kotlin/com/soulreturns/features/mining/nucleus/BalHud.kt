@@ -1,5 +1,7 @@
 package com.soulreturns.features.mining.nucleus
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.NucleusConfig
 import com.soulreturns.config.SoulConfig
@@ -9,9 +11,9 @@ import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
@@ -26,7 +28,7 @@ private fun updateNucleus(block: NucleusConfig.() -> NucleusConfig) {
  * One line: `Bal down 1:23 · Topaz ready` / `Bal up · Topaz locked` / `Bal spawning` / `Bal unknown`.
  * A "down" Bal turns yellow past the shortest respawn seen ([BalState.MIN_RESPAWN_MS]).
  */
-object BalHud : MovableHud("nucleus_bal", "Bal Status", "mining") {
+object BalHud : MovableHud("soul", "nucleus_bal", "Bal Status", "mining") {
     private const val SIZE = 10f
     private const val PAD = 5
 
@@ -44,11 +46,7 @@ object BalHud : MovableHud("nucleus_bal", "Bal Status", "mining") {
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "bal")
 
-    override fun readTransform(): HudTransform = cfg.mining.nucleus.balTransform
-
-    override fun writeTransform(transform: HudTransform) = updateNucleus { copy(balTransform = transform) }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().mining.nucleus.balTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> = listOf(
         HudMenuToggle("Background", { cfg.mining.nucleus.balBackground }) { updateNucleus { copy(balBackground = !balBackground) } },

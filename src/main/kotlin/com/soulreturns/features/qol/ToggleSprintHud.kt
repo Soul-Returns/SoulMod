@@ -1,5 +1,7 @@
 package com.soulreturns.features.qol
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
@@ -8,9 +10,9 @@ import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
@@ -25,7 +27,7 @@ import org.joml.Matrix3x2f
  * edited in the Move GUI; background + font follow the same per-HUD pattern as [ComboHud]. Defaults:
  * no background, bottom of the screen just left of the hotbar.
  */
-object ToggleSprintHud : MovableHud("toggle_sprint", "Sprint Toggle", "general") {
+object ToggleSprintHud : MovableHud("soul", "toggle_sprint", "Sprint Toggle", "general") {
     private const val SIZE = 10f
     private const val PAD = 4
     private const val TEXT = "Sprint toggled"
@@ -40,13 +42,7 @@ object ToggleSprintHud : MovableHud("toggle_sprint", "Sprint Toggle", "general")
     override fun settingsScreen(parent: Screen?): Screen =
         SoulConfigScreen.forFeature(parent, "sprint")
 
-    override fun readTransform(): HudTransform = cfg.general.toggleSprintHudTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(general = general.copy(toggleSprintHudTransform = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().general.toggleSprintHudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> =
         listOf(

@@ -21,7 +21,7 @@ import com.soulreturns.features.contests.model.StandingRow
 import com.soulreturns.features.profileviewer.gui.ProfileFigure
 import com.soulreturns.features.profileviewer.gui.kit.Format
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.HudElement
+import com.soulreturns.soulkit.hud.HudElement
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
  * is open, plays the banner in dungeons and Kuudra, and plays once per contest. Esc skips to the
  * settled frame, a second Esc closes; Esc is consumed only while the reveal shows.
  */
-object ContestEndReveal : HudElement("contest_end_reveal") {
+object ContestEndReveal : HudElement("soul", "contest_end_reveal") {
     private class Play(val snap: ContestSnapshot, val variant: String, val startedAt: Long) {
         val v = ContestView(snap, self())
         val sch = T.schedule(variant, v.ranked.size)

@@ -1,7 +1,7 @@
 package com.soulreturns.features.qol
 
 import com.soulreturns.config.cfg
-import com.soulreturns.ui.hud.SoulHud
+import com.soulreturns.soulkit.hud.SoulKitHud
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 
 /**
@@ -13,6 +13,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
  */
 object HideEffects {
     fun register() {
-        SoulHud.showVanillaWhen(VanillaHudElements.MOB_EFFECTS) { !cfg.general.effectsHudHidden }
+        SoulKitHud.showVanillaWhen(VanillaHudElements.MOB_EFFECTS) { !cfg.general.effectsHudHidden }
     }
 }

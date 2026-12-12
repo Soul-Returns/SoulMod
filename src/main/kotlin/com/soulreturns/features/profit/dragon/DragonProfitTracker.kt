@@ -4,7 +4,7 @@ import com.soulreturns.data.drops.DropResolver
 import com.soulreturns.data.prices.PriceCache
 import com.soulreturns.data.prices.PriceMode
 import com.soulreturns.stats.TrackerSessions
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 import com.soulreturns.util.SoulLogger
 
 /**

@@ -1,9 +1,9 @@
-package com.soulreturns.ui.hud.tracker
+package com.soulreturns.soulkit.hud.tracker
 
 import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.vanilla.VanillaGui
-import com.soulreturns.ui.hud.movable.HudLayouts
-import com.soulreturns.util.SoulLogger
+import com.soulreturns.soulkit.hud.HudLayouts
+import org.slf4j.LoggerFactory
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
@@ -42,23 +42,31 @@ import java.util.concurrent.CopyOnWriteArrayList
  * and release always return true so hotbar scrolling and drag-release keep working everywhere the
  * panel is not.
  */
-object TrackerHudHost {
-    private val logger = SoulLogger("Soul/Tracker")
+public object TrackerHudHost {
+    private val logger = LoggerFactory.getLogger("SoulKit/Tracker")
 
     private val huds = CopyOnWriteArrayList<TrackerHud<*>>()
 
-    /** Cursor in Soul-logical coordinates, or NaN when no screen is feeding us one. */
+    /**
+     * Whether the tab strip and footer show in the inventory only while the cursor is over the panel (true, the
+     * default) or always. A mod with its own setting plugs it in.
+     */
     @Volatile
-    var mouseX: Float = Float.NaN
+    public var controlsOnHover: () -> Boolean = { true }
+
+    /** Cursor x in SoulKit px, or NaN when no screen is feeding us one. */
+    @Volatile
+    public var mouseX: Float = Float.NaN
         private set
 
+    /** Cursor y in SoulKit px, or NaN when no screen is feeding us one. */
     @Volatile
-    var mouseY: Float = Float.NaN
+    public var mouseY: Float = Float.NaN
         private set
 
     /** True while the player's own inventory is open — the gate for the tab strip and the footer. */
     @Volatile
-    var inventoryOpen: Boolean = false
+    public var inventoryOpen: Boolean = false
         private set
 
     /**
@@ -67,16 +75,18 @@ object TrackerHudHost {
      * would be worse than useless.
      */
     @Volatile
-    var drawingOverlay: Boolean = false
+    public var drawingOverlay: Boolean = false
         private set
 
     private var registered = false
 
-    fun add(hud: TrackerHud<*>) {
-        if (huds.none { it.id == hud.id }) huds.add(hud)
+    /** Draws [hud] over the player's inventory too (once per key); it is still added to the HUD with `SoulKitHud.add`. */
+    public fun add(hud: TrackerHud<*>) {
+        if (huds.none { it.key == hud.key }) huds.add(hud)
     }
 
-    fun register() {
+    /** Hooks the inventory screen (once; later calls do nothing). Client thread, at start. */
+    public fun register() {
         if (registered) return
         registered = true
         ScreenEvents.AFTER_INIT.register(
@@ -148,7 +158,7 @@ object TrackerHudHost {
                             hud.extract(g)
                         }
                     } catch (t: Throwable) {
-                        logger.error("Tracker '${hud.id}' threw while drawing over a screen", t)
+                        logger.error("Tracker '${hud.key}' threw while drawing over a screen", t)
                     }
                 }
             }
@@ -165,7 +175,7 @@ object TrackerHudHost {
             try {
                 if (action(hud)) return true
             } catch (t: Throwable) {
-                logger.warn("Tracker '${hud.id}' threw while handling input", t)
+                logger.warn("Tracker '${hud.key}' threw while handling input", t)
             }
         }
         return false

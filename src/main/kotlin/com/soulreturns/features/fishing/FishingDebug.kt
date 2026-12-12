@@ -10,7 +10,7 @@ import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.features.dev.DevOutput
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.stats.PersistentStats
-import com.soulreturns.ui.hud.tracker.TrackerHudHost
+import com.soulreturns.soulkit.hud.tracker.TrackerHudHost
 import com.soulreturns.util.MessageHandler
 import com.soulreturns.util.soulChat
 import kotlinx.coroutines.launch

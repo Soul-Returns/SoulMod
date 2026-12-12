@@ -1,6 +1,5 @@
-package com.soulreturns.ui.hud.tracker
+package com.soulreturns.soulkit.hud.tracker
 
-import com.soulreturns.config.gui.Theme
 import com.soulreturns.soulkit.render.GuiRenderPipeline
 import com.soulreturns.soulkit.text.MsdfFont
 import com.soulreturns.soulkit.text.MsdfFonts
@@ -8,8 +7,7 @@ import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.ui.hud.movable.MovableHud
-import com.soulreturns.config.cfg
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
@@ -53,27 +51,30 @@ import kotlin.math.roundToInt
  * ### Two passes, and why the spec must be side-effect free
  * [contentSize] lays the panel out with drawing suppressed to measure it; [drawContent] lays it out
  * again for real. So [TrackerSpec.rowsProvider] and every format lambda run more than once per
- * frame and must be pure — the same rule the Profile Viewer's sections
- * ([com.soulreturns.features.profileviewer.gui.ProfileSection.build]) carry, for the same reason.
+ * frame and must be pure.
  */
-abstract class TrackerHud<T : Any>(
+public abstract class TrackerHud<T : Any>(
+    modId: String,
     id: String,
     displayName: String,
-    categoryId: String,
-) : MovableHud(id, displayName, categoryId) {
-    abstract val spec: TrackerSpec<T>
+    group: String,
+) : MovableHud(modId, id, displayName, group) {
+    /** What the panel shows. */
+    public abstract val spec: TrackerSpec<T>
 
-    abstract val settings: TrackerSettings
+    /** The panel's UI state (tab, sort, filter, columns). */
+    public abstract val settings: TrackerSettings
 
     /** Whether the panel draws its background card. Trackers wire this to their own config toggle. */
-    abstract fun drawBackground(): Boolean
+    public abstract fun drawBackground(): Boolean
 
     /** Background fill, when [drawBackground]. */
-    abstract fun backgroundColor(): Int
+    public abstract fun backgroundColor(): Int
 
-    companion object {
+    /** Panel metrics. */
+    public companion object {
         /** Height of the row viewport. The panel's own height follows its content. */
-        const val LIST_HEIGHT: Float = 140f
+        public const val LIST_HEIGHT: Float = 140f
 
         // ---- legacy SoulTheme.dimens / typography, transcribed ----
         private const val PAD = 12 // paddingMedium — the Surface inset
@@ -230,7 +231,7 @@ abstract class TrackerHud<T : Any>(
         screenX: Float,
         screenY: Float,
     ) {
-        if (!cfg.general.trackerControlsOnHover) {
+        if (!TrackerHudHost.controlsOnHover()) {
             expanded = true
             leftAt = 0L
             return
@@ -258,7 +259,7 @@ abstract class TrackerHud<T : Any>(
 
     /** The inventory closed: start collapsed next time (hover mode). */
     internal fun collapse() {
-        expanded = !cfg.general.trackerControlsOnHover
+        expanded = !TrackerHudHost.controlsOnHover()
         leftAt = 0L
     }
 
@@ -446,7 +447,7 @@ abstract class TrackerHud<T : Any>(
         val title = spec.titleText?.invoke() ?: spec.title
         if (g != null) {
             SoulText.drawCentered(
-                g, title, spec.width / 2, ctx.y, SIZE_HEADING, Theme.TEXT,
+                g, title, spec.width / 2, ctx.y, SIZE_HEADING, TrackerTheme.TEXT,
                 font = MsdfFonts.semiboldFor(fontChoiceIndex()), shadow = textShadow(), fontChoice = fontChoiceIndex(),
             )
         }
@@ -468,7 +469,7 @@ abstract class TrackerHud<T : Any>(
         if (timer != null && ctx.g != null) {
             var x = ctx.left
             SoulText.drawVCentered(
-                ctx.g, timer.text, x, cy, SIZE_BODY, Theme.TEXT,
+                ctx.g, timer.text, x, cy, SIZE_BODY, TrackerTheme.TEXT,
                 font = monoFont(), shadow = textShadow(), fontChoice = fontChoiceIndex(),
             )
             if (timer.paused) {
@@ -486,7 +487,7 @@ abstract class TrackerHud<T : Any>(
             val label = spec.tabLabel(settings.tab)
             val w = SoulText.width(label, SIZE_BODY, bodyFont(), fontChoice = fontChoiceIndex())
             SoulText.drawVCentered(
-                ctx.g, label, ctx.right - w, cy, SIZE_BODY, Theme.TEXT_DIM,
+                ctx.g, label, ctx.right - w, cy, SIZE_BODY, TrackerTheme.TEXT_DIM,
                 font = bodyFont(), shadow = textShadow(), fontChoice = fontChoiceIndex(),
             )
         }
@@ -524,17 +525,17 @@ abstract class TrackerHud<T : Any>(
             val selected = tab == settings.tab
             val hovered = ctx.hovered(x, y0, x + w, y1)
             val bg = if (selected && hovered) {
-                Theme.ACCENT_DIM
+                TrackerTheme.ACCENT_DIM
             } else if (selected) {
-                Theme.ACCENT
+                TrackerTheme.ACCENT
             } else if (hovered) {
-                Theme.PANEL_HOVER
+                TrackerTheme.PANEL_HOVER
             } else {
                 0
             }
             if (ctx.g != null) {
                 if (bg != 0) roundRect(ctx.g, x, y0, x + w, y1, bg, SoulRenderPipelines.ROUND_SMALL)
-                val color = if (selected) 0xFFFFFFFF.toInt() else if (hovered) Theme.TEXT else Theme.TEXT_DIM
+                val color = if (selected) 0xFFFFFFFF.toInt() else if (hovered) TrackerTheme.TEXT else TrackerTheme.TEXT_DIM
                 SoulText.drawCenteredOn(
                     ctx.g, spec.tabLabel(tab), x + w / 2, cy, SIZE_BODY, color,
                     font = bodyFont(), shadow = textShadow(), fontChoice = fontChoiceIndex(),
@@ -572,7 +573,7 @@ abstract class TrackerHud<T : Any>(
         if (ctx.g != null && !skipDraw) {
             if (rows.isEmpty()) {
                 SoulText.draw(
-                    ctx.g, spec.emptyText(), ctx.left, top, SIZE_BODY, Theme.TEXT_FAINT,
+                    ctx.g, spec.emptyText(), ctx.left, top, SIZE_BODY, TrackerTheme.TEXT_FAINT,
                     font = bodyFont(), shadow = textShadow(), scissor = scissor, fontChoice = fontChoiceIndex(),
                 )
             } else {
@@ -647,7 +648,7 @@ abstract class TrackerHud<T : Any>(
             x = x0
             if (index > 0) {
                 x -= ROW_GAP
-                g.fill(x, ry + COL_DIVIDER_TOP, x + 1, ry + COL_DIVIDER_TOP + COL_DIVIDER_H, Theme.SEPARATOR)
+                g.fill(x, ry + COL_DIVIDER_TOP, x + 1, ry + COL_DIVIDER_TOP + COL_DIVIDER_H, TrackerTheme.SEPARATOR)
                 x -= ROW_GAP
             }
         }
@@ -665,8 +666,8 @@ abstract class TrackerHud<T : Any>(
     ) {
         val size = LINE_BODY
         val hovered = clickable && ctx.hovered(x, ry, x + size, ry + size)
-        if (hovered) roundRect(g, x, ry, x + size, ry + size, Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
-        val color = if (hovered) COLOR_PAUSED else Theme.TEXT_DIM
+        if (hovered) roundRect(g, x, ry, x + size, ry + size, TrackerTheme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL)
+        val color = if (hovered) COLOR_PAUSED else TrackerTheme.TEXT_DIM
         val span = size - 7
         for (i in 0..span) {
             g.fill(x + 3 + i, ry + 3 + i, x + 4 + i, ry + 4 + i, color)
@@ -698,7 +699,7 @@ abstract class TrackerHud<T : Any>(
             // One chip sits flush right; two or more spread across the row — the legacy arrangement.
             if (texts.size == 1) {
                 SoulText.draw(
-                    ctx.g, texts[0], ctx.right - widths[0], ctx.y, SIZE_BODY, Theme.ACCENT,
+                    ctx.g, texts[0], ctx.right - widths[0], ctx.y, SIZE_BODY, TrackerTheme.ACCENT,
                     font = monoFont(), shadow = textShadow(), fontChoice = fontChoiceIndex(),
                 )
             } else {
@@ -707,7 +708,7 @@ abstract class TrackerHud<T : Any>(
                 var x = ctx.left.toFloat()
                 for ((index, text) in texts.withIndex()) {
                     SoulText.draw(
-                        ctx.g, text, x.roundToInt(), ctx.y, SIZE_BODY, Theme.ACCENT,
+                        ctx.g, text, x.roundToInt(), ctx.y, SIZE_BODY, TrackerTheme.ACCENT,
                         font = monoFont(), shadow = textShadow(), fontChoice = fontChoiceIndex(),
                     )
                     x += widths[index] + step
@@ -863,10 +864,10 @@ abstract class TrackerHud<T : Any>(
         if (ctx.g != null) {
             roundRect(
                 ctx.g, x, y, x + width, y + CONTROL_H,
-                if (hovered) Theme.CONTROL_HOVER else Theme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL,
+                if (hovered) TrackerTheme.CONTROL_HOVER else TrackerTheme.PANEL_HOVER, SoulRenderPipelines.ROUND_SMALL,
             )
             SoulText.drawCenteredOn(
-                ctx.g, label, x + width / 2, y + CONTROL_H / 2, SIZE_BODY, Theme.TEXT,
+                ctx.g, label, x + width / 2, y + CONTROL_H / 2, SIZE_BODY, TrackerTheme.TEXT,
                 font = bodyFont(), shadow = textShadow(), fontChoice = fontChoiceIndex(),
             )
         }
@@ -886,12 +887,12 @@ abstract class TrackerHud<T : Any>(
     ) {
         val hovered = ctx.hovered(x, y, x + width, y + CONTROL_H)
         if (ctx.g != null) {
-            val bg = if (expanded || hovered) Theme.PANEL_HOVER else Theme.SECTION
+            val bg = if (expanded || hovered) TrackerTheme.PANEL_HOVER else TrackerTheme.SECTION
             roundRect(ctx.g, x, y, x + width, y + CONTROL_H, bg, SoulRenderPipelines.ROUND_SMALL)
             // Clip the label so a long "Sort: Alphabetical" cannot run under the caret.
             val labelMax = width - CONTROL_PAD_H * 2 - CARET_W - CARET_GAP
             SoulText.drawVCentered(
-                ctx.g, truncate(label, labelMax), x + CONTROL_PAD_H, y + CONTROL_H / 2, SIZE_BODY, Theme.TEXT,
+                ctx.g, truncate(label, labelMax), x + CONTROL_PAD_H, y + CONTROL_H / 2, SIZE_BODY, TrackerTheme.TEXT,
                 font = bodyFont(), shadow = textShadow(), fontChoice = fontChoiceIndex(),
             )
             caret(ctx.g, x + width - CONTROL_PAD_H - CARET_W, y + CONTROL_H / 2, expanded)
@@ -929,11 +930,11 @@ abstract class TrackerHud<T : Any>(
                         // fill is what hover means here, and the two must stay distinguishable.
                         if (selected) {
                             val barH = (OPTION_ROW_H * 0.6f).roundToInt()
-                            g.fill(rowX, rowY + (OPTION_ROW_H - barH) / 2, rowX + INDICATOR_W, rowY + (OPTION_ROW_H + barH) / 2, Theme.ACCENT)
+                            g.fill(rowX, rowY + (OPTION_ROW_H - barH) / 2, rowX + INDICATOR_W, rowY + (OPTION_ROW_H + barH) / 2, TrackerTheme.ACCENT)
                         }
                         SoulText.drawVCentered(
                             g, option, rowX + INDICATOR_W + OPTION_LABEL_GAP, rowY + OPTION_ROW_H / 2, SIZE_BODY,
-                            if (selected) Theme.ACCENT else Theme.TEXT,
+                            if (selected) TrackerTheme.ACCENT else TrackerTheme.TEXT,
                             font = bodyFont(), shadow = textShadow(), scissor = ctx.scissor, fontChoice = fontChoiceIndex(),
                         )
                     },
@@ -973,7 +974,7 @@ abstract class TrackerHud<T : Any>(
                         checkbox(g, rowX, rowY + (OPTION_ROW_H - CHECKBOX) / 2, option.selected)
                         SoulText.drawVCentered(
                             g, option.label, rowX + CHECKBOX + OPTION_LABEL_GAP, rowY + OPTION_ROW_H / 2,
-                            SIZE_BODY, Theme.TEXT,
+                            SIZE_BODY, TrackerTheme.TEXT,
                             font = bodyFont(), shadow = textShadow(), scissor = ctx.scissor, fontChoice = fontChoiceIndex(),
                         )
                     },
@@ -1006,7 +1007,7 @@ abstract class TrackerHud<T : Any>(
                 // The first and last rows sit in the popup's corners (POPUP_PAD_H from the sides, POPUP_PAD_V from the top and bottom).
                 val gapV = minOf(y - clipTop, clipTop + clipHeight - (y + OPTION_ROW_H)).coerceAtLeast(0)
                 val radius = SoulPanel.nested(SoulPanel.SMALL, maxOf(POPUP_PAD_H, gapV).toFloat(), SoulPanel.SMALL)
-                SoulPanel.draw(ctx.g, x, y, x + width, y + OPTION_ROW_H, radius, Theme.PANEL_HOVER)
+                SoulPanel.draw(ctx.g, x, y, x + width, y + OPTION_ROW_H, radius, TrackerTheme.PANEL_HOVER)
             }
             draw()
         }
@@ -1043,7 +1044,7 @@ abstract class TrackerHud<T : Any>(
             // Dismiss scrim. Deliberately the whole panel and not the whole screen: a click outside
             // the panel is not ours to swallow.
             ctx.region(0, 0, spec.width, ctx.y, depth = DEPTH_SCRIM, onClick = { onExpandedChange(false) })
-            roundRect(g, triggerX, py, triggerX + popupW, py + popupH, Theme.SECTION, SoulRenderPipelines.ROUND_SMALL)
+            roundRect(g, triggerX, py, triggerX + popupW, py + popupH, TrackerTheme.SECTION, SoulRenderPipelines.ROUND_SMALL)
             val clip = beginClip(g, triggerX, py, triggerX + popupW, py + popupH)
             if (clip != null) {
                 ctx.scissor = clip
@@ -1095,7 +1096,7 @@ abstract class TrackerHud<T : Any>(
         val cx = x + CARET_W / 2
         for (i in 0 until CARET_H) {
             val half = if (up) i else CARET_H - 1 - i
-            g.fill(cx - half, top + i, cx + half + 1, top + i + 1, Theme.TEXT_DIM)
+            g.fill(cx - half, top + i, cx + half + 1, top + i + 1, TrackerTheme.TEXT_DIM)
         }
     }
 
@@ -1107,11 +1108,11 @@ abstract class TrackerHud<T : Any>(
         selected: Boolean,
     ) {
         if (!selected) {
-            roundRect(g, x, y, x + CHECKBOX, y + CHECKBOX, Theme.PANEL, SoulRenderPipelines.ROUND_SMALL)
-            outline(g, x, y, x + CHECKBOX, y + CHECKBOX, Theme.TEXT_DIM)
+            roundRect(g, x, y, x + CHECKBOX, y + CHECKBOX, TrackerTheme.PANEL, SoulRenderPipelines.ROUND_SMALL)
+            outline(g, x, y, x + CHECKBOX, y + CHECKBOX, TrackerTheme.TEXT_DIM)
             return
         }
-        roundRect(g, x, y, x + CHECKBOX, y + CHECKBOX, Theme.ACCENT, SoulRenderPipelines.ROUND_SMALL)
+        roundRect(g, x, y, x + CHECKBOX, y + CHECKBOX, TrackerTheme.ACCENT, SoulRenderPipelines.ROUND_SMALL)
         // Drawn as two stepped strokes rather than a `✓` glyph: the tick has to survive the
         // Minecraft-font setting, and that font has no check mark at all — an invisible failure.
         val white = 0xFFFFFFFF.toInt()
@@ -1193,7 +1194,7 @@ abstract class TrackerHud<T : Any>(
      */
     private fun divider(ctx: Ctx) {
         ctx.y += GAP
-        ctx.g?.fill(ctx.left, ctx.y, ctx.right, ctx.y + 1, Theme.SEPARATOR)
+        ctx.g?.fill(ctx.left, ctx.y, ctx.right, ctx.y + 1, TrackerTheme.SEPARATOR)
         ctx.y += 1 + GAP
     }
 

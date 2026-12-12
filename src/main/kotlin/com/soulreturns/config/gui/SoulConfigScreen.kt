@@ -48,7 +48,7 @@ import com.soulreturns.sound.gui.SoundLibraryScreen
 import com.soulreturns.sound.gui.SoundReplacerScreen
 import com.soulreturns.soulkit.scale.AutoUiScale
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.movable.HudMoveScreen
+import com.soulreturns.soulkit.hud.editor.HudEditor
 import com.soulreturns.ui.screen.SoulTextField
 import com.soulreturns.ui.screen.RichText
 import com.soulreturns.util.WindowSystem
@@ -627,7 +627,7 @@ class SoulConfigScreen(
         val by0 = y0 + 5
         val by1 = y1 - 5
         val moveW = (textWidth("Move GUI", fBody) + 24).coerceAtLeast(56)
-        outlineButton(g, mx, my, x0 + 8, by0, x0 + 8 + moveW, by1, "Move GUI") { open(HudMoveScreen(this)) }
+        outlineButton(g, mx, my, x0 + 8, by0, x0 + 8 + moveW, by1, "Move GUI") { HudEditor.open(this) }
 
         val doneX0 = x1 - 8 - 56
         // Bottom-right corner of the window: 8 px from the right edge, 5 px from the bottom.
@@ -1418,7 +1418,7 @@ class SoulConfigScreen(
 
     private fun tipAction(action: String) {
         if (action == "pal") openPalette()
-        else if (action == "movegui") open(HudMoveScreen(this))
+        else if (action == "movegui") HudEditor.open(this)
         else if (action == "invbuttons") onAction("openInventoryButtons")
         else jump(action)
     }
@@ -1865,7 +1865,7 @@ class SoulConfigScreen(
         if (id == "openMapConfig") {
             open(DungeonMapConfigScreen(this))
         } else if (id == ConfigRegistry.MOVE_GUI) {
-            open(HudMoveScreen(this))
+            HudEditor.open(this)
         } else if (id == ConfigRegistry.CHAT_SETTINGS) {
             com.soulreturns.features.chat.ChatSettingsScreen.open()
         } else if (id == "openCommandKeybinds") {

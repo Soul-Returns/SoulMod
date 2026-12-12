@@ -1,29 +1,30 @@
-package com.soulreturns.ui.hud.movable
+package com.soulreturns.soulkit.hud
 
-import com.soulreturns.ui.hud.movable.HudLayout.Companion.r05
-import com.soulreturns.ui.hud.movable.HudLayout.Companion.screenFromBox
+import com.soulreturns.soulkit.hud.HudLayout.Companion.r05
+import com.soulreturns.soulkit.hud.HudLayout.Companion.screenFromBox
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-/** A writable [HudSource] the Move GUI edits through (the real HUDs in game, a map in tests). */
-interface HudEditStore : HudSource {
-    /** Every known HUD id, in draw order. */
-    fun ids(): List<String>
+/** A writable [HudSource] the HUD editor edits through (the real HUDs in game, a map in tests). */
+public interface HudEditStore : HudSource {
+    /** Every known HUD key, in draw order. */
+    public fun ids(): List<String>
 
-    fun set(id: String, transform: HudTransform)
+    /** Stores [transform] for HUD [id]. */
+    public fun set(id: String, transform: HudTransform)
 
     /** A fresh resolve of the current transforms. */
-    fun layout(): HudLayout
+    public fun layout(): HudLayout
 }
 
 /**
- * Every position edit the Move GUI makes, independent of the screen so it is unit-tested. Each one
+ * Every position edit the HUD editor makes, independent of the screen so it is unit-tested. Each one
  * keeps the HUD where the player put it and re-derives the stored values (link offsets, screen
- * anchor) from that box.
+ * anchor) from that box. [linkGap] is the gap a new link leaves.
  */
-class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float) {
+public class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float) {
     private fun t(id: String): HudTransform = store.transform(id)!!
 
     /** Link offset on axis [ax] that puts the HUD at [box] for target rect [target], per that axis's mode. */
@@ -53,7 +54,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Keep [id] at [box]: the link offsets (if it follows something) and the screen anchor follow. */
-    fun placeAt(id: String, box: HudBox, reanchor: Boolean) {
+    public fun placeAt(id: String, box: HudBox, reanchor: Boolean) {
         val layout = store.layout()
         var t = t(id)
         val link = t.link
@@ -69,7 +70,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Move [id]'s resolved box by ([dx], [dy]) and keep it there (nudge, typed position). */
-    fun moveBy(id: String, dx: Float, dy: Float, reanchor: Boolean) {
+    public fun moveBy(id: String, dx: Float, dy: Float, reanchor: Boolean) {
         val b = store.layout().box(id) ?: return
         placeAt(id, b.moved(dx, dy), reanchor)
     }
@@ -79,7 +80,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
      * on the other axis follows that edge too (glued at the corner, growing away from it); lined up
      * with the target's center it follows the center; otherwise only the side's axis follows.
      */
-    fun autoGlue(link: HudLink, box: HudBox, target: FloatArray): HudLink {
+    public fun autoGlue(link: HudLink, box: HudBox, target: FloatArray): HudLink {
         val m = link.mainAxis
         if (m == HudAxis.NONE) return link
         val a0 = if (m == HudAxis.X) box.y0 else box.x0
@@ -96,7 +97,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Attach [id] to [to] (rect [rect]) at [box] on side [h]/[v], like a drop: auto glue, default rules. */
-    fun attachTo(id: String, to: String, rect: FloatArray, h: Int, v: Int, box: HudBox) {
+    public fun attachTo(id: String, to: String, rect: FloatArray, h: Int, v: Int, box: HudBox) {
         val t = t(id)
         val prev = t.link?.takeIf { it.target == to }
         val layout = store.layout()
@@ -108,7 +109,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Detach: the HUD stays where it is, on its own screen anchor. */
-    fun detach(id: String) {
+    public fun detach(id: String) {
         val t = t(id)
         if (t.link == null) return
         val layout = store.layout()
@@ -122,7 +123,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
      * the target's span, else aligns to the nearest edge (and then glues there, like a drop).
      * Returns false when the target had nothing to measure against (the link waits for it to show).
      */
-    fun setLinkTarget(id: String, to: String?): Boolean {
+    public fun setLinkTarget(id: String, to: String?): Boolean {
         if (to == null) {
             detach(id)
             return false
@@ -163,7 +164,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Advanced "Along x/y": auto (glue rule), follow (position and growth) or fixed; the HUD stays where it is. */
-    fun setFollowMode(id: String, mode: Int) {
+    public fun setFollowMode(id: String, mode: Int) {
         val layout = store.layout()
         val t = t(id)
         var link = t.link ?: return
@@ -185,7 +186,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** An attached HUD moved along its edge to [box]: only the other axis changes (glue, shift or screen anchor). */
-    fun placeAlong(id: String, box: HudBox, target: FloatArray) {
+    public fun placeAlong(id: String, box: HudBox, target: FloatArray) {
         val layout = store.layout()
         val t = t(id)
         var link = t.link ?: return
@@ -195,7 +196,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Arrows on an attached HUD: along the edge they shift it, toward / away they change the gap (≥ 0). */
-    fun nudgeLinked(id: String, dx: Float, dy: Float): Boolean {
+    public fun nudgeLinked(id: String, dx: Float, dy: Float): Boolean {
         val layout = store.layout()
         val b = layout.box(id) ?: return false
         val link = t(id).link
@@ -215,14 +216,15 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Advanced screen-anchor grid: re-anchor keeping the HUD where it is; auto re-picking turns off. */
-    fun setScreenAnchor(id: String, h: Int, v: Int) {
+    public fun setScreenAnchor(id: String, h: Int, v: Int) {
         val layout = store.layout()
         val b = layout.box(id) ?: return
         val t = t(id).copy(hAnchor = h, vAnchor = v, autoAnchor = false)
         store.set(id, screenFromBox(t, b, layout.screenW, layout.screenH, false))
     }
 
-    fun toggleAutoAnchor(id: String) {
+    /** Turns automatic re-anchoring on or off; on re-picks the region at once. */
+    public fun toggleAutoAnchor(id: String) {
         val layout = store.layout()
         val t = t(id).let { it.copy(autoAnchor = !it.autoAnchor) }
         val b = layout.box(id)
@@ -230,7 +232,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Inspector link fields: [GAP], [SHIFT] (the glued axis's offset), [LINK_X]/[LINK_Y] (on top of it). */
-    fun setLinkField(id: String, field: Int, value: Float) {
+    public fun setLinkField(id: String, field: Int, value: Float) {
         val t = t(id)
         var link = t.link ?: return
         link =
@@ -248,7 +250,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Every HUD's anchor point per axis, taken before an edit for [rebaseFollowers]. */
-    fun anchorKs(): Map<String, IntArray> {
+    public fun anchorKs(): Map<String, IntArray> {
         val layout = store.layout()
         return store.ids().associateWith { intArrayOf(layout.anchorK(it, HudAxis.X), layout.anchorK(it, HudAxis.Y)) }
     }
@@ -258,7 +260,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
      * glued…) would make its position-following HUDs jump, so their offsets are rebased onto the new
      * point. Both ends are measured at the same fraction k, hence the shift (k1 − k0)·(own − target)/2.
      */
-    fun rebaseFollowers(before: Map<String, IntArray>) {
+    public fun rebaseFollowers(before: Map<String, IntArray>) {
         val layout = store.layout()
         for (id in store.ids()) {
             val t = store.transform(id) ?: continue
@@ -283,7 +285,7 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** Does [id] follow [target], directly or through a chain? */
-    fun dependsOn(id: String, target: String): Boolean {
+    public fun dependsOn(id: String, target: String): Boolean {
         var cur: String? = id
         val seen = HashSet<String>()
         while (cur != null && seen.add(cur)) {
@@ -295,36 +297,50 @@ class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float
     }
 
     /** HUDs attached to [id] directly. */
-    fun directFollowers(id: String, among: List<String>): List<String> =
+    public fun directFollowers(id: String, among: List<String>): List<String> =
         among.filter { store.transform(it)?.link?.target == HudTargets.hud(id) }
 
-    companion object {
-        const val FOLLOW_AUTO = 0
-        const val FOLLOW_ON = 1
-        const val FOLLOW_FIXED = 2
+    /** Mode and field values. */
+    public companion object {
+        /** "Along" mode: the glue rule decides. */
+        public const val FOLLOW_AUTO: Int = 0
 
-        const val GAP = 0
-        const val SHIFT = 1
-        const val LINK_X = 2
-        const val LINK_Y = 3
+        /** "Along" mode: follows the target's position and growth. */
+        public const val FOLLOW_ON: Int = 1
 
-        fun followMode(link: HudLink): Int = if (link.auto) FOLLOW_AUTO else if (link.follow) FOLLOW_ON else FOLLOW_FIXED
+        /** "Along" mode: the HUD's own screen anchor. */
+        public const val FOLLOW_FIXED: Int = 2
+
+        /** [setLinkField]: the gap. */
+        public const val GAP: Int = 0
+
+        /** [setLinkField]: the glued axis's shift. */
+        public const val SHIFT: Int = 1
+
+        /** [setLinkField]: x offset on top of the target. */
+        public const val LINK_X: Int = 2
+
+        /** [setLinkField]: y offset on top of the target. */
+        public const val LINK_Y: Int = 3
+
+        /** The "Along" mode of [link]. */
+        public fun followMode(link: HudLink): Int = if (link.auto) FOLLOW_AUTO else if (link.follow) FOLLOW_ON else FOLLOW_FIXED
     }
 }
 
-/** Snapping and drag-to-attach math of the Move GUI (pure). */
-object HudSnap {
+/** Snapping and drag-to-attach math of the HUD editor (pure). */
+public object HudSnap {
     /** Within this many px of the default gap (or overlapping by up to it) a drop attaches. */
-    const val LINK_PX = 6f
+    public const val LINK_PX: Float = 6f
 
     /** An attached HUD dragged this far off its target's edge detaches. */
-    const val UNLINK_PX = 12f
+    public const val UNLINK_PX: Float = 12f
 
     /** Magnet distance for alignment guides and edge glue. */
-    const val SNAP_PX = 5f
+    public const val SNAP_PX: Float = 5f
 
     /** Which of the target span's points (0 start, 1 center, 2 end) [a0, a1] lines up with best. */
-    fun alignAxis(a0: Float, a1: Float, t0: Float, t1: Float): Int {
+    public fun alignAxis(a0: Float, a1: Float, t0: Float, t1: Float): Int {
         val ds = abs(a0 - t0)
         val dc = abs((a0 + a1) / 2f - (t0 + t1) / 2f)
         val de = abs(a1 - t1)
@@ -335,7 +351,7 @@ object HudSnap {
      * The shift that puts the span's start, center or end on the nearest target within [SNAP_PX], or
      * null. Every target the snapped span then touches goes into [guides].
      */
-    fun snapAxis(start: Float, len: Float, targets: List<Float>, guides: MutableList<Float>): Float? {
+    public fun snapAxis(start: Float, len: Float, targets: List<Float>, guides: MutableList<Float>): Float? {
         val edges = floatArrayOf(start, start + len / 2f, start + len)
         var best: Float? = null
         for (e in edges) for (t in targets) {
@@ -352,7 +368,7 @@ object HudSnap {
      * (new a0, 0|1|2, guide position). The nearest wins; on a tie (same size: all three line up at
      * once) an edge beats the center, so equal-width HUDs glue at the corner.
      */
-    fun glueSnap(a0: Float, len: Float, t0: Float, t1: Float): FloatArray? {
+    public fun glueSnap(a0: Float, len: Float, t0: Float, t1: Float): FloatArray? {
         val mid = (t0 + t1) / 2f
         val c =
             listOf(
@@ -367,20 +383,38 @@ object HudSnap {
         return floatArrayOf(best[2], best[1], best[3])
     }
 
-    /** A drop target for drag-to-attach. */
-    class Candidate(val to: String, val rect: FloatArray)
+    /** A drop target for drag-to-attach: target id [to] with its [rect]. */
+    public class Candidate(
+        /** The target id. */
+        public val to: String,
+        /** Its rect. */
+        public val rect: FloatArray,
+    )
 
     /** The side a dragged box would attach on: [h]/[v] as in [HudLink], [gap] measured now. */
-    class Attach(val to: String, val rect: FloatArray, var h: Int, var v: Int, val gap: Float, val score: Float) {
+    public class Attach(
+        /** The target id. */
+        public val to: String,
+        /** Its rect. */
+        public val rect: FloatArray,
+        /** Side on x. */
+        public var h: Int,
+        /** Side on y. */
+        public var v: Int,
+        /** The gap now. */
+        public val gap: Float,
+        /** Distance from the default gap (lower wins). */
+        public val score: Float,
+    ) {
         /** 0/1/2 when the other axis glues (edge or center), else null. */
-        var glue: Int? = null
+        public var glue: Int? = null
     }
 
     /**
      * The element [b] sits next to: within [LINK_PX] of the default gap [gap] (or overlapping it by
      * up to [LINK_PX]), overlapping on the other axis. The drop then puts it exactly one gap away.
      */
-    fun findLink(b: HudBox, candidates: List<Candidate>, gap: Float): Attach? {
+    public fun findLink(b: HudBox, candidates: List<Candidate>, gap: Float): Attach? {
         var best: Attach? = null
         fun consider(c: Candidate, h: Int, v: Int, g: Float) {
             if (g < -LINK_PX || g > gap + LINK_PX) return
@@ -404,5 +438,5 @@ object HudSnap {
     }
 
     /** Whole Soul px for an unsnapped axis. */
-    fun whole(v: Float): Float = v.roundToInt().toFloat()
+    public fun whole(v: Float): Float = v.roundToInt().toFloat()
 }

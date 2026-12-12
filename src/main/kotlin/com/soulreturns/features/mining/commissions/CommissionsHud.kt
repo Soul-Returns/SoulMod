@@ -1,5 +1,7 @@
 package com.soulreturns.features.mining.commissions
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.CommissionsConfig
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
@@ -10,16 +12,16 @@ import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.ui.SlotMark
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
 import org.joml.Matrix3x2f
 
 /** "Commissions HUD": one row per commission with its progress, DONE in green. A pure view over [Commissions]. */
-object CommissionsHud : MovableHud("commissions", "Commissions", "mining") {
+object CommissionsHud : MovableHud("soul", "commissions", "Commissions", "mining") {
     private const val SIZE = 10f
     private const val PAD = 5
     private const val GAP = 10
@@ -42,11 +44,7 @@ object CommissionsHud : MovableHud("commissions", "Commissions", "mining") {
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "commissionshud")
 
-    override fun readTransform(): HudTransform = cfg.mining.commissions.hudTransform
-
-    override fun writeTransform(transform: HudTransform) = update { copy(hudTransform = transform) }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().mining.commissions.hudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> = listOf(
         HudMenuToggle("Background", { cfg.mining.commissions.hudBackground }) { update { copy(hudBackground = !hudBackground) } },

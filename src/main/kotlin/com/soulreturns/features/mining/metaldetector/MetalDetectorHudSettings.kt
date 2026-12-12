@@ -3,8 +3,8 @@ package com.soulreturns.features.mining.metaldetector
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.MetalDetectorConfig
 import com.soulreturns.config.cfg
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 
 /** The Metal Detector panel's UI state, in `config.json` like the other trackers; scroll and popups in memory. */
 object MetalDetectorHudSettings : TrackerSettings {

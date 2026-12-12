@@ -1,5 +1,7 @@
 package com.soulreturns.features.profit.dragon.gui
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
@@ -18,16 +20,16 @@ import com.soulreturns.features.profit.dragon.DragonProfitTracker
 import com.soulreturns.features.profit.dragon.DragonType
 import com.soulreturns.features.profit.dragon.DragonsNest
 import com.soulreturns.features.profit.dragon.KillSource
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.tracker.TrackerColumn
-import com.soulreturns.ui.hud.tracker.TrackerHud
-import com.soulreturns.ui.hud.tracker.TrackerSegments
-import com.soulreturns.ui.hud.tracker.TrackerSelect
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerSort
-import com.soulreturns.ui.hud.tracker.TrackerSpec
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.tracker.TrackerColumn
+import com.soulreturns.soulkit.hud.tracker.TrackerHud
+import com.soulreturns.soulkit.hud.tracker.TrackerSegments
+import com.soulreturns.soulkit.hud.tracker.TrackerSelect
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerSort
+import com.soulreturns.soulkit.hud.tracker.TrackerSpec
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 import net.minecraft.client.gui.screens.Screen
 import java.util.Locale
 
@@ -56,7 +58,7 @@ import java.util.Locale
  * panel lays out twice per frame, once with drawing suppressed to measure, and a value that differs
  * between the two passes makes the panel's width disagree with its contents.
  */
-object DragonProfitHud : TrackerHud<DragonProfitHud.DropRow>("dragon_profit_tracker", "Dragon Profit", "combat") {
+object DragonProfitHud : TrackerHud<DragonProfitHud.DropRow>("soul", "dragon_profit_tracker", "Dragon Profit", "combat") {
     const val COLUMN_AMOUNT = "amount"
     const val COLUMN_VALUE = "value"
 
@@ -168,13 +170,7 @@ object DragonProfitHud : TrackerHud<DragonProfitHud.DropRow>("dragon_profit_trac
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "dragons")
 
-    override fun readTransform(): HudTransform = cfg.combat.dragons.profitHudTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(combat = combat.copy(dragons = combat.dragons.copy(profitHudTransform = transform))) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().combat.dragons.profitHudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun drawBackground(): Boolean = cfg.combat.dragons.profitHudBackground
 

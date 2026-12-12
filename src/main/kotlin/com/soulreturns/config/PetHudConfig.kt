@@ -1,12 +1,6 @@
 package com.soulreturns.config
 
 import com.soulreturns.soulkit.color.ChromaColor
-import com.soulreturns.ui.hud.movable.HudAnchor
-import com.soulreturns.ui.hud.movable.HudLink
-import com.soulreturns.ui.hud.movable.HudPlace
-import com.soulreturns.ui.hud.movable.HudTargets
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.VanillaIds
 import kotlinx.serialization.Serializable
 
 /**
@@ -55,19 +49,4 @@ data class PetHudConfig(
     val background: Boolean = true,
     /** Card fill (alpha = opacity; chroma supported). */
     val backgroundColor: ChromaColor = ChromaColor(0x90000000.toInt()),
-    /** Move-GUI transform. Default: right of the hotbar, bottom edges aligned, 6 px away. */
-    val hud: HudTransform =
-        HudTransform(
-            hAnchor = HudAnchor.CENTER,
-            vAnchor = HudAnchor.END,
-            offsetX = 160f,
-            link = HudLink(
-                HudTargets.vanilla(VanillaIds.HOTBAR),
-                h = HudPlace.OUT_END,
-                v = HudPlace.END,
-                offsetX = 6f,
-                follow = true,
-                auto = false,
-            ),
-        ),
 )

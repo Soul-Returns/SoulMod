@@ -1,7 +1,7 @@
 package com.soulreturns.features.keybinds
 
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.ui.hud.movable.HudMoveScreen
+import com.soulreturns.soulkit.hud.editor.HudEditor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
@@ -45,7 +45,7 @@ object CommandPresets {
             "Soul GUI",
             "soul gui",
             "Opens the Move GUI to place and size Soul's HUDs. Also works with your inventory or a menu open; closing it returns there.",
-            screen = { parent -> HudMoveScreen(parent) },
+            screen = { parent -> HudEditor.screen(parent) },
         ) { Items.NETHER_STAR },
         CommandPreset(
             // Not "soul": that id was retired in config migration v3 and must stay unused.

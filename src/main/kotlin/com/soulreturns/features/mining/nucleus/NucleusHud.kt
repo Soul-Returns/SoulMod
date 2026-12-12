@@ -1,5 +1,7 @@
 package com.soulreturns.features.mining.nucleus
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.NucleusConfig
 import com.soulreturns.config.SoulConfig
@@ -8,17 +10,17 @@ import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.data.prices.PriceMode
 import com.soulreturns.features.profit.dragon.DragonProfitAnnouncer
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.tracker.TimerInfo
-import com.soulreturns.ui.hud.tracker.TrackerColumn
-import com.soulreturns.ui.hud.tracker.TrackerHud
-import com.soulreturns.ui.hud.tracker.TrackerSegments
-import com.soulreturns.ui.hud.tracker.TrackerSelect
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerSort
-import com.soulreturns.ui.hud.tracker.TrackerSpec
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.tracker.TimerInfo
+import com.soulreturns.soulkit.hud.tracker.TrackerColumn
+import com.soulreturns.soulkit.hud.tracker.TrackerHud
+import com.soulreturns.soulkit.hud.tracker.TrackerSegments
+import com.soulreturns.soulkit.hud.tracker.TrackerSelect
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerSort
+import com.soulreturns.soulkit.hud.tracker.TrackerSpec
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 import net.minecraft.client.gui.screens.Screen
 import java.util.Locale
 
@@ -27,7 +29,7 @@ import java.util.Locale
  * drop rate, value) plus the kit consumed (negative value); profit in the chip line. Values are
  * `count x price` at render, so the price mode re-values the whole history.
  */
-object NucleusHud : TrackerHud<NucleusHud.Row>("nucleus_tracker", "Crystal Nucleus", "mining") {
+object NucleusHud : TrackerHud<NucleusHud.Row>("soul", "nucleus_tracker", "Crystal Nucleus", "mining") {
     const val COLUMN_AMOUNT = "amount"
     const val COLUMN_RATE = "rate"
     const val COLUMN_VALUE = "value"
@@ -122,11 +124,7 @@ object NucleusHud : TrackerHud<NucleusHud.Row>("nucleus_tracker", "Crystal Nucle
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "nucleus")
 
-    override fun readTransform(): HudTransform = cfg.mining.nucleus.hudTransform
-
-    override fun writeTransform(transform: HudTransform) = update { copy(hudTransform = transform) }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().mining.nucleus.hudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun drawBackground(): Boolean = cfg.mining.nucleus.hudBackground
 

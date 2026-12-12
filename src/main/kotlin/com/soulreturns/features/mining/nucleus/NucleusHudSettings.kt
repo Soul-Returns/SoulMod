@@ -4,8 +4,8 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.NucleusConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.data.prices.PriceMode
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 
 /** The nucleus panel's UI state in `config.json`; scroll and popups in memory. */
 object NucleusHudSettings : TrackerSettings {

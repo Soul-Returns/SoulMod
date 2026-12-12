@@ -5,7 +5,7 @@ import com.soulreturns.soulkit.scale.AutoUiScale
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.ui.KitCapture
 import com.soulreturns.soulkit.ui.KitClipboard
-import com.soulreturns.soulkit.ui.KitHud
+import com.soulreturns.soulkit.hud.SoulKitHud
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.Minecraft
@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory
 /**
  * SoulKit's client entrypoint (`fabric.mod.json`): loads the font atlases' metrics, registers the one-time UI-scale
  * pick for the first client start, drops recorded GUI draws on every resource reload, connects the clipboard, registers
- * the HUD host ([KitHud]) and the `/soulkit` gallery. Mods never call it. Settings
+ * the HUD host ([SoulKitHud]) and the `/soulkit` gallery. Mods never call it. Settings
  * ([com.soulreturns.soulkit.settings.SoulKitSettings]) load on first use, so it does not matter whether this runs before
  * or after a depending mod's entrypoint; render pipelines compile on first draw.
  */
@@ -44,7 +44,7 @@ public object SoulKit : ClientModInitializer {
                 Minecraft.getInstance().keyboardHandler.clipboard = text
             }
         }
-        KitHud.register()
+        SoulKitHud.register()
         Gallery.register()
     }
 }

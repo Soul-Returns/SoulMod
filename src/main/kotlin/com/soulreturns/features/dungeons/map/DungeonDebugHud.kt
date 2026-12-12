@@ -8,7 +8,7 @@ import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.dungeons.DungeonRunState
 import com.soulreturns.platform.http.BackendAuth
 import com.soulreturns.platform.devaccess.DevAccess
-import com.soulreturns.ui.hud.HudElement
+import com.soulreturns.soulkit.hud.HudElement
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import org.joml.Matrix3x2f
@@ -19,7 +19,7 @@ import org.joml.Matrix3x2f
  * location/run state, dataset + auth status, per-channel config gates, and a one-line-per-room dump
  * (name, checkmark, secret count, source).
  */
-object DungeonDebugHud : HudElement("dungeon_debug") {
+object DungeonDebugHud : HudElement("soul", "dungeon_debug") {
     private const val LINE = 7
     private const val PAD = 4
     private const val WIDTH = 150

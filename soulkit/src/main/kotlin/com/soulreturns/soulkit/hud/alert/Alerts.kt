@@ -1,9 +1,29 @@
-package com.soulreturns.ui.hud.alert
+package com.soulreturns.soulkit.hud.alert
 
-import com.soulreturns.sound.SoulSounds
-import com.soulreturns.sound.SoundRef
-import com.soulreturns.util.SoulLogger
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.client.resources.sounds.SimpleSoundInstance
+import net.minecraft.core.Holder
+import net.minecraft.sounds.SoundEvent
+import org.slf4j.LoggerFactory
+
+/** A sound an alert plays when it comes up; a mod plugs in its own sound system with a lambda. */
+public fun interface HudSound {
+    /** Plays it. Client thread. */
+    public fun play()
+
+    /** Makes [HudSound]s from Minecraft sounds. */
+    public companion object {
+        /** Plays [event] as a UI sound at normal pitch. */
+        public fun of(event: SoundEvent): HudSound = HudSound {
+            //? if >=26.4 {
+            /*Minecraft.getInstance().soundManager.play(SimpleSoundInstance.forUI(Holder.direct(event), 1f, 1f))
+            *///?} else {
+            Minecraft.getInstance().soundManager.play(SimpleSoundInstance.forUI(event, 1f))
+            //?}
+        }
+    }
+}
 
 /**
  * The one on-screen alert every feature uses ([AlertHud] draws it). A feature keeps its own toggles
@@ -14,24 +34,44 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
  *   every rising edge; its text may be live (read every tick while it is up).
  *
  * Several active: the highest [Alert.priority] shows (newest first among equals) with a small `+N`.
- * Client thread only (conditions and sounds read the world).
+ * Client thread only (conditions and sounds read the world). [register] starts the tick; a mod calls it after its
+ * own tick handlers so persistent conditions read their state of the same tick.
  */
-object Alerts {
-    const val RED = 0xFFFF5555.toInt()
-    const val DEFAULT_MS = 4_000L
-    const val FADE_MS = 500L
+public object Alerts {
+    /** The default alert color. */
+    public const val RED: Int = 0xFFFF5555.toInt()
 
-    class Alert(
-        val id: String,
-        val title: String,
-        val subtitle: String?,
-        val color: Int,
-        val priority: Int,
-        val startedAt: Long,
+    /** How long a timed alert stays by default, ms. */
+    public const val DEFAULT_MS: Long = 4_000L
+
+    /** How long a timed alert fades out at its end, ms. */
+    public const val FADE_MS: Long = 500L
+
+    /**
+     * Where something drawn above the crosshair is right now, as (top, bottom) in SoulKit px, or null while there is
+     * nothing; an alert shown with `avoid = true` at its default spot moves clear of it. None by default.
+     */
+    @Volatile
+    public var avoid: () -> FloatArray? = { null }
+
+    /** One alert as drawn. */
+    public class Alert(
+        /** The id it was shown with. */
+        public val id: String,
+        /** The big line. */
+        public val title: String,
+        /** The smaller line under it, or null. */
+        public val subtitle: String?,
+        /** The title's color (ARGB); the subtitle is tinted halfway to white. */
+        public val color: Int,
+        /** Higher shows first. */
+        public val priority: Int,
+        /** When it came up (wall clock ms). */
+        public val startedAt: Long,
         /** Wall-clock end of a timed alert; [Long.MAX_VALUE] for a persistent one. */
-        val until: Long,
-        /** Drawn clear of the boss timers' block while those show (unless the player moved the alert). */
-        val avoidBossTimers: Boolean = false,
+        public val until: Long,
+        /** Drawn clear of [Alerts.avoid]'s extent while that shows (unless the player moved the alert). */
+        public val avoid: Boolean = false,
     )
 
     private class Persistent(
@@ -40,40 +80,41 @@ object Alerts {
         val subtitle: () -> String?,
         val color: Int,
         val priority: Int,
-        val sound: () -> SoundRef?,
+        val sound: () -> HudSound?,
         val enabled: () -> Boolean,
         val condition: () -> Boolean,
-        val avoidBossTimers: Boolean,
+        val avoid: Boolean,
     )
 
-    private val logger = SoulLogger("Soul/Alerts")
+    private val logger = LoggerFactory.getLogger("SoulKit/Alerts")
     private val timed = LinkedHashMap<String, Alert>()
     private val persistent = ArrayList<Persistent>()
     private val shown = LinkedHashMap<String, Alert>()
     private val sources = ArrayList<() -> Boolean>()
     private var registered = false
 
-    fun register() {
+    /** Starts evaluating persistent alerts every client tick (once; later calls do nothing). */
+    public fun register() {
         if (registered) return
         registered = true
         ClientTickEvents.END_CLIENT_TICK.register { tick() }
     }
 
     /**
-     * Declares a feature that posts timed alerts, so the Move GUI lists the alert while [enabled]
+     * Declares a feature that posts timed alerts, so the editor lists the alert while [enabled]
      * (its own toggles) holds. Persistent alerts declare themselves through [showWhile].
      */
-    fun declare(enabled: () -> Boolean) {
+    public fun declare(enabled: () -> Boolean) {
         sources.add(enabled)
     }
 
     /** Timed alert. The caller has already checked its feature toggle. */
-    fun show(
+    public fun show(
         id: String,
         title: String,
         subtitle: String? = null,
         color: Int = RED,
-        sound: SoundRef? = null,
+        sound: HudSound? = null,
         durationMs: Long = DEFAULT_MS,
         priority: Int = 0,
     ) {
@@ -81,20 +122,20 @@ object Alerts {
         val previous = timed[id]
         val running = previous != null && previous.until > now
         timed[id] = Alert(id, title, subtitle, color, priority, if (running) previous!!.startedAt else now, now + durationMs)
-        if (!running) sound?.let { SoulSounds.play(it) }
+        if (!running) sound?.play()
     }
 
     /**
      * Persistent alert, registered once at startup: shown while [enabled] (the feature's toggles) and
      * [condition] hold, [sound] read live and played when it comes up.
      */
-    fun showWhile(
+    public fun showWhile(
         id: String,
         title: String,
         subtitle: String? = null,
         color: Int = RED,
         priority: Int = 0,
-        sound: () -> SoundRef? = { null },
+        sound: () -> HudSound? = { null },
         enabled: () -> Boolean,
         condition: () -> Boolean,
     ) {
@@ -103,32 +144,33 @@ object Alerts {
 
     /**
      * [showWhile] with text read every client tick while the alert is up (a counter, a countdown).
-     * [avoidBossTimers]: while the boss timers display is drawing, the alert (at its default spot) moves clear of it.
+     * [avoid]: while [Alerts.avoid] reports an extent, the alert (at its default spot) moves clear of it.
      */
-    fun showWhileLive(
+    public fun showWhileLive(
         id: String,
         title: () -> String,
         subtitle: () -> String? = { null },
         color: Int = RED,
         priority: Int = 0,
-        sound: () -> SoundRef? = { null },
+        sound: () -> HudSound? = { null },
         enabled: () -> Boolean,
-        avoidBossTimers: Boolean = false,
+        avoid: Boolean = false,
         condition: () -> Boolean,
     ) {
         persistent.removeAll { it.id == id }
-        persistent.add(Persistent(id, title, subtitle, color, priority, sound, enabled, condition, avoidBossTimers))
+        persistent.add(Persistent(id, title, subtitle, color, priority, sound, enabled, condition, avoid))
     }
 
-    fun dismiss(id: String) {
+    /** Drops timed alert [id] early. */
+    public fun dismiss(id: String) {
         timed.remove(id)
     }
 
-    /** Whether any feature that uses the alert is switched on (the Move GUI lists it then). */
-    fun anyConfiguredOn(): Boolean = sources.any { it() } || persistent.any { it.enabled() }
+    /** Whether any feature that uses the alert is switched on (the editor lists it then). */
+    public fun anyConfiguredOn(): Boolean = sources.any { it() } || persistent.any { it.enabled() }
 
     /** Active alerts, the one to draw first. */
-    fun active(): List<Alert> {
+    public fun active(): List<Alert> {
         val now = System.currentTimeMillis()
         val list = ArrayList<Alert>(shown.size + timed.size)
         list.addAll(shown.values)
@@ -155,10 +197,10 @@ object Alerts {
             val title = p.title()
             val subtitle = p.subtitle()
             if (was == null) {
-                shown[p.id] = Alert(p.id, title, subtitle, p.color, p.priority, now, Long.MAX_VALUE, p.avoidBossTimers)
-                p.sound()?.let { SoulSounds.play(it) }
+                shown[p.id] = Alert(p.id, title, subtitle, p.color, p.priority, now, Long.MAX_VALUE, p.avoid)
+                p.sound()?.play()
             } else if (was.title != title || was.subtitle != subtitle) {
-                shown[p.id] = Alert(p.id, title, subtitle, p.color, p.priority, was.startedAt, Long.MAX_VALUE, p.avoidBossTimers)
+                shown[p.id] = Alert(p.id, title, subtitle, p.color, p.priority, was.startedAt, Long.MAX_VALUE, p.avoid)
             }
         }
     }

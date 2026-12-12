@@ -7,7 +7,7 @@ import com.soulreturns.data.skyblock.SkyblockLocation
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.data.skyblock.TabWidgets
 import com.soulreturns.sound.SoulSounds
-import com.soulreturns.ui.hud.alert.Alerts
+import com.soulreturns.soulkit.hud.alert.Alerts
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.SoulLogger
 import com.soulreturns.util.soulChat

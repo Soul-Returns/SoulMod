@@ -1,6 +1,7 @@
 package com.soulreturns.features.contests.hud
 
-import com.soulreturns.config.ConfigManager
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
@@ -23,8 +24,8 @@ import com.soulreturns.features.contests.gui.ContestView
 import com.soulreturns.features.contests.gui.ContestsFormat
 import com.soulreturns.features.contests.gui.ContestsLayout
 import com.soulreturns.features.profileviewer.gui.kit.Format
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
@@ -35,7 +36,7 @@ import org.joml.Matrix3x2f
  * standings updated after the end, you won / it's over. A top-right stack, 6 s each; gated on
  * `contests.toasts`.
  */
-object ContestToasts : MovableHud("contest_toasts", "Contest toasts", "general") {
+object ContestToasts : MovableHud("soul", "contest_toasts", "Contest toasts", "general") {
     const val OK = 0xFF4ADE80.toInt()
     const val WARN = 0xFFF0A640.toInt()
     const val BAD = 0xFFE05252.toInt()
@@ -115,13 +116,7 @@ object ContestToasts : MovableHud("contest_toasts", "Contest toasts", "general")
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "contests")
 
-    override fun readTransform(): HudTransform = cfg.contests.toastTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(contests = contests.copy(toastTransform = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().contests.toastTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     private class Card(val t: Toast, val lines: List<String>, val h: Int)
 

@@ -1,8 +1,8 @@
 package com.soulreturns.features.chat
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.mojang.blaze3d.platform.cursor.CursorTypes
-import com.soulreturns.config.ConfigManager
-import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.soulkit.text.MsdfFonts
@@ -13,10 +13,10 @@ import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.mixin.EditBoxAccessor
 import com.soulreturns.mixin.NameCosmeticChatAccessor
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.movable.HudLayouts
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
-import com.soulreturns.ui.hud.SoulHud
+import com.soulreturns.soulkit.hud.HudLayouts
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
+import com.soulreturns.soulkit.hud.SoulKitHud
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
@@ -68,7 +68,7 @@ import kotlin.math.sin
  * The box the Move GUI places is the closed card at its tallest; the card grows up from its bottom, and with the chat
  * open the input takes the bottom and the card stands above it.
  */
-object ChatHud : MovableHud("chat", "Chat", "general") {
+object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
     // Text matches the other Soul HUDs (scoreboard: 10 px on 13 px lines), not the mock's 14 px.
     private const val SIZE = 10f
     private const val LINE_H = 13
@@ -156,7 +156,7 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
     }
 
     fun register() {
-        SoulHud.showVanillaWhen(VanillaHudElements.CHAT) { !SoulChat.enabled() }
+        SoulKitHud.showVanillaWhen(VanillaHudElements.CHAT) { !SoulChat.enabled() }
         SoulChat.register()
     }
 
@@ -173,13 +173,7 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
 
     override fun settingsScreen(parent: Screen?): Screen = ChatSettingsScreen.create(parent)
 
-    override fun readTransform(): HudTransform = cfg.general.chatTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(general = general.copy(chatTransform = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().general.chatTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     private fun width(): Int = cfg.general.chatWidth.coerceIn(MIN_WIDTH, MAX_WIDTH)
 
@@ -404,7 +398,7 @@ object ChatHud : MovableHud("chat", "Chat", "general") {
     private var inputScroll = 0f
 
     private fun frameNow(): Frame? {
-        val box = HudLayouts.live().box(id) ?: return null
+        val box = HudLayouts.live().box(key) ?: return null
         return Frame(box.x0, box.y0, readTransform().scale, SoulUi.factor())
     }
 

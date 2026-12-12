@@ -3,7 +3,9 @@ package com.soulreturns.features.dungeons.boss
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
 import com.soulreturns.features.dungeons.devices.GoldorPhase
-import com.soulreturns.ui.hud.alert.Alerts
+import com.soulreturns.soulkit.hud.alert.Alerts
+import com.soulreturns.soulkit.hud.alert.HudSound
+import com.soulreturns.sound.SoulSounds
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.minecraft.client.Minecraft
 
@@ -29,11 +31,11 @@ object SectionWarning {
                     null
                 } else {
                     soundFor = sections.open
-                    cfg.dungeons.boss.sectionWarningSound
+                    cfg.dungeons.boss.sectionWarningSound?.let { ref -> HudSound { SoulSounds.play(ref) } }
                 }
             },
             enabled = { cfg.dungeons.boss.sectionWarning },
-            avoidBossTimers = true,
+            avoid = true,
         ) { LocationApi.inDungeon && ahead() != null }
     }
 

@@ -2,8 +2,6 @@ package com.soulreturns.config
 
 import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.features.scoreboard.ScoreboardDefaults
-import com.soulreturns.ui.hud.movable.HudAnchor
-import com.soulreturns.ui.hud.movable.HudTransform
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -24,10 +22,8 @@ data class ScoreboardConfig(
     val perActivity: Boolean = false,
     /** Own setups by activity id ([com.soulreturns.features.scoreboard.ScoreboardActivities]); unknown ids are kept. */
     val activities: Map<String, ScoreboardSetup> = emptyMap(),
-    /** Activities whose scoreboard sits at its own place ([activityPositions]); only while [perActivity]. */
+    /** Activities whose scoreboard sits at its own place (stored by SoulKit's HUD placements as `scoreboard@<id>`); only while [perActivity]. */
     val ownPositionIn: List<String> = emptyList(),
-    /** Own positions by activity id, kept while the switch for one is off. */
-    val activityPositions: Map<String, HudTransform> = emptyMap(),
     /** One look for every setup. */
     val look: ScoreboardLook = ScoreboardLook(),
     /** "Keep Hypixel's sidebar too": off = Soul's scoreboard replaces it. */
@@ -39,8 +35,6 @@ data class ScoreboardConfig(
      * per install. Newest last, capped by [com.soulreturns.features.scoreboard.Scoreboard].
      */
     val notedLines: List<String> = emptyList(),
-    /** Move GUI transform of the Everywhere position. Default: 6 px from the right edge, vertically centered (the mock's spot). */
-    val hud: HudTransform = HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.CENTER, offsetX = -6f),
 )
 
 /** One setup: the ordered lines, Header first and Footer last. */

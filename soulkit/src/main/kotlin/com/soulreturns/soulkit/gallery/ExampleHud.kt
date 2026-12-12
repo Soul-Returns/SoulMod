@@ -22,7 +22,7 @@ import net.minecraft.network.chat.Component
 
 /**
  * The HUD example: a tracker panel at the left edge (title, rows with icons and values, a progress bar, a run timer
- * and a countdown) added to [KitHud] as a part, and a HUD toast. `/soulkit hud` toggles both, `/soulkit hud-off`
+ * and a countdown) added to [KitHud] as a part, and a HUD toast. `/soulkit hud-parts` toggles both, `/soulkit hud-off`
  * removes them.
  */
 internal object HudExample {
@@ -43,7 +43,7 @@ internal object HudExample {
         KitHud.add(KEY) { tracker(started, ends) }
         toast = KitHud.toasts.push(
             "HUD example on",
-            "A tracker panel at the left. /soulkit hud again (or /soulkit hud-off) removes it.",
+            "A tracker panel at the left. /soulkit hud-parts again (or /soulkit hud-off) removes it.",
             icon("monitor"),
             Tokens.Tint.VIOLET,
             durationMs = 8000,
@@ -102,7 +102,7 @@ internal object HudExample {
     )
 
     /**
-     * What the `hud` example opens: nothing to see; it closes itself on the next client tick, so the world shows with
+     * What the `hud-parts` example opens: nothing to see; it closes itself on the next client tick, so the world shows with
      * the HUD parts over it (from the gallery too).
      */
     class Closer : KitScreen(Component.literal("SoulKit HUD example")) {

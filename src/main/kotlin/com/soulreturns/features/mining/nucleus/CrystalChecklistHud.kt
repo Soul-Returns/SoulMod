@@ -1,5 +1,7 @@
 package com.soulreturns.features.mining.nucleus
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.NucleusConfig
 import com.soulreturns.config.SoulConfig
@@ -9,9 +11,9 @@ import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
@@ -24,7 +26,7 @@ import kotlin.math.abs
  * placed), the delta of that leg against the player's median for the crystal, the run timer, and a
  * "go place" cue once all are found. A pure view over [NucleusRuns]' run in progress.
  */
-object CrystalChecklistHud : MovableHud("nucleus_checklist", "Crystal Checklist", "mining") {
+object CrystalChecklistHud : MovableHud("soul", "nucleus_checklist", "Crystal Checklist", "mining") {
     private const val SIZE = 10f
     private const val PAD = 5
     private const val GAP = 8
@@ -58,11 +60,7 @@ object CrystalChecklistHud : MovableHud("nucleus_checklist", "Crystal Checklist"
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "checklist")
 
-    override fun readTransform(): HudTransform = cfg.mining.nucleus.checklistTransform
-
-    override fun writeTransform(transform: HudTransform) = update { copy(checklistTransform = transform) }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().mining.nucleus.checklistTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> = listOf(
         HudMenuToggle("Background", { cfg.mining.nucleus.checklistBackground }) { update { copy(checklistBackground = !checklistBackground) } },

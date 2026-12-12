@@ -8,8 +8,8 @@ import com.soulreturns.features.dungeons.DungeonClass
 import com.soulreturns.features.dungeons.DungeonFloor
 import com.soulreturns.features.dungeons.DungeonRunState
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.HudElement
-import com.soulreturns.ui.hud.SoulHud
+import com.soulreturns.soulkit.hud.HudElement
+import com.soulreturns.soulkit.hud.SoulKitHud
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -21,7 +21,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /** Read-only presentation of the current route snapshot, per mocks/archer-role/. */
-object ArcherRoleDisplay : HudElement("archer_role") {
+object ArcherRoleDisplay : HudElement("soul", "archer_role") {
     private const val EYEBROW = 0xFFACAFB5.toInt()
     private const val LEAP = 0xFFDDF4E8.toInt()
     private const val WAIT = 0xFFDFCD9C.toInt()
@@ -35,7 +35,7 @@ object ArcherRoleDisplay : HudElement("archer_role") {
     fun register() {
         if (registered) return
         registered = true
-        SoulHud.add(this)
+        SoulKitHud.add(this)
         LevelRenderEvents.BEFORE_GIZMOS.register { renderObjective() }
     }
 

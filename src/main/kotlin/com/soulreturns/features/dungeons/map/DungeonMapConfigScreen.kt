@@ -14,7 +14,7 @@ import com.soulreturns.soulkit.render.Shapes
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.movable.HudMoveScreen
+import com.soulreturns.soulkit.hud.editor.HudEditor
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
@@ -304,7 +304,7 @@ class DungeonMapConfigScreen(
         val bx0 = bx1 - (textWidth(moveLabel, fBody) + 24)
         drawButton(g, mx, my, bx0, cy - 9, bx1, cy + 9, moveLabel) {
             commit()
-            minecraft?.setScreenAndShow(HudMoveScreen(this))
+            HudEditor.open(this)
         }
 
         val tx0 = bx0 - 14 - toggleW

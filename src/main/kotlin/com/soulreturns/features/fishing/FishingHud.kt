@@ -1,5 +1,7 @@
 package com.soulreturns.features.fishing
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
@@ -10,16 +12,16 @@ import com.soulreturns.data.fishing.toDisplayName
 import com.soulreturns.data.skyblock.FishingFestivalState
 import com.soulreturns.data.skyblock.SkyblockRarity
 import com.soulreturns.data.skyblock.SkyblockState
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.tracker.TimerInfo
-import com.soulreturns.ui.hud.tracker.TrackerColumn
-import com.soulreturns.ui.hud.tracker.TrackerHud
-import com.soulreturns.ui.hud.tracker.TrackerSegments
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerSort
-import com.soulreturns.ui.hud.tracker.TrackerSpec
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.tracker.TimerInfo
+import com.soulreturns.soulkit.hud.tracker.TrackerColumn
+import com.soulreturns.soulkit.hud.tracker.TrackerHud
+import com.soulreturns.soulkit.hud.tracker.TrackerSegments
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerSort
+import com.soulreturns.soulkit.hud.tracker.TrackerSpec
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 import net.minecraft.client.gui.screens.Screen
 import java.util.Locale
 
@@ -37,7 +39,7 @@ import java.util.Locale
  * *scope*, not a third tab, and it is surfaced through the header countdown and `/soul fishing`
  * instead of widening a strip that is already the panel's busiest row.
  */
-object FishingHud : TrackerHud<FishingHud.CreatureRow>("fishing_tracker", "Fishing Tracker", "fishing") {
+object FishingHud : TrackerHud<FishingHud.CreatureRow>("soul", "fishing_tracker", "Fishing Tracker", "fishing") {
     const val COLUMN_CATCHES = "catches"
     const val COLUMN_DOUBLE_HOOKS = "doubleHooks"
     const val COLUMN_COCOONS = "cocoons"
@@ -137,13 +139,7 @@ object FishingHud : TrackerHud<FishingHud.CreatureRow>("fishing_tracker", "Fishi
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "fishtracker")
 
-    override fun readTransform(): HudTransform = cfg.fishing.trackerHudTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(fishing = fishing.copy(trackerHudTransform = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().fishing.trackerHudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun drawBackground(): Boolean = cfg.fishing.trackerHudBackground
 

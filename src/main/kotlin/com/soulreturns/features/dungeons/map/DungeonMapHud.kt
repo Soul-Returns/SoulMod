@@ -1,11 +1,11 @@
 package com.soulreturns.features.dungeons.map
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
 import com.soulreturns.api.LocationApi
-import com.soulreturns.config.ConfigManager
-import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.soulkit.color.Chroma
 import com.soulreturns.soulkit.render.GuiPipelines
@@ -20,8 +20,8 @@ import com.soulreturns.features.dungeons.DungeonClass
 import com.soulreturns.features.dungeons.DungeonFloor
 import com.soulreturns.features.dungeons.DungeonPlayer
 import com.soulreturns.features.dungeons.DungeonRunState
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
@@ -48,7 +48,7 @@ import kotlin.math.sqrt
  * height and centered in the room. Teammates are head tiles with a look mark (or class-colored arrows), you are a
  * styled arrow. Markers are lerped like devonian's map.
  */
-object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
+object DungeonMapHud : MovableHud("soul", "dungeon_map", "Dungeon Map", "dungeons") {
     private const val BOX = 128
     private const val PAD = 6
     private const val GAP_RATIO = 0.22f
@@ -113,13 +113,7 @@ object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
 
     override fun configuredOn(): Boolean = cfg.dungeons.mapEnabled
 
-    override fun readTransform(): HudTransform = cfg.dungeons.mapHud
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(dungeons = dungeons.copy(mapHud = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().dungeons.mapHud
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun contentSize(preview: Boolean): Pair<Int, Int> = SIZE to SIZE
 

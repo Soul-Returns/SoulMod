@@ -8,7 +8,7 @@ import com.soulreturns.soulkit.render.Shapes
 import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.platform.ServerTime
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.HudElement
+import com.soulreturns.soulkit.hud.HudElement
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import kotlin.math.PI
@@ -25,7 +25,7 @@ import java.util.Locale
  * and under it the crush window or its result. Not a movable HUD: anchored on the crosshair, laid
  * out in Soul px with the mock's CSS metrics (Baloo 2 SemiBold, line-height 1).
  */
-object CrosshairHud : HudElement("boss_timers") {
+object CrosshairHud : HudElement("soul", "boss_timers") {
     /** Baloo 2 (OS/2 typo metrics, line-height 1): the baseline sits 0.777 em below a line's top. */
     private const val BASELINE_IN_LINE = 0.777f
     /** SoulText draws capitals from y; their top is the baseline minus the cap height (7/8 of the nominal size). */

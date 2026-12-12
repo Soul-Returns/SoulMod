@@ -1,5 +1,7 @@
 package com.soulreturns.features.pets
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.PetHudConfig
 import com.soulreturns.config.SoulConfig
@@ -14,9 +16,9 @@ import com.soulreturns.data.skyblock.SkyblockRarity
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.features.inventorybuttons.InventoryButtonIcons
 import com.soulreturns.features.pets.PetHudModel.Run
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
@@ -29,7 +31,7 @@ import kotlin.math.roundToInt
  * name always on. Spec and every number: `mocks/pet-hud/` (`mock.js` `PET`, `cardHtml`, `lineHtml`,
  * `mock.css` animations). Data: [PetState] / [PetTracker]; rules: rule://pet-hud.
  */
-object PetHud : MovableHud("pet_hud", "Pet HUD", "general") {
+object PetHud : MovableHud("soul", "pet_hud", "Pet HUD", "general") {
     private const val BADGE_MS = 2600L
     private const val SWAP_MS = 320L
     private const val LEVEL_FILL_MS = 470L
@@ -124,13 +126,7 @@ object PetHud : MovableHud("pet_hud", "Pet HUD", "general") {
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "pethud")
 
-    override fun readTransform(): HudTransform = cfg.petHud.hud
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(petHud = petHud.copy(hud = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().petHud.hud
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> =
         listOf(

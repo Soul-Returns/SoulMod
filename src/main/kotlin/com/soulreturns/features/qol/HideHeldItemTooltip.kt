@@ -1,7 +1,7 @@
 package com.soulreturns.features.qol
 
 import com.soulreturns.config.cfg
-import com.soulreturns.ui.hud.SoulHud
+import com.soulreturns.soulkit.hud.SoulKitHud
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 
 /**
@@ -12,6 +12,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
  */
 object HideHeldItemTooltip {
     fun register() {
-        SoulHud.showVanillaWhen(VanillaHudElements.HELD_ITEM_TOOLTIP) { !cfg.general.hideHeldItemTooltip }
+        SoulKitHud.showVanillaWhen(VanillaHudElements.HELD_ITEM_TOOLTIP) { !cfg.general.hideHeldItemTooltip }
     }
 }

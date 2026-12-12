@@ -1,5 +1,7 @@
 package com.soulreturns.features.sacks
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
@@ -9,15 +11,15 @@ import com.soulreturns.data.prices.MarketValues
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.features.inventorybuttons.InventoryButtonIcons
 import com.soulreturns.features.prices.PriceTooltip
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.tracker.TrackerColumn
-import com.soulreturns.ui.hud.tracker.TrackerHud
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerSort
-import com.soulreturns.ui.hud.tracker.TrackerSpec
-import com.soulreturns.ui.hud.tracker.TrackerTab
-import com.soulreturns.ui.hud.tracker.TimerInfo
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.tracker.TrackerColumn
+import com.soulreturns.soulkit.hud.tracker.TrackerHud
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerSort
+import com.soulreturns.soulkit.hud.tracker.TrackerSpec
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.tracker.TimerInfo
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.world.item.ItemStack
 import java.util.Locale
@@ -31,7 +33,7 @@ import kotlin.math.roundToLong
  * Shown on SkyBlock while the list is non-empty. In the inventory (controls on hover) each row gets a
  * `×` that stops tracking it; the footer resets the session.
  */
-object SackTrackerHud : TrackerHud<SackTrackerHud.SackRow>("sack_tracker", "Sack Tracker", "general") {
+object SackTrackerHud : TrackerHud<SackTrackerHud.SackRow>("soul", "sack_tracker", "Sack Tracker", "general") {
     const val COLUMN_AMOUNT = "amount"
     const val COLUMN_SESSION = "session"
     const val COLUMN_RATE = "rate"
@@ -130,13 +132,7 @@ object SackTrackerHud : TrackerHud<SackTrackerHud.SackRow>("sack_tracker", "Sack
     override fun settingsScreen(parent: Screen?): Screen =
         SoulConfigScreen.forFeature(parent, "sacks")
 
-    override fun readTransform(): HudTransform = cfg.sacks.hudTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(sacks = sacks.copy(hudTransform = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().sacks.hudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun drawBackground(): Boolean = cfg.sacks.hudBackground
 

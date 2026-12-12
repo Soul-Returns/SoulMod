@@ -19,7 +19,7 @@ import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.features.messages.SoulMessages
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.movable.HudMoveScreen
+import com.soulreturns.soulkit.hud.editor.HudEditor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.OptionInstance
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -616,7 +616,7 @@ class ChatSettingsScreen private constructor(
     override fun onAction(id: String) {
         if (id == ConfigRegistry.MOVE_GUI) {
             commit()
-            minecraft?.setScreenAndShow(HudMoveScreen(this))
+            HudEditor.open(this)
         }
     }
 

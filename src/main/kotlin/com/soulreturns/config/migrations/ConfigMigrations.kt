@@ -1,5 +1,6 @@
 package com.soulreturns.config.migrations
 
+import com.soulreturns.soulkit.hud.HudHandover
 import com.soulreturns.soulkit.settings.AdoptedSettings
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -82,9 +83,12 @@ import java.util.Locale
  * - 24: the owner's chat defaults applied once to every player ([ChatDefaultsMigration]).
  * - 25: the UI scale (`general.uiScale`), the fonts (`general.fontChoice`, `general.menuFontChoice`) and `chroma` move to
  *   SoulKit's own settings file; [run] hands them over, the step drops them ([SoulKitHandoffMigration]).
+ * - 26: every HUD placement (`HudTransform` fields, `scoreboard.activityPositions`), `general.actionBarCustomPosition` and
+ *   `general.moveGui` move to SoulKit's `config/soulkit/huds.json`; [run] hands them over, the step drops them
+ *   ([HudHandoverMigration]).
  */
 object ConfigMigrations {
-    const val CURRENT = 25
+    const val CURRENT = 26
 
     /** `steps[n]` turns a version-n root into version n+1. */
     private val steps: List<(Map<String, JsonElement>) -> Map<String, JsonElement>> =
@@ -114,27 +118,30 @@ object ConfigMigrations {
             ChatSettingsMigration::migrate, // 22 → 23
             ChatDefaultsMigration::migrate, // 23 → 24
             SoulKitHandoffMigration::migrate, // 24 → 25
+            HudHandoverMigration::migrate, // 25 → 26
         )
 
     init {
         check(steps.size == CURRENT) { "one migration step per version: ${steps.size} steps for version $CURRENT" }
     }
 
-    /** A migrated tree, plus the values that leave Soul's file for SoulKit's when it crossed version 25. */
-    class Result(val tree: Map<String, JsonElement>, val handoff: AdoptedSettings?)
+    /** A migrated tree, plus the values that left Soul's file for SoulKit's when it crossed version 25 and 26. */
+    class Result(val tree: Map<String, JsonElement>, val handoff: AdoptedSettings?, val hudHandover: HudHandover?)
 
     /** Runs the steps from [fromVersion] up to [CURRENT]. A newer file passes through unchanged. */
     fun migrate(root: JsonObject, fromVersion: Int): Map<String, JsonElement> = run(root, fromVersion).tree
 
-    /** [migrate], keeping what [SoulKitHandoffMigration] took out for the caller to hand to SoulKit. */
+    /** [migrate], keeping what the handover steps took out for the caller to hand to SoulKit. */
     fun run(root: JsonObject, fromVersion: Int): Result {
         var tree: Map<String, JsonElement> = root
         var handoff: AdoptedSettings? = null
+        var hudHandover: HudHandover? = null
         for (version in fromVersion.coerceAtLeast(0) until CURRENT) {
             if (version == SoulKitHandoffMigration.FROM) handoff = SoulKitHandoffMigration.extract(tree)
+            if (version == HudHandoverMigration.FROM) hudHandover = HudHandoverMigration.extract(tree)
             tree = steps[version](tree)
         }
-        return Result(tree, handoff)
+        return Result(tree, handoff, hudHandover)
     }
 
     /**

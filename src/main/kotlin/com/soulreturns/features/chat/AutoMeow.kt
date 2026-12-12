@@ -16,8 +16,8 @@ import com.soulreturns.core.events.Events
 import com.soulreturns.data.model.ChatMessage
 import com.soulreturns.features.party.PartyManager
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.HudElement
-import com.soulreturns.ui.hud.SoulHud
+import com.soulreturns.soulkit.hud.HudElement
+import com.soulreturns.soulkit.hud.SoulKitHud
 import com.soulreturns.util.MessageDetector
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
@@ -45,7 +45,7 @@ object AutoMeow {
 
     fun register() {
         Events.subscribe<ChatMessage> { onChat(it.raw) }
-        SoulHud.add(MeowOverlay)
+        SoulKitHud.add(MeowOverlay)
         // Until found, the `meow` node requires the unlock, so no tab completion, usage or "unknown argument"
         // hint lists it. Typed in full it still opens the door: this runs before Fabric's client commands
         // (message API HEAD 800 < command API 1000, rule://mc-api) and swallows the command.
@@ -115,7 +115,7 @@ object AutoMeow {
  * prints walking up to it and the cat peeking from behind; the card fades last. Starts once no screen
  * is open (the chat the command was typed in has closed), hides while one is, never takes input.
  */
-object MeowOverlay : HudElement("meow_reveal") {
+object MeowOverlay : HudElement("soul", "meow_reveal") {
     /** Mock frame: the card's center line and the scale origin's height. */
     private const val ORIGIN_Y = 150f
     private const val SCALE = 1.3f

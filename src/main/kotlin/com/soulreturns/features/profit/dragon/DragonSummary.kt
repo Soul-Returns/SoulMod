@@ -3,7 +3,7 @@ package com.soulreturns.features.profit.dragon
 import com.soulreturns.config.cfg
 import com.soulreturns.data.drops.DropCatalogClient
 import com.soulreturns.features.profit.dragon.gui.DragonProfitHudSettings
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 import com.soulreturns.util.soulChat
 import java.util.Locale
 

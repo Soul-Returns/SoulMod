@@ -3,11 +3,12 @@ package com.soulreturns.config
 import com.soulreturns.config.migrations.ConfigMigrations
 import com.soulreturns.features.inventorybuttons.InventoryButtonProfiles
 import com.soulreturns.features.inventorybuttons.InventoryButtonSpots
-import com.soulreturns.ui.hud.movable.HudAnchor
-import com.soulreturns.ui.hud.movable.HudLink
-import com.soulreturns.ui.hud.movable.HudLinkHidden
-import com.soulreturns.ui.hud.movable.HudPlace
-import com.soulreturns.ui.hud.movable.HudTransform
+import com.soulreturns.soulkit.hud.HudAnchor
+import com.soulreturns.soulkit.hud.HudEditorSettings
+import com.soulreturns.soulkit.hud.HudLink
+import com.soulreturns.soulkit.hud.HudLinkHidden
+import com.soulreturns.soulkit.hud.HudPlace
+import com.soulreturns.soulkit.hud.HudTransform
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -27,6 +29,9 @@ import kotlin.test.assertTrue
 class ConfigCodecTest {
     private val fixtures: List<File> =
         File(javaClass.getResource("/config")!!.toURI()).listFiles { f -> f.extension == "json" }!!.sortedBy { it.name }
+
+    /** What a file stored for one HUD, as it arrives in SoulKit's `huds.json` (null: nothing stored, the HUD keeps its default). */
+    private fun ConfigCodec.Decoded.placement(modId: String, key: String): HudTransform? = hudHandover!!.placements[modId]?.get(key)
 
     @Test
     fun everyStoredValueSurvives() {
@@ -173,7 +178,7 @@ class ConfigCodecTest {
         assertEquals(emptyList(), decoded.notes)
         assertEquals(
             HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetY = -107.5f, scale = 1.25f),
-            decoded.config.general.alertTransform,
+            decoded.placement("soulkit", "alert"),
         )
 
         fun v3(tools: String, bal: String): String =
@@ -183,9 +188,10 @@ class ConfigCodecTest {
         val balMoved = """{"anchorX":0.5,"anchorY":0.30,"offsetX":12.0,"hAnchor":1,"vAnchor":1,"fontChoice":2}"""
         assertEquals(
             HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetX = 12f, offsetY = -108f, fontChoice = 2),
-            ConfigCodec.decode(v3(toolsDefault, balMoved)).config.general.alertTransform,
+            ConfigCodec.decode(v3(toolsDefault, balMoved)).placement("soulkit", "alert"),
         )
-        assertEquals(SoulConfig().general.alertTransform, ConfigCodec.decode(v3(toolsDefault, balDefault)).config.general.alertTransform)
+        // Neither warning moved: nothing is stored and the alert keeps its own default.
+        assertNull(ConfigCodec.decode(v3(toolsDefault, balDefault)).placement("soulkit", "alert"))
     }
 
     // v4 -> v5: a place one profile claimed becomes that profile's slot; a place two claimed keeps Default.
@@ -267,24 +273,32 @@ class ConfigCodecTest {
         val decoded = ConfigCodec.decode(fixtures.first { it.name.startsWith("v6-hud-placement") }.readText())
         assertEquals(6, decoded.fileVersion)
         assertEquals(emptyList(), decoded.notes)
-        val c = decoded.config
-        val defaults = SoulConfig()
+        fun hud(key: String) = decoded.placement("soul", key)
         // The user's Sack Tracker (pin 99 % / 35 %, 234 px up): its top was 45 px above the reference
         // screen, so it lands on the top edge, 29.5 px in from the right.
-        assertEquals(HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.START, offsetX = -29.5f, offsetY = 0f), c.sacks.hudTransform)
+        val sack = HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.START, offsetX = -29.5f, offsetY = 0f)
+        assertEquals(sack, hud("sack_tracker"))
         // Moved right of the hotbar's default spot: no link, nearest regions (center, bottom).
-        assertEquals(HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.END, offsetX = 180f, offsetY = -4f), c.general.toggleSprintHudTransform)
-        // Never moved: the vanilla links, keeping scale and font.
-        assertEquals(defaults.general.actionBarTransform.copy(scale = 1.9f), c.general.actionBarTransform)
-        assertEquals(defaults.mining.metalDetector.toolsCounterTransform.copy(fontChoice = 2), c.mining.metalDetector.toolsCounterTransform)
-        assertEquals(defaults.notifications.hud, c.notifications.hud)
-        assertEquals(defaults.mining.nucleus.balTransform, c.mining.nucleus.balTransform)
+        val sprint = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.END, offsetX = 180f, offsetY = -4f)
+        assertEquals(sprint, hud("toggle_sprint"))
+        // Never moved: the defaults of that time (the action bar's plain bottom-centered base), keeping scale and font.
+        assertEquals(HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.END, scale = 1.9f), hud("action_bar"))
+        assertEquals(
+            HudTransform(
+                hAnchor = HudAnchor.END, vAnchor = HudAnchor.START, offsetX = -5f, offsetY = 5f, fontChoice = 2,
+                link = HudLink("hud:soul:metal_detector_tracker", h = HudPlace.OUT_START, v = HudPlace.START, offsetX = -5f, follow = true, auto = false),
+            ),
+            hud("metal_detector_tools"),
+        )
+        assertEquals(HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.START, offsetY = 65f), hud("notifications"))
+        assertEquals(HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.END, offsetX = -9.5f, offsetY = -41f), hud("nucleus_bal"))
         // A 2.8× map dragged past the top-left corner is kept on screen there.
-        assertEquals(HudTransform(scale = 2.8f), c.dungeons.mapHud)
+        val map = HudTransform(scale = 2.8f)
+        assertEquals(map, hud("dungeon_map"))
         // Pushed past the right edge: flush right, 36.5 px down.
-        assertEquals(HudTransform(hAnchor = HudAnchor.END, offsetX = 0f, offsetY = 36.5f), c.mining.metalDetector.hudTransform)
-        assertEquals(1.3f, c.fishing.trackerHudTransform.scale)
-        assertTrue(listOf(c.sacks.hudTransform, c.general.toggleSprintHudTransform, c.dungeons.mapHud).all { it.link == null && it.autoAnchor })
+        assertEquals(HudTransform(hAnchor = HudAnchor.END, offsetX = 0f, offsetY = 36.5f), hud("metal_detector_tracker"))
+        assertEquals(1.3f, hud("fishing_tracker")!!.scale)
+        assertTrue(listOf(sack, sprint, map).all { it.link == null && it.autoAnchor })
     }
 
     // v7 -> v8: the action bar's default link to the vanilla action bar becomes the plain bottom-centered
@@ -294,19 +308,19 @@ class ConfigCodecTest {
         val decoded = ConfigCodec.decode(fixtures.first { it.name.startsWith("v7-action-bar-link") }.readText())
         assertEquals(7, decoded.fileVersion)
         assertEquals(emptyList(), decoded.notes)
-        val g = decoded.config.general
-        assertEquals(SoulConfig().general.actionBarTransform.copy(scale = 1.4f, fontMode = 2), g.actionBarTransform)
-        assertEquals(false, g.actionBarCustomPosition)
-        assertEquals("vanilla:hotbar", g.toggleSprintHudTransform.link?.target) // other HUDs keep their links
+        assertEquals(HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.END, scale = 1.4f, fontMode = 2), decoded.placement("soul", "action_bar"))
+        assertNull(decoded.hudHandover!!.options["soul"]?.get("action_bar")?.get("customPosition"))
+        assertEquals("vanilla:hotbar", decoded.placement("soul", "toggle_sprint")?.link?.target) // other HUDs keep their links
 
         fun v7(transform: String) = """{"configVersion":7,"general":{"actionBarTransform":$transform}}"""
         val detached = """{"hAnchor":1,"vAnchor":2,"offsetX":30.0,"offsetY":-80.0,"autoAnchor":true,"link":null}"""
         val movedAlong = """{"hAnchor":1,"vAnchor":2,"offsetY":-62.0,"link":{"target":"vanilla:actionbar","h":1,"v":1,"offsetX":14.0,"follow":true,"auto":false}}"""
         val elsewhere = """{"hAnchor":1,"vAnchor":2,"offsetY":-30.0,"link":{"target":"hud:alert","h":1,"v":3,"follow":true}}"""
         for (stored in listOf(detached, movedAlong, elsewhere)) {
-            val c = ConfigCodec.decode(v7(stored)).config.general
-            assertEquals(true, c.actionBarCustomPosition, stored)
-            assertEquals(ConfigCodec.json.decodeFromString<HudTransform>(stored), c.actionBarTransform, stored)
+            val c = ConfigCodec.decode(v7(stored))
+            assertEquals("true", c.hudHandover!!.options["soul"]?.get("action_bar")?.get("customPosition"), stored)
+            // The handover names the HUD with its mod: the shared alert is SoulKit's.
+            assertEquals(ConfigCodec.json.decodeFromString<HudTransform>(stored.replace("hud:alert", "hud:soulkit:alert")), c.placement("soul", "action_bar"), stored)
         }
     }
 
@@ -316,17 +330,11 @@ class ConfigCodecTest {
         val decoded = ConfigCodec.decode(fixtures.first { it.name.startsWith("v8-metal-detector-placement") }.readText())
         assertEquals(8, decoded.fileVersion)
         assertEquals(emptyList(), decoded.notes)
-        assertEquals(SoulConfig().mining.metalDetector.hudTransform.copy(scale = 1.2f), decoded.config.mining.metalDetector.hudTransform)
-        val d = SoulConfig().mining.metalDetector.hudTransform
-        assertEquals(HudAnchor.END, d.hAnchor)
-        assertEquals(HudAnchor.START, d.vAnchor)
-        assertEquals(-5f, d.offsetX)
-        assertEquals(5f, d.offsetY)
-        assertEquals(null, d.link)
+        assertEquals(HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.START, offsetX = -5f, offsetY = 5f, scale = 1.2f), decoded.placement("soul", "metal_detector_tracker"))
 
         val moved = """{"hAnchor":0,"vAnchor":0,"offsetX":30.0,"offsetY":11.0,"autoAnchor":true}"""
-        val c = ConfigCodec.decode("""{"configVersion":8,"mining":{"metalDetector":{"hudTransform":$moved}}}""").config
-        assertEquals(ConfigCodec.json.decodeFromString<HudTransform>(moved), c.mining.metalDetector.hudTransform)
+        val c = ConfigCodec.decode("""{"configVersion":8,"mining":{"metalDetector":{"hudTransform":$moved}}}""")
+        assertEquals(ConfigCodec.json.decodeFromString<HudTransform>(moved), c.placement("soul", "metal_detector_tracker"))
     }
 
     // v12 -> v13: an unmoved Scavenged Tools counter follows the new default (top right, left of the loot panel); a moved or re-linked one stays.
@@ -335,13 +343,12 @@ class ConfigCodecTest {
         val decoded = ConfigCodec.decode(fixtures.first { it.name.startsWith("v12-tools-counter-placement") }.readText())
         assertEquals(12, decoded.fileVersion)
         assertEquals(emptyList(), decoded.notes)
-        assertEquals(SoulConfig().mining.metalDetector.toolsCounterTransform.copy(scale = 1.3f, fontMode = 2), decoded.config.mining.metalDetector.toolsCounterTransform)
-        val d = SoulConfig().mining.metalDetector.toolsCounterTransform
-        assertEquals(HudAnchor.END, d.hAnchor)
-        assertEquals(HudAnchor.START, d.vAnchor)
-        assertEquals(-5f, d.offsetX)
-        assertEquals(5f, d.offsetY)
-        assertEquals(HudLink("hud:metal_detector_tracker", h = HudPlace.OUT_START, v = HudPlace.START, offsetX = -5f, follow = true, auto = false), d.link)
+        val d =
+            HudTransform(
+                hAnchor = HudAnchor.END, vAnchor = HudAnchor.START, offsetX = -5f, offsetY = 5f,
+                link = HudLink("hud:soul:metal_detector_tracker", h = HudPlace.OUT_START, v = HudPlace.START, offsetX = -5f, follow = true, auto = false),
+            )
+        assertEquals(d.copy(scale = 1.3f, fontMode = 2), decoded.placement("soul", "metal_detector_tools"))
         assertEquals(HudLinkHidden.SCREEN, d.link!!.whenHidden)
 
         fun v12(transform: String) = """{"configVersion":12,"mining":{"metalDetector":{"toolsCounterTransform":$transform}}}"""
@@ -350,11 +357,10 @@ class ConfigCodecTest {
         val hotbar = """{"hAnchor":1,"vAnchor":2,"offsetY":-32.0,"link":{"target":"vanilla:hotbar","h":1,"v":3,"offsetY":3.0,"follow":true,"auto":false}}"""
         val topLeft = """{"hAnchor":0,"vAnchor":0,"offsetX":9.5,"offsetY":11.0,"link":null}"""
         for (stored in listOf(moved, shifted, hotbar, topLeft)) {
-            val c = ConfigCodec.decode(v12(stored)).config.mining.metalDetector
-            assertEquals(ConfigCodec.json.decodeFromString<HudTransform>(stored), c.toolsCounterTransform, stored)
+            assertEquals(ConfigCodec.json.decodeFromString<HudTransform>(stored), ConfigCodec.decode(v12(stored)).placement("soul", "metal_detector_tools"), stored)
         }
-        // Absent transform = never written: decodes to the new default without a step.
-        assertEquals(d, ConfigCodec.decode("""{"configVersion":12}""").config.mining.metalDetector.toolsCounterTransform)
+        // Absent transform = never written: nothing arrives and the HUD keeps its default.
+        assertNull(ConfigCodec.decode("""{"configVersion":12}""").placement("soul", "metal_detector_tools"))
     }
 
     @Test
@@ -379,13 +385,13 @@ class ConfigCodecTest {
         val decoded = ConfigCodec.decode(fixtures.first { it.name.startsWith("v9-edge-snap") }.readText())
         assertEquals(9, decoded.fileVersion)
         assertEquals(emptyList(), decoded.notes)
-        val m = decoded.config.general.moveGui
+        val m = decoded.hudHandover!!.editor!!
         assertEquals(5f, m.edgeSnap)
         assertEquals(7.5f, m.linkGap)
         assertEquals(false, m.confirmDetach)
-        assertEquals(5f, SoulConfig().general.moveGui.edgeSnap)
+        assertEquals(5f, HudEditorSettings().edgeSnap)
         fun snap(version: Int, value: String) =
-            ConfigCodec.decode("""{"configVersion":$version,"general":{"moveGui":{"edgeSnap":$value}}}""").config.general.moveGui.edgeSnap
+            ConfigCodec.decode("""{"configVersion":$version,"general":{"moveGui":{"edgeSnap":$value}}}""").hudHandover!!.editor!!.edgeSnap
         assertEquals(8f, snap(9, "8.0"))
         assertEquals(1.5f, snap(9, "1.5"))
         assertEquals(1f, snap(10, "1.0"))

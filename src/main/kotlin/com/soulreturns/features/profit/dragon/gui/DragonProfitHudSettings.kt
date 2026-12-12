@@ -4,8 +4,8 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
 import com.soulreturns.data.prices.PriceMode
 import com.soulreturns.features.profit.dragon.KillSource
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 
 /**
  * The dragon panel's UI state — tab, sort, filter, columns, the Source picker and the price mode.

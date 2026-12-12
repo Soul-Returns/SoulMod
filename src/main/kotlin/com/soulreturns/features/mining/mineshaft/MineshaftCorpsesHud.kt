@@ -1,5 +1,7 @@
 package com.soulreturns.features.mining.mineshaft
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
@@ -10,9 +12,9 @@ import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.data.skyblock.SkyblockLocation
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
@@ -35,7 +37,7 @@ import org.joml.Matrix3x2f
  * [com.soulreturns.config.MineshaftCorpseColors.other] — never dropped. Hypixel adds corpse types
  * without warning and a HUD that silently omits one is worse than a HUD that draws it in grey.
  */
-object MineshaftCorpsesHud : MovableHud("mineshaft_corpses", "Mineshaft Corpses", "mining") {
+object MineshaftCorpsesHud : MovableHud("soul", "mineshaft_corpses", "Mineshaft Corpses", "mining") {
     private const val SIZE = 10f
     private const val PAD = 4
 
@@ -54,13 +56,7 @@ object MineshaftCorpsesHud : MovableHud("mineshaft_corpses", "Mineshaft Corpses"
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "corpses")
 
-    override fun readTransform(): HudTransform = cfg.mining.mineshaft.corpsesHudTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(mining = mining.copy(mineshaft = mining.mineshaft.copy(corpsesHudTransform = transform))) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().mining.mineshaft.corpsesHudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> =
         listOf(

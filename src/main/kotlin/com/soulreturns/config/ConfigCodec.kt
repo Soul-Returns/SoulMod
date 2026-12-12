@@ -1,6 +1,7 @@
 package com.soulreturns.config
 
 import com.soulreturns.config.migrations.ConfigMigrations
+import com.soulreturns.soulkit.hud.HudHandover
 import com.soulreturns.soulkit.settings.AdoptedSettings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -39,6 +40,8 @@ object ConfigCodec {
         val notes: List<String>,
         /** Settings that moved to SoulKit's file in version 25 ([ConfigMigrations.run]); null when this file did not cross it. */
         val handoff: AdoptedSettings? = null,
+        /** HUD placements, options and Move GUI settings that moved to SoulKit's `huds.json` in version 26; null when this file did not cross it. */
+        val hudHandover: HudHandover? = null,
     ) {
         val migrated: Boolean get() = fileVersion < ConfigMigrations.CURRENT
         val fromNewer: Boolean get() = fileVersion > ConfigMigrations.CURRENT
@@ -60,14 +63,14 @@ object ConfigCodec {
         val run = ConfigMigrations.run(root, version)
         val migrated = run.tree - VERSION_KEY
         val strict = runCatching { json.decodeFromJsonElement(SoulConfig.serializer(), JsonObject(migrated)) }.getOrNull()
-        if (strict != null) return Decoded(strict, version, emptyList(), run.handoff)
+        if (strict != null) return Decoded(strict, version, emptyList(), run.handoff, run.hudHandover)
         val notes = ArrayList<String>()
         val kept = prune(emptyList(), JsonObject(migrated), notes) as JsonObject
         val config = runCatching { json.decodeFromJsonElement(SoulConfig.serializer(), kept) }.getOrElse {
             notes += "settings could not be read even after dropping broken values; all settings reset"
             SoulConfig()
         }
-        return Decoded(config, version, notes, run.handoff)
+        return Decoded(config, version, notes, run.handoff, run.hudHandover)
     }
 
     private sealed interface Step

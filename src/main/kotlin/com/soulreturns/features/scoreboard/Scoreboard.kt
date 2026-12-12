@@ -5,7 +5,7 @@ import com.soulreturns.config.ScoreboardConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.features.scoreboard.lines.HeaderLine
 import com.soulreturns.features.scoreboard.lines.NewLinesLine
-import com.soulreturns.ui.hud.SoulHud
+import com.soulreturns.soulkit.hud.SoulKitHud
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -38,7 +38,7 @@ object Scoreboard {
 
     fun register() {
         ScoreboardSources.register()
-        SoulHud.showVanillaWhen(VanillaHudElements.SCOREBOARD) { !hidesVanilla() }
+        SoulKitHud.showVanillaWhen(VanillaHudElements.SCOREBOARD) { !hidesVanilla() }
         ClientTickEvents.END_CLIENT_TICK.register(ClientTickEvents.EndTick { noteNewLines() })
     }
 

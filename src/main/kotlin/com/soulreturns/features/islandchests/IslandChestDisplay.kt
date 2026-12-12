@@ -10,8 +10,8 @@ import com.soulreturns.features.search.SearchItems
 import com.soulreturns.ui.SlotMark
 import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.vanilla.VanillaGui
-import com.soulreturns.ui.hud.HudElement
-import com.soulreturns.ui.hud.SoulHud
+import com.soulreturns.soulkit.hud.HudElement
+import com.soulreturns.soulkit.hud.SoulKitHud
 import com.soulreturns.util.KeyCombo
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -77,7 +77,7 @@ object IslandChestDisplay {
                 VanillaGui.afterBackground(screen) { _, g, _, _, _ -> highlightSlots(screen, g) }
             }
         }
-        SoulHud.add(LocatorHud)
+        SoulKitHud.add(LocatorHud)
     }
 
     /** Outline [key]'s chests; the player is on their own island. True when locating started. */
@@ -205,7 +205,7 @@ object IslandChestDisplay {
         return center(chest)?.distanceTo(Vec3(player.x, player.y, player.z))
     }
 
-    private object LocatorHud : HudElement("island_chest_locator") {
+    private object LocatorHud : HudElement("soul", "island_chest_locator") {
         override val foreground: Boolean get() = true
         override fun isEnabled(): Boolean = Minecraft.getInstance().gui.screen() == null && active() != null
 

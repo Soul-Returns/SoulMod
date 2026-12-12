@@ -1,13 +1,6 @@
 package com.soulreturns.config
 
 import com.soulreturns.soulkit.color.ChromaColor
-import com.soulreturns.ui.hud.movable.HudAnchor
-import com.soulreturns.ui.hud.movable.HudLink
-import com.soulreturns.ui.hud.movable.HudLinkHidden
-import com.soulreturns.ui.hud.movable.HudPlace
-import com.soulreturns.ui.hud.movable.HudTargets
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.VanillaIds
 import com.soulreturns.sound.ReplaceRule
 import com.soulreturns.sound.SoundRef
 import kotlinx.serialization.Serializable
@@ -154,14 +147,6 @@ data class ContestsConfig(
      */
     val hud: Boolean = true,
     val hudExpanded: Boolean = false,
-    val hudTransform: HudTransform =
-        HudTransform(
-            offsetX = 9.5f,
-            offsetY = 11f,
-            link = HudLink(HudTargets.hud("nucleus_tracker"), h = HudPlace.START, v = HudPlace.OUT_END, offsetY = 5f, auto = false, whenHidden = HudLinkHidden.TAKE_PLACE),
-        ),
-    /** The contest toast stack (top right). */
-    val toastTransform: HudTransform = HudTransform(hAnchor = HudAnchor.END, offsetX = -8f, offsetY = 8f),
     /** Toasts when someone passes you or finishes. */
     val toasts: Boolean = true,
     /** Contest end animation: `full`, `small` or `off` (chat line + toast). Unknown reads as `full`. */
@@ -288,8 +273,6 @@ data class SackTrackerConfig(
     val tracked: List<TrackedSackItem> = emptyList(),
     /** Search everywhere finds items in the counted sacks; counting then runs even with the tracker off. */
     val searchSacks: Boolean = true,
-    /** Default: right edge, upper middle. */
-    val hudTransform: HudTransform = HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.CENTER, offsetX = -9.5f, offsetY = -36.5f),
     val hudBackground: Boolean = true,
     val hudBackgroundColor: ChromaColor = ChromaColor(0xD81A1A1A.toInt()),
     /** Session clock in the panel header; toggled from the panel's Move GUI menu. */
@@ -443,8 +426,6 @@ data class NotificationsConfig(
     val background: Boolean = true,
     /** Toast background fill (alpha = opacity; chroma supported). */
     val backgroundColor: ChromaColor = ChromaColor(0x90000000.toInt()),
-    /** Move-GUI transform. Default: horizontally centered, near the top of the screen. */
-    val hud: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.START, offsetY = 65f),
     /** Played when a notification arrives (null = silent). */
     val sound: SoundRef? = null,
 )
@@ -494,8 +475,6 @@ data class ComboConfig(
     val background: Boolean = true,
     /** Overlay background fill (alpha = opacity; chroma supported). */
     val backgroundColor: ChromaColor = ChromaColor(0x90000000.toInt()),
-    /** Move-GUI transform (position / anchor / scale). Default: horizontally centered, upper third. */
-    val hud: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetY = -81f),
 )
 
 /** One message hider from Chat settings: [kind] names the preset (e.g. `teleport_blocked`), [enabled] its switch. */
@@ -522,8 +501,6 @@ data class GeneralConfig(
      * the cursor is over the panel; off = always shown while the inventory is open.
      */
     val trackerControlsOnHover: Boolean = true,
-    /** Move GUI editor settings (its cog menu, Controls panel and bar pin). */
-    val moveGui: MoveGuiConfig = MoveGuiConfig(),
     /**
      * "Soul GUI" (Move GUI) and "Soul" (config menu) buttons in the pause menu's bottom left corner
      * ([com.soulreturns.features.qol.PauseMenuButtons]). Default on: the user's chosen entry points.
@@ -543,23 +520,6 @@ data class GeneralConfig(
     val toggleSprintKey: String = "",
     /** Show a small "Sprint toggled" indicator HUD while [toggleSprint] is active (else nothing). */
     val toggleSprintHud: Boolean = false,
-    /** Move-GUI transform for the sprint-toggle indicator. Default: attached left of the hotbar, bottoms lined up. */
-    val toggleSprintHudTransform: HudTransform =
-        HudTransform(
-            hAnchor = HudAnchor.CENTER,
-            vAnchor = HudAnchor.END,
-            offsetX = -138f,
-            offsetY = -22f,
-            link =
-                HudLink(
-                    HudTargets.vanilla(VanillaIds.HOTBAR),
-                    h = HudPlace.OUT_START,
-                    v = HudPlace.OUT_START,
-                    offsetX = -4f,
-                    follow = true,
-                    auto = false,
-                ),
-        ),
     /** Draw a background card behind the sprint-toggle indicator (default off). */
     val toggleSprintHudBackground: Boolean = false,
     /** Sprint-toggle indicator background fill (alpha = opacity; chroma supported). */
@@ -568,19 +528,8 @@ data class GeneralConfig(
     val toggleSprintHudColor: ChromaColor = ChromaColor(0xFF55FF55.toInt()),
     /** Draw the action bar with Soul's HUD font ([com.soulreturns.features.qol.ActionBarHud]). */
     val soulActionBar: Boolean = false,
-    /**
-     * Move-GUI transform for the action bar. Until [actionBarCustomPosition] is set only its style
-     * (scale, font) counts: the position is vanilla's own action bar spot at the current GUI scale
-     * ([com.soulreturns.features.actionbar.ActionBarHud]); the screen-anchor fields here are the
-     * stored base, centered on the bottom edge.
-     */
-    val actionBarTransform: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.END),
-    /** The player moved the action bar: [actionBarTransform] holds its position instead of vanilla's spot. */
-    val actionBarCustomPosition: Boolean = false,
     /** Draw the chat with Soul UI ([com.soulreturns.features.chat.ChatHud]); vanilla's chat no longer draws. */
     val soulChat: Boolean = false,
-    /** Move-GUI transform of the Soul chat. Default: bottom-left, 5 px from both edges. */
-    val chatTransform: HudTransform = HudTransform(hAnchor = HudAnchor.START, vAnchor = HudAnchor.END, offsetX = 5f, offsetY = -5f),
     /** Width of the Soul chat's card and input in Soul px. */
     val chatWidth: Int = 440,
     /**
@@ -608,11 +557,6 @@ data class GeneralConfig(
     val chatCopy: Boolean = true,
     /** Message hiders the player added in Chat settings, in their order ([ChatHider.kind] picks the preset). */
     val chatHiders: List<ChatHider> = listOf(ChatHider("teleport_blocked")),
-    /**
-     * Move-GUI transform of the shared alert ([com.soulreturns.ui.hud.alert.AlertHud]) every feature's
-     * on-screen warning uses. Default: centered, a bit above the crosshair, at 1.5x.
-     */
-    val alertTransform: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetY = -65f, scale = 1.5f),
     /**
      * Stop SkyBlock ability items that are backed by a placeable block (Fire Freeze Staff = a
      * dandelion, Turbo Fishing Net = cobweb, Summoning Ring = a player head, …) from placing that
@@ -719,12 +663,6 @@ data class FishingConfig(
     val doubleHookMessageText: String = "Woot Woot!",
     /** Show the fishing tracker panel while you are actually fishing. */
     val trackerHud: Boolean = false,
-    /**
-     * Move-GUI transform for the tracker panel.
-     *
-     * Default is the legacy one: top-left, just in from the corner.
-     */
-    val trackerHudTransform: HudTransform = HudTransform(offsetX = 9.5f, offsetY = 11f),
     /** Draw the panel's background card. */
     val trackerHudBackground: Boolean = true,
     /** Panel background fill (alpha = opacity; chroma supported). */
@@ -744,7 +682,7 @@ data class FishingConfig(
      */
     val trackerShowRates: Boolean = false,
     // ---- panel UI state. Written by the panel itself as you use it, not by a config row. ----
-    /** Active tab, by [com.soulreturns.ui.hud.tracker.TrackerTab] name. */
+    /** Active tab, by [com.soulreturns.soulkit.hud.tracker.TrackerTab] name. */
     val trackerTab: String = "Session",
     /** Active sort id — see `FishingHud.SORT_*`. */
     val trackerSort: String = "catches",
@@ -774,8 +712,6 @@ data class DungeonsConfig(
      * the rest of the UI.
      */
     val mapFontChoice: Int = 0,
-    /** Map HUD position / anchor / scale — edited in the Move GUI (was mapX/mapY/mapScale). Default: just below-right of the center. */
-    val mapHud: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetX = 74f, offsetY = 74f),
     /** Draw the map's filled background card. */
     val mapBackground: Boolean = true,
     /** Draw a border frame (outline) around the map. */
@@ -1024,8 +960,6 @@ data class CommissionsConfig(
     val hud: Boolean = false,
     /** Draw the HUD only while a Royal Pigeon is in the inventory. */
     val hudOnlyWithPigeon: Boolean = false,
-    /** Default: left edge, vertically centered. */
-    val hudTransform: HudTransform = HudTransform(hAnchor = HudAnchor.START, vAnchor = HudAnchor.CENTER, offsetX = 9.5f),
     val hudBackground: Boolean = true,
     val hudBackgroundColor: ChromaColor = ChromaColor(0x90000000.toInt()),
 )
@@ -1039,8 +973,6 @@ data class NucleusConfig(
     val rareDropAlert: Boolean = true,
     /** Rare-drop threshold in millions of coins (alert + gold rows on the panel). */
     val rareDropThresholdM: Double = 1.0,
-    /** Default: top-left, like the Metal Detector panel (both only show together while detecting in Divan). */
-    val hudTransform: HudTransform = HudTransform(offsetX = 9.5f, offsetY = 11f),
     val hudBackground: Boolean = true,
     val hudBackgroundColor: ChromaColor = ChromaColor(0xD81A1A1A.toInt()),
     val hudScrollable: Boolean = true,
@@ -1053,14 +985,10 @@ data class NucleusConfig(
     val priceMode: Int = 0,
     /** Crystal checklist + splits HUD while in the Crystal Hollows. */
     val checklist: Boolean = false,
-    /** Default: right edge, below the sidebar. */
-    val checklistTransform: HudTransform = HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.END, offsetX = -9.5f, offsetY = -89.5f),
     val checklistBackground: Boolean = true,
     val checklistBackgroundColor: ChromaColor = ChromaColor(0xA0101010.toInt()),
     /** Bal status line (up / down + time since / spawning) while in the Crystal Hollows. */
     val bal: Boolean = false,
-    /** Default: right edge, under the checklist's default spot. */
-    val balTransform: HudTransform = HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.END, offsetX = -9.5f, offsetY = -41f),
     val balBackground: Boolean = true,
     /** Big warning for a few seconds when entering Khazad-dûm while Bal is up. Part of [bal]. */
     val balWarning: Boolean = true,
@@ -1095,24 +1023,10 @@ data class MetalDetectorConfig(
     val hud: Boolean = false,
     /** `Scavenged Tools` / `N/4` readout while in the Mines of Divan. */
     val toolsCounter: Boolean = false,
-    /**
-     * Default: left of the loot panel with the tops aligned (5 px link gap) while the panel shows;
-     * otherwise the top-right corner, 5 px in (the link's `whenHidden` is the screen anchor).
-     */
-    val toolsCounterTransform: HudTransform =
-        HudTransform(
-            hAnchor = HudAnchor.END,
-            vAnchor = HudAnchor.START,
-            offsetX = -5f,
-            offsetY = 5f,
-            link = HudLink(HudTargets.hud("metal_detector_tracker"), h = HudPlace.OUT_START, v = HudPlace.START, offsetX = -5f, follow = true, auto = false),
-        ),
     /** Waypoint box, line and label color (alpha + chroma). */
     val waypointColor: ChromaColor = ChromaColor(0xFF55FFFF.toInt()),
     /** Width of the line from the crosshair to the chest. */
     val lineWidth: Float = 3f,
-    /** Default: top-right corner, 5 px in. */
-    val hudTransform: HudTransform = HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.START, offsetX = -5f, offsetY = 5f),
     val hudBackground: Boolean = true,
     val hudBackgroundColor: ChromaColor = ChromaColor(0xD81A1A1A.toInt()),
     val hudScrollable: Boolean = true,
@@ -1152,8 +1066,6 @@ data class MineshaftConfig(
     val corpsesHudBackground: Boolean = true,
     /** Corpse overlay background fill (alpha = opacity; chroma supported). */
     val corpsesHudBackgroundColor: ChromaColor = ChromaColor(0x90000000.toInt()),
-    /** Move-GUI transform for the corpse overlay. Default: horizontally centered, near the top. */
-    val corpsesHudTransform: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.START, offsetY = 21.5f),
     /** Per-corpse-type colors for the overlay. */
     val corpsesHudColors: MineshaftCorpseColors = MineshaftCorpseColors(),
     /** Waypoint on the Frozen Corpse the Organ Donor Talisman's ding points at (rule://mineshaft, Corpse locator). */
@@ -1347,25 +1259,6 @@ data class EventsConfig(
     val flyerReminderSound: SoundRef? = null,
 )
 
-/** Move GUI editor settings, edited in its cog menu (and General → Interface → Move GUI). */
-@Serializable
-data class MoveGuiConfig(
-    /** Snap line this far inside each screen edge, Soul px. */
-    val edgeSnap: Float = 5f,
-    /** Space a new link leaves to its target, Soul px. */
-    val linkGap: Float = 5f,
-    /** Ask before the link icon on a HUD detaches it. */
-    val confirmDetach: Boolean = true,
-    /** Selecting a HUD opens its settings panel (else right-click or "…" opens it). */
-    val openOnSelect: Boolean = false,
-    /** The top bar stays (else it slides away when the cursor leaves it). */
-    val barPinned: Boolean = true,
-    /** The Controls reference is expanded. */
-    val controlsOpen: Boolean = true,
-    /** The Controls reference shows its Advanced rows. */
-    val controlsAdvanced: Boolean = false,
-)
-
 /** The mob health HUD ([com.soulreturns.features.mobhealth.MobHealthHud]). */
 @Serializable
 data class MobHealthConfig(
@@ -1375,8 +1268,6 @@ data class MobHealthConfig(
     val background: Boolean = true,
     /** Card fill (alpha = opacity; chroma supported). */
     val backgroundColor: ChromaColor = ChromaColor(0x90000000.toInt()),
-    /** Move-GUI transform. Default: centered, just below the crosshair. */
-    val hud: HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetY = 50f),
 )
 
 /**
@@ -1397,12 +1288,6 @@ data class DragonsConfig(
     val enabled: Boolean = false,
     /** Show the profit panel at Dragon's Nest. */
     val profitHud: Boolean = false,
-    /**
-     * Move-GUI transform. Default is the legacy position: pinned to the top-right, because the End
-     * has the boss bar across the top and chat in the bottom-left, and the right edge is the most
-     * reliably empty real estate there.
-     */
-    val profitHudTransform: HudTransform = HudTransform(hAnchor = HudAnchor.END, offsetX = -9.5f, offsetY = 11f),
     /** Draw the panel's background card. */
     val profitHudBackground: Boolean = true,
     /** Panel background fill (alpha = opacity; chroma supported). */
@@ -1420,7 +1305,7 @@ data class DragonsConfig(
     /** Send that announcement to party chat rather than only to yourself. */
     val sendLegionToPartyChat: Boolean = false,
     // ---- panel UI state. Written by the panel itself as you use it, not by a config row. ----
-    /** Active tab, by [com.soulreturns.ui.hud.tracker.TrackerTab] name. */
+    /** Active tab, by [com.soulreturns.soulkit.hud.tracker.TrackerTab] name. */
     val profitTab: String = "Session",
     /** Active sort id — see `DragonProfitHud.SORT_*`. */
     val profitSort: String = "value",

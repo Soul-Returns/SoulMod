@@ -1,29 +1,29 @@
-package com.soulreturns.ui.hud.alert
+package com.soulreturns.soulkit.hud.alert
 
-import com.soulreturns.config.ConfigManager
-import com.soulreturns.config.SoulConfig
-import com.soulreturns.config.cfg
+import com.soulreturns.soulkit.SoulKit
+import com.soulreturns.soulkit.hud.HudAnchor
+import com.soulreturns.soulkit.hud.HudBox
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.features.dungeons.boss.CrosshairHud
-import com.soulreturns.ui.hud.movable.HudBox
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import kotlin.math.max
 
 /**
  * Draws [Alerts]: a big centered title in the alert's color, the subtitle in a lighter tint below,
  * and a small `+N` after the title when more alerts are waiting. One spot for every feature's alert
- * (`general.alertTransform`, General tab of the Move GUI); default centered a bit above the crosshair.
+ * (`soulkit:alert`, General tab of the editor); default centered a bit above the crosshair. A mod that posts alerts
+ * adds it to the HUD with [com.soulreturns.soulkit.hud.SoulKitHud.add] where it wants it in its draw order.
  */
-object AlertHud : MovableHud("alert", "Alerts", "general") {
+public object AlertHud : MovableHud(SoulKit.MOD_ID, "alert", "Alerts", "general") {
     private const val TITLE_SIZE = 24f
     private const val SUBTITLE_SIZE = 14f
     private const val MORE_SIZE = 12f
     private const val GAP = 4
     private const val MORE_GAP = 6
     private const val MORE_COLOR = 0xFFC0C0C0.toInt()
+    private const val AVOID_CLEARANCE = 8f
 
     private val sample = Alerts.Alert("sample", "Alert!", "Feature warnings show here", Alerts.RED, 0, 0L, Long.MAX_VALUE)
 
@@ -31,15 +31,7 @@ object AlertHud : MovableHud("alert", "Alerts", "general") {
 
     override fun configuredOn(): Boolean = Alerts.anyConfiguredOn()
 
-    override fun readTransform(): HudTransform = cfg.general.alertTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(general = general.copy(alertTransform = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().general.alertTransform
-
-    private const val TIMERS_CLEARANCE = 8f
+    override fun defaultTransform(): HudTransform = HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetY = -65f, scale = 1.5f)
 
     private fun moved(): Boolean {
         val t = readTransform()
@@ -48,17 +40,18 @@ object AlertHud : MovableHud("alert", "Alerts", "general") {
     }
 
     /**
-     * A persistent boss alert that would cover the boss timers sits above their top element, or below their block when
-     * there is no room above. A position the player set in the Move GUI always wins.
+     * An alert shown with `avoid` that would cover [Alerts.avoid]'s extent sits above its top, or below it when
+     * there is no room above. A position the player set in the editor always wins.
      */
     override fun liveBox(box: HudBox, screenH: Float): HudBox {
         val alert = Alerts.active().firstOrNull() ?: return box
-        if (!alert.avoidBossTimers || moved()) return box
-        val extent = CrosshairHud.extent() ?: return box
-        val (top, bottom) = extent
-        if (box.y1 <= top - TIMERS_CLEARANCE || box.y0 >= bottom + TIMERS_CLEARANCE) return box
-        val above = top - TIMERS_CLEARANCE - box.h
-        return box.at(box.x0, if (above >= 0f) above else minOf(bottom + TIMERS_CLEARANCE, max(0f, screenH - box.h)))
+        if (!alert.avoid || moved()) return box
+        val extent = Alerts.avoid() ?: return box
+        val top = extent[0]
+        val bottom = extent[1]
+        if (box.y1 <= top - AVOID_CLEARANCE || box.y0 >= bottom + AVOID_CLEARANCE) return box
+        val above = top - AVOID_CLEARANCE - box.h
+        return box.at(box.x0, if (above >= 0f) above else minOf(bottom + AVOID_CLEARANCE, max(0f, screenH - box.h)))
     }
 
     /** The alert on top and how many more wait behind it. */

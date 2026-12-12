@@ -1,8 +1,9 @@
 package com.soulreturns.features.scoreboard
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+import com.soulreturns.soulkit.hud.HudPlacements
+
 import com.soulreturns.soulkit.color.ChromaColor
-import com.soulreturns.config.ConfigManager
-import com.soulreturns.config.ScoreboardConfig
 import com.soulreturns.config.ScoreboardLook
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
@@ -12,8 +13,8 @@ import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.text.SoulRichText
 import com.soulreturns.data.skyblock.ProfileType
 import com.soulreturns.features.scoreboard.gui.ScoreboardSetupScreen
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.ChatScreen
@@ -25,7 +26,7 @@ import net.minecraft.client.gui.screens.Screen
  * aligned on its own. Hypixel's resource-pack glyphs and symbols no MSDF family has draw with the
  * Minecraft font in place ([SoulRichText]); chroma goes through the shared screen-space field.
  */
-object ScoreboardHud : MovableHud("scoreboard", "Scoreboard", "general") {
+object ScoreboardHud : MovableHud("soul", "scoreboard", "Scoreboard", "general") {
     private const val SIZE = 10f
     private const val LINE_H = 13
     private const val MIN_W = 120
@@ -67,25 +68,14 @@ object ScoreboardHud : MovableHud("scoreboard", "Scoreboard", "general") {
         return false
     }
 
-    /** The activity whose own position applies now, or null for the Everywhere position. */
-    private fun positionKey(c: ScoreboardConfig): String? = ScoreboardActivities.positioned(c, ScoreboardSources.snapshot)?.id
+    /** Each activity keeps its own placement; an unplaced activity uses Everywhere's placement. */
+    override fun placementKey(): String =
+        ScoreboardActivities.positioned(cfg.scoreboard, ScoreboardSources.snapshot)?.id?.let { "$id@$it" } ?: id
 
-    override fun readTransform(): HudTransform {
-        val c = cfg.scoreboard
-        return positionKey(c)?.let { c.activityPositions[it] } ?: c.hud
-    }
+    override fun readTransform(): HudTransform =
+        HudPlacements.get(modId, placementKey()) ?: HudPlacements.get(modId, id) ?: defaultTransform()
 
-    override fun writeTransform(transform: HudTransform) {
-        val key = positionKey(cfg.scoreboard)
-        ConfigManager.update {
-            copy(
-                scoreboard =
-                    if (key == null) scoreboard.copy(hud = transform) else scoreboard.copy(activityPositions = scoreboard.activityPositions + (key to transform)),
-            )
-        }
-    }
-
-    override fun defaultTransform(): HudTransform = ScoreboardConfig().hud
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     private fun lines(preview: Boolean): List<BuiltLine> {
         val live = Scoreboard.lines()

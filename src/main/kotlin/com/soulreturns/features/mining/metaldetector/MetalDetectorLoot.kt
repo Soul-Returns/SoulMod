@@ -8,7 +8,7 @@ import com.soulreturns.data.skyblock.SkyblockProfileState
 import com.soulreturns.stats.PersistentStats
 import com.soulreturns.stats.StatsHandle
 import com.soulreturns.stats.TrackerSessions
-import com.soulreturns.ui.hud.alert.Alerts
+import com.soulreturns.soulkit.hud.alert.Alerts
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.SkyblockItemUtils
 import kotlinx.serialization.Serializable
@@ -159,7 +159,7 @@ object MetalDetectorLoot {
             "All tools in inventory!",
             "Store tools",
             priority = 10,
-            sound = { cfg.mining.metalDetector.toolsAlertSound },
+            sound = { cfg.mining.metalDetector.toolsAlertSound?.let { ref -> com.soulreturns.soulkit.hud.alert.HudSound { com.soulreturns.sound.SoulSounds.play(ref) } } },
             enabled = { cfg.mining.metalDetector.hud && cfg.mining.metalDetector.toolsAlert },
         ) { warningActive() }
     }

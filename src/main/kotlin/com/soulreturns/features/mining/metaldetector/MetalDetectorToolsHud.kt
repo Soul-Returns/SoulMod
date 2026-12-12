@@ -1,14 +1,15 @@
 package com.soulreturns.features.mining.metaldetector
 
-import com.soulreturns.config.ConfigManager
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.data.skyblock.SkyblockLocation
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import kotlin.math.max
@@ -18,7 +19,7 @@ import kotlin.math.max
  * action bar. Reads [MetalDetectorLoot.toolCount] (its 10-tick inventory read); no per-frame scan.
  * Shown in the Mines of Divan sublocation (the loot tracker's gate, so it needs no solver toggle).
  */
-object MetalDetectorToolsHud : MovableHud("metal_detector_tools", "Scavenged Tools", "mining") {
+object MetalDetectorToolsHud : MovableHud("soul", "metal_detector_tools", "Scavenged Tools", "mining") {
     private const val TITLE_SIZE = 8f
     private const val COUNT_SIZE = 11f
     private const val PAD = 2
@@ -35,13 +36,7 @@ object MetalDetectorToolsHud : MovableHud("metal_detector_tools", "Scavenged Too
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "toolscounter")
 
-    override fun readTransform(): HudTransform = cfg.mining.metalDetector.toolsCounterTransform
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(mining = mining.copy(metalDetector = mining.metalDetector.copy(toolsCounterTransform = transform))) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().mining.metalDetector.toolsCounterTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     private fun count(preview: Boolean): Int = if (preview) 2 else MetalDetectorLoot.toolCount
 

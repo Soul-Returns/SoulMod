@@ -1,6 +1,9 @@
 package com.soulreturns.ui.hud.movable
 
 import com.soulreturns.config.cfg
+import com.soulreturns.soulkit.hud.HudVanillaTargets
+import com.soulreturns.soulkit.hud.VanillaElement
+import com.soulreturns.soulkit.hud.VanillaIds
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.ChatComponent
 import net.minecraft.network.chat.numbers.StyledFormat
@@ -14,7 +17,7 @@ import net.minecraft.world.scores.PlayerTeam
  * `BossHealthOverlay`, converted to Soul px. HUDs attach to these elements and the Move GUI snaps to
  * them, so a link to the hotbar holds at any MC GUI scale against any Soul scale.
  */
-object VanillaHudLayout {
+object VanillaHudLayout : HudVanillaTargets {
     /** Width of the action bar slot in GUI px (its text varies; the slot keeps links and snapping stable). */
     private const val ACTION_BAR_W = 220
 
@@ -31,7 +34,7 @@ object VanillaHudLayout {
      * Every element in Soul px ([factor] = `SoulUi.factor()`, GUI px per Soul px). [guiW]/[guiH] are
      * the GUI-scaled window size.
      */
-    fun elements(guiW: Int, guiH: Int, factor: Float): Map<String, VanillaElement> {
+    override fun elements(guiW: Int, guiH: Int, factor: Float): Map<String, VanillaElement> {
         val mc = Minecraft.getInstance()
         val opts = mc.options
         // Chat: drawn under scale(chatScale) + translate(4, 0) with a 4 px inset, bottom 40 px up.
@@ -72,7 +75,7 @@ object VanillaHudLayout {
         val bossBar = intArrayOf(cx - 91, 3, cx + 91, 17)
         val out = LinkedHashMap<String, VanillaElement>()
         fun add(id: String, rect: IntArray, hidden: Boolean = false, collapsed: IntArray = rect) {
-            out[id] = VanillaElement(id, VanillaIds.name(id), soul(rect), hidden, soul(collapsed))
+            out[id] = VanillaElement(id, VanillaIds.name(id), soul(rect), hidden, soul(collapsed), listedWhenHidden = id != VanillaIds.ACTION_BAR)
         }
         add(VanillaIds.HOTBAR, intArrayOf(cx - 91, guiH - 22, cx + 91, guiH))
         add(VanillaIds.STATUS, intArrayOf(cx - 91, guiH - 39, cx + 91, guiH - 22))

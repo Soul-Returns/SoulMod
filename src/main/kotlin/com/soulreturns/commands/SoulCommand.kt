@@ -47,8 +47,8 @@ import com.soulreturns.platform.devaccess.DevAccess
 import com.soulreturns.platform.presence.PresenceService
 import com.soulreturns.soulkit.scale.AutoUiScale
 import com.soulreturns.soulkit.settings.SoulKitSettings
-import com.soulreturns.ui.hud.alert.Alerts
-import com.soulreturns.ui.hud.movable.HudMoveScreen
+import com.soulreturns.soulkit.hud.alert.Alerts
+import com.soulreturns.soulkit.hud.editor.HudEditor
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.MojangUuid
 import com.soulreturns.util.soulChat
@@ -100,6 +100,7 @@ object SoulCommand {
                     .then(
                         ClientCommands.literal("reload").executes {
                             SoulKitSettings.reload()
+                            com.soulreturns.soulkit.hud.HudPlacements.reload()
                             ConfigManager.init()
                             AutoUiScale.pickIfUnchosen()
                             soulChat("Config reloaded from disk.")
@@ -637,8 +638,7 @@ object SoulCommand {
 
     /** `/soul gui` — opens the Move GUI (drag/scale/anchor HUD overlays). */
     private fun openMoveGui() {
-        val client = Minecraft.getInstance()
-        client.execute { client.setScreenAndShow(HudMoveScreen()) }
+        HudEditor.open(null)
     }
 
     /** Timed alert in gold; its id is the title, so two titles stack. */

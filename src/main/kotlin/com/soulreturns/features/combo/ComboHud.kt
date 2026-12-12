@@ -1,5 +1,7 @@
 package com.soulreturns.features.combo
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
@@ -8,9 +10,9 @@ import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.render.TextureSetup
@@ -27,7 +29,7 @@ import java.util.Locale
  * A [MovableHud], so position/anchor/scale come from [ComboConfig.hud] and are edited in the Move
  * GUI. The totals are [ComboTracker.bonuses]; colors follow [ComboData].
  */
-object ComboHud : MovableHud("combo", "Combo Overlay", "general") {
+object ComboHud : MovableHud("soul", "combo", "Combo Overlay", "general") {
     private const val SIZE = 10f
     private const val PAD = 4
 
@@ -53,13 +55,7 @@ object ComboHud : MovableHud("combo", "Combo Overlay", "general") {
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "combo")
 
-    override fun readTransform(): HudTransform = cfg.combo.hud
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(combo = combo.copy(hud = transform)) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().combo.hud
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> =
         listOf(

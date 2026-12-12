@@ -25,8 +25,12 @@ object DataBackups {
     /** Copies [file] to `backups/<name>-<time>-<reason>.<ext>`; returns the copy, or null when it failed. */
     fun backup(file: Path, reason: String): Path? {
         if (!Files.isRegularFile(file)) return null
+        return backupTo(file, reason) { if (file.parent == PlayerDataset.dir(PlayerDataset.ALPHA)) file.parent.resolve("backups") else dir() }
+    }
+
+    internal fun backupTo(file: Path, reason: String, directory: () -> Path): Path? {
         return try {
-            val dir = if (file.parent == PlayerDataset.dir(PlayerDataset.ALPHA)) file.parent.resolve("backups") else dir()
+            val dir = directory()
             Files.createDirectories(dir)
             val name = file.fileName.toString()
             val stem = name.substringBeforeLast('.')

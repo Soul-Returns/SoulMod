@@ -7,7 +7,7 @@ import com.soulreturns.soulkit.text.MsdfFont
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.ui.hud.movable.HudMoveScreen
+import com.soulreturns.soulkit.hud.editor.HudEditor
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.Screens
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -32,7 +32,7 @@ object PauseMenuButtons {
             ScreenEvents.AfterInit { client, screen, _, height ->
                 if (screen !is PauseScreen || !screen.showsPauseMenu() || !cfg.general.pauseMenuButtons) return@AfterInit
                 val font = Screens.getFont(screen)
-                val gui = button(Component.literal("Soul GUI"), font.width("Soul GUI")) { client.setScreenAndShow(HudMoveScreen(screen)) }
+                val gui = button(Component.literal("Soul GUI"), font.width("Soul GUI")) { HudEditor.open(screen) }
                 val soul = button(Component.literal("Soul Config"), font.width("Soul Config")) { client.setScreenAndShow(SoulConfigScreen(screen)) }
                 val widgets = Screens.getWidgets(screen)
                 val bottom = height - MARGIN - Button.DEFAULT_HEIGHT

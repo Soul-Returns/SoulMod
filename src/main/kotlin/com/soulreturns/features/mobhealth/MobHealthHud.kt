@@ -1,5 +1,7 @@
 package com.soulreturns.features.mobhealth
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
@@ -10,9 +12,9 @@ import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulRichText
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.movable.MovableHud
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.MovableHud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.Screen
@@ -25,7 +27,7 @@ import kotlin.math.roundToInt
  * numbers (green above half, yellow above a quarter, red below), and `current / max` with the
  * percentage. Tags without a max show the number only, no bar.
  */
-object MobHealthHud : MovableHud("mob_health", "Mob Health", "combat") {
+object MobHealthHud : MovableHud("soul", "mob_health", "Mob Health", "combat") {
     private const val NAME_SIZE = 10f
     private const val SMALL_SIZE = 8f
     private const val PAD = 5
@@ -52,13 +54,7 @@ object MobHealthHud : MovableHud("mob_health", "Mob Health", "combat") {
     override fun settingsScreen(parent: Screen?): Screen =
         SoulConfigScreen.forFeature(parent, "mobhealth")
 
-    override fun readTransform(): HudTransform = cfg.combat.mobHealth.hud
-
-    override fun writeTransform(transform: HudTransform) {
-        ConfigManager.update { copy(combat = combat.copy(mobHealth = combat.mobHealth.copy(hud = transform))) }
-    }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().combat.mobHealth.hud
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun menuToggles(): List<HudMenuToggle> =
         listOf(

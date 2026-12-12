@@ -1,4 +1,4 @@
-package com.soulreturns.ui.hud.movable
+package com.soulreturns.soulkit.hud
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,15 +47,12 @@ class HudLayoutTest {
         HudLink(HudTargets.hud(target), h = h, v = HudPlace.OUT_END, offsetY = gap, follow = follow, auto = false)
 
     @Test
-    fun soulActionBarHidesTheVanillaOne() {
-        fun bar(hidden: Boolean) =
-            VanillaHudLayout.build(480, 270, 1f, chat = intArrayOf(0, 0, 10, 10), scoreboard = null, bossShown = false, actionBarHidden = hidden)
-                .getValue(VanillaIds.ACTION_BAR)
-        assertEquals(false, bar(false).hidden)
-        assertEquals(true, bar(true).hidden)
-        // A HUD linked to it falls back to its screen anchor, like any hidden target.
+    fun hiddenVanillaTargetFallsBackToTheScreenAnchor() {
         val s = Store()
-        s.vanilla = mapOf(VanillaIds.ACTION_BAR to bar(true))
+        s.vanilla = mapOf(
+            VanillaIds.ACTION_BAR to
+                VanillaElement(VanillaIds.ACTION_BAR, "Action bar", floatArrayOf(130f, 198f, 350f, 207f), hidden = true, collapsed = floatArrayOf(240f, 198f, 240f, 207f)),
+        )
         val link = HudLink(HudTargets.vanilla(VanillaIds.ACTION_BAR), h = HudPlace.CENTER, v = HudPlace.OUT_END, follow = true, auto = false)
         s.add("f", 40f, 10f, HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.END, offsetY = -32f, link = link))
         assertEquals(HudTargets.vanilla(VanillaIds.ACTION_BAR), s.box("f").info.hiddenTarget)

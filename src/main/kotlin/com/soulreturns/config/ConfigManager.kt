@@ -1,6 +1,9 @@
 package com.soulreturns.config
 
 import com.soulreturns.util.SoulLogger
+import com.soulreturns.soulkit.hud.HudPlacements
+import com.soulreturns.soulkit.hud.HudHandover
+import com.soulreturns.soulkit.settings.AdoptedSettings
 import com.soulreturns.soulkit.settings.SoulKitSettings
 import com.soulreturns.util.soulChat
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
@@ -8,6 +11,7 @@ import net.fabricmc.loader.api.FabricLoader
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 /**
@@ -23,7 +27,7 @@ import java.nio.file.StandardCopyOption
 object ConfigManager {
     private val logger = SoulLogger("Soul/Config")
 
-    private lateinit var file: File
+    private lateinit var store: ConfigFile
 
     @Volatile
     private var loaded = false
@@ -41,10 +45,10 @@ object ConfigManager {
     fun init() {
         val dir = FabricLoader.getInstance().configDir.resolve("soul").toFile()
         if (!dir.exists()) dir.mkdirs()
-        file = File(dir, "config.json")
+        store = ConfigFile(File(dir, "config.json").toPath(), SoulKitSettings::adopt, HudPlacements::adopt)
         config = load()
         loaded = true
-        logger.info("Config loaded from ${file.path}")
+        logger.info("Config loaded from ${store.path}")
         if (noticeHooked) return
         noticeHooked = true
         ClientPlayConnectionEvents.JOIN.register { _, _, _ ->
@@ -59,40 +63,13 @@ object ConfigManager {
     fun isReady(): Boolean = loaded
 
     private fun load(): SoulConfig {
-        if (!file.exists()) {
+        if (!Files.exists(store.path)) {
             // A fresh install follows the channel of the jar the player downloaded: a beta jar starts on Beta.
             val defaults = SoulConfig().let { it.copy(updates = it.updates.copy(channel = channelFor(ownVersion()))) }
             save(defaults)
             return defaults
         }
-        val text =
-            try {
-                file.readText()
-            } catch (t: Throwable) {
-                logger.warn("Could not read config.json; using defaults without overwriting it", t)
-                return SoulConfig()
-            }
-        val decoded = ConfigCodec.decode(text)
-        val path = file.toPath()
-        // Values that moved to SoulKit (version 25) reach its file before this one drops them. If that save fails,
-        // config.json stays as it is, so the next start hands them over again.
-        val handedOver = decoded.handoff?.let { SoulKitSettings.adopt(it) } ?: true
-        if (!handedOver) logger.warn("Could not save SoulKit's settings; config.json keeps the UI scale, fonts and chroma until the next start")
-        if (decoded.notes.isNotEmpty()) {
-            val copy = DataBackups.backup(path, "unreadable")
-            decoded.notes.forEach { logger.warn("config.json: $it") }
-            loadNotice = "§eSome settings could not be read and were reset (${decoded.notes.size}). " +
-                "Your old file is saved in §fconfig/soul/backups/${copy?.fileName ?: ""}"
-        } else if (decoded.migrated) {
-            DataBackups.backup(path, "v${decoded.fileVersion}")
-            logger.info("Migrated config.json from version ${decoded.fileVersion}")
-        } else if (decoded.fromNewer) {
-            // An older Soul drops settings it does not know on its next save; keep the newer file.
-            DataBackups.backup(path, "newer-v${decoded.fileVersion}")
-            logger.warn("config.json was written by a newer Soul (version ${decoded.fileVersion}); a backup was kept")
-        }
-        if ((decoded.migrated || decoded.notes.isNotEmpty()) && handedOver) save(decoded.config)
-        return decoded.config
+        return store.load().also { loadNotice = store.loadNotice }
     }
 
     private fun ownVersion(): String =
@@ -102,25 +79,86 @@ object ConfigManager {
     internal fun channelFor(version: String): String = if (version.substringBefore('+').contains('-')) "beta" else "stable"
 
     fun save(toSave: SoulConfig = config) {
-        if (!::file.isInitialized) return
-        try {
-            val target = file.toPath()
-            val tmp = target.resolveSibling("config.json.tmp")
-            Files.writeString(tmp, ConfigCodec.encode(toSave))
-            try {
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
-            }
-        } catch (t: Throwable) {
-            logger.warn("Failed to save config", t)
-        }
+        if (::store.isInitialized) store.save(toSave)
     }
 
     /** Replace the held config via [block] and persist. */
     fun update(block: SoulConfig.() -> SoulConfig) {
         config = config.block()
         save()
+    }
+}
+
+/**
+ * One Soul file and its pending cross-file handovers. A failed adoption guards every later save too, not just
+ * startup: settings edits remain in memory until SoulKit has durably saved the placements/settings they replace.
+ */
+internal class ConfigFile(
+    val path: Path,
+    private val adoptSettings: (AdoptedSettings) -> Boolean,
+    private val adoptHuds: (HudHandover) -> Boolean,
+    private val backup: (Path, String) -> Path? = DataBackups::backup,
+) {
+    private val logger = SoulLogger("Soul/Config")
+    private var pendingSettings: AdoptedSettings? = null
+    private var pendingHuds: HudHandover? = null
+    var loadNotice: String? = null
+        private set
+
+    fun load(): SoulConfig {
+        val text = try {
+            Files.readString(path)
+        } catch (t: Throwable) {
+            logger.warn("Could not read config.json; using defaults without overwriting it", t)
+            return SoulConfig()
+        }
+        val decoded = ConfigCodec.decode(text)
+        pendingSettings = decoded.handoff
+        pendingHuds = decoded.hudHandover
+        if (decoded.notes.isNotEmpty()) {
+            val copy = backup(path, "unreadable")
+            decoded.notes.forEach { logger.warn("config.json: $it") }
+            loadNotice = "§eSome settings could not be read and were reset (${decoded.notes.size}). " +
+                "Your old file is saved in §fconfig/soul/backups/${copy?.fileName ?: ""}"
+        } else if (decoded.migrated) {
+            backup(path, "v${decoded.fileVersion}")
+            logger.info("Migrated config.json from version ${decoded.fileVersion}")
+        } else if (decoded.fromNewer) {
+            backup(path, "newer-v${decoded.fileVersion}")
+            logger.warn("config.json was written by a newer Soul (version ${decoded.fileVersion}); a backup was kept")
+        }
+        if (decoded.migrated || decoded.notes.isNotEmpty()) save(decoded.config)
+        return decoded.config
+    }
+
+    /** Each handover is cleared only once its destination saved it; a crash before Soul saves repeats it harmlessly. */
+    private fun completeHandovers(): Boolean {
+        pendingSettings?.let {
+            if (adoptSettings(it)) pendingSettings = null
+            else logger.warn("Could not save SoulKit's settings; config.json keeps the UI scale, fonts and chroma until a save succeeds")
+        }
+        pendingHuds?.let {
+            if (adoptHuds(it)) pendingHuds = null
+            else logger.warn("Could not save SoulKit's huds.json; config.json keeps the HUD placements until a save succeeds")
+        }
+        return pendingSettings == null && pendingHuds == null
+    }
+
+    fun save(config: SoulConfig): Boolean {
+        if (!completeHandovers()) return false
+        return try {
+            val tmp = path.resolveSibling("config.json.tmp")
+            Files.writeString(tmp, ConfigCodec.encode(config))
+            try {
+                Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING)
+            }
+            true
+        } catch (t: Throwable) {
+            logger.warn("Failed to save config", t)
+            false
+        }
     }
 }
 

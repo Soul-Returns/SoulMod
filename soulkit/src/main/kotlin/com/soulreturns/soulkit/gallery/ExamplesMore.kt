@@ -15,7 +15,7 @@ internal val MORE_EXAMPLES: List<Example> = listOf(
     Example("friends", "Friends", "Search, tabs, 60 faces, a menu per row", "users", Tokens.Tint.GREEN) { back -> FriendsExample(back) },
     Example("form", "Form in a dialog", "Validation, Enter saves, and a prompt", "page", Tokens.Tint.AMBER) { back -> FormExample(back) },
     // Opening it toggles the HUD parts and closes the screen so the world shows.
-    Example("hud", "HUD parts", "On the HUD · /soulkit hud-off removes it", "monitor", Tokens.Tint.VIOLET) { _ ->
+    Example("hud-parts", "HUD parts", "On the HUD; /soulkit hud-off removes it", "monitor", Tokens.Tint.VIOLET) { _ ->
         HudExample.toggle()
         HudExample.Closer()
     },

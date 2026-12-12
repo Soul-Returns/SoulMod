@@ -40,11 +40,12 @@ import com.soulreturns.features.dungeons.roles.ArcherRoles
 import com.soulreturns.features.dungeons.roles.ArcherRoleDisplay
 import com.soulreturns.platform.ServerTime
 import com.soulreturns.platform.devaccess.DevAccess
-import com.soulreturns.ui.hud.SoulHud
-import com.soulreturns.ui.hud.alert.AlertHud
-import com.soulreturns.ui.hud.alert.Alerts
-import com.soulreturns.ui.hud.movable.MovableHudRegistry
-import com.soulreturns.ui.hud.tracker.TrackerHudHost
+import com.soulreturns.soulkit.hud.SoulKitHud
+import com.soulreturns.soulkit.hud.alert.AlertHud
+import com.soulreturns.soulkit.hud.alert.Alerts
+import com.soulreturns.soulkit.hud.HudRegistry
+import com.soulreturns.soulkit.hud.tracker.TrackerHudHost
+import com.soulreturns.ui.hud.SoulHuds
 import com.soulreturns.features.fishing.BobbinSpotter
 import com.soulreturns.features.fishing.DoubleHookResponse
 import com.soulreturns.features.fishing.FishingHud
@@ -333,57 +334,58 @@ object Soul : ClientModInitializer {
         // After the features, so the alert tick reads their state from this same tick.
         Alerts.register()
 
-        SoulHud.add(DungeonMapHud)
-        SoulHud.add(DungeonDebugHud)
-        SoulHud.add(ComboHud)
-        SoulHud.add(ToggleSprintHud)
-        SoulHud.add(ActionBarHud)
-        SoulHud.add(ChatHud)
-        SoulHud.add(ScoreboardHud)
-        SoulHud.add(NotificationHud)
-        SoulHud.add(MineshaftCorpsesHud)
-        SoulHud.add(FishingHud)
-        SoulHud.add(DragonProfitHud)
-        SoulHud.add(MetalDetectorHud)
-        SoulHud.add(NucleusHud)
-        SoulHud.add(CrystalChecklistHud)
-        SoulHud.add(BalHud)
-        SoulHud.add(CommissionsHud)
-        SoulHud.add(MetalDetectorToolsHud)
-        SoulHud.add(AlertHud)
-        SoulHud.add(MobHealthHud)
-        SoulHud.add(SackTrackerHud)
-        SoulHud.add(PetHud)
-        SoulHud.add(CrosshairHud)
-        SoulHud.add(UpdateToastHud)
+        // The editor's order first (registering again on add changes nothing), then the draw order.
+        HudRegistry.register(ComboHud)
+        HudRegistry.register(ToggleSprintHud)
+        HudRegistry.register(ActionBarHud)
+        HudRegistry.register(ChatHud)
+        HudRegistry.register(ScoreboardHud)
+        HudRegistry.register(DungeonMapHud)
+        HudRegistry.register(NotificationHud)
+        HudRegistry.register(MineshaftCorpsesHud)
+        HudRegistry.register(FishingHud)
+        HudRegistry.register(DragonProfitHud)
+        HudRegistry.register(MetalDetectorHud)
+        HudRegistry.register(NucleusHud)
+        HudRegistry.register(CrystalChecklistHud)
+        HudRegistry.register(BalHud)
+        HudRegistry.register(CommissionsHud)
+        HudRegistry.register(MetalDetectorToolsHud)
+        HudRegistry.register(AlertHud)
+        HudRegistry.register(MobHealthHud)
+        HudRegistry.register(SackTrackerHud)
+        HudRegistry.register(PetHud)
+        SoulKitHud.add(DungeonMapHud)
+        SoulKitHud.add(DungeonDebugHud)
+        SoulKitHud.add(ComboHud)
+        SoulKitHud.add(ToggleSprintHud)
+        SoulKitHud.add(ActionBarHud)
+        SoulKitHud.add(ChatHud)
+        SoulKitHud.add(ScoreboardHud)
+        SoulKitHud.add(NotificationHud)
+        SoulKitHud.add(MineshaftCorpsesHud)
+        SoulKitHud.add(FishingHud)
+        SoulKitHud.add(DragonProfitHud)
+        SoulKitHud.add(MetalDetectorHud)
+        SoulKitHud.add(NucleusHud)
+        SoulKitHud.add(CrystalChecklistHud)
+        SoulKitHud.add(BalHud)
+        SoulKitHud.add(CommissionsHud)
+        SoulKitHud.add(MetalDetectorToolsHud)
+        SoulKitHud.add(AlertHud)
+        SoulKitHud.add(MobHealthHud)
+        SoulKitHud.add(SackTrackerHud)
+        SoulKitHud.add(PetHud)
+        SoulKitHud.add(CrosshairHud)
+        SoulKitHud.add(UpdateToastHud)
         TrackerHudHost.add(FishingHud)
         TrackerHudHost.add(DragonProfitHud)
         TrackerHudHost.add(MetalDetectorHud)
         TrackerHudHost.add(NucleusHud)
         TrackerHudHost.add(SackTrackerHud)
-        MovableHudRegistry.register(ComboHud)
-        MovableHudRegistry.register(ToggleSprintHud)
-        MovableHudRegistry.register(ActionBarHud)
-        MovableHudRegistry.register(ChatHud)
-        MovableHudRegistry.register(ScoreboardHud)
-        MovableHudRegistry.register(DungeonMapHud)
-        MovableHudRegistry.register(NotificationHud)
-        MovableHudRegistry.register(MineshaftCorpsesHud)
-        MovableHudRegistry.register(FishingHud)
-        MovableHudRegistry.register(DragonProfitHud)
-        MovableHudRegistry.register(MetalDetectorHud)
-        MovableHudRegistry.register(NucleusHud)
-        MovableHudRegistry.register(CrystalChecklistHud)
-        MovableHudRegistry.register(BalHud)
-        MovableHudRegistry.register(CommissionsHud)
-        MovableHudRegistry.register(MetalDetectorToolsHud)
-        MovableHudRegistry.register(AlertHud)
-        MovableHudRegistry.register(MobHealthHud)
-        MovableHudRegistry.register(SackTrackerHud)
-        MovableHudRegistry.register(PetHud)
+        SoulHuds.register()
         // Draws the tracker again on top of container screens, and routes clicks + the wheel into it.
         TrackerHudHost.register()
-        SoulHud.register()
     }
 
     fun getLogger(): SoulLogger = logger

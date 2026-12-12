@@ -1,6 +1,6 @@
 package com.soulreturns.features.chat
 
-import com.soulreturns.ui.hud.movable.HudAnchor
+import com.soulreturns.soulkit.hud.HudAnchor
 import kotlin.math.ceil
 import kotlin.math.floor
 

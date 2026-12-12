@@ -10,7 +10,8 @@ import com.soulreturns.config.MetalDetectorConfig
 import com.soulreturns.config.MineshaftConfig
 import com.soulreturns.config.MineshaftCorpseColors
 import com.soulreturns.config.MobHealthConfig
-import com.soulreturns.config.MoveGuiConfig
+import com.soulreturns.soulkit.hud.HudEditorSettings
+import com.soulreturns.soulkit.hud.HudPlacements
 import com.soulreturns.config.NucleusConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
@@ -222,8 +223,6 @@ object ConfigRegistry {
 
     private fun partyWaypoints(block: com.soulreturns.config.PartyWaypointsConfig.() -> com.soulreturns.config.PartyWaypointsConfig) =
         ConfigManager.update { copy(waypoints = waypoints.copy(party = waypoints.party.block())) }
-
-    private fun moveGui(block: MoveGuiConfig.() -> MoveGuiConfig) = general { copy(moveGui = moveGui.block()) }
 
     private fun boss(block: com.soulreturns.config.BossHelpersConfig.() -> com.soulreturns.config.BossHelpersConfig) = ConfigManager.update { copy(dungeons = dungeons.copy(boss = dungeons.boss.block())) }
 
@@ -1503,10 +1502,10 @@ object ConfigRegistry {
                         "movegui", "Move GUI", "The editor that places every HUD (/soul gui); the same settings are under its cog",
                         listOf(action("Move GUI", "Drag, scale, anchor and link every Soul HUD", "Open", MOVE_GUI)),
                         advanced = listOf(
-                            SliderOption("Edge snap", "Snap line this far inside each screen edge", { cfg.general.moveGui.edgeSnap.toDouble() }, { v -> moveGui { copy(edgeSnap = v.toFloat()) } }, d.general.moveGui.edgeSnap.toDouble(), 0.0, 20.0, 0.5),
-                            SliderOption("Link gap", "Space a new link leaves between a HUD and what it attaches to", { cfg.general.moveGui.linkGap.toDouble() }, { v -> moveGui { copy(linkGap = v.toFloat()) } }, d.general.moveGui.linkGap.toDouble(), 0.0, 40.0, 0.5),
-                            ToggleOption("Confirm before detaching", "Ask when the link icon on a HUD is clicked", { cfg.general.moveGui.confirmDetach }, { v -> moveGui { copy(confirmDetach = v) } }, d.general.moveGui.confirmDetach),
-                            ToggleOption("Open settings when selecting", "Off: right-click a HUD (or its … button) to open them", { cfg.general.moveGui.openOnSelect }, { v -> moveGui { copy(openOnSelect = v) } }, d.general.moveGui.openOnSelect),
+                            SliderOption("Edge snap", "Snap line this far inside each screen edge", { HudPlacements.editor.edgeSnap.toDouble() }, { v -> HudPlacements.updateEditor { it.copy(edgeSnap = v.toFloat()) } }, HudEditorSettings().edgeSnap.toDouble(), 0.0, 20.0, 0.5),
+                            SliderOption("Link gap", "Space a new link leaves between a HUD and what it attaches to", { HudPlacements.editor.linkGap.toDouble() }, { v -> HudPlacements.updateEditor { it.copy(linkGap = v.toFloat()) } }, HudEditorSettings().linkGap.toDouble(), 0.0, 40.0, 0.5),
+                            ToggleOption("Confirm before detaching", "Ask when the link icon on a HUD is clicked", { HudPlacements.editor.confirmDetach }, { v -> HudPlacements.updateEditor { it.copy(confirmDetach = v) } }, HudEditorSettings().confirmDetach),
+                            ToggleOption("Open settings when selecting", "Off: right-click a HUD (or its … button) to open them", { HudPlacements.editor.openOnSelect }, { v -> HudPlacements.updateEditor { it.copy(openOnSelect = v) } }, HudEditorSettings().openOnSelect),
                         ),
                     ),
                     SettingsSection(

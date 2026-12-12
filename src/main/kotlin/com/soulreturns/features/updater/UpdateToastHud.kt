@@ -9,7 +9,7 @@ import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.hud.HudElement
+import com.soulreturns.soulkit.hud.HudElement
 import com.soulreturns.ui.screen.SoulScreenBase
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -22,7 +22,7 @@ import org.joml.Matrix3x2f
  * sliding in from the right, blue (update), green (updated) or red (withdrawn, failed). Hidden while a
  * Soul screen is open: the menu shows the same state itself. Not movable; it is a one-off notice.
  */
-object UpdateToastHud : HudElement("update_toast") {
+object UpdateToastHud : HudElement("soul", "update_toast") {
     const val UP = 0
     const val OK = 1
     const val BAD = 2

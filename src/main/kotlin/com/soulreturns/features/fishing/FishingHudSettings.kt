@@ -2,8 +2,8 @@ package com.soulreturns.features.fishing
 
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 
 /**
  * The fishing panel's UI state — which tab, which sort, which filter, which columns.

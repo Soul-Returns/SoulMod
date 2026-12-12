@@ -10,7 +10,7 @@ import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.features.dev.DevOutput
 import com.soulreturns.features.profit.dragon.gui.DragonProfitHudSettings
 import com.soulreturns.stats.PersistentStats
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale

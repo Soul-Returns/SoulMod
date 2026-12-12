@@ -1,5 +1,7 @@
 package com.soulreturns.features.contests.hud
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.ContestsConfig
 import com.soulreturns.config.SoulConfig
@@ -16,16 +18,16 @@ import com.soulreturns.features.contests.model.ContestTypeDescriptor
 import com.soulreturns.features.mining.nucleus.CrystalState
 import com.soulreturns.features.mining.nucleus.NucleusRuns
 import com.soulreturns.features.profileviewer.gui.kit.Format
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.tracker.TimerInfo
-import com.soulreturns.ui.hud.tracker.TrackerColumn
-import com.soulreturns.ui.hud.tracker.TrackerHud
-import com.soulreturns.ui.hud.tracker.TrackerSegments
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerSort
-import com.soulreturns.ui.hud.tracker.TrackerSpec
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.tracker.TimerInfo
+import com.soulreturns.soulkit.hud.tracker.TrackerColumn
+import com.soulreturns.soulkit.hud.tracker.TrackerHud
+import com.soulreturns.soulkit.hud.tracker.TrackerSegments
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerSort
+import com.soulreturns.soulkit.hud.tracker.TrackerSpec
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 import net.minecraft.client.gui.screens.Screen
 
 /**
@@ -61,7 +63,7 @@ object NucleusRunProbe : ContestRunProbe {
  * expanded = everyone with the timer and the "Live" tab; spectators see the top 3. Drawn only while in
  * a running contest and in the type's area (the Crystal Hollows for Nucleus profit).
  */
-object ContestHud : TrackerHud<ContestHud.Row>("contest_hud", "Contest", "general") {
+object ContestHud : TrackerHud<ContestHud.Row>("soul", "contest_hud", "Contest", "general") {
     data class Row(val uuid: String, val label: String, val units: Int, val goal: Int, val total: Long, val color: Int, val order: Int)
 
     private const val COLOR_ME = 0xFF55FFFF.toInt()
@@ -262,11 +264,7 @@ object ContestHud : TrackerHud<ContestHud.Row>("contest_hud", "Contest", "genera
 
     override fun settingsScreen(parent: Screen?): Screen = SoulConfigScreen.forFeature(parent, "contests")
 
-    override fun readTransform(): HudTransform = cfg.contests.hudTransform
-
-    override fun writeTransform(transform: HudTransform) = update { copy(hudTransform = transform) }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().contests.hudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun drawBackground(): Boolean = true
 

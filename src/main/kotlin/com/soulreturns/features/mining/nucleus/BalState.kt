@@ -5,7 +5,7 @@ import com.soulreturns.core.events.Events
 import com.soulreturns.data.skyblock.AreaChanged
 import com.soulreturns.data.skyblock.SkyblockLocation
 import com.soulreturns.data.skyblock.SubLocationChanged
-import com.soulreturns.ui.hud.alert.Alerts
+import com.soulreturns.soulkit.hud.alert.Alerts
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 
 /**

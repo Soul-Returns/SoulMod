@@ -1,21 +1,23 @@
 package com.soulreturns.features.mining.metaldetector
 
+import com.soulreturns.ui.hud.SoulHudDefaults
+
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.MetalDetectorConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.ui.hud.movable.HudMenuToggle
-import com.soulreturns.ui.hud.movable.HudTransform
-import com.soulreturns.ui.hud.tracker.TimerInfo
-import com.soulreturns.ui.hud.tracker.TrackerColumn
-import com.soulreturns.ui.hud.tracker.TrackerHud
-import com.soulreturns.ui.hud.tracker.TrackerSegments
-import com.soulreturns.ui.hud.tracker.TrackerSettings
-import com.soulreturns.ui.hud.tracker.TrackerSort
-import com.soulreturns.ui.hud.tracker.TrackerSpec
-import com.soulreturns.ui.hud.tracker.TrackerTab
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudTransform
+import com.soulreturns.soulkit.hud.tracker.TimerInfo
+import com.soulreturns.soulkit.hud.tracker.TrackerColumn
+import com.soulreturns.soulkit.hud.tracker.TrackerHud
+import com.soulreturns.soulkit.hud.tracker.TrackerSegments
+import com.soulreturns.soulkit.hud.tracker.TrackerSettings
+import com.soulreturns.soulkit.hud.tracker.TrackerSort
+import com.soulreturns.soulkit.hud.tracker.TrackerSpec
+import com.soulreturns.soulkit.hud.tracker.TrackerTab
 import net.minecraft.client.gui.screens.Screen
 import java.util.Locale
 
@@ -24,7 +26,7 @@ import java.util.Locale
  * dropdown; Tools only by default). Session and Total both come from the `metaldetector` stats
  * namespace ([MetalDetectorLoot]).
  */
-object MetalDetectorHud : TrackerHud<MetalDetectorHud.LootRow>("metal_detector_tracker", "Metal Detector", "mining") {
+object MetalDetectorHud : TrackerHud<MetalDetectorHud.LootRow>("soul", "metal_detector_tracker", "Metal Detector", "mining") {
     const val COLUMN_FOUND = "found"
     const val COLUMN_AMOUNT = "amount"
 
@@ -92,11 +94,7 @@ object MetalDetectorHud : TrackerHud<MetalDetectorHud.LootRow>("metal_detector_t
     override fun settingsScreen(parent: Screen?): Screen =
         SoulConfigScreen.forFeature(parent, "mdloot")
 
-    override fun readTransform(): HudTransform = cfg.mining.metalDetector.hudTransform
-
-    override fun writeTransform(transform: HudTransform) = update { copy(hudTransform = transform) }
-
-    override fun defaultTransform(): HudTransform = SoulConfig().mining.metalDetector.hudTransform
+    override fun defaultTransform(): HudTransform = SoulHudDefaults.transform(id)
 
     override fun drawBackground(): Boolean = cfg.mining.metalDetector.hudBackground
 
