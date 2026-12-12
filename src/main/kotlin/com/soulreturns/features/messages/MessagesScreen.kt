@@ -18,6 +18,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.PlayerFaceExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
@@ -47,7 +48,12 @@ import kotlin.math.roundToInt
  *
  * [lockOnly]: opened from the chat's lock hint with the window switched off: only the PIN screen, closed once unlocked.
  */
-class MessagesScreen private constructor(initialName: String?, private val lockOnly: Boolean) : SoulScreenBase(Component.literal("Messages")) {
+class MessagesScreen private constructor(
+    initialName: String?,
+    private val lockOnly: Boolean,
+    /** Where Esc returns (the dashboard), or null for the game. */
+    private val parent: Screen? = null,
+) : SoulScreenBase(Component.literal("Messages")) {
     /** One player: [soulUuid] is set when the backend holds a conversation, [localName] when Hypixel lines are kept. */
     private class Convo(
         val key: String,
@@ -853,30 +859,35 @@ class MessagesScreen private constructor(initialName: String?, private val lockO
         private const val FIELD_BG = 0x14FFFFFF
         private const val FIELD_RING = 0x24FFFFFF
 
-        /** Opens the window (on [name]'s conversation when given); with the window switched off, says how to turn it on. */
-        fun open(name: String?) {
+        /** Opens the window (on [name]'s conversation when given); with the window switched off, says how to turn it on. Esc returns to [parent]. */
+        fun open(name: String?, parent: Screen? = null) {
             val mc = Minecraft.getInstance()
             mc.execute {
                 if (cfg.messages.window) {
-                    mc.setScreenAndShow(MessagesScreen(name, lockOnly = false))
+                    mc.setScreenAndShow(MessagesScreen(name, lockOnly = false, parent))
                 } else if (SoulMessages.locked()) {
-                    mc.setScreenAndShow(MessagesScreen(null, lockOnly = true))
+                    mc.setScreenAndShow(MessagesScreen(null, lockOnly = true, parent))
                 } else {
                     DmChat.info("The Messages window is off: turn it on in /soul › Everyday › HUD › Messages.")
                 }
             }
         }
 
-        /** The PIN screen (the chat's lock hint): in the window when it is on, else on its own. */
-        fun openUnlock() {
+        /** The PIN screen (the chat's lock hint): in the window when it is on, else on its own. Esc returns to [parent]. */
+        fun openUnlock(parent: Screen? = null) {
             val mc = Minecraft.getInstance()
             mc.execute {
                 if (SoulMessages.status?.let { !it.pinSet || it.unlocked } == true) {
                     DmChat.info("Your Soul messages are not locked on this instance.")
                     return@execute
                 }
-                mc.setScreenAndShow(MessagesScreen(null, lockOnly = !cfg.messages.window))
+                mc.setScreenAndShow(MessagesScreen(null, lockOnly = !cfg.messages.window, parent))
             }
         }
+    }
+
+    override fun onClose() {
+        val back = parent
+        if (back != null) minecraft?.setScreenAndShow(back) else super.onClose()
     }
 }

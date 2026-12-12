@@ -138,6 +138,9 @@ class SoulConfigScreen(
         fun forSettings(parent: Screen?, tab: String, section: String? = null): SoulConfigScreen =
             SoulConfigScreen(parent, if (section == null) "s:$tab" else "s:$tab:$section")
 
+        /** Opens the menu where a search result points (the dashboard's palette), as choosing it in the menu's own search would. */
+        fun forSearch(parent: Screen?, item: SearchItem): SoulConfigScreen = SoulConfigScreen(parent).also { it.pendingSearch = item }
+
         private fun f(px: Float) = px * MsdfFont.LEGACY_EM
 
         private val F_CHIP_SMALL = f(9f)
@@ -214,7 +217,11 @@ class SoulConfigScreen(
         tip = opens++ % TIPS.size
         if (!cfg.menu.onboardingDone) onboardingOpen = true
         target?.let { jump(it) }
+        pendingSearch?.let { choose(it) }
+        pendingSearch = null
     }
+
+    private var pendingSearch: SearchItem? = null
 
     // ---------------------------------------------------------------- navigation
 
@@ -232,7 +239,7 @@ class SoulConfigScreen(
         revealTab = true
     }
 
-    /** `f:<card>` opens and highlights a card; `s:<tab>[:<section>]` a Settings tab (and section). */
+    /** `f:<card>` opens and highlights a card; `s:<tab>[:<section>]` a Settings tab (and section); `a:<activity>` an activity. */
     private fun jump(target: String) {
         val parts = target.split(":")
         if (parts[0] == "f") {
@@ -244,6 +251,9 @@ class SoulConfigScreen(
             if (ConfigRegistry.visibleSettingsTabs().none { it.id == tab }) return
             openSettings(tab)
             parts.getOrNull(2)?.let { setFlash("sec:$it") }
+        } else if (parts[0] == "a") {
+            val id = parts.getOrNull(1) ?: return
+            if (ConfigRegistry.activity(id) != null) openActivity(id)
         }
     }
 

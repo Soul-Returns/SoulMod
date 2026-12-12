@@ -198,6 +198,8 @@ data class ConfigMenuState(
     val alwaysAdvanced: Boolean = false,
     /** The first-launch "What do you play?" was answered or skipped. */
     val onboardingDone: Boolean = false,
+    /** The `/soul` dashboard was opened once: its welcome scene does not show again. */
+    val dashboardUsed: Boolean = false,
 )
 
 @Serializable

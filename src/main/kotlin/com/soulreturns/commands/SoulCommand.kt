@@ -88,7 +88,7 @@ object SoulCommand {
             dispatcher.register(
                 ClientCommands.literal("soul")
                     .executes {
-                        openConfig()
+                        com.soulreturns.features.dashboard.DashboardScreen.open()
                         1
                     }
                     .then(
@@ -624,6 +624,7 @@ object SoulCommand {
             },
         )
 
+    /** `/soul config`: straight to the settings (`/soul` opens the dashboard). */
     private fun openConfig() {
         val client = Minecraft.getInstance()
         // 26.2: Minecraft.setScreen(Screen) → setScreenAndShow(Screen)

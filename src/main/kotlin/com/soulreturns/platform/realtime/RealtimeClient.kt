@@ -296,6 +296,9 @@ object RealtimeClient {
 
     // ------------------------------------------------------------------ gate
 
+    /** Whether Soul's backend connects here (on Hypixel, or a dev override / test bearer); client thread. */
+    fun available(): Boolean = shouldConnect()
+
     /**
      * Connect only while the player is on Hypixel. `dev.realtimeAlwaysOn` lifts that for local
      * backend work (singleplayer, a test server), as does the test harness's test bearer — the

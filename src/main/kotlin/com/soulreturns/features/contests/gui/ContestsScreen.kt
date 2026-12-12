@@ -32,7 +32,12 @@ import kotlin.math.roundToInt
  * a section head with crumbs, banners pinned above a scrolled body, an optional action bar, popovers
  * and confirm/prompt modals. Pages come from [ContestsPages]; data from the [ContestsSource].
  */
-class ContestsScreen(override val src: ContestsSource = StoreContestsSource, start: N = N()) : KitScreen(Component.literal("Friends & Contests")), ContestsHost {
+class ContestsScreen(
+    override val src: ContestsSource = StoreContestsSource,
+    start: N = N(),
+    /** Where Esc returns (the dashboard), or null for the game. */
+    private val parent: net.minecraft.client.gui.screens.Screen? = null,
+) : KitScreen(Component.literal("Friends & Contests")), ContestsHost {
     override val nav: N = start
     override val state: ViewState get() = viewState
     override val nowMs: Long get() = now
@@ -577,17 +582,23 @@ class ContestsScreen(override val src: ContestsSource = StoreContestsSource, sta
         super.removed()
     }
 
+    override fun onClose() {
+        val back = parent
+        if (back != null) minecraft?.setScreenAndShow(back) else super.onClose()
+    }
+
     override fun isPauseScreen(): Boolean = false
 
     companion object {
-        private fun open(page: String, id: Long? = null) {
+        /** Opens [page] (and contest [id]); Esc returns to [parent]. */
+        fun open(page: String, id: Long? = null, parent: net.minecraft.client.gui.screens.Screen? = null) {
             val mc = Minecraft.getInstance()
             mc.execute {
                 val nav = N().apply {
                     this.page = page
                     contestId = id
                 }
-                mc.setScreenAndShow(ContestsScreen(start = nav))
+                mc.setScreenAndShow(ContestsScreen(start = nav, parent = parent))
             }
         }
 

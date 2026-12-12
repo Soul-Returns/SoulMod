@@ -1,6 +1,6 @@
 package com.soulreturns.features.keybinds
 
-import com.soulreturns.config.gui.SoulConfigScreen
+import com.soulreturns.features.dashboard.DashboardScreen
 import com.soulreturns.soulkit.hud.editor.HudEditor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.world.item.Item
@@ -50,10 +50,10 @@ object CommandPresets {
         CommandPreset(
             // Not "soul": that id was retired in config migration v3 and must stay unused.
             "soul_config",
-            "Soul Config",
+            "Soul",
             "soul",
-            "Opens Soul's settings. Also works with your inventory or a menu open; closing it returns there.",
-            screen = { parent -> SoulConfigScreen(parent) },
+            "Opens Soul's dashboard. Also works with your inventory or a menu open; closing it returns there.",
+            screen = { parent -> DashboardScreen.screen(parent) },
         ) { Items.COMPARATOR },
     )
 

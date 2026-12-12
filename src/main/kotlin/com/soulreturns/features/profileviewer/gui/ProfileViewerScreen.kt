@@ -119,6 +119,17 @@ class ProfileViewerScreen private constructor(
 
         private fun current(): ProfileViewerScreen? = Minecraft.getInstance().gui?.screen() as? ProfileViewerScreen
 
+        /** Where Esc returns for the next screen a lookup opens ([lookup]); taken by that screen. */
+        private var nextParent: Screen? = null
+
+        private fun takeParent(): Screen? = nextParent.also { nextParent = null }
+
+        /** Looks up [name] (the player's own profile when blank); Esc in the viewer returns to [parent]. */
+        fun lookup(name: String, parent: Screen?) {
+            nextParent = if (enabled()) parent else null
+            ProfileViewerService.open(name.ifBlank { selfName() })
+        }
+
         /**
          * A lookup started: show it. Reuses the open screen; otherwise opens one through `execute`,
          * because a `/sp` typed into chat is dispatched before the chat screen tears itself down.
@@ -130,7 +141,7 @@ class ProfileViewerScreen private constructor(
                 return
             }
             val mc = Minecraft.getInstance()
-            val screen = ProfileViewerScreen(null)
+            val screen = ProfileViewerScreen(takeParent())
             screen.startLoading(name)
             mc.execute { mc.setScreenAndShow(screen) }
         }
@@ -143,7 +154,7 @@ class ProfileViewerScreen private constructor(
             }
             if (!enabled()) return
             val mc = Minecraft.getInstance()
-            val screen = ProfileViewerScreen(null)
+            val screen = ProfileViewerScreen(takeParent())
             screen.accept(view)
             mc.execute { mc.setScreenAndShow(screen) }
         }

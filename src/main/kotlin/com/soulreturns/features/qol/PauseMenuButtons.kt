@@ -1,7 +1,7 @@
 package com.soulreturns.features.qol
 
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.SoulConfigScreen
+import com.soulreturns.features.dashboard.DashboardScreen
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.soulkit.text.MsdfFont
 import com.soulreturns.soulkit.text.MsdfFonts
@@ -17,7 +17,7 @@ import net.minecraft.client.gui.screens.PauseScreen
 import net.minecraft.network.chat.Component
 
 /**
- * "Soul GUI" (Move GUI) and "Soul Config" (config menu) in the pause menu's bottom left corner, each with
+ * "Soul GUI" (Move GUI) and "Soul" (the dashboard) in the pause menu's bottom left corner, each with
  * the pause menu as parent so closing returns to it. Vanilla-sized buttons, side by side; stacked
  * when that would touch another widget, and left out when even that would (a tiny window).
  */
@@ -33,7 +33,7 @@ object PauseMenuButtons {
                 if (screen !is PauseScreen || !screen.showsPauseMenu() || !cfg.general.pauseMenuButtons) return@AfterInit
                 val font = Screens.getFont(screen)
                 val gui = button(Component.literal("Soul GUI"), font.width("Soul GUI")) { HudEditor.open(screen) }
-                val soul = button(Component.literal("Soul Config"), font.width("Soul Config")) { client.setScreenAndShow(SoulConfigScreen(screen)) }
+                val soul = button(Component.literal("Soul"), font.width("Soul")) { client.setScreenAndShow(DashboardScreen.screen(screen)) }
                 val widgets = Screens.getWidgets(screen)
                 val bottom = height - MARGIN - Button.DEFAULT_HEIGHT
                 val placed =
