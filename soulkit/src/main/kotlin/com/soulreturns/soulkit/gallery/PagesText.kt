@@ -161,6 +161,7 @@ internal val TEXT_PAGES: List<Page> = listOf(
                     text(String.format(Locale.ROOT, "Scale %.1f×", TextDemo.scale.value), Tokens.Type.SMALL)
                 }
             }
+            keyHelp("Hold either stepper half or Up/Down: the first repeat follows after 400 ms, then 60 ms between steps, accelerating to 20 ms. Release, move off that half, or leave the field to stop.")
             keyHelp("Text that is no number, or one out of range, shows why and reports nothing; Enter or leaving the field puts back a clean value within the range.")
         }
     },

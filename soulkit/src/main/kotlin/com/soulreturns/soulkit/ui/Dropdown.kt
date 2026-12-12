@@ -22,8 +22,10 @@ public class DropdownOption<T>(
 
 /**
  * A select: a control showing the current [value]'s label and a chevron; a click, Enter, Space, Up or Down opens the
- * options as a list under it (above it when there is no room below; at least as wide as the control, scrolling past
- * [maxListHeight] with the current value in view and checked). In the list: hover or arrows move, Home/End, type-ahead
+ * options as a list under it (above it when there is no room below), separated from the trigger by the same gap on
+ * either side. When neither side fits the full list, it uses the roomier side and shrinks to that room, scrolling
+ * rather than covering the trigger. It is at least as wide as the control, scrolling past [maxListHeight] with the
+ * current value in view and checked. In the list: hover or arrows move, Home/End, type-ahead
  * (letters typed within 700 ms), Enter picks, Esc closes. Typing letters on the closed control picks the next option
  * starting with them. Picking calls [onChange]; the caller stores the value.
  */
@@ -146,7 +148,7 @@ public class Dropdown<T>(
         val opts = options
         val maxH = maxListHeight
         t.open(
-            KitOverlay(key, Placement.BELOW, anchor = this, matchAnchorWidth = true) {
+            KitOverlay(key, Placement.BELOW, anchor = this, matchAnchorWidth = true, gap = LIST_GAP) {
                 add(
                     MenuList(items, active) { i ->
                         t.close(key)
@@ -165,6 +167,7 @@ public class Dropdown<T>(
         val STYLE = TypeStyle(11.5f, 400, 0f, false, 14.5f)
         val CHEVRON_ICON by lazy { icon("right") }
         const val HEIGHT = 28
+        const val LIST_GAP = 4
         const val PAD_X = 10
         const val OPEN_RING = 0x99000000.toInt()
         const val GAP = 8

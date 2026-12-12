@@ -70,7 +70,10 @@ private val LONG = (1..40).map { "Option $it" }
 private fun sampleMenu(): List<MenuItem> = menuItems {
     item("Copy", icon("copy"), "Ctrl C") {}
     item("Pin to top", icon("pin")) {}
-    item("Move…", icon("move"), enabled = false) {}
+    submenu("Move to", icon("move")) {
+        item("Favorites", icon("pin")) {}
+        item("Archive", icon("chest")) {}
+    }
     separator()
     item("Delete", icon("trash"), "Del", danger = true) {}
 }
@@ -78,6 +81,14 @@ private fun sampleMenu(): List<MenuItem> = menuItems {
 private fun MenuBuilder.tileMenu(g: Gallery) {
     item("Copy name", icon("copy"), "Ctrl C") { lastAction.value = "Copied the name." }
     item("Pin to top", icon("pin")) { lastAction.value = "Pinned." }
+    submenu("Move to", icon("move")) {
+        item("Favorites", icon("pin")) { lastAction.value = "Moved to Favorites." }
+        item("Archive", icon("chest")) { lastAction.value = "Moved to Archive." }
+        submenu("Another collection", icon("layout")) {
+            item("Mining") { lastAction.value = "Moved to Mining." }
+            item("Fishing") { lastAction.value = "Moved to Fishing." }
+        }
+    }
     item("Export…", icon("upload"), enabled = false) {}
     separator()
     item("Delete", icon("trash"), "Del", danger = true) {
@@ -117,6 +128,12 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
             },
             "disabled" to { dropdown("dungeons", AREAS, "Area") {}.enabled(false) },
             "placeholder" to { dropdown("none", AREAS, "Area") {}.also { it.placeholder = "Pick an area…" } },
+            "upward (list inline)" to {
+                column(gap = 4, align = Align.START) {
+                    menuPanel(AREAS.mapIndexed { i, o -> MenuItem(o.label, o.icon, enabled = o.enabled, checked = i == 1) }, active = 1) {}.force()
+                    dropdown("mining", AREAS, "Area") {}.also { it.showOpen = true }
+                }
+            },
             perRow = 3,
         )
         section("Live: click, or Tab to it and press Down; type letters to jump; Esc closes") {
@@ -143,7 +160,7 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
         }
         section("Placement") {
             text(
-                "The list opens under the control, at least as wide as it, and above it when there is more room there; it follows the control while the page scrolls and stays on screen. Scroll this page so a dropdown sits near the bottom and open it.",
+                "The list stays 4 px from the control on either side, including while it opens. When neither side fits the full list, it uses the roomier side and scrolls inside the space left there. Scroll this page so a dropdown sits near the bottom and open it.",
                 Tokens.Type.BODY, wrap = true,
             )
         }
@@ -155,6 +172,15 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
             "hover (active)" to { menuPanel(menuItems { item("Copy", icon("copy"), "Ctrl C") {} }, active = 0) {}.force() },
             "disabled" to { menuPanel(menuItems { item("Move…", icon("move"), enabled = false) {} }) {}.force() },
             "danger, active" to { menuPanel(menuItems { item("Delete", icon("trash"), "Del", danger = true) {} }, active = 0) {}.force() },
+            "submenu row, active" to {
+                menuPanel(menuItems { submenu("Move to", icon("move")) { item("Favorites") {}; item("Archive") {} } }, active = 0) {}.force()
+            },
+            "submenu open (inline)" to {
+                row(gap = 0, align = Align.START) {
+                    menuPanel(menuItems { submenu("Move to", icon("move")) { item("Favorites") {} } }, active = 0) {}.force()
+                    menuPanel(menuItems { item("Favorites", icon("pin")) {}; item("Archive", icon("chest")) {} }, active = 0) {}.force()
+                }
+            },
             perRow = 2,
         )
         section("A whole menu: icons, shortcut hints, a disabled item, a separator, a danger item") {
@@ -166,7 +192,7 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
                 iconButton(icon("tools"), "More") {}.also { b -> b.onClick = { g.tree.openMenu(b) { tileMenu(g) } } }
             }
             text(lastAction.value, Tokens.Type.DETAIL)
-            text("Up/Down move (wrapping, skipping separators and disabled items), Home/End, letters jump, Enter picks, Esc or a click outside closes, Tab dismisses.", Tokens.Type.SMALL, wrap = true)
+            text("Up/Down move, letters jump, Enter picks. Hover a submenu for a moment, or Right/Enter to open it; Left/Esc closes that submenu and keeps its parent. Submenus flip sides at the screen edge. Esc or a click outside closes the menu; Tab dismisses.", Tokens.Type.SMALL, wrap = true)
         }
     },
     Page("popover", "Popover", "upload", "Feedback") { _ ->

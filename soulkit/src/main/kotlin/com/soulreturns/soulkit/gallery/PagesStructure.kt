@@ -293,6 +293,14 @@ internal val STRUCTURE_PAGES: List<Page> = listOf(
             }.fixedHeight(300).fixedWidth(540)
             text("Columns: Track.px or Track.fr with a min width, an alignment and sortable; the header stays while the rows scroll.", Tokens.Type.SMALL, wrap = true).fixedWidth(540)
         }
+        section("Wide table: Shift+wheel or drag the horizontal scrollbar; the first column stays put") {
+            val columns = listOf(TableColumn("Player", Track.px(120))) +
+                (1..9).map { TableColumn("Run $it", Track.px(90), align = Align.END) }
+            table(columns, 12, stickyFirst = true, onRowClick = {}) { r, c ->
+                text(if (c == 0) player(r) else "${(r + 1) * (c + 3)}", Tokens.Type.BODY)
+            }.fixedHeight(200).fixedWidth(540)
+            text("All ten columns keep their widths. Header and rows scroll together; Left/Right on a focused row also scrolls sideways. Omit stickyFirst to scroll every column.", Tokens.Type.SMALL, wrap = true).fixedWidth(540)
+        }
     },
     Page("split", "Split and rail", "attach", "Structure") { _ ->
         section("split(railWidth, onResize) { rail } { content }: drag the handle, Tab to it and use Left/Right") {

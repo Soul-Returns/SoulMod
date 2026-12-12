@@ -297,6 +297,14 @@ internal val FEEDBACK_PAGES: List<Page> = listOf(
                 }
             }
         }
+        section("Live item models: time, compass and glint keep updating while the slot surface replays") {
+            row(gap = 14) {
+                itemSlot(ItemStack(Items.CLOCK), 32)
+                itemSlot(ItemStack(Items.COMPASS), 32)
+                itemSlot(glinting(ItemStack(Items.DIAMOND_SWORD)), 32)
+            }
+            text("Item models and cooldown decorations are extracted each frame: model selection can depend on the world, owner or item use. The slot surface, count and mark use idle replay.", Tokens.Type.SMALL, wrap = true)
+        }
     },
     Page("mctext", "Minecraft text", "heart", "Minecraft") { _ ->
         section("§ codes: colors, formats, reset") {

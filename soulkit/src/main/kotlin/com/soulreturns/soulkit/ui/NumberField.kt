@@ -2,6 +2,7 @@ package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.icon.KitIcon
 import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.motion.Motion
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -65,10 +66,89 @@ public object KitNumber {
 }
 
 /**
+ * Hold-to-repeat timing of a number field's stepper button: the first repeat comes [FIRST_DELAY_MS] after the press,
+ * then one every [START_INTERVAL_MS] shrinking by [ACCEL_MS] per repeat down to [MIN_INTERVAL_MS]. Pure: the caller
+ * passes the time, so a test drives it with a fake clock. A frame that arrives late gets the steps it missed, at most
+ * [MAX_CATCH_UP] of them.
+ */
+internal class HoldRepeat {
+    /** Whether a button is being held. */
+    var active: Boolean = false
+        private set
+
+    private var nextAt = 0L
+    private var count = 0
+
+    /** Repeats fired since [start]. */
+    val repeats: Int get() = count
+
+    /** The button went down at [now] (its own immediate step is the caller's). */
+    fun start(now: Long) {
+        active = true
+        count = 0
+        nextAt = now + FIRST_DELAY_MS
+    }
+
+    /** The button came up or the pointer left it. */
+    fun stop() {
+        active = false
+    }
+
+    /** The gap after the [k]th repeat. */
+    fun interval(k: Int): Long = maxOf(MIN_INTERVAL_MS, START_INTERVAL_MS - ACCEL_MS * k)
+
+    /** How many steps are due at [now] (0 while not held or before the next one is due); advances the schedule. */
+    fun poll(now: Long): Int {
+        if (!active) return 0
+        var n = 0
+        while (now >= nextAt && n < MAX_CATCH_UP) {
+            n++
+            count++
+            nextAt += interval(count - 1)
+        }
+        if (now >= nextAt) nextAt = now + interval(count)
+        return n
+    }
+
+    companion object {
+        const val FIRST_DELAY_MS = 400L
+        const val START_INTERVAL_MS = 60L
+        const val MIN_INTERVAL_MS = 20L
+        const val ACCEL_MS = 2L
+        const val MAX_CATCH_UP = 8
+    }
+}
+
+/** What one number field's stepper keeps while held or while an arrow key repeats; outlives the node (a step rebuilds the tree). */
+internal class StepHold {
+    val timer = HoldRepeat()
+    var path: String? = null
+    var dir = 0
+    var modifiers = 0
+    var keyboard = false
+
+    fun holding(p: String): Boolean = timer.active && path == p
+
+    fun begin(p: String, d: Int, mods: Int, now: Long, keyboard: Boolean = false) {
+        path = p
+        dir = d
+        modifiers = mods
+        this.keyboard = keyboard
+        timer.start(now)
+    }
+
+    fun stop() {
+        timer.stop()
+    }
+}
+
+/**
  * A number field with a stepper: a [TextField] for [number] with up and down buttons at its right. Up/Down arrows and
  * the buttons step by [step] (Shift: ten steps), as does the wheel while the field is focused; the value stays within
  * [min]..[max] and is rounded to [decimals] digits. Text that is not a number in range shows the error state and
- * reports nothing; Enter or leaving the field puts back a clean, clamped value.
+ * reports nothing; Enter or leaving the field puts back a clean, clamped value. Holding a stepper button or an arrow
+ * key repeats it (first repeat after 400 ms, then every 60 ms, speeding up to 20 ms). Release, loss of focus, or leaving
+ * the held stepper button stops the repeat.
  */
 public class NumberField(
     /** The value of this build. */
@@ -83,7 +163,7 @@ public class NumberField(
     public val decimals: Int,
     /** Called with each new valid value. */
     public val onValue: (Double) -> Unit,
-) : TextField(KitNumber.format(number, decimals), {}) {
+) : TextField(KitNumber.format(number, decimals), {}), FrameSync {
     init {
         allow = { KitNumber.accepts(it, decimals) }
         clearable = false
@@ -130,7 +210,17 @@ public class NumberField(
     }
 
     override fun stepKey(dir: Int, modifiers: Int): Boolean {
+        val hold = holdOf(true)
+        if (hold?.holding(path) == true && hold.keyboard && hold.dir == dir) return true
         stepBy(dir, modifiers)
+        hold?.begin(path, dir, modifiers, Motion.now(), keyboard = true)
+        return true
+    }
+
+    override fun keyUp(key: Int): Boolean {
+        val hold = holdOf(false) ?: return false
+        if (!hold.holding(path) || !hold.keyboard || key != (if (hold.dir > 0) Keys.UP else Keys.DOWN)) return false
+        hold.stop()
         return true
     }
 
@@ -162,10 +252,59 @@ public class NumberField(
 
     override fun pressTrailing(px: Float, py: Float, x0: Int) {
         val mid = y + fieldHeight / 2f
-        stepBy(if (py < mid) 1 else -1, tree?.pointerModifiers ?: 0)
+        val dir = if (py < mid) 1 else -1
+        val mods = tree?.pointerModifiers ?: 0
+        stepBy(dir, mods)
+        holdOf(true)?.begin(path, dir, mods, Motion.now())
     }
 
-    override fun dynamic(now: Long): Boolean = super.dynamic(now) || state.hovered
+    /** A press on the stepper takes the drag, so the release (which ends the hold) reaches this field. */
+    override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
+        holdOf(false)?.stop()
+        val took = super.pointerDown(px, py, button)
+        return took || holdOf(false)?.holding(path) == true
+    }
+
+    override fun pointerDrag(px: Float, py: Float) {
+        val hold = holdOf(false)
+        if (hold?.holding(path) == true && !hold.keyboard) {
+            if (!onHeldButton(px, py, hold.dir)) hold.stop()
+            return
+        }
+        super.pointerDrag(px, py)
+    }
+
+    override fun pointerUp(px: Float, py: Float) {
+        holdOf(false)?.stop()
+        super.pointerUp(px, py)
+    }
+
+    private fun holdOf(create: Boolean): StepHold? {
+        val t = tree ?: return null
+        return if (create) holds.getOrPut(t) { StepHold() } else holds[t]
+    }
+
+    override fun dynamic(now: Long): Boolean = super.dynamic(now) || state.hovered || holdOf(false)?.holding(path) == true
+
+    private fun onHeldButton(px: Float, py: Float, dir: Int): Boolean {
+        val x1 = x + w - if (bare) 0 else TextField.PAD_X
+        val mid = y + fieldHeight / 2f
+        return px >= x1 - STEPPER && px < x1 &&
+            (if (dir > 0) py >= y && py < mid else py >= mid && py < y + fieldHeight)
+    }
+
+    override fun sync(tree: KitTree, ctx: LayoutContext, now: Long) {
+        val hold = holdOf(false) ?: return
+        if (!hold.holding(path)) return
+        val px = tree.pointerX
+        val py = tree.pointerY + tree.scrollAbove(this)
+        val onButton = tree.hasPointer && onHeldButton(px, py, hold.dir)
+        if (!enabled || (if (hold.keyboard) tree.focused !== this else !onButton)) {
+            hold.stop()
+            return
+        }
+        repeat(hold.timer.poll(now)) { stepBy(hold.dir, hold.modifiers) }
+    }
 
     override fun narration(): String {
         val name = label ?: placeholder
@@ -174,6 +313,7 @@ public class NumberField(
     }
 
     private companion object {
+        val holds = java.util.WeakHashMap<KitTree, StepHold>()
         const val STEPPER = 18
         const val ARROW = 10f
         val UP: KitIcon by lazy { KitIcons["arrow_up"] }

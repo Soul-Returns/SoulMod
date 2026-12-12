@@ -23,6 +23,21 @@ public enum class SlotMark {
  * up on hover. Hovering shows Minecraft's own item tooltip (keyboard focus shows it too); [markTint] adds a tinted
  * [mark] in the top-right corner and a ring. Focusable, so a grid of slots is walked with the arrow keys; a click (or
  * Enter/Space) runs [onClick] when set.
+ *
+ * The slot surface, count and mark use idle replay; the item and vanilla decorations deliberately extract afresh.
+ * In Minecraft 26.2, `GuiGraphicsExtractor.item(LivingEntity, Level, ItemStack, int, int, int)` creates a
+ * `TrackingItemStackRenderState`, calls `ItemModelResolver.updateForTopItem` with the current level/owner, then
+ * submits a `GuiItemRenderState` through `GuiRenderState.addItem` (not `addGuiElement`). `updateForTopItem` clears
+ * and resolves the model's layers on each call: model selection can depend on world time, compass target, item use
+ * and other live properties even when the stack, pose and SoulKit draw version did not change. Retaining those
+ * layers would freeze that selection; caching the later atlas blit would additionally retain a recycled atlas slot.
+ * `ItemStackRenderState.isAnimated` is not a model-dependency flag (foil/material/special rendering sets it), so it
+ * cannot establish that an arbitrary resource-pack or mod's item model is static. A static-only optimization would
+ * need a trustworthy dependency contract; generic node replay cannot safely provide it.
+ *
+ * Evidence: `javap -p -c` on those classes in the 26.2 merged jar, plus `GuiRenderer.prepareItemElements` and
+ * `submitBlitFromItemAtlas` (item identity → atlas slot → blit), and `CuboidItemModelWrapper.update` (`setAnimated`
+ * for foil/material flags). Resource reload invalidation alone does not address these per-frame dependencies.
  */
 public class ItemSlot(
     /** The item (an empty stack draws an empty slot). */
@@ -59,7 +74,7 @@ public class ItemSlot(
     }
 
     override fun drawChildren(d: KitDraw) {
-        // Items are not recorded for replay, so the item is drawn every frame (it may animate: enchantment glint).
+        // Model selection and vanilla cooldown decorations read live game state; see the class KDoc.
         if (stack.isEmpty || d.alpha < 0.35f) return
         val g = d.g
         val scissor = d.scissor
