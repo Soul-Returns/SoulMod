@@ -245,15 +245,20 @@ internal class PaletteRow(
         if (selected) right = kbd(d, ENTER, right) - GAP
         val sc = item.shortcut
         if (sc != null) right = kbd(d, sc, right) - GAP
-        val sub = item.sub
         val tx = x + PAD + ICON + GAP
+        val ctx = metrics()
+        // The title wins: the sub text takes only what the whole title leaves, ellipsized, and goes when too little is left.
+        val titleW = ceil(ctx.textWidth(item.title, TITLE)).toInt()
+        val sub = item.sub
         if (sub != null) {
-            val sw = d.textWidth(sub, SUB)
-            val sx = maxOf(right - sw, tx + 40f)
-            d.text(Wrap.ellipsize(sub, (right - sx).toInt(), SUB, metrics()), sx, y + (h - lineHeightOf(SUB)) / 2f, SUB, t.textDim)
-            right = (sx - GAP * 2).toInt()
+            val room = right - tx - titleW - GAP * 2
+            if (room >= MIN_SUB) {
+                val shown = Wrap.ellipsize(sub, room, SUB, ctx)
+                val sx = right - ctx.textWidth(shown, SUB)
+                d.text(shown, sx, y + (h - lineHeightOf(SUB)) / 2f, SUB, t.textDim)
+            }
         }
-        val title = Wrap.ellipsize(item.title, right - tx, TITLE, metrics())
+        val title = Wrap.ellipsize(item.title, right - tx, TITLE, ctx)
         d.text(title, tx.toFloat(), y + (h - lineHeightOf(TITLE)) / 2f, TITLE, if (selected) t.textStrong else t.textBody)
     }
 
@@ -282,6 +287,7 @@ internal class PaletteRow(
         const val PAD = 8
         const val ICON = 14
         const val GAP = 10
+        const val MIN_SUB = 40
     }
 }
 

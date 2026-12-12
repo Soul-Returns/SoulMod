@@ -11,6 +11,7 @@ import com.soulreturns.soulkit.ui.PaletteRow
 import com.soulreturns.soulkit.ui.PaletteState
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.Track
+import com.soulreturns.soulkit.ui.alignSelf
 import com.soulreturns.soulkit.ui.allow
 import com.soulreturns.soulkit.ui.colorButton
 import com.soulreturns.soulkit.ui.colorPanel
@@ -204,10 +205,10 @@ internal val TEXT_PAGES: List<Page> = listOf(
     Page("palette", "Search palette", "search", "Feedback") { g ->
         statesRow(
             "PaletteItem(title, group, sub, icon, shortcut) { action }",
-            "rest" to { add(PaletteRow(paletteItems("")[1], 0, false, null) {}).fixedWidth(260) },
-            "hover" to { add(PaletteRow(paletteItems("")[1], 0, false, null) {}).fixedWidth(260).force(hover = true) },
-            "selected" to { add(PaletteRow(paletteItems("")[0], 0, true, null) {}).fixedWidth(260) },
-            "with shortcut" to { add(PaletteRow(paletteItems("")[5], 0, false, null) {}).fixedWidth(260) },
+            "rest" to { add(PaletteRow(paletteItems("")[1], 0, false, null) {}).alignSelf(Align.STRETCH) },
+            "hover" to { add(PaletteRow(paletteItems("")[1], 0, false, null) {}).alignSelf(Align.STRETCH).force(hover = true) },
+            "selected" to { add(PaletteRow(paletteItems("")[0], 0, true, null) {}).alignSelf(Align.STRETCH) },
+            "with shortcut" to { add(PaletteRow(paletteItems("")[5], 0, false, null) {}).alignSelf(Align.STRETCH) },
             perRow = 2,
         )
         section("Open (the panel inline; type, Up/Down, Enter, hover and click work here too)") {
