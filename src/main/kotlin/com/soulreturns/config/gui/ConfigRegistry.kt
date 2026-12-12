@@ -855,7 +855,7 @@ object ConfigRegistry {
                 val c = { cfg.combat.packmaster }
                 FeatureCard(
                     "packmaster", "Packmaster Soul target", "Outlines the wolf to hit in your Tier V Sven fight", "combat", "slayers", "paw",
-                    "While the boss possesses an Alpha Chief, that chief is outlined; otherwise the boss itself, unless it is flying to its next chief. Only your own boss, and only wolves in sight.",
+                    "While the boss possesses an Alpha Chief, that chief is outlined, in the first phase already while the boss glides towards it; otherwise the boss itself, unless it hovers before picking a chief. Only your own boss, and only wolves in sight.",
                     master = toggle("Packmaster Soul target", null, { c().enabled }, { v -> packmaster { copy(enabled = v) } }, d.combat.packmaster.enabled),
                     simple = listOf(
                         color("Outline color", null, { c().color }, { v -> packmaster { copy(color = v) } }, d.combat.packmaster.color),

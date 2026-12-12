@@ -91,7 +91,7 @@ object PackmasterTarget {
         target = chosen?.takeIf { e -> MobSpotter.findAllVisibleIn(e.boundingBox.inflate(0.1), 1) { if (it === e) 0.0 else null }.isNotEmpty() }
     }
 
-    private fun Wolf.snapshot() = PackmasterModel.Wolf(id, x, y, z, health <= 1f)
+    private fun Wolf.snapshot() = PackmasterModel.Wolf(id, x, y, z, health <= 1f, isInvisible)
 
     /** Binds each own "SLAYER BOSS" stand to the wolf it floats 1.5 blocks above. */
     private fun scan(me: String) {

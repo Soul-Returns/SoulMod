@@ -17,6 +17,19 @@ class PackmasterModelTest {
     }
 
     @Test
+    fun glidingBossMarksTheNearestChiefOnItsHeading() {
+        val m = PackmasterModel()
+        // Chief 3 lies behind chief 2 on the same line, chief 4 off to the side.
+        val chiefs = listOf(w(3, 20.0), w(2, 4.6), w(4, 12.0, z = 8.0))
+        // Hovering: no movement, nothing marked.
+        assertNull(m.update(w(1, 0.0), invisible = false, noGravity = true, chiefs = chiefs))
+        assertNull(m.update(w(1, 0.0), false, true, chiefs))
+        // Chiefs still hidden after the reshuffle: nothing marked although the boss moves.
+        assertNull(m.update(w(1, 0.5), false, true, chiefs.map { Wolf(it.id, it.x, 0.0, it.z, false, hidden = true) }))
+        assertEquals(2, m.update(w(1, 1.0), false, true, chiefs))
+    }
+
+    @Test
     fun possessionLocksOnTheChiefTheBossSitsOnEvenWhenGyroPilesThemUp() {
         val m = PackmasterModel()
         // Still gliding in: no chief close enough yet.
