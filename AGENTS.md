@@ -48,6 +48,7 @@ Read the matching file in **`.agents/rules/` before changing its area**. These f
 | [party](.agents/rules/party.md) | Party state: chat lines, `/party list`, mod API party info |
 | [cosmetics](.agents/rules/cosmetics.md) | Cosmetics: catalog, loadouts, watch tracker, name glint, badge, companion, dev override |
 | [waypoints](.agents/rules/waypoints.md) | Mob waypoints: line-of-sight sightings, party share line, Pangolin |
+| [slayer](.agents/rules/slayer.md) | Slayer helpers: Packmaster Soul target (Tier V Sven), outline/tint/fade mixins |
 | [dungeons](.agents/rules/dungeons.md), [dragon-profit](.agents/rules/dragon-profit.md) | Dungeons, solvers, dragon tracking |
 | [metaldetector](.agents/rules/metaldetector.md), [mineshaft](.agents/rules/mineshaft.md), [nucleus](.agents/rules/nucleus.md), [commissions](.agents/rules/commissions.md) | Mining features |
 | [fishing](.agents/rules/fishing.md), [sacks](.agents/rules/sacks.md), [pet-hud](.agents/rules/pet-hud.md) | Fishing, sacks, pets |
