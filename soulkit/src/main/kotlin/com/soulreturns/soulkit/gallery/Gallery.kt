@@ -78,22 +78,27 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
 
     private fun height(f: Float): Int = (height / SoulUi.factor() * f).toInt()
 
+    /** Whether the page column is wide enough for the Bento window inline (UI scale 1.5 on 1080p and below). */
+    internal val roomForBento: Boolean get() = minOf(1180, width(0.94f)) >= 1040
+
     private fun KitBuilder.header(scale: Float) {
+        // A narrow window (UI scale 2 on 1080p) keeps the controls and drops their labels.
+        val narrow = minOf(1180, width(0.94f)) < 1000
         row(gap = 10) {
             custom(22, 22, animated = !Motion.reduced) { d, n -> Orb.draw(d.g, n.x + 11f, n.y + 11f, 20f, d.theme.accent, Motion.pingPong(4000, d.now)) }
             text("SoulKit", Tokens.Type.TITLE)
-            text("gallery", Tokens.Type.DETAIL)
+            if (!narrow) text("gallery", Tokens.Type.DETAIL)
             spacer()
-            text("Scale", Tokens.Type.DETAIL)
+            if (!narrow) text("Scale", Tokens.Type.DETAIL)
             for (s in SCALES) {
                 val on = kotlin.math.abs(scale - s) < 0.01f
                 button(fmt(s), variant = if (on) ButtonVariant.ACCENT else ButtonVariant.GHOST) {
                     SoulKitSettings.update { it.copy(uiScale = s) }
                     invalidateTree()
-                }.key("scale$s").fixedHeight(24)
+                }.key("scale$s").fixedHeight(24).tooltip("UI scale $s")
             }
             gap(w = 8)
-            text("Accent", Tokens.Type.DETAIL)
+            if (!narrow) text("Accent", Tokens.Type.DETAIL)
             val tints = Tokens.Tint.ALL
             for (i in tints.indices) {
                 add(Swatch(tints[i], accent.value == i) {
@@ -102,12 +107,16 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
                 }).key("accent$i").tooltip(TINT_NAMES[i])
             }
             gap(w = 8)
-            text("Reduce motion", Tokens.Type.DETAIL)
+            if (!narrow) text("Reduce motion", Tokens.Type.DETAIL)
             toggle(SoulKitSettings.current.reduceMotion, "Reduce motion") { v ->
                 SoulKitSettings.update { it.copy(reduceMotion = v) }
                 invalidateTree()
+            }.tooltip("Reduce motion")
+            if (narrow) {
+                iconButton(icon("spark"), "Replay entrance") { tree.replayEntrance() }.tooltip("Replay entrance")
+            } else {
+                button("Replay entrance", icon("spark")) { tree.replayEntrance() }
             }
-            button("Replay entrance", icon("spark")) { tree.replayEntrance() }
             iconButton(icon("close"), "Close", spin = true) { onClose() }
         }.fixedHeight(34)
     }

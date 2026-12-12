@@ -66,7 +66,11 @@ internal fun KitBuilder.examples(g: Gallery) {
             }
             text("Literal content of mocks/dashboard; it opens nothing. /soulkit bento opens it directly.", Tokens.Type.DETAIL)
         }
-        bento { }
+        if (g.roomForBento) {
+            bento { }
+        } else {
+            text("The window needs about 1000 px; at this UI scale it opens at full size instead (it scrolls there).", Tokens.Type.BODY, wrap = true)
+        }
     }
 }
 
@@ -347,7 +351,12 @@ internal class BentoExample(private val back: Gallery?, private val frozenAt: Lo
 
     override fun KitBuilder.build() {
         stack {
-            center { bento { onClose() } }
+            // Smaller than the window (UI scale 2 on 1080p): it scrolls instead of squeezing.
+            if (tree.height >= 560) {
+                center { bento { onClose() } }
+            } else {
+                scroll { column(align = Align.CENTER) { bento { onClose() } }.pad(0, 10, 0, 10) }
+            }
             if (frozenAt >= 0) custom(1, 1) { _, _ -> Motion.clock = { t0 + frozenAt } }
         }
     }

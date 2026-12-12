@@ -105,6 +105,17 @@ class KitTreeTest {
     }
 
     @Test
+    fun `a column too short keeps its children's heights`() {
+        lateinit var a: TextNode
+        lateinit var b: Spacer
+        val t = tree { column { a = text("caption"); b = add(leaf(10, 50)) } }
+        t.update(100, 20)
+        assertTrue(a.h > 0, "text kept its line")
+        assertEquals(a.y + a.h, b.y)
+        assertEquals(50, b.h)
+    }
+
+    @Test
     fun `rich runs keep the space between runs`() {
         lateinit var r: RichTextNode
         val t = tree { column { r = rich(listOf(Run("Good evening, "), Run("Soul", bold = true), Run("Returns"))) } }

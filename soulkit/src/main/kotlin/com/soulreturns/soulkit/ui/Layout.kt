@@ -54,7 +54,8 @@ public open class Flex(
             sizes[i] = if (c.grow > 0f) 0 else if (horizontal) measuredW(c) else measuredH(c)
             sum += sizes[i]
             grow += c.grow
-            if (c.shrink && c.grow <= 0f) shrinkBase += sizes[i]
+            // Only a row gives up width; a column's children keep their heights and overflow.
+            if (horizontal && c.shrink && c.grow <= 0f) shrinkBase += sizes[i]
         }
         var free = mainAvail - sum - gap * (n - 1)
         if (free > 0 && grow > 0f) {

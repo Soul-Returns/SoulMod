@@ -146,11 +146,15 @@ public class KitTree(
 
     // ---------------------------------------------------------------- build and layout
 
-    /** Rebuilds and lays out as needed for a [width] x [height] box. Hosts call it once per frame before input and drawing. */
+    /**
+     * Rebuilds and lays out as needed for a [width] x [height] box. Hosts call it once per frame before input and drawing.
+     * A new size rebuilds too, so a build may read [width] and [height] to choose a layout.
+     */
     public fun update(width: Int, height: Int) {
         if (width != this.width || height != this.height) {
             this.width = width
             this.height = height
+            dirty = true
             layoutDirty = true
         }
         if (dirty) rebuild()
