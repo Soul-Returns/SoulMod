@@ -16,6 +16,10 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.3.6-beta.4" to
+                listOf(
+                    ReleaseNote("Packmaster Soul target: the wolf to hit in your Tier V Sven fight, outlined and tinted", listOf("f:packmaster")),
+                ),
             "0.3.6-beta.3" to
                 listOf(
                     ReleaseNote("Chat settings: tabs, timestamps, copy and message hiders, also for Minecraft's chat", listOf("f:chat", "f:chathistory")),
