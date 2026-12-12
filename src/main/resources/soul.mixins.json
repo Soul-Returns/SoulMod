@@ -41,6 +41,7 @@
     "LevelExtractorMixin",
     "LevelRendererCapeMixin",
     "LivingEntityRendererCapeMixin",
+    "LivingEntityRendererFadeMixin",
     "LivingEntityRendererCompanionMixin",
     "LivingEntityRendererGhostMixin",
     "LocalPlayerMixin",

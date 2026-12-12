@@ -8,7 +8,10 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.gizmos.Gizmos
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 import net.minecraft.util.ARGB
+import java.util.Collections
+import java.util.WeakHashMap
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.animal.wolf.Wolf
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -21,6 +24,12 @@ import net.minecraft.world.entity.decoration.ArmorStand
  */
 object PackmasterTarget {
     private const val SCAN_TICKS = 10
+
+    /** Body tint of a faded wolf: white at 50% opacity. */
+    const val FADE_TINT = 0x80FFFFFF.toInt()
+
+    /** Render states drawn faded this frame; states are reused per entity, so membership is rewritten on every extract. */
+    private val fadedStates: MutableSet<LivingEntityRenderState> = Collections.newSetFromMap(WeakHashMap())
 
     private val model = PackmasterModel()
     private var boss: Wolf? = null
@@ -42,6 +51,21 @@ object PackmasterTarget {
     @JvmStatic
     fun outlineColor(entity: Entity): Int =
         if (entity === target) ARGB.opaque(cfg.combat.packmaster.color.flat()) else 0
+
+    /**
+     * Whether [entity] is one of the player's own chiefs not to hit while another wolf is marked; records the
+     * answer for [isFaded] on [state].
+     */
+    @JvmStatic
+    fun fade(entity: Entity, state: LivingEntityRenderState): Boolean {
+        val t = target
+        val faded = t != null && entity !== t && cfg.combat.packmaster.fadeOthers && chiefs.any { it === entity }
+        if (faded) fadedStates.add(state) else fadedStates.remove(state)
+        return faded
+    }
+
+    @JvmStatic
+    fun isFaded(state: LivingEntityRenderState): Boolean = state in fadedStates
 
     private fun reset() {
         boss = null
@@ -94,9 +118,10 @@ object PackmasterTarget {
 
     private fun render() {
         val t = target ?: return
-        if (!cfg.combat.packmaster.line) return
+        val c = cfg.combat.packmaster
+        if (!c.line || (t === boss && !c.lineToBoss)) return
         val mc = Minecraft.getInstance()
-        val color = cfg.combat.packmaster.color.flat()
+        val color = c.color.flat()
         val camera = mc.gameRenderer.mainCamera()
         val eye = camera.position()
         val fwd = camera.forwardVector()
@@ -104,7 +129,7 @@ object PackmasterTarget {
         val partial = mc.deltaTracker.getGameTimeDeltaPartialTick(false)
         val end = t.getPosition(partial).add(0.0, t.bbHeight * 0.5, 0.0)
         mc.levelRenderer.collectPerFrameRenderThreadGizmos().use {
-            Gizmos.line(start, end, ARGB.opaque(color), 2f).setAlwaysOnTop()
+            Gizmos.line(start, end, ARGB.opaque(color), c.lineWidth).setAlwaysOnTop()
         }
     }
 }
