@@ -68,4 +68,18 @@ class KitSettingsFileTest {
         assertEquals(SoulFont.NUNITO, s.menuFont)
         assertEquals(s, KitSettingsFile(f.path).load())
     }
+
+    @Test
+    fun `reduceMotion round-trips, defaults off and a broken value resets only itself`() {
+        val f = file()
+        assertEquals(false, f.load().reduceMotion)
+        assertTrue(f.save(KitSettings(reduceMotion = true)))
+        assertEquals(true, KitSettingsFile(f.path).load().reduceMotion)
+        Files.writeString(f.path, """{"version":1,"reduceMotion":"yes","uiScale":2.0}""")
+        val s = f.load()
+        assertEquals(false, s.reduceMotion)
+        assertEquals(2f, s.uiScale)
+        Files.writeString(f.path, """{"version":1,"uiScale":2.0}""")
+        assertEquals(false, f.load().reduceMotion)
+    }
 }

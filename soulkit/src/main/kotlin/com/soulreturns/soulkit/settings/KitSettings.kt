@@ -27,6 +27,11 @@ public data class KitSettings(
     public val menuFont: SoulFont = SoulFont.BALOO2,
     /** How every chroma color moves ([com.soulreturns.soulkit.color.Chroma]). */
     public val chroma: ChromaSettings = ChromaSettings(),
+    /**
+     * Reduce motion: every SoulKit animation (tweens, springs, loops, count-ups) jumps to its end value instead of
+     * moving ([com.soulreturns.soulkit.motion.Motion.reduced]).
+     */
+    public val reduceMotion: Boolean = false,
 )
 
 /**
