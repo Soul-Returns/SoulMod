@@ -1,19 +1,23 @@
 # SoulMod
 
-Client-side Fabric mod for **Minecraft 26.2 and 26.3** (one jar each), written in **Kotlin**, providing Hypixel SkyBlock features. Mod id: `soul`; package root: `com.soulreturns`.
+Client-side Fabric mod for **Minecraft 26.2 and 26.3** (one jar each), written in **Kotlin**, providing Hypixel SkyBlock features. Mod id: `soul`; package root: `com.soulreturns`. Its render core is **SoulKit** (`soulkit/`, mod id `soulkit`, package `com.soulreturns.soulkit`): a separate library mod in the same repository, nested in every Soul jar (rule://soulkit).
 
 ## License and attribution
 
 **GPL-3.0-or-later**, including the bundled devonian dungeon dataset. Every third-party library, font, atlas, texture, dataset, table, constant list or adapted code added to the source or jar needs attribution in the same change: `config/gui/UsedSoftware.kt` and `assets/soul/licenses/THIRD-PARTY-NOTICES.md` (paths relative to `src/main/kotlin/com/soulreturns/` and `src/main/resources/`, respectively). Include required license texts and check GPL compatibility. No upstream license means no permission to copy; raise unclear licensing before shipping. See `.agents/rules/porting.md` and `UsedSoftwareTest`.
+
+**`soulkit/` is MIT** (`soulkit/LICENSE`), not GPL: only MIT-compatible material may enter it, and its third-party notices are `soulkit/src/main/resources/assets/soulkit/licenses/THIRD-PARTY-NOTICES.md` (plus a `UsedSoftware` row, since Soul's jar nests it). SoulKit never imports Soul code.
 
 ## Build and checks
 
 Install **JDK 25**; the repository pins Gradle and Fabric dependencies. Use the Gradle wrapper:
 
 ```bash
-./gradlew compileKotlin compileJava  # compile main sources
-./gradlew test                      # JVM tests
-./gradlew build                     # versions/<mc>/build/libs/soul-<version>+mc<mc>.jar per Minecraft version
+./gradlew compileKotlin compileJava  # compile main sources (Soul and SoulKit)
+./gradlew test                      # JVM tests (Soul and SoulKit)
+./gradlew build                     # versions/<mc>/build/libs/soul-<version>+mc<mc>.jar per Minecraft version, each nesting
+                                    # soulkit/versions/<mc>/build/libs/soulkit-<soulkit_version>+mc<mc>.jar
+./gradlew :soulkit:26.2:test        # SoulKit's tests alone
 ./gradlew processResources          # copy changed shaders, atlases and textures
 ```
 
@@ -28,7 +32,7 @@ Minecraft 26.2 is unobfuscated: use `net.fabricmc.fabric-loom`, no mappings, and
 - **Preserve player data across updates.** Renaming, moving, retyping or removing stored values needs automatic migration: `config/migrations/` plus a real fixture for config version bumps; schema-versioned load-time steps for stats and other player files. Back up unreadable data with `DataBackups` before rewriting it. Settings and `stats.json` remain local; do not restore settings cloud-sync.
 - Avoid `when (enumValue)` (`$WhenMappings` can fail under KnotClassLoader); use `if/else` or `.name`. String/int/subjectless `when` is fine. Keep static Java getter call syntax and use `Locale.ROOT` for numeric formatting.
 - Backend calls use `BackendClient` / `RealtimeClient`, not `SoulHttp` directly. Dev commands use `DevOutput` windows. Developer-only UI/commands are hidden behind `DevAccess.unlocked`; infrastructure behavior is not gated by UI visibility.
-- Rendering uses the shared SDF/MSDF layer and `SoulUi.scale`, independent of Minecraft GUI Scale. Reuse `SoulScreenBase`, HUD hosts, tracker panels and shared `Alerts` / `AlertHud`. No raw OpenGL, NanoVG or owo-lib; use kotlinx.serialization, not Gson.
+- Rendering uses SoulKit's SDF/MSDF layer and `SoulUi.scale`, independent of Minecraft GUI Scale. UI scale, fonts and chroma motion are SoulKit's settings (`SoulKitSettings`, `config/soulkit/config.json`), not `SoulConfig`. Reuse `SoulScreenBase`, HUD hosts, tracker panels and shared `Alerts` / `AlertHud`. No raw OpenGL, NanoVG or owo-lib; use kotlinx.serialization, not Gson.
 - Multi-version builds use Stonecutter: one source tree, one jar per Minecraft version Hypixel SkyBlock allows. Prefer replacement rules and shared seams over inline version conditions in feature code.
 - `/pc` and `!ptme` sends require `PartyManager.isInParty()`. Only conversational sends get `[Soul]`; protocol messages stay raw. Strip Hypixel colors with `MessageDetector.stripColorCodes`.
 - Anything acting on an entity requires line of sight through `util/MobSpotter`. Never validate Hypixel area, creature or other evolving names against a closed set.
@@ -41,7 +45,7 @@ Read the matching file in **`.agents/rules/` before changing its area**. These f
 | Rules | Area |
 |---|---|
 | [build-run](.agents/rules/build-run.md), [mc-api](.agents/rules/mc-api.md) | Toolchain, packaging, Minecraft APIs, events |
-| [render-layer](.agents/rules/render-layer.md), [config-menu](.agents/rules/config-menu.md), [hud](.agents/rules/hud.md) | Rendering, screens, config migrations, HUDs |
+| [render-layer](.agents/rules/render-layer.md), [soulkit](.agents/rules/soulkit.md), [config-menu](.agents/rules/config-menu.md), [hud](.agents/rules/hud.md) | Rendering, the SoulKit module and its settings, screens, config migrations, HUDs |
 | [keybinds](.agents/rules/keybinds.md), [inventory](.agents/rules/inventory.md), [sounds](.agents/rules/sounds.md) | Input, inventories, audio |
 | [backend](.agents/rules/backend.md), [updater](.agents/rules/updater.md) | HTTP/auth/realtime contracts, update verification |
 | [skyblock-state](.agents/rules/skyblock-state.md), [profile-data](.agents/rules/profile-data.md), [stats](.agents/rules/stats.md), [catalogs-prices](.agents/rules/catalogs-prices.md) | State readers, profiles, persistence, catalogs/prices |
