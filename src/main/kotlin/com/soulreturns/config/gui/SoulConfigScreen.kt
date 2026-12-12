@@ -8,7 +8,6 @@ import com.soulreturns.config.gui.menu.MenuSearch
 import com.soulreturns.config.gui.menu.MenuState
 import com.soulreturns.config.gui.menu.NowContext
 import com.soulreturns.config.gui.menu.NowGroup
-import com.soulreturns.config.gui.menu.Releases
 import com.soulreturns.config.gui.menu.RightNow
 import com.soulreturns.config.gui.menu.SearchGroup
 import com.soulreturns.config.gui.menu.SearchItem
@@ -94,7 +93,6 @@ class SoulConfigScreen(
         private const val PANEL_MIN_W = 250
         private const val PANEL_MAX_W = 360
         private const val LIST_MIN_W = 260
-        private const val START_TWO_COL_W = 560
         private const val PALETTE_W = 470
         private const val PALETTE_TOP = 0.12f
         private const val PALETTE_MAX_H = 0.72f
@@ -324,7 +322,7 @@ class SoulConfigScreen(
         val bannerH = if (banner == null) 0 else drawUpdateBanner(null, banner, mainX0, topY1, x1) + 10
         val bodyY0 = topY1 + bannerH
         if (page == "start") {
-            drawStart(g, mx, my, mainX0, bodyY0, x1, footY0, contentW)
+            drawStart(g, mx, my, mainX0, bodyY0, x1, footY0)
         } else if (page == "settings") {
             drawSettings(g, mx, my, mainX0, bodyY0, x1, footY0)
         } else {
@@ -403,7 +401,7 @@ class SoulConfigScreen(
         }
 
         val rows = ArrayList<Triple<String, String, String>>() // id, name, icon; "-" = separator
-        rows += Triple("start", "Start", "home")
+        rows += Triple("start", "Pinned", "pin")
         // Not a card tab: opens the Friends & Contests screen.
         rows += Triple("contests", "Friends & Contests", "trophy")
         rows += Triple("-", "", "")
@@ -521,7 +519,7 @@ class SoulConfigScreen(
         val left = x0 + 14
         val right = ax0 - 10
         if (page == "start") {
-            drawTextV(g, "Start", left, y0, y1, Theme.TEXT, fHeading, MsdfFonts.menuSemibold)
+            drawTextV(g, "Pinned", left, y0, y1, Theme.TEXT, fHeading, MsdfFonts.menuSemibold)
         } else if (page == "settings") {
             val tabs = ConfigRegistry.visibleSettingsTabs()
             if (tabs.none { it.id == settingsTab }) settingsTab = tabs.first().id
@@ -1152,151 +1150,22 @@ class SoulConfigScreen(
         return h
     }
 
-    private class UpdBtn(val label: String, val accent: Boolean, val onClick: () -> Unit)
+    // ---------------------------------------------------------------- Pinned page
 
     /**
-     * Start's update card (mock `updateCard()`): available, downloading, restart, errors, "Updated".
-     * Nothing while up to date or when the offered version was skipped (unless withdrawn). Returns
-     * its height, 0 when there is none.
+     * The landing page (id `start`): the tip, pinned features (drag to reorder) and recently changed ones. The rest of
+     * the former Start page lives on the dashboard (`/soul`): what matters right now, the update banner, search and
+     * What's new.
      */
-    private fun drawUpdateCard(g: GuiGraphicsExtractor, mx: Int, my: Int, x0: Int, y0: Int, x1: Int, viewport: IntArray): Int {
-        val s = UpdateService.snapshot
-        val r = s.release
-        val sizeText = r?.let { UpdateScreen.mb(it.size) } ?: ""
-        var stripe = Theme.ACCENT
-        var kickerColor = Theme.ACCENT_LIGHT
-        var icon = "flame"
-        var iconColor = -1
-        val kicker: String
-        val title: String
-        val sub: String
-        var bar: Float? = null
-        var verifying = false
-        val btn: UpdBtn
-        val updated = s.updated
-        if (s.phase == UpdatePhase.AVAILABLE && r != null && (!s.skipped || s.urgent != null)) {
-            val inc = s.incompatible
-            if (inc != null) {
-                stripe = UPD_ORANGE; kickerColor = UPD_ORANGE; icon = "warn"; iconColor = UPD_ORANGE
-                kicker = "Can't install"; title = "Soul v${r.version}"; sub = "$inc. Update it in your launcher."
-                btn = UpdBtn("Download page", false) { WindowSystem.openUri(UpdateNotices.DOWNLOAD_PAGE) }
-            } else {
-                kicker = "Update available"; title = "Soul v${r.version}"
-                sub = "$sizeText · ${ReleaseVersions.label(r.channel)}" + (r.publishedAt?.let { " · released ${it.take(10)}" } ?: "")
-                btn = UpdBtn("Update Now", true) { openUpdate(UpdateScreen.OFFER) }
-            }
-        } else if (s.phase == UpdatePhase.DOWNLOADING && r != null) {
-            verifying = s.verifying
-            kicker = if (verifying) "Checking signature" else "Downloading"; title = "Soul v${r.version}"
-            sub = if (verifying) "Making sure the file is really from Soul" else "${UpdateScreen.mb((r.size * s.progress).toLong())} of $sizeText"
-            bar = if (verifying) 1f else s.progress
-            btn = UpdBtn("Details", false) { openUpdate(UpdateScreen.PROGRESS) }
-        } else if (s.phase == UpdatePhase.READY_RESTART && r != null) {
-            icon = "restart"; iconColor = Theme.ACCENT_LIGHT
-            kicker = "Restart to update"; title = "Soul v${r.version} is ready"
-            sub = "Close Minecraft and press Play in your launcher. Until then you keep playing on v${s.running}."
-            btn = UpdBtn("Close game now", true) { UpdateService.closeGame() }
-        } else if (s.phase == UpdatePhase.ERROR && r != null) {
-            stripe = UPD_RED; kickerColor = UPD_RED; icon = "x_circle"; iconColor = UPD_RED
-            title = "Soul v${r.version}"
-            if (s.errorKind == UpdateError.VERIFY) {
-                kicker = "Update rejected"; sub = "The file is not signed by Soul, so it was deleted. Nothing was installed."
-                btn = UpdBtn("Details", false) { openUpdate(UpdateScreen.PROGRESS) }
-            } else if (s.errorKind == UpdateError.INCOMPATIBLE) {
-                stripe = UPD_ORANGE; kickerColor = UPD_ORANGE; icon = "warn"; iconColor = UPD_ORANGE
-                kicker = "Can't install"; sub = "${s.error}. Update it in your launcher."
-                btn = UpdBtn("Download page", false) { WindowSystem.openUri(UpdateNotices.DOWNLOAD_PAGE) }
-            } else {
-                kicker = if (s.errorKind == UpdateError.DOWNLOAD) "Download failed" else "Update failed"
-                sub = "${s.error}. Nothing changed."
-                btn = UpdBtn("Retry", true) {
-                    UpdateService.install()
-                    openUpdate(UpdateScreen.PROGRESS)
-                }
-            }
-        } else if (updated != null) {
-            stripe = UPD_GREEN; kickerColor = UPD_GREEN; icon = "ok_circle"; iconColor = UPD_GREEN
-            kicker = "Updated"; title = "Now on Soul v${updated.to}"; sub = "from v${updated.from}"
-            btn = UpdBtn("What's new", true) { openUpdate(UpdateScreen.WHATS_NEW) }
-        } else {
-            return 0
-        }
-
-        val bw = (textWidth(btn.label, fBody) + 20).coerceAtLeast(56)
-        val tx = x0 + 12 + 22 + 10
-        val tx1 = x1 - 10 - bw - 10
-        val subLines = wrapText(sub, tx1 - tx, fCaption)
-        val h = 10 + 12 + 15 + subLines.size * 13 + (if (bar != null) 9 else 0) + 10
-        roundRect(g, x0, y0, x1, y0 + h, Theme.SECTION, SoulRenderPipelines.ROUND_MEDIUM)
-        slice(g, x0, y0, x1, y0 + h, SoulPanel.MEDIUM, x0, y0, x0 + 2, y0 + h, stripe)
-        drawIcon(g, icon, x0 + 12, y0 + (h - 22) / 2, 22, iconColor)
-        var y = y0 + 10
-        drawTextV(g, kicker.uppercase(), tx, y, y + 12, kickerColor, F_CHIP_SMALL, MsdfFonts.menuSemibold)
-        y += 12
-        drawTextV(g, title, tx, y, y + 15, Theme.TEXT, F_11_5, MsdfFonts.menuSemibold)
-        if (r != null && (r.channel == ReleaseVersions.BETA || r.channel == ReleaseVersions.TEST) && (s.phase == UpdatePhase.AVAILABLE || s.phase == UpdatePhase.DOWNLOADING)) {
-            drawChip(g, tx + textWidth(title, F_11_5, MsdfFonts.menuSemibold) + 6, y + 8, ReleaseVersions.label(r.channel).uppercase(java.util.Locale.ROOT), Theme.BETA, Theme.BETA_BG)
-        }
-        y += 15
-        for (line in subLines) {
-            drawTextV(g, line, tx, y, y + 13, 0xFF999999.toInt(), fCaption)
-            y += 13
-        }
-        val b = bar
-        if (b != null) {
-            val by = y + 5
-            roundRect(g, tx, by, tx1, by + 4, Theme.SEPARATOR, SoulRenderPipelines.ROUND_PILL)
-            val fill = tx + ((tx1 - tx) * b.coerceIn(0f, 1f)).toInt()
-            if (fill > tx + 2) roundRect(g, tx, by, fill, by + 4, if (verifying) 0xFF60A5FA.toInt() else Theme.ACCENT, SoulRenderPipelines.ROUND_PILL)
-        }
-        val bx1 = x1 - 10
-        val cy = y0 + h / 2
-        suppressRegions = true
-        if (btn.accent) drawButton(g, mx, my, bx1 - bw, cy - 11, bx1, cy + 11, btn.label, accent = true) {}
-        else outlineButton(g, mx, my, bx1 - bw, cy - 11, bx1, cy + 11, btn.label) {}
-        suppressRegions = false
-        clippedRegion(bx1 - bw, cy - 11, bx1, cy + 11, viewport) { btn.onClick() }
-        return h
-    }
-
-    // ---------------------------------------------------------------- Start page
-
-    private fun drawStart(g: GuiGraphicsExtractor, mx: Int, my: Int, x0: Int, y0: Int, x1: Int, y1: Int, contentW: Int) {
+    private fun drawStart(g: GuiGraphicsExtractor, mx: Int, my: Int, x0: Int, y0: Int, x1: Int, y1: Int) {
         val st = scroll("start")
         st.view = y1 - y0
         val viewport = intArrayOf(x0, y0, x1, y1)
         beginClip(g, x0, y0, x1, y1)
         val px0 = x0 + 18
         val px1 = x1 - 18
-        var y = y0 + 14 - st.pos.roundToInt()
-        val top = y
-
-        val updH = drawUpdateCard(g, mx, my, px0, y, px1, viewport)
-        if (updH > 0) y += updH + 14
-
-        // Search hint.
-        val hHover = mx in px0..px1 && my in y..y + 32
-        panel(g, px0, y, px1, y + 32, Theme.SECTION, if (hHover) Theme.ACCENT else Theme.SEPARATOR)
-        drawIcon(g, "search", px0 + 10, y + 10, 13, Theme.ACCENT_LIGHT)
-        val kbdW = kbdWidth("Ctrl") + 3 + kbdWidth("K")
-        drawTextV(g, ellipsize("Search everything: features, settings, pages. Try \"sprint\", \"implosion\" or \"prices\".", px1 - 10 - kbdW - 8 - (px0 + 31), fBody), px0 + 31, y, y + 32, if (hHover) Theme.TEXT else Theme.TEXT_DIM, fBody)
-        val kx = px1 - 10 - kbdW
-        drawKbd(g, kx + drawKbd(g, kx, y + 16, "Ctrl") + 3, y + 16, "K", SoulPanel.nested(SoulPanel.MEDIUM, 10f, SoulPanel.SMALL))
-        clippedRegion(px0, y, px1, y + 32, viewport) { openPalette() }
-        y += 32 + 14
-
-        val two = contentW >= START_TWO_COL_W
-        if (two) {
-            // grid 1.15fr 1fr, gap 18
-            val w = px1 - px0 - 18
-            val leftW = (w * 1.15f / 2.15f).roundToInt()
-            val yl = drawRightNow(g, mx, my, px0, y, px0 + leftW, viewport, st, top)
-            val yr = drawStartSide(g, mx, my, px0 + leftW + 18, y, px1, viewport)
-            y = maxOf(yl, yr)
-        } else {
-            y = drawRightNow(g, mx, my, px0, y, px1, viewport, st, top) + 18
-            y = drawStartSide(g, mx, my, px0, y, px1, viewport)
-        }
+        val top = y0 + 14 - st.pos.roundToInt()
+        val y = drawStartSide(g, mx, my, px0, top, px1, viewport)
         endClip(g)
         st.content = y - top + 14 + 18
         drawScrollbar(g, mx, my, st, x0, y0, x1, y1)
@@ -1305,35 +1174,6 @@ class SoulConfigScreen(
     private fun header(g: GuiGraphicsExtractor, text: String, x0: Int, y: Int): Int {
         drawTextV(g, text, x0 + 2, y + 4, y + 18, Theme.TEXT_DIM, fBody)
         return y + 18 + 6
-    }
-
-    private fun drawRightNow(g: GuiGraphicsExtractor, mx: Int, my: Int, x0: Int, y: Int, x1: Int, viewport: IntArray, st: ScrollState, top: Int): Int {
-        var yy = header(g, "Right now", x0, y)
-        if (nowGroups.isEmpty()) {
-            val text = if (now.area == null) "Not on SkyBlock. Features for your island and for what you are doing show up here." else "Nothing Soul does is specific to this right now."
-            for (line in wrapText(text, x1 - x0 - 4, F_10_5)) {
-                drawTextV(g, line, x0 + 2, yy + 4, yy + 18, Theme.TEXT_FAINT, F_10_5)
-                yy += 14
-            }
-            return yy + 8
-        }
-        for (grp in nowGroups) {
-            val sy = yy + 6
-            drawIcon(g, grp.icon, x0 + 2, sy + 1, 11, Theme.ACCENT_LIGHT)
-            drawTextV(g, grp.label, x0 + 2 + 11 + 6, sy, sy + 13, Theme.ACCENT_LIGHT, F_10_5, MsdfFonts.menuSemibold)
-            val more = "Open tab ›"
-            val mw = textWidth(more, fCaption)
-            val hovered = mx in x1 - 2 - mw..x1 - 2 && my in sy..sy + 13
-            drawTextV(g, more, x1 - 2 - mw, sy, sy + 13, if (hovered) Theme.ACCENT else Theme.TEXT_FAINT, fCaption)
-            val first = grp.cards.first()
-            clippedRegion(x1 - 2 - mw, sy, x1 - 2, sy + 13, viewport) { openActivity(first.activity, first.tab) }
-            yy = sy + 13 + 6
-            for (c in grp.cards) yy += drawCard(g, mx, my, c, x0, yy, x1, viewport, false) {
-                openActivity(c.activity, c.tab, c.id)
-                setFlash(c)
-            } + 6
-        }
-        return yy
     }
 
     private fun drawStartSide(g: GuiGraphicsExtractor, mx: Int, my: Int, x0: Int, y: Int, x1: Int, viewport: IntArray): Int {
@@ -1355,32 +1195,6 @@ class SoulConfigScreen(
         if (recent.isNotEmpty()) {
             yy = header(g, "Recently changed", x0, yy + 8)
             for (c in recent) yy += miniCard(g, mx, my, c, x0, yy, x1, viewport, pinned = false) + 6
-        }
-
-        // What's new: every line of the running version, always; seen lines only lose the NEW accent.
-        val news = Releases.of(Soul.modVersion)
-        if (news.isNotEmpty()) {
-            yy += 8
-            val semi = MsdfFonts.menuSemibold
-            drawTextV(g, "New in ", x0 + 2, yy + 4, yy + 18, Theme.TEXT_DIM, fBody)
-            drawTextV(g, "v${Soul.modVersion}", x0 + 2 + textWidth("New in ", fBody), yy + 4, yy + 18, Theme.TEXT, fBody, semi)
-            yy += 24
-            for (n in news) {
-                val lines = wrapText(n.text, x1 - x0 - 26, F_10_5)
-                val h = lines.size * 13 + 10
-                val hovered = mx in x0..x1 && my in yy..yy + h
-                val fresh = MenuRules.isNoteNew(cfg.menu, Soul.modVersion, n)
-                if (hovered) roundRect(g, x0, yy, x1, yy + h, Theme.SECTION, SoulRenderPipelines.ROUND_SMALL)
-                drawTextV(g, "•", x0 + 8, yy + 5, yy + 18, if (fresh) Theme.ACCENT else Theme.TEXT_FAINT, F_10_5)
-                var ly = yy + 5
-                for (line in lines) {
-                    drawTextV(g, line, x0 + 18, ly, ly + 13, if (hovered) 0xFFFFFFFF.toInt() else if (fresh) 0xFFCCCCCC.toInt() else 0xFF9A9A9A.toInt(), F_10_5)
-                    ly += 13
-                }
-                val target = MenuRules.noteTarget(cfg.menu, Soul.modVersion, n)
-                clippedRegion(x0, yy, x1, yy + h, viewport) { jump(target) }
-                yy += h + 1
-            }
         }
         return yy
     }
