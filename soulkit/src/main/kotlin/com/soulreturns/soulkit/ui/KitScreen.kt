@@ -73,7 +73,10 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
         val pose = g.pose()
         pose.pushMatrix()
         pose.scale(s, s)
-        if (backdrop) Backdrop.draw(g, w, h, if (Motion.reduced) 0L else Motion.now() - opened, BACKDROP_A, BACKDROP_B)
+        if (backdrop) {
+            val world = if (minecraft?.level != null) Backdrop.WORLD_DIM else 0f
+            Backdrop.draw(g, w, h, if (Motion.reduced) 0L else Motion.now() - opened, BACKDROP_A, BACKDROP_B, worldDim = world)
+        }
         val t0 = System.nanoTime()
         val a0 = stats.allocated()
         val now = Motion.now()

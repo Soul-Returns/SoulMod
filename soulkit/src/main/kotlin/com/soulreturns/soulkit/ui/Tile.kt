@@ -126,7 +126,7 @@ public class TileHead(
     }
 
     override fun dynamic(now: Long): Boolean =
-        tile.state.hovered || tile.state.hover.running(now) || (subDot != 0 && !com.soulreturns.soulkit.motion.Motion.reduced)
+        (tile.state.hovered && tile.forced == null) || tile.state.hover.running(now) || (subDot != 0 && !com.soulreturns.soulkit.motion.Motion.reduced)
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme

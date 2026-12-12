@@ -20,11 +20,14 @@ public object Backdrop {
     /**
      * Draws the scrim over (0, 0)-([width], [height]) in the current pose. [timeMs] drives the drift and is the only
      * input to it (pass a fixed 0 with reduced motion); [colorA] and [colorB] color the two lights (their alpha is
-     * ignored); [alpha] 0..1 fades the whole scrim (an opening screen).
+     * ignored); [alpha] 0..1 fades the whole scrim (an opening screen). [worldDim] adds a flat black of that opacity
+     * under the radial dim: the mock's dim was tuned over a dark scene, and over a daylight world the sky would
+     * otherwise stay brighter than the window ([WORLD_DIM] is SoulKit's value when a world is behind the screen).
      */
-    public fun draw(g: GuiGraphicsExtractor, width: Int, height: Int, timeMs: Long, colorA: Int, colorB: Int, alpha: Float = 1f) {
+    public fun draw(g: GuiGraphicsExtractor, width: Int, height: Int, timeMs: Long, colorA: Int, colorB: Int, alpha: Float = 1f, worldDim: Float = 0f) {
         val a = alpha.coerceIn(0f, 1f)
         if (a <= 0f || width <= 0 || height <= 0) return
+        if (worldDim > 0f) g.fill(0, 0, width, height, fade(OPAQUE, worldDim.coerceAtMost(1f) * a))
         g.guiRenderState.addGuiElement(DimRenderState(Matrix3x2f(g.pose()), width.toFloat(), height.toFloat(), fade(DIM_CENTER, a), fade(DIM_EDGE, a)))
         val w = width.toFloat()
         val h = height.toFloat()
@@ -46,6 +49,9 @@ public object Backdrop {
         if (reverse) p = 1f - p
         return com.soulreturns.soulkit.motion.Easings.EASE_IN_OUT.ease(p)
     }
+
+    /** The extra flat dim over a world (see [draw]): sky at the screen's edge ends near the window's own brightness. */
+    public const val WORLD_DIM: Float = 0.4f
 
     private const val OPAQUE = 0xFF000000.toInt()
     private const val DIM_CENTER = 0x57090B12 // rgba(9, 11, 18, .34)

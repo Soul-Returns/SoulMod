@@ -29,6 +29,7 @@ import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.enter
 import com.soulreturns.soulkit.ui.shrinks
 import com.soulreturns.soulkit.ui.fixedHeight
+import com.soulreturns.soulkit.ui.force
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
@@ -334,25 +335,44 @@ internal val CORE_PAGES: List<Page> = listOf(
                 specimen("iconButton(icon(\"close\"), \"Close\", spin = true)") { iconButton(icon("close"), "Close", spin = true) {} }
             }
         }
-        section("Disabled") {
-            row(gap = 18) {
-                specimen("button(…).enabled(false)") { button("What's new") {}.enabled(false) }
-                specimen("ACCENT, disabled") { button("Update now", variant = ButtonVariant.ACCENT) {}.enabled(false) }
-                specimen("iconButton, disabled") { iconButton(icon("download"), "Download") {}.enabled(false) }
-            }
-        }
+        statesRow(
+            "button(…).force(hover = true) · force(press = true) · force(focus = true) · enabled(false)",
+            "rest" to { button("What's new") {} },
+            "hover" to { button("What's new") {}.force(hover = true) },
+            "pressed" to { button("What's new") {}.force(hover = true, press = true) },
+            "focused" to { button("What's new") {}.force(focus = true) },
+            "disabled" to { button("What's new") {}.enabled(false) },
+            "rest" to { button("Update now", variant = ButtonVariant.ACCENT) {} },
+            "hover" to { button("Update now", variant = ButtonVariant.ACCENT) {}.force(hover = true) },
+            "pressed" to { button("Update now", variant = ButtonVariant.ACCENT) {}.force(hover = true, press = true) },
+            "focused" to { button("Update now", variant = ButtonVariant.ACCENT) {}.force(focus = true) },
+            "disabled" to { button("Update now", variant = ButtonVariant.ACCENT) {}.enabled(false) },
+            "icon, rest" to { iconButton(icon("close"), "Close", spin = true) {} },
+            "icon, hover" to { iconButton(icon("close"), "Close", spin = true) {}.force(hover = true) },
+            "icon, pressed" to { iconButton(icon("close"), "Close", spin = true) {}.force(hover = true, press = true) },
+            "icon, focused" to { iconButton(icon("close"), "Close", spin = true) {}.force(focus = true) },
+            "icon, disabled" to { iconButton(icon("download"), "Download") {}.enabled(false) },
+            perRow = 5,
+        )
         section("Keyboard") {
             text("Tab and Shift+Tab move focus, arrows move it to the nearest control in that direction, Enter or Space presses.", Tokens.Type.BODY, wrap = true)
         }
     },
     Page("toggle", "Toggle", "sliders", "Inputs") { g ->
-        section("States") {
-            row(gap = 24) {
-                specimen("toggle(on = false, \"Sound\") { }") { toggle(false, "Off") {} }
-                specimen("toggle(on = true, …)") { toggle(true, "On") {} }
-                specimen("disabled") { toggle(true, "Disabled") {}.enabled(false) }
-            }
-        }
+        statesRow(
+            "toggle(on, label) { … }.force(hover = true) · force(press = true) · force(focus = true) · enabled(false)",
+            "off" to { toggle(false, "Off") {} },
+            "off, hover" to { toggle(false, "Off") {}.force(hover = true) },
+            "off, pressed" to { toggle(false, "Off") {}.force(hover = true, press = true) },
+            "off, focused" to { toggle(false, "Off") {}.force(focus = true) },
+            "off, disabled" to { toggle(false, "Off") {}.enabled(false) },
+            "on" to { toggle(true, "On") {} },
+            "on, hover" to { toggle(true, "On") {}.force(hover = true) },
+            "on, pressed" to { toggle(true, "On") {}.force(hover = true, press = true) },
+            "on, focused" to { toggle(true, "On") {}.force(focus = true) },
+            "on, disabled" to { toggle(true, "On") {}.enabled(false) },
+            perRow = 5,
+        )
         section("Live: the value lives in a state, the knob slides by itself on the rebuild") {
             specimen("val run = state(true)  …  toggle(run.value, \"Nucleus run tracker\") { run.value = it }") {
                 for ((i, name) in listOf("Nucleus run tracker", "Metal Detector solver", "Commissions HUD").withIndex()) {
@@ -365,6 +385,14 @@ internal val CORE_PAGES: List<Page> = listOf(
         }
     },
     Page("tile", "Tile", "panel", "Structure") { _ ->
+        statesRow(
+            "tile(…).force(hover = true) · force(press = true) · force(focus = true)",
+            "rest" to { tile(Tokens.Tint.BLUE, icon("keys"), "Keybinds", "7 commands", compact = true, onClick = {}) },
+            "hover" to { tile(Tokens.Tint.BLUE, icon("keys"), "Keybinds", "7 commands", compact = true, onClick = {}).force(hover = true) },
+            "pressed" to { tile(Tokens.Tint.BLUE, icon("keys"), "Keybinds", "7 commands", compact = true, onClick = {}).force(hover = true, press = true) },
+            "focused" to { tile(Tokens.Tint.BLUE, icon("keys"), "Keybinds", "7 commands", compact = true, onClick = {}).force(focus = true) },
+            perRow = 4,
+        )
         section("Tile: header, chip, arrow on hover, lit border, lift, press") {
             grid(listOf(Track.fr(), Track.fr()), gap = 10) {
                 specimen("tile(AMBER, icon(\"trophy\"), \"Contests\", \"Nucleus profit · 50 runs\", chip = { chip(\"LIVE\", AMBER, dot = true) })") {

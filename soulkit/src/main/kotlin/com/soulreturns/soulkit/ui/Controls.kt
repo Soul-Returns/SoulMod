@@ -76,6 +76,8 @@ public class Button(
 
     override fun lift(now: Long): Float = if (!enabled || isIcon || variant == ButtonVariant.GHOST) 0f else state.hover.value(now)
 
+    override fun drawScale(now: Long): Float = if (enabled) 1f - 0.03f * state.press.value(now) else 1f
+
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
         val h = if (enabled) state.hover.value(d.now) else 0f
@@ -158,10 +160,15 @@ public class Toggle(
         val st = state as ToggleState
         if (st.knob.target != (if (on) 1f else 0f)) st.knob.to(if (on) 1f else 0f, Tokens.Motion.QUICK, now = d.now)
         val k = st.knob.value(d.now)
+        val h = if (enabled) st.hover.value(d.now) else 0f
+        val p = if (enabled) st.press.value(d.now) else 0f
         val t = d.theme
-        d.panel(x, y, x + W, y + H, SoulPanel.PILL, Lerp.color(t.surfaceSwitchOff, t.accent, k))
-        val kx = x + 2 + Math.round(11f * k)
-        d.panel(kx, y + 2, kx + 9, y + 11, SoulPanel.PILL, Lerp.color(t.surfaceSwitchKnobOff, 0xFFFFFFFF.toInt(), k))
+        val off = Lerp.color(t.surfaceSwitchOff, t.surfaceControlHover, h * 0.6f)
+        d.panel(x, y, x + W, y + H, SoulPanel.PILL, Lerp.color(off, Lerp.color(t.accent, t.accentHover, h), k), d.color(0x33FFFFFF, h))
+        // Pressing stretches the knob toward the side it will move to (the iOS-style squish).
+        val stretch = Math.round(3f * p)
+        val kx = x + 2 + Math.round(11f * k) - if (k > 0.5f) stretch else 0
+        d.panel(kx, y + 2, kx + 9 + stretch, y + 11, SoulPanel.PILL, Lerp.color(t.surfaceSwitchKnobOff, 0xFFFFFFFF.toInt(), maxOf(k, h * 0.5f)))
     }
 
     override fun narration(): String = (label ?: "") + if (on) ": on" else ": off"
