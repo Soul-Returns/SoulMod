@@ -4,13 +4,13 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.render.GuiPipelines
-import com.soulreturns.config.gui.render.GuiRenderPipeline
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.RoundRectRenderState
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.render.GuiRenderPipeline
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.RoundRectRenderState
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.core.events.Events
 import com.soulreturns.features.contests.ContestEndedSignal
 import com.soulreturns.features.contests.ContestInvitedSignal
@@ -165,7 +165,7 @@ object ContestToasts : MovableHud("contest_toasts", "Contest toasts", "general")
         }
     }
 
-    private fun wrap(text: String, maxW: Int, font: com.soulreturns.config.gui.render.MsdfFont, choice: Int): List<String> {
+    private fun wrap(text: String, maxW: Int, font: com.soulreturns.soulkit.text.MsdfFont, choice: Int): List<String> {
         val out = ArrayList<String>()
         var cur = ""
         for (word in text.split(' ').filter { it.isNotEmpty() }) {

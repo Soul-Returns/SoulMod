@@ -1,10 +1,10 @@
 package com.soulreturns.features.scoreboard.gui
 
-import com.soulreturns.config.gui.render.Chroma
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.RunPen
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.text.RunPen
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.scoreboard.LegacyText
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor

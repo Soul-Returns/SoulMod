@@ -1,5 +1,6 @@
 package com.soulreturns.config.migrations
 
+import com.soulreturns.soulkit.settings.AdoptedSettings
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -79,9 +80,11 @@ import java.util.Locale
  *   (`general.chatHiders`) where it was acting, `mining.nucleus.hideBlocksInWay` is dropped; a Soul chat player gets
  *   `general.chatTabs` and `general.chatTimestamps` `open` ([ChatSettingsMigration]).
  * - 24: the owner's chat defaults applied once to every player ([ChatDefaultsMigration]).
+ * - 25: the UI scale (`general.uiScale`), the fonts (`general.fontChoice`, `general.menuFontChoice`) and `chroma` move to
+ *   SoulKit's own settings file; [run] hands them over, the step drops them ([SoulKitHandoffMigration]).
  */
 object ConfigMigrations {
-    const val CURRENT = 24
+    const val CURRENT = 25
 
     /** `steps[n]` turns a version-n root into version n+1. */
     private val steps: List<(Map<String, JsonElement>) -> Map<String, JsonElement>> =
@@ -110,17 +113,28 @@ object ConfigMigrations {
             DungeonMapRedesignMigration::migrate, // 21 → 22
             ChatSettingsMigration::migrate, // 22 → 23
             ChatDefaultsMigration::migrate, // 23 → 24
+            SoulKitHandoffMigration::migrate, // 24 → 25
         )
 
     init {
         check(steps.size == CURRENT) { "one migration step per version: ${steps.size} steps for version $CURRENT" }
     }
 
+    /** A migrated tree, plus the values that leave Soul's file for SoulKit's when it crossed version 25. */
+    class Result(val tree: Map<String, JsonElement>, val handoff: AdoptedSettings?)
+
     /** Runs the steps from [fromVersion] up to [CURRENT]. A newer file passes through unchanged. */
-    fun migrate(root: JsonObject, fromVersion: Int): Map<String, JsonElement> {
+    fun migrate(root: JsonObject, fromVersion: Int): Map<String, JsonElement> = run(root, fromVersion).tree
+
+    /** [migrate], keeping what [SoulKitHandoffMigration] took out for the caller to hand to SoulKit. */
+    fun run(root: JsonObject, fromVersion: Int): Result {
         var tree: Map<String, JsonElement> = root
-        for (version in fromVersion.coerceAtLeast(0) until CURRENT) tree = steps[version](tree)
-        return tree
+        var handoff: AdoptedSettings? = null
+        for (version in fromVersion.coerceAtLeast(0) until CURRENT) {
+            if (version == SoulKitHandoffMigration.FROM) handoff = SoulKitHandoffMigration.extract(tree)
+            tree = steps[version](tree)
+        }
+        return Result(tree, handoff)
     }
 
     /**

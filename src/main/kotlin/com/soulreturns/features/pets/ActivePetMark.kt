@@ -2,7 +2,7 @@ package com.soulreturns.features.pets
 
 import com.soulreturns.config.cfg
 import com.soulreturns.ui.SlotMark
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.toLegacyText
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents

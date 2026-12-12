@@ -5,8 +5,8 @@ import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTextureView
 import com.mojang.blaze3d.vertex.VertexConsumer
-import com.soulreturns.config.gui.render.GuiRenderPipeline
-import com.soulreturns.config.gui.render.SoulTextures
+import com.soulreturns.soulkit.render.GuiRenderPipeline
+import com.soulreturns.soulkit.render.SoulTextures
 import com.soulreturns.features.cosmetics.Cosmetic
 import com.soulreturns.features.cosmetics.CosmeticKinds
 import com.soulreturns.features.cosmetics.Cosmetics

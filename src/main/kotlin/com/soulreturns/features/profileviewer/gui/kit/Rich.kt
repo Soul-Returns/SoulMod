@@ -1,6 +1,6 @@
 package com.soulreturns.features.profileviewer.gui.kit
 
-import com.soulreturns.config.gui.render.RunPen
+import com.soulreturns.soulkit.text.RunPen
 import kotlin.math.max
 import kotlin.math.roundToInt
 

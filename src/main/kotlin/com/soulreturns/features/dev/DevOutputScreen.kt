@@ -1,11 +1,11 @@
 package com.soulreturns.features.dev
 
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor

@@ -2,9 +2,9 @@ package com.soulreturns.features.dungeons.map
 
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.RoundRectRenderState
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.render.RoundRectRenderState
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.dungeons.DungeonRunState
 import com.soulreturns.platform.http.BackendAuth
 import com.soulreturns.platform.devaccess.DevAccess

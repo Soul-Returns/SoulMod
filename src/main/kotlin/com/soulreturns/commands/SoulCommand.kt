@@ -45,7 +45,8 @@ import com.soulreturns.features.qol.HideFoliage
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.platform.devaccess.DevAccess
 import com.soulreturns.platform.presence.PresenceService
-import com.soulreturns.ui.AutoUiScale
+import com.soulreturns.soulkit.scale.AutoUiScale
+import com.soulreturns.soulkit.settings.SoulKitSettings
 import com.soulreturns.ui.hud.alert.Alerts
 import com.soulreturns.ui.hud.movable.HudMoveScreen
 import com.soulreturns.util.MessageDetector
@@ -98,6 +99,7 @@ object SoulCommand {
                     )
                     .then(
                         ClientCommands.literal("reload").executes {
+                            SoulKitSettings.reload()
                             ConfigManager.init()
                             AutoUiScale.pickIfUnchosen()
                             soulChat("Config reloaded from disk.")

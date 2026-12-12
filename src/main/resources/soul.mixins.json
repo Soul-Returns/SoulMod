@@ -33,7 +33,6 @@
     "LevelEventHandlerMixin",
     "GuiGraphicsExtractorMixin",
     "GuiInitialScreensMixin",
-    "GuiRendererMixin",
     "InventoryScreenCompanionMixin",
     "InventoryScreenMixin",
     "KeyMappingMixin",

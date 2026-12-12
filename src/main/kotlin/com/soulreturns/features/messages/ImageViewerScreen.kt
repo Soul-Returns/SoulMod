@@ -1,7 +1,7 @@
 package com.soulreturns.features.messages
 
 import com.mojang.blaze3d.platform.InputConstants
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor

@@ -1,16 +1,16 @@
 package com.soulreturns.sound.gui
 
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.sound.RecentSound
 import com.soulreturns.sound.RecentSounds
 import com.soulreturns.sound.ReplaceRule
 import com.soulreturns.sound.SoundNames
 import com.soulreturns.sound.SoundRef
 import com.soulreturns.sound.SoundReplacer
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen

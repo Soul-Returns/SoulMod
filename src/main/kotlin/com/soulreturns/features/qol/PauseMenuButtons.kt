@@ -3,10 +3,10 @@ package com.soulreturns.features.qol
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.ui.hud.movable.HudMoveScreen
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.Screens

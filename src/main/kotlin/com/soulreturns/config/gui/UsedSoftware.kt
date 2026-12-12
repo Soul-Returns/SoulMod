@@ -2,16 +2,17 @@ package com.soulreturns.config.gui
 
 /**
  * The rows of `/soul` → About → Used software, and the single place a new third-party thing is
- * declared. Rule: anything the jar bundles, requires at runtime, or contains data / code / tables
- * taken or adapted from another project gets a row **in the same commit** (AGENTS.md,
- * rule://porting). `UsedSoftwareTest` fails when a bundled dependency, a bundled resource file or a
- * "ported from X" comment has no row; it also fails when a row's [Entry.covers] points at something
- * that is gone.
+ * declared. Rule: anything the jar bundles (SoulKit's nested jar included), requires at runtime, or
+ * contains data / code / tables taken or adapted from another project gets a row **in the same
+ * commit** (AGENTS.md, rule://porting). `UsedSoftwareTest` fails when a bundled dependency, a bundled
+ * resource file or a "ported from X" comment has no row; it also fails when a row's [Entry.covers]
+ * points at something that is gone.
  *
  * Ideas are not copyrightable, verbatim tables and translated code are: a project only consulted
  * for behavior is a [Kind.REFERENCE] row (thanks, no obligations); everything else carries its
  * license, and the notice text the license asks for lives in `assets/soul/licenses/` (the test
- * checks that every bundled row is named in `THIRD-PARTY-NOTICES.md`).
+ * checks that every bundled row is named in `THIRD-PARTY-NOTICES.md`), and for what SoulKit ships in
+ * `soulkit/src/main/resources/assets/soulkit/licenses/` as well.
  */
 object UsedSoftware {
     enum class Kind {
@@ -42,7 +43,7 @@ object UsedSoftware {
      * [covers] says what the row accounts for, which is what the test checks:
      *  - `mod:<id>`: a `depends` entry of `fabric.mod.json`;
      *  - `lib:<group>:<artifact>`: a dependency coordinate in `build.gradle.kts`;
-     *  - `res:<path>`: a file or directory under `src/main/resources/` (prefix match);
+     *  - `res:<path>`: a file or directory under `src/main/resources/` or `soulkit/src/main/resources/` (prefix match);
      *  - `font:<family>`: a bundled font family (TTF / MSDF atlas file name prefix, lowercase).
      * [aliases] are the spellings the name takes in source comments (`ported from <alias>`).
      */
@@ -74,7 +75,7 @@ object UsedSoftware {
         ),
         Entry(
             "Odin", "Rounded-rectangle shader (its distance function also in the panel shader); the leap menu's class corners, sorting and the class colors (also used on the dungeon map); reference for terminal, device and boss-timer behavior", "https://github.com/odtheking/Odin", "BSD-3-Clause",
-            Kind.BUNDLED_CODE, covers = listOf("res:assets/soul/shaders/core/round_rect", "res:assets/soul/shaders/core/panel"),
+            Kind.BUNDLED_CODE, covers = listOf("res:assets/soulkit/shaders/core/round_rect", "res:assets/soulkit/shaders/core/panel"),
         ),
         Entry(
             "NoFrills", "Reference for device solvers, inventory buttons and which creepers Ghost Vision treats as ghosts, no code copied", "https://github.com/WhatYouThing/NoFrills", "GPL-3.0",
@@ -130,7 +131,7 @@ object UsedSoftware {
         ),
         Entry(
             "msdf-atlas-gen", "Generates the MSDF atlas, text shader technique", "https://github.com/Chlumsky/msdf-atlas-gen", "MIT",
-            Kind.BUNDLED_CODE, covers = listOf("res:assets/soul/msdf", "res:assets/soul/textures/font", "res:assets/soul/shaders/core/msdf_text"),
+            Kind.BUNDLED_CODE, covers = listOf("res:assets/soulkit/msdf", "res:assets/soulkit/textures/font", "res:assets/soulkit/shaders/core/msdf_text"),
         ),
         Entry(
             "SoulKit", "Soul's UI library (text, panels, chroma, UI scale), bundled", "https://github.com/Soul-Returns/SoulMod/tree/main/soulkit", "MIT",
@@ -171,13 +172,14 @@ object UsedSoftware {
     )
 
     /**
-     * Files under `src/main/resources/` that are the project's own work (no row needed). A new
-     * resource that is neither here nor covered by an [Entry] fails `UsedSoftwareTest`.
+     * Files under `src/main/resources/` and `soulkit/src/main/resources/` that are the project's own work (no
+     * row needed). A new resource that is neither here nor covered by an [Entry] fails `UsedSoftwareTest`.
      */
     val ownResources: List<String> = listOf(
         "fabric.mod.json",
         "soul.accesswidener",
         "soul.mixins.json",
+        "soulkit.mixins.json",
         "assets/soul/lang",
         // Icons are drawn as SVG paths in mocks/config-menu/mock.js and rasterized by scripts/config_icons.mjs.
         "assets/soul/textures/gui/icons",
@@ -185,15 +187,16 @@ object UsedSoftware {
         // Plain white 16x16 the Ghost Vision models tint per vertex (features/mining/GhostVision.kt).
         "assets/soul/textures/entity/ghost.png",
         "assets/soul/shaders/core/pet_glow.fsh",
-        // Screen-space chroma variants of vanilla's GUI shaders (config/gui/render/Chroma.kt).
-        "assets/soul/shaders/core/chroma_gui.fsh",
-        "assets/soul/shaders/core/chroma_gui.vsh",
-        "assets/soul/shaders/core/chroma_textured.fsh",
-        // The 26.2/26.3 bridge every Soul shader imports (shader interface locations).
-        "assets/soul/shaders/include/compat.glsl",
+        // Screen-space chroma variants of vanilla's GUI shaders (SoulKit's color/Chroma.kt).
+        "assets/soulkit/shaders/core/chroma_gui.fsh",
+        "assets/soulkit/shaders/core/chroma_gui.vsh",
+        "assets/soulkit/shaders/core/chroma_textured.fsh",
+        // The 26.2/26.3 bridge every SoulKit and Soul shader imports (shader interface locations).
+        "assets/soulkit/shaders/include/compat.glsl",
         // The license and notice texts themselves.
         "assets/soul/licenses",
-        "assets/soul/fonts/OFL-",
+        "assets/soulkit/licenses",
+        "assets/soulkit/fonts/OFL-",
     )
 
     /** Words that follow `ported from` / `copied from` / `adapted from` in comments and are the project's own sources. */

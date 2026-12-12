@@ -1,6 +1,6 @@
 package com.soulreturns.ui
 
-import com.soulreturns.config.gui.render.Chroma
+import com.soulreturns.soulkit.color.Chroma
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**

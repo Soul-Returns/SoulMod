@@ -4,8 +4,8 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.render.SoulRichText
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.text.SoulRichText
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.hud.movable.HudAnchor
 import com.soulreturns.ui.hud.movable.HudTransform
 import com.soulreturns.ui.hud.movable.VanillaHudLayout

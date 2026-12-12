@@ -2,13 +2,13 @@ package com.soulreturns.sound.gui
 
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.sound.SoulSounds
 import com.soulreturns.sound.SoundLibrary
 import com.soulreturns.sound.SoundRef
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen

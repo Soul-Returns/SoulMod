@@ -1,5 +1,6 @@
 package com.soulreturns.config
 
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.ui.hud.movable.HudAnchor
 import com.soulreturns.ui.hud.movable.HudLink
 import com.soulreturns.ui.hud.movable.HudPlace

@@ -3,9 +3,9 @@ package com.soulreturns.features.combo
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
-import com.soulreturns.config.gui.render.GuiPipelines
-import com.soulreturns.config.gui.render.SoulTextures
-import com.soulreturns.config.gui.render.TexturedQuadRenderState
+import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.render.SoulTextures
+import com.soulreturns.soulkit.render.TexturedQuadRenderState
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.render.TextureSetup

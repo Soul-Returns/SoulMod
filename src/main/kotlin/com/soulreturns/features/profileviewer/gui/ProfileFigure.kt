@@ -2,7 +2,7 @@ package com.soulreturns.features.profileviewer.gui
 
 import com.mojang.authlib.GameProfile
 import com.soulreturns.features.profileviewer.gui.kit.PlayerModel
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.util.MojangUuid
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor

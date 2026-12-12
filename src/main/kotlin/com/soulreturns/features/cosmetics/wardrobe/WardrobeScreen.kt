@@ -5,10 +5,10 @@ import com.soulreturns.api.HypixelNetwork
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.cosmetics.Cosmetic
 import com.soulreturns.features.cosmetics.CosmeticKinds
 import com.soulreturns.features.cosmetics.CosmeticSlots
@@ -18,7 +18,7 @@ import com.soulreturns.features.cosmetics.Loadout
 import com.soulreturns.features.cosmetics.name.BadgeGlyphs
 import com.soulreturns.features.cosmetics.name.GlintParams
 import com.soulreturns.platform.concurrent.SoulScope
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField
 import kotlinx.coroutines.launch
@@ -294,7 +294,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         drawText(g, subtitle, subX, (baseline - sub * 7f / 8f).roundToInt(), Theme.TEXT_DIM, sub)
         val closeY0 = y0 + (HEAD_H - closeSize) / 2
         val hovered = mx in closeX0..closeX0 + closeSize && my in closeY0..closeY0 + closeSize
-        if (hovered) roundRect(g, closeX0, closeY0, closeX0 + closeSize, closeY0 + closeSize, Theme.PANEL_HOVER, com.soulreturns.config.gui.render.SoulRenderPipelines.ROUND_SMALL)
+        if (hovered) roundRect(g, closeX0, closeY0, closeX0 + closeSize, closeY0 + closeSize, Theme.PANEL_HOVER, com.soulreturns.soulkit.render.SoulRenderPipelines.ROUND_SMALL)
         drawIcon(g, "close", closeX0 + 4, closeY0 + 4, closeSize - 8, if (hovered) Theme.TEXT else Theme.TEXT_DIM)
         region(closeX0, closeY0, closeX0 + closeSize, closeY0 + closeSize) { onClose() }
     }
@@ -320,7 +320,7 @@ class WardrobeScreen(private val parent: Screen?) : SoulScreenBase(Component.lit
         val statusW = textWidth(status, px(11f))
         val right = x1 - 16
         val sx = right - noteW - statusW
-        roundRect(g, sx - 10, cy - 3, sx - 4, cy + 3, statusColor, com.soulreturns.config.gui.render.SoulRenderPipelines.ROUND_PILL)
+        roundRect(g, sx - 10, cy - 3, sx - 4, cy + 3, statusColor, com.soulreturns.soulkit.render.SoulRenderPipelines.ROUND_PILL)
         drawTextV(g, status, sx, cy - 6, cy + 6, statusColor, px(11f))
         drawTextV(g, " · $note", sx + statusW, cy - 6, cy + 6, Theme.TEXT_DIM, small)
 

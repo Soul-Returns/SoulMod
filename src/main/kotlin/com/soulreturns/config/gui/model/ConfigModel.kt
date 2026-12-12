@@ -1,6 +1,6 @@
 package com.soulreturns.config.gui.model
 
-import com.soulreturns.config.ChromaColor
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.sound.SoundRef
 
 /**

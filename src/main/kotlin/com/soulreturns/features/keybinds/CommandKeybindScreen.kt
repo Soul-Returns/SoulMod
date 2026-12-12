@@ -7,11 +7,11 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.PresetBinding
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.features.keybinds.CommandKeybinds.Ref
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField
 import com.soulreturns.util.KeyCombo

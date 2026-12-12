@@ -5,9 +5,9 @@ This file carries the notices that the licenses of the things Soul bundles or ad
 list shown in the game (`/soul` → About → Used software) is the short form of it; both are kept up to
 date together (`UsedSoftware.kt`, checked by `UsedSoftwareTest`).
 
-Upstream license texts: `LGPL-2.1.txt`, `LGPL-3.0.txt` and the SIL OFL texts in `assets/soul/fonts/`
-are in this jar; the GPL-3.0 is `LICENSE_soul`. The Hypixel Mod API jar nested in `META-INF/jars/`
-carries its own MIT license file.
+Upstream license texts: `LGPL-2.1.txt` and `LGPL-3.0.txt` are in this jar; the GPL-3.0 is `LICENSE_soul`.
+The SoulKit jar nested in `META-INF/jars/` carries the SIL OFL texts of its fonts (`assets/soulkit/fonts/`)
+and its own notices; the Hypixel Mod API jar nested there carries its own MIT license file.
 
 ## Bundled or adapted
 
@@ -23,9 +23,9 @@ https://github.com/hannibal002/SkyHanni, by hannibal002 and contributors. The sc
 list (`SkyblockState`), the rarity tints (`SkyblockRarity`), the SkyBlock level colors
 (`InventoryInfoEntries`), the Precursor part list (`NucleusChat`) and the price-source and
 sea-creature matching semantics were taken from or modeled on SkyHanni. Soul uses these copies under
-the GNU GPL (LGPL-2.1 §3). The screen-space chroma field (`render/Chroma`: a diagonal rainbow moving
-down-right, `(x + y) / size - time`) follows SkyHanni's chroma shader as a reference; no shader code was
-copied. License text: `LGPL-2.1.txt`.
+the GNU GPL (LGPL-2.1 §3). The screen-space chroma field (SoulKit's `color/Chroma`: a diagonal rainbow
+moving down-right, `(x + y) / size - time`) follows SkyHanni's chroma shader as a reference; no shader
+code was copied. License text: `LGPL-2.1.txt`.
 
 ### Skyblocker — LGPL-3.0
 https://github.com/SkyblockerMod/Skyblocker, by the Skyblocker contributors. The nine Arrow Align
@@ -35,8 +35,9 @@ are Skyblocker's. License text: `LGPL-3.0.txt`.
 Its storage-screen interception and inventory API fields were consulted for compatibility and previews; no storage overlay code or assets were copied.
 
 ### Odin — BSD-3-Clause
-https://github.com/odtheking/Odin. `assets/soul/shaders/core/round_rect.fsh` and `round_rect.vsh`
-are adapted from Odin's rounded-rectangle shader (through the legacy Soul mod). The leap menu's class
+https://github.com/odtheking/Odin. SoulKit's `assets/soulkit/shaders/core/round_rect.fsh` and
+`round_rect.vsh` (and the distance function in its `panel.fsh`) are adapted from Odin's rounded-rectangle
+shader (through the legacy Soul mod); SoulKit's notices carry the same license text. The leap menu's class
 table (home corner and priority per class) and its sorting (`features/dungeons/leap/LeapSort.kt`) are
 ported from Odin's `LeapMenu.odinSorting` and `DungeonClass`. Terminal, device and boss-timer behavior
 was checked against Odin; no other code is taken.
@@ -131,8 +132,8 @@ the table is kept here with credit to the authors above by the maintainer's deci
   `mineshaft_corpses.json` and `crystal_positions.json` at commit c3042ec), rewritten keyed by the
   sidebar layout id as `assets/soul/mineshaft/corpse_spots.json` for the corpse locator.
 - msdf-atlas-gen, https://github.com/Chlumsky/msdf-atlas-gen, Copyright (c) 2020 - 2026 Viktor
-  Chlumsky: generated the font atlases; the text shader (`msdf_text.fsh`) uses its median-of-three
-  reconstruction.
+  Chlumsky: generated SoulKit's font atlases; its text shader (`msdf_text.fsh`) uses the
+  median-of-three reconstruction.
 - Hypixel Mod API, https://github.com/HypixelDev/ModAPI, bundled as a nested jar; its own license file
   is inside that jar.
 
@@ -160,9 +161,9 @@ SOFTWARE.
 
 ### Fonts — SIL OFL 1.1
 Inter (Copyright (c) 2016 The Inter Project Authors), Nunito (Copyright 2014 The Nunito Project
-Authors) and Baloo 2 (Copyright 2019 The Baloo 2 Project Authors). The MSDF atlases under
-`assets/soul/msdf/` and `assets/soul/textures/font/` are generated from them; the OFL texts are
-`assets/soul/fonts/OFL-*.txt`. The Nunito and Baloo 2 TTFs are included as well.
+Authors) and Baloo 2 (Copyright 2019 The Baloo 2 Project Authors), shipped in the nested SoulKit jar. The
+MSDF atlases under `assets/soulkit/msdf/` and `assets/soulkit/textures/font/` are generated from them;
+the OFL texts are `assets/soulkit/fonts/OFL-*.txt`. The Nunito and Baloo 2 TTFs are included as well.
 
 ### SoulKit — MIT
 Soul's UI library (vector text, rounded panels, chroma colors, the UI scale), https://github.com/Soul-Returns/SoulMod

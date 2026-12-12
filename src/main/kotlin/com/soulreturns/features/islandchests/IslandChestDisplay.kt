@@ -1,15 +1,15 @@
 package com.soulreturns.features.islandchests
 
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.dungeons.DungeonCommandGuard
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.ui.SlotMark
-import com.soulreturns.ui.SoulUi
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.ui.hud.HudElement
 import com.soulreturns.ui.hud.SoulHud
 import com.soulreturns.util.KeyCombo

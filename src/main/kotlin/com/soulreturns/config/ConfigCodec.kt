@@ -1,6 +1,7 @@
 package com.soulreturns.config
 
 import com.soulreturns.config.migrations.ConfigMigrations
+import com.soulreturns.soulkit.settings.AdoptedSettings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -36,6 +37,8 @@ object ConfigCodec {
         val fileVersion: Int,
         /** Human-readable problems (dropped values, unreadable file). Empty when the file was clean. */
         val notes: List<String>,
+        /** Settings that moved to SoulKit's file in version 25 ([ConfigMigrations.run]); null when this file did not cross it. */
+        val handoff: AdoptedSettings? = null,
     ) {
         val migrated: Boolean get() = fileVersion < ConfigMigrations.CURRENT
         val fromNewer: Boolean get() = fileVersion > ConfigMigrations.CURRENT
@@ -54,16 +57,17 @@ object ConfigCodec {
                 null
             } ?: return Decoded(SoulConfig(), 0, listOf("config.json is not valid JSON; all settings reset"))
         val version = (root[VERSION_KEY] as? JsonPrimitive)?.intOrNull ?: 0
-        val migrated = ConfigMigrations.migrate(root, version) - VERSION_KEY
+        val run = ConfigMigrations.run(root, version)
+        val migrated = run.tree - VERSION_KEY
         val strict = runCatching { json.decodeFromJsonElement(SoulConfig.serializer(), JsonObject(migrated)) }.getOrNull()
-        if (strict != null) return Decoded(strict, version, emptyList())
+        if (strict != null) return Decoded(strict, version, emptyList(), run.handoff)
         val notes = ArrayList<String>()
         val kept = prune(emptyList(), JsonObject(migrated), notes) as JsonObject
         val config = runCatching { json.decodeFromJsonElement(SoulConfig.serializer(), kept) }.getOrElse {
             notes += "settings could not be read even after dropping broken values; all settings reset"
             SoulConfig()
         }
-        return Decoded(config, version, notes)
+        return Decoded(config, version, notes, run.handoff)
     }
 
     private sealed interface Step

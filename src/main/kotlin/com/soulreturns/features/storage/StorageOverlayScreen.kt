@@ -2,12 +2,12 @@ package com.soulreturns.features.storage
 
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.ui.SlotMark
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField
 import com.soulreturns.features.islandchests.groupKey
@@ -16,7 +16,7 @@ import com.soulreturns.features.search.SearchItems
 import com.soulreturns.util.KeyCombo
 import com.soulreturns.util.WindowSystem
 //? if >=26.4 {
-/*import com.soulreturns.config.gui.render.GuiPipelines
+/*import com.soulreturns.soulkit.render.GuiPipelines
 import com.soulreturns.features.darkui.DarkUi
 import net.minecraft.client.gui.components.inventory.SlotWidget
 *///?}

@@ -1,9 +1,9 @@
 package com.soulreturns.features.inventory
 
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.core.events.Events
 import com.soulreturns.data.hypixel.SkillCaps
 import com.soulreturns.data.hypixel.SkillCapsClient

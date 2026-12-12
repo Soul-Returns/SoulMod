@@ -1,13 +1,13 @@
 package com.soulreturns.features.dungeons.roles
 
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.dungeons.DungeonClass
 import com.soulreturns.features.dungeons.DungeonFloor
 import com.soulreturns.features.dungeons.DungeonRunState
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.hud.HudElement
 import com.soulreturns.ui.hud.SoulHud
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents

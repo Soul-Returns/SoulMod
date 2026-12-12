@@ -1,6 +1,6 @@
 package com.soulreturns.features.dungeons.map
 
-import com.soulreturns.config.ChromaColor
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.DungeonMapColors
 import com.soulreturns.config.DungeonsConfig

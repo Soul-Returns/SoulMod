@@ -9,7 +9,7 @@ import com.soulreturns.features.dungeons.DungeonFloor
 import com.soulreturns.features.dungeons.DungeonRunState
 import com.soulreturns.features.dungeons.map.DungeonGrid
 import com.soulreturns.features.dungeons.map.DungeonRoom
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.util.MessageDetector
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents

@@ -1,7 +1,7 @@
 package com.soulreturns.features.search.forge
 
 import com.mojang.blaze3d.platform.InputConstants
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.data.recipes.RecipeCatalogClient
 import com.soulreturns.data.skyblock.ProfileType
 import com.soulreturns.data.skyblock.SkyblockProfileState

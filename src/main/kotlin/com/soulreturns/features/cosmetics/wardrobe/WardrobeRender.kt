@@ -1,6 +1,6 @@
 package com.soulreturns.features.cosmetics.wardrobe
 
-import com.soulreturns.config.gui.render.GuiPipelines
+import com.soulreturns.soulkit.render.GuiPipelines
 import com.soulreturns.features.cosmetics.Cosmetic
 import com.soulreturns.features.cosmetics.cape.CapeCosmetic
 import com.soulreturns.features.cosmetics.cape.CapeTextures

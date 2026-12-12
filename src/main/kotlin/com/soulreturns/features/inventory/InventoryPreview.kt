@@ -1,9 +1,9 @@
 package com.soulreturns.features.inventory
 
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.GuiPipelines
+import com.soulreturns.soulkit.render.GuiPipelines
 import com.soulreturns.features.darkui.DarkUi
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.InventoryScreen

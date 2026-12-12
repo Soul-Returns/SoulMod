@@ -5,7 +5,7 @@ import com.mojang.blaze3d.pipeline.ColorTargetState
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
-import com.soulreturns.config.gui.render.SoulTextures
+import com.soulreturns.soulkit.render.SoulTextures
 import com.soulreturns.features.cosmetics.Cosmetic
 import com.soulreturns.features.cosmetics.CosmeticKinds
 import com.soulreturns.features.cosmetics.Cosmetics

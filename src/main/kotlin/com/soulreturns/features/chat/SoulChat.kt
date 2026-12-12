@@ -115,7 +115,7 @@ object SoulChat {
             text.setLength(0)
             return done
         }
-        for (span in com.soulreturns.config.gui.render.SoulRichText.spans(message.content())) {
+        for (span in com.soulreturns.soulkit.text.SoulRichText.spans(message.content())) {
             val style = span.style.withBold(span.bold)
             val parts = span.text.split('\n')
             for ((i, raw) in parts.withIndex()) {

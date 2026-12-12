@@ -3,7 +3,7 @@ package com.soulreturns.ui.hud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
- * A Soul HUD overlay. Drawn by [SoulHud] with the [com.soulreturns.ui.SoulUi] scale pose already
+ * A Soul HUD overlay. Drawn by [SoulHud] with the [com.soulreturns.soulkit.scale.SoulUi] scale pose already
  * pushed — implementations lay out in Soul-logical coordinates and read their own position from
  * config inside [extract] (never cache `cfg`).
  */

@@ -1,6 +1,6 @@
 package com.soulreturns.features.storage
 
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import me.shedaniel.math.Rectangle
 import me.shedaniel.rei.api.client.gui.compat.GuiGraphics
 import me.shedaniel.rei.api.client.overlay.ScreenOverlay

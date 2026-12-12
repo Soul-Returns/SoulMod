@@ -1,7 +1,7 @@
 package com.soulreturns.features.scoreboard.gui
 
 import com.mojang.blaze3d.platform.InputConstants
-import com.soulreturns.config.ChromaColor
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.ScoreboardConfig
 import com.soulreturns.config.ScoreboardEntry
@@ -14,12 +14,14 @@ import com.soulreturns.config.gui.Theme
 import com.soulreturns.config.gui.model.ColorOption
 import com.soulreturns.config.gui.model.CycleOption
 import com.soulreturns.config.gui.model.SliderOption
-import com.soulreturns.config.gui.render.Chroma
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
+import com.soulreturns.soulkit.settings.ChromaSettings
+import com.soulreturns.soulkit.settings.SoulKitSettings
 import com.soulreturns.features.scoreboard.ColorPart
 import com.soulreturns.features.scoreboard.LegacyText
 import com.soulreturns.features.scoreboard.LineChoice
@@ -40,7 +42,7 @@ import com.soulreturns.features.scoreboard.lines.CustomTextLine
 import com.soulreturns.features.scoreboard.lines.EmptyLine
 import com.soulreturns.features.scoreboard.lines.FooterLine
 import com.soulreturns.features.scoreboard.lines.NewLinesLine
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulTextField
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -1522,7 +1524,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : ConfigScreenBase(Comp
         sectionLabel(g, col, "Chroma · every chroma color on the scoreboard")
         sliderRow(g, col, "Speed", null, chromaSpeed, 110)
         segRow(g, mx, my, col, "Motion", null, chromaMotion)
-        if (cfg.chroma.motion != com.soulreturns.config.ChromaConfig.TOGETHER) note(g, col, "One rainbow across the whole screen: every chroma text in Soul lines up.")
+        if (SoulKitSettings.current.chroma.motion != ChromaSettings.TOGETHER) note(g, col, "One rainbow across the whole screen: every chroma text in Soul lines up.")
         val chipsW = CHROMA_TARGETS.sumOf { textWidth(it.second, fBody) + 16 } + 4 * (CHROMA_TARGETS.size - 1)
         row(g, col, "Chroma on", "A whole part at once", chipsW) { x0, cy ->
             var x = x0

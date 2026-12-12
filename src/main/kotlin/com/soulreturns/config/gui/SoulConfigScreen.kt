@@ -16,11 +16,11 @@ import com.soulreturns.config.gui.menu.Detector
 import com.soulreturns.config.gui.model.ConfigOption
 import com.soulreturns.config.gui.model.FeatureCard
 import com.soulreturns.config.gui.model.SettingsSection
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.Shapes
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.render.Shapes
 import com.soulreturns.features.chat.AutoMeow
 import com.soulreturns.features.chat.MeowReveal
 import com.soulreturns.features.dungeons.map.DungeonMapConfigScreen
@@ -46,8 +46,8 @@ import com.soulreturns.platform.updater.UpdateService
 import com.soulreturns.platform.updater.UpdateSnapshot
 import com.soulreturns.sound.gui.SoundLibraryScreen
 import com.soulreturns.sound.gui.SoundReplacerScreen
-import com.soulreturns.ui.AutoUiScale
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.AutoUiScale
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.hud.movable.HudMoveScreen
 import com.soulreturns.ui.screen.SoulTextField
 import com.soulreturns.ui.screen.RichText
@@ -615,7 +615,7 @@ class SoulConfigScreen(
     private fun drawKbd(g: GuiGraphicsExtractor, x: Int, cy: Int, text: String, radius: Float = SoulPanel.SMALL): Int {
         val w = kbdWidth(text)
         panel(g, x, cy - 6, x + w, cy + 6, 0xFF1A1A1A.toInt(), Theme.OUTLINE, radius)
-        com.soulreturns.config.gui.render.SoulText.drawCenteredOn(g, text, x + w / 2, cy, F_CHIP_SMALL, Theme.ICON, forceCustom = true, scissor = currentClip)
+        com.soulreturns.soulkit.text.SoulText.drawCenteredOn(g, text, x + w / 2, cy, F_CHIP_SMALL, Theme.ICON, forceCustom = true, scissor = currentClip)
         return w
     }
 
@@ -674,7 +674,7 @@ class SoulConfigScreen(
     private fun outlineButton(g: GuiGraphicsExtractor, mx: Int, my: Int, x0: Int, y0: Int, x1: Int, y1: Int, label: String, onClick: () -> Unit) {
         val hovered = mx in x0..x1 && my in y0..y1
         panel(g, x0, y0, x1, y1, Theme.TOP_NAV, if (hovered) 0xFF555555.toInt() else Theme.OUTLINE, SoulPanel.SMALL)
-        com.soulreturns.config.gui.render.SoulText.drawCenteredOn(g, label, (x0 + x1) / 2, (y0 + y1) / 2, fBody, if (hovered) Theme.TEXT else Theme.CHIP_TEXT, forceCustom = true, scissor = currentClip)
+        com.soulreturns.soulkit.text.SoulText.drawCenteredOn(g, label, (x0 + x1) / 2, (y0 + y1) / 2, fBody, if (hovered) Theme.TEXT else Theme.CHIP_TEXT, forceCustom = true, scissor = currentClip)
         region(x0, y0, x1, y1, onClick)
     }
 
@@ -1533,7 +1533,7 @@ class SoulConfigScreen(
         val gx1 = bx0 + w - pad
         if (cardIds.isEmpty()) {
             roundRect(g, gx1 - gw, y, gx1, y + 22, 0x662563EB, SoulRenderPipelines.ROUND_SMALL)
-            com.soulreturns.config.gui.render.SoulText.drawCenteredOn(g, goLabel, gx1 - gw / 2, y + 11, fBody, Theme.TEXT_DIM, forceCustom = true)
+            com.soulreturns.soulkit.text.SoulText.drawCenteredOn(g, goLabel, gx1 - gw / 2, y + 11, fBody, Theme.TEXT_DIM, forceCustom = true)
         } else {
             drawButton(g, mx, my, gx1 - gw, y, gx1, y + 22, goLabel, accent = true) { finishOnboarding(cardIds) }
         }

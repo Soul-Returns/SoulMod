@@ -1,7 +1,7 @@
 package com.soulreturns.features.profileviewer.gui.kit
 
-import com.soulreturns.config.gui.render.Kerning
-import com.soulreturns.config.gui.render.SoulPanel
+import com.soulreturns.soulkit.text.Kerning
+import com.soulreturns.soulkit.render.SoulPanel
 import net.minecraft.world.item.ItemStack
 import kotlin.math.max
 import kotlin.math.min
@@ -110,7 +110,7 @@ interface KitCanvas : KitMeasure {
 
     /**
      * A [corner]-rounded [fill] with a 1 px [border] inside its edge. Screens draw it as one concentric
-     * [com.soulreturns.config.gui.render.SoulPanel] (the fill's corners follow the border's inner curve); this default
+     * [com.soulreturns.soulkit.render.SoulPanel] (the fill's corners follow the border's inner curve); this default
      * stacks two rects for canvases that only record draws.
      */
     fun panel(x0: Int, y0: Int, x1: Int, y1: Int, fill: Int, border: Int, corner: Int = Corner.MEDIUM) {

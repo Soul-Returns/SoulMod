@@ -1,6 +1,6 @@
 package com.soulreturns.ui.hud
 
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.hud.movable.HudLayouts
 import com.soulreturns.ui.hud.movable.HudMoveScreen
 import com.soulreturns.ui.hud.movable.MovableHud

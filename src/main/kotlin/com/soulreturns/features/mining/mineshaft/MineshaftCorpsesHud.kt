@@ -1,14 +1,14 @@
 package com.soulreturns.features.mining.mineshaft
 
-import com.soulreturns.config.ChromaColor
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.RoundRectRenderState
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.RoundRectRenderState
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.data.skyblock.SkyblockLocation
 import com.soulreturns.ui.hud.movable.HudMenuToggle
 import com.soulreturns.ui.hud.movable.HudTransform

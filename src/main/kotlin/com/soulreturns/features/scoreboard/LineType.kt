@@ -1,6 +1,6 @@
 package com.soulreturns.features.scoreboard
 
-import com.soulreturns.config.ChromaColor
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.config.ScoreboardEntry
 import com.soulreturns.config.ScoreboardLook
 import kotlinx.serialization.json.JsonArray

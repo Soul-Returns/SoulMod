@@ -4,10 +4,10 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.RoundRectRenderState
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.RoundRectRenderState
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.ui.hud.movable.HudMenuToggle
 import com.soulreturns.ui.hud.movable.HudTransform
 import com.soulreturns.ui.hud.movable.MovableHud
@@ -110,7 +110,7 @@ object NotificationHud : MovableHud("notifications", "Notifications", "general")
     }
 
     /** Greedy word wrap at [MAX_WIDTH]; a single word longer than that is left to overflow. */
-    private fun wrap(text: String, font: com.soulreturns.config.gui.render.MsdfFont, choice: Int): List<String> {
+    private fun wrap(text: String, font: com.soulreturns.soulkit.text.MsdfFont, choice: Int): List<String> {
         val words = text.split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return listOf(text)
         val lines = mutableListOf<String>()

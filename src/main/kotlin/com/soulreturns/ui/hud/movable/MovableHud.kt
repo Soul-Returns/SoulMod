@@ -1,6 +1,7 @@
 package com.soulreturns.ui.hud.movable
 
 import com.soulreturns.config.cfg
+import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.ui.hud.HudElement
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
@@ -12,7 +13,7 @@ import net.minecraft.client.gui.screens.Screen
  * at the origin ([drawContent]). Where it goes comes from [HudLayout], the one resolver the live HUD
  * ([extract]) and the editor share, so their boxes never drift.
  *
- * Everything is in Soul-logical px (see [com.soulreturns.ui.SoulUi]).
+ * Everything is in Soul-logical px (see [com.soulreturns.soulkit.scale.SoulUi]).
  */
 abstract class MovableHud(id: String, val displayName: String, val categoryId: String) : HudElement(id) {
     /** Read the current transform from config (never cache `cfg`). */
@@ -52,14 +53,14 @@ abstract class MovableHud(id: String, val displayName: String, val categoryId: S
         }
 
     /**
-     * Effective MSDF family index (0..3, per [com.soulreturns.config.gui.render.MsdfFonts]) for this
-     * HUD: the per-HUD [HudTransform.fontChoice] override, or the global `general.fontChoice` when the
+     * Effective MSDF family index (0..3, per [com.soulreturns.soulkit.text.MsdfFonts]) for this
+     * HUD: the per-HUD [HudTransform.fontChoice] override, or SoulKit's HUD font ([com.soulreturns.soulkit.text.MsdfFonts.choice]) when the
      * override is [HudFontChoice.DEFAULT]. Pass it to `SoulText` as both the resolved font weight
-     * ([com.soulreturns.config.gui.render.MsdfFonts.regularFor]/`semiboldFor`) and the `fontChoice` arg.
+     * ([com.soulreturns.soulkit.text.MsdfFonts.regularFor]/`semiboldFor`) and the `fontChoice` arg.
      */
     fun fontChoiceIndex(): Int {
         val c = readTransform().fontChoice
-        return if (c <= HudFontChoice.DEFAULT) cfg.general.fontChoice else (c - 1).coerceIn(0, 3)
+        return if (c <= HudFontChoice.DEFAULT) MsdfFonts.choice() else (c - 1).coerceIn(0, 3)
     }
 
     /**

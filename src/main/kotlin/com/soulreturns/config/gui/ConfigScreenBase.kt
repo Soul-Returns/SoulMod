@@ -12,10 +12,10 @@ import com.soulreturns.config.gui.model.SliderOption
 import com.soulreturns.config.gui.model.TextOption
 import com.soulreturns.config.gui.model.SoundOption
 import com.soulreturns.config.gui.model.ToggleOption
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.sound.SoulSounds
 import com.soulreturns.sound.SoundNames
@@ -447,13 +447,13 @@ abstract class ConfigScreenBase(title: Component) : SoulScreenBase(title) {
     private val chipTracking = 0.08f * fChip
 
     protected fun chipWidth(text: String): Int =
-        kotlin.math.ceil(com.soulreturns.config.gui.render.SoulText.widthTracked(text, fChip, com.soulreturns.config.gui.render.MsdfFonts.menuSemibold, chipTracking)).toInt() + 8
+        kotlin.math.ceil(com.soulreturns.soulkit.text.SoulText.widthTracked(text, fChip, com.soulreturns.soulkit.text.MsdfFonts.menuSemibold, chipTracking)).toInt() + 8
 
     /** A tag chip (NEW / HUD / BETA): 12 px tall, centered on [cy]; returns its width. */
     protected fun drawChip(g: GuiGraphicsExtractor, x: Int, cy: Int, text: String, fg: Int, bg: Int): Int {
         val w = chipWidth(text)
         roundRect(g, x, cy - 6, x + w, cy + 6, bg, SoulRenderPipelines.ROUND_SMALL)
-        com.soulreturns.config.gui.render.SoulText.drawCenteredTracked(g, text, x + w / 2, cy, fChip, fg, com.soulreturns.config.gui.render.MsdfFonts.menuSemibold, chipTracking, scissor = currentClip)
+        com.soulreturns.soulkit.text.SoulText.drawCenteredTracked(g, text, x + w / 2, cy, fChip, fg, com.soulreturns.soulkit.text.MsdfFonts.menuSemibold, chipTracking, scissor = currentClip)
         return w
     }
 

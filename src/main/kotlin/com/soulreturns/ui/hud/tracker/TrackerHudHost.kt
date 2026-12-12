@@ -1,7 +1,7 @@
 package com.soulreturns.ui.hud.tracker
 
-import com.soulreturns.ui.SoulUi
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.ui.hud.movable.HudLayouts
 import com.soulreturns.util.SoulLogger
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents

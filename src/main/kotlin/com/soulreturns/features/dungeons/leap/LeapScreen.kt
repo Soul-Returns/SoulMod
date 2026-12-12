@@ -2,18 +2,18 @@ package com.soulreturns.features.dungeons.leap
 
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.Shapes
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.render.Shapes
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.dungeons.DungeonClass
 import com.soulreturns.features.dungeons.map.DungeonMapHud
 import com.soulreturns.features.dungeons.roles.ArcherCue
 import com.soulreturns.features.dungeons.roles.ArcherRoleDisplay
 import com.soulreturns.features.dungeons.roles.ArcherRoleLayout
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor

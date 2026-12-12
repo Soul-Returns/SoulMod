@@ -13,8 +13,8 @@ import com.soulreturns.data.skyblock.SkyblockLocation
 import com.soulreturns.features.dungeons.DungeonCommandGuard
 import com.soulreturns.features.inventory.EquipmentDisplay
 import com.soulreturns.stats.PlayerDataset
-import com.soulreturns.ui.SoulUi
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft

@@ -329,7 +329,7 @@ class ScoreboardMoneyProgressTest {
         assertEquals(setOf(2, 3), ScoreboardCatalog.type("datetime")!!.claims(mines).toSet())
         // both the combined and the separate lines show when both are in the setup
         assertEquals(3, ScoreboardBuilder.build(listOf("datetime", "date", "time").map { ScoreboardEntry(it) }, mines, look, 0L).size)
-        val picked = ScoreboardEntry("datetime", colors = mapOf("d" to com.soulreturns.config.ChromaColor(0xFF55FF55.toInt())))
+        val picked = ScoreboardEntry("datetime", colors = mapOf("d" to com.soulreturns.soulkit.color.ChromaColor(0xFF55FF55.toInt())))
         assertEquals(listOf(" §aEarly Summer 11th §r§71:20am §b☽"), build(picked, mines))
         val ctx = LineContext(mines, ScoreboardEntry("custom"), OptionValues(kotlinx.serialization.json.JsonObject(emptyMap()), emptyList()), look, 0L)
         assertEquals("§fEarly Summer 11th §r§71:20am §b☽§r", ctx.expand("{datetime}"))

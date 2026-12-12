@@ -1,6 +1,6 @@
 package com.soulreturns.features.mining.mineshaft
 
-import com.soulreturns.config.ChromaColor
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.config.MineshaftConfig
 
 /** How one located corpse is drawn: label, color, whether it gets a line, whether it is dimmed. */

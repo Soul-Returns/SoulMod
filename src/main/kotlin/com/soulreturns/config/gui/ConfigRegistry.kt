@@ -1,6 +1,6 @@
 package com.soulreturns.config.gui
 
-import com.soulreturns.config.ChromaColor
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.config.CommissionsConfig
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.DragonsConfig
@@ -40,8 +40,11 @@ import com.soulreturns.features.sacks.SackState
 import com.soulreturns.platform.devaccess.DevAccess
 import com.soulreturns.platform.presence.PresenceService
 import com.soulreturns.sound.SoundRef
-import com.soulreturns.ui.AutoUiScale
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.AutoUiScale
+import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.settings.KitSettings
+import com.soulreturns.soulkit.settings.SoulFont
+import com.soulreturns.soulkit.settings.SoulKitSettings
 
 /**
  * The config menu's tree (spec `mocks/config-menu/`, the placement pass of 2026-11-10): activities ›
@@ -1452,7 +1455,7 @@ object ConfigRegistry {
                         listOf(
                             SliderOption(
                                 UI_SCALE, "Applies with the Apply button so the menu does not jump while you drag",
-                                { SoulUi.scale.toDouble() }, { v -> general { copy(uiScale = v.toFloat()) } }, AutoUiScale.forCurrentMonitor().toDouble(),
+                                { SoulUi.scale.toDouble() }, { v -> SoulKitSettings.update { it.copy(uiScale = v.toFloat()) } }, AutoUiScale.forCurrentMonitor().toDouble(),
                                 SoulUi.MIN_SCALE.toDouble(), SoulUi.MAX_SCALE.toDouble(), 0.1, applyImmediately = false,
                             ).syn("gui scale", "size", "zoom", "bigger", "smaller"),
                             action(
@@ -1464,10 +1467,12 @@ object ConfigRegistry {
                     SettingsSection(
                         "font", "Font", "Separate for this menu and for in-game HUDs",
                         listOf(
-                            CycleOption("Menu font", "Vector fonts only: the Minecraft font cannot be used here", { cfg.general.menuFontChoice }, { v -> general { copy(menuFontChoice = v) } },
-                                listOf("Baloo 2", "Nunito", "Inter"), d.general.menuFontChoice).syn("font"),
-                            CycleOption("HUD font", "Minecraft = your texture pack's font (ASCII only)", { cfg.general.fontChoice }, { v -> general { copy(fontChoice = v) } },
-                                listOf("Baloo 2", "Nunito", "Inter", "Minecraft"), d.general.fontChoice).syn("font"),
+                            CycleOption("Menu font", "Vector fonts only: the Minecraft font cannot be used here", { SoulKitSettings.current.menuFont.ordinal },
+                                { v -> SoulFont.ofIndex(v)?.let { f -> SoulKitSettings.update { it.copy(menuFont = f) } } },
+                                listOf("Baloo 2", "Nunito", "Inter"), KitSettings().menuFont.ordinal).syn("font"),
+                            CycleOption("HUD font", "Minecraft = your texture pack's font (ASCII only)", { SoulKitSettings.current.hudFont.ordinal },
+                                { v -> SoulFont.ofIndex(v)?.let { f -> SoulKitSettings.update { it.copy(hudFont = f) } } },
+                                listOf("Baloo 2", "Nunito", "Inter", "Minecraft"), KitSettings().hudFont.ordinal).syn("font"),
                         ),
                         advanced = listOf(
                             ToggleOption("Use bold font", "Each HUD can override it in the Move GUI", { cfg.general.hudBoldFont }, { v -> general { copy(hudBoldFont = v) } }, d.general.hudBoldFont),

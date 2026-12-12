@@ -7,15 +7,15 @@ import com.soulreturns.api.LocationApi
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.Chroma
-import com.soulreturns.config.gui.render.GuiPipelines
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.Shapes
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulText
-import com.soulreturns.config.gui.render.SoulTextures
-import com.soulreturns.config.gui.render.TexturedQuadRenderState
+import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.Shapes
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.text.SoulText
+import com.soulreturns.soulkit.render.SoulTextures
+import com.soulreturns.soulkit.render.TexturedQuadRenderState
 import com.soulreturns.features.dungeons.DungeonClass
 import com.soulreturns.features.dungeons.DungeonFloor
 import com.soulreturns.features.dungeons.DungeonPlayer
@@ -471,10 +471,10 @@ object DungeonMapHud : MovableHud("dungeon_map", "Dungeon Map", "dungeons") {
 
     // ---------------------------------------------------------------- text
 
-    /** The map's font choice (0 = follow the global setting; else 1..4 → Baloo 2/Nunito/Inter/Minecraft). */
+    /** The map's font choice (0 = follow SoulKit's HUD font; else 1..4 → Baloo 2/Nunito/Inter/Minecraft). */
     private fun mapChoice(): Int {
         val c = cfg.dungeons.mapFontChoice
-        return if (c == 0) cfg.general.fontChoice else c - 1
+        return if (c == 0) MsdfFonts.choice() else c - 1
     }
 
     private fun mapFont(): MsdfFont = MsdfFonts.semiboldFor(mapChoice())

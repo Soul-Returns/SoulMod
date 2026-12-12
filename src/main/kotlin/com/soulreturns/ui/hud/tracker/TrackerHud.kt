@@ -1,13 +1,13 @@
 package com.soulreturns.ui.hud.tracker
 
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.GuiRenderPipeline
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.RoundRectRenderState
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.render.GuiRenderPipeline
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.RoundRectRenderState
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.ui.hud.movable.MovableHud
 import com.soulreturns.config.cfg
 import net.minecraft.client.Minecraft

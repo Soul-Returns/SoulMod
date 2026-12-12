@@ -5,11 +5,11 @@ import com.soulreturns.config.PetHudConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.render.GuiRenderPipeline
-import com.soulreturns.config.gui.render.RoundRectRenderState
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulRichText
+import com.soulreturns.soulkit.render.GuiRenderPipeline
+import com.soulreturns.soulkit.render.RoundRectRenderState
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulRichText
 import com.soulreturns.data.skyblock.SkyblockRarity
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.features.inventorybuttons.InventoryButtonIcons

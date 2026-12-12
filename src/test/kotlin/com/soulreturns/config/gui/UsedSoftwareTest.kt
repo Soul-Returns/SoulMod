@@ -9,34 +9,43 @@ import kotlinx.serialization.json.jsonObject
 /**
  * Keeps `/soul` → About → Used software (`UsedSoftware`) from going stale. A failure here is fixed
  * by adding or correcting a row in `UsedSoftware.entries` (and its notice in
- * `assets/soul/licenses/THIRD-PARTY-NOTICES.md`), in the same commit as the change that caused it.
+ * `assets/soul/licenses/THIRD-PARTY-NOTICES.md`, plus SoulKit's for what SoulKit ships), in the same
+ * commit as the change that caused it. Soul's jar nests SoulKit's, so both source trees count.
  */
 class UsedSoftwareTest {
     private val resources = File("src/main/resources")
+    private val kitResources = File("soulkit/src/main/resources")
     private val entries = UsedSoftware.entries
     private val covers: Set<String> = entries.flatMap { it.covers }.toSet()
 
-    /** `group:artifact` of every dependency declaration in build.gradle.kts that can reach the jar or the runtime. */
+    /** `group:artifact` of every dependency declaration in either build script that can reach the jar or the runtime. */
     private val gradleDeps: Set<String> by lazy {
         val declaration = Regex("""^\s*(?:implementation|api|include|compileOnly|modImplementation|modApi|runtimeOnly)\("([^":]+):([^":]+):""")
-        File("build.gradle.kts").readLines().mapNotNull { declaration.find(it)?.let { m -> "${m.groupValues[1]}:${m.groupValues[2]}" } }.filter { !it.startsWith("com.mojang:") }.toSet()
+        listOf("build.gradle.kts", "soulkit/build.gradle.kts").flatMap { File(it).readLines() }
+            .mapNotNull { declaration.find(it)?.let { m -> "${m.groupValues[1]}:${m.groupValues[2]}" } }.filter { !it.startsWith("com.mojang:") }.toSet()
     }
 
     private val modDepends: Set<String> by lazy {
-        val json = Json.parseToJsonElement(File(resources, "fabric.mod.json").readText()).jsonObject
-        json.getValue("depends").jsonObject.keys - setOf("minecraft", "java")
+        listOf(resources, kitResources).flatMap { root ->
+            Json.parseToJsonElement(File(root, "fabric.mod.json").readText()).jsonObject.getValue("depends").jsonObject.keys
+        }.toSet() - setOf("minecraft", "java")
     }
 
-    private val resourceFiles: List<String> by lazy {
-        resources.walkTopDown().filter { it.isFile }.map { it.relativeTo(resources).invariantSeparatorsPath }.sorted().toList()
-    }
+    private fun filesOf(root: File): List<String> =
+        root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }.sorted().toList()
+
+    private val kitResourceFiles: List<String> by lazy { filesOf(kitResources) }
+
+    private val resourceFiles: List<String> by lazy { (filesOf(resources) + kitResourceFiles).sorted() }
 
     /** The font family a font file belongs to (`Nunito-Regular.ttf`, `nunito_semibold.json`, `nunito_msdf.png` → `nunito`), else null. */
     private fun familyOf(path: String): String? {
         val name = path.substringAfterLast('/')
+        val assets = Regex("""^assets/(?:soul|soulkit)/""")
+        val rest = assets.find(path)?.let { path.substring(it.range.last + 1) } ?: return null
         return when {
-            path.startsWith("assets/soul/fonts/") && name.endsWith(".ttf") -> name.substringBefore('-').lowercase()
-            (path.startsWith("assets/soul/msdf/") && name.endsWith(".json")) || (path.startsWith("assets/soul/textures/font/") && name.endsWith(".png")) -> name.substringBefore('_').lowercase()
+            rest.startsWith("fonts/") && name.endsWith(".ttf") -> name.substringBefore('-').lowercase()
+            (rest.startsWith("msdf/") && name.endsWith(".json")) || (rest.startsWith("textures/font/") && name.endsWith(".png")) -> name.substringBefore('_').lowercase()
             else -> null
         }
     }
@@ -58,7 +67,7 @@ class UsedSoftwareTest {
     fun `every bundled font family has a row`() {
         val families = resourceFiles.mapNotNull { familyOf(it) }.toSortedSet()
         val missing = families.filter { "font:$it" !in covers }
-        assertTrue(missing.isEmpty(), "Font families without a row: $missing. Add an Entry (license: the font's, usually SIL OFL 1.1) with covers = listOf(\"font:<family>\") and the OFL text in assets/soul/fonts/.")
+        assertTrue(missing.isEmpty(), "Font families without a row: $missing. Add an Entry (license: the font's, usually SIL OFL 1.1) with covers = listOf(\"font:<family>\") and the OFL text next to the font files.")
     }
 
     @Test
@@ -91,13 +100,28 @@ class UsedSoftwareTest {
     }
 
     @Test
+    fun `soulkit's notices file names every row that covers something soulkit ships`() {
+        val kitFamilies = kitResourceFiles.mapNotNull { familyOf(it) }.toSet()
+        val shipped = entries.filter { e ->
+            e.covers.any { c ->
+                (c.startsWith("res:") && kitResourceFiles.any { it.startsWith(c.removePrefix("res:")) }) ||
+                    (c.startsWith("font:") && c.removePrefix("font:") in kitFamilies)
+            }
+        }
+        assertTrue(shipped.isNotEmpty())
+        val notices = File(kitResources, "assets/soulkit/licenses/THIRD-PARTY-NOTICES.md").readText()
+        val unnamed = shipped.filter { !notices.contains(it.name) }.map { it.name }
+        assertTrue(unnamed.isEmpty(), "SoulKit's THIRD-PARTY-NOTICES.md does not mention: $unnamed. Add the notice the license asks for.")
+    }
+
+    @Test
     fun `a ported-from comment names a project that has a row`() {
         val known = entries.flatMap { listOf(it.name) + it.aliases }.map { it.lowercase() }.toSet() + UsedSoftware.internalSources
         val phrase = Regex("""(?i)\b(?:ported|copied|lifted|adapted)\s+(?:(?:verbatim|1:1|in spirit)\s+)?from\s+(?:the\s+)?\[?([A-Za-z][A-Za-z0-9.-]*)""")
         // Plain English that follows "copied from": a source, an entry, it...
         val filler = setOf("a", "an", "another", "one", "it", "this", "that", "some", "any", "each", "source", "sources", "their", "its")
         val unknown = sortedMapOf<String, String>()
-        File("src/main").walkTopDown().filter { it.isFile && it.extension in setOf("kt", "java", "fsh", "vsh") && it.name != "UsedSoftware.kt" }.forEach { f ->
+        listOf(File("src/main"), File("soulkit/src/main")).flatMap { it.walkTopDown().toList() }.filter { it.isFile && it.extension in setOf("kt", "java", "fsh", "vsh") && it.name != "UsedSoftware.kt" }.forEach { f ->
             for (m in phrase.findAll(f.readText())) {
                 val who = m.groupValues[1].trimEnd('.', '-')
                 if (who.lowercase() !in known && who.lowercase() !in filler) unknown.putIfAbsent(who, f.path)

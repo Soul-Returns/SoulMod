@@ -1,6 +1,6 @@
 package com.soulreturns.features.islandchests
 
-import com.soulreturns.config.gui.render.SoulRichText
+import com.soulreturns.soulkit.text.SoulRichText
 import com.soulreturns.data.skyblock.SkyblockRarity
 import net.minecraft.network.chat.Component
 

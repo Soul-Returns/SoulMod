@@ -95,11 +95,11 @@ tasks.register("soulWaylandDisplay") {
 // version (26.2); a rule's direction is true for the versions that need the right-hand side.
 // Prefer a rule (a pure rename) or a seam in shared code over a `//? if` in feature code.
 stonecutter parameters {
-    // Soul's shaders too (Stonecutter has a handler for .fsh/.vsh; include/*.glsl needs no rewrite).
+    // Soul's and SoulKit's shaders too (Stonecutter has a handler for .fsh/.vsh; include/*.glsl needs no rewrite).
     filters.include("**/*.fsh", "**/*.vsh")
     replacements {
         // 26.3 compiles shaders with shaderc, which includes with #include instead of Mojang's #moj_import
-        // (the rest of the difference lives in assets/soul/shaders/include/compat.glsl).
+        // (the rest of the difference lives in SoulKit's assets/soulkit/shaders/include/compat.glsl).
         string(current.parsed >= "26.3") {
             replace("#moj_import <", "#include <")
         }
@@ -118,7 +118,7 @@ stonecutter parameters {
                 }
             }
         }
-        // 26.4 moved vanilla's pipelines into a package of their own (GUI pipelines: config/gui/render/GuiPipelines.kt).
+        // 26.4 moved vanilla's pipelines into a package of their own (GUI pipelines: SoulKit's render/GuiPipelines.kt).
         string(current.parsed >= "26.4") {
             replace("net.minecraft.client.renderer.RenderPipelines", "net.minecraft.client.renderer.pipeline.RenderPipelines")
             replace("RenderSetup.builder(", "RenderSetup.nonOitBuilder(")

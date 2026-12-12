@@ -1,5 +1,6 @@
 package com.soulreturns.config
 
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.features.scoreboard.ScoreboardDefaults
 import com.soulreturns.ui.hud.movable.HudAnchor
 import com.soulreturns.ui.hud.movable.HudTransform
@@ -64,7 +65,7 @@ data class ScoreboardEntry(
 
 /**
  * The scoreboard's look, shared by every setup. Choice values are strings (see [ScoreboardConfig]).
- * Chroma speed and motion are Soul-wide (`cfg.chroma`), not stored here.
+ * Chroma speed and motion are global (SoulKit's `ChromaSettings`), not stored here.
  */
 @Serializable
 data class ScoreboardLook(

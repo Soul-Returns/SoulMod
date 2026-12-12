@@ -2,12 +2,12 @@ package com.soulreturns.features.dungeons.boss
 
 import com.soulreturns.config.BossHelpersConfig
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.Shapes
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.Shapes
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.platform.ServerTime
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.hud.HudElement
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor

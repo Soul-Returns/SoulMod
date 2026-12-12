@@ -1,15 +1,15 @@
 package com.soulreturns.features.scoreboard
 
-import com.soulreturns.config.ChromaColor
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.ScoreboardConfig
 import com.soulreturns.config.ScoreboardLook
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.render.Chroma
-import com.soulreturns.config.gui.render.GradientClock
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRichText
+import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.render.GradientClock
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.text.SoulRichText
 import com.soulreturns.data.skyblock.ProfileType
 import com.soulreturns.features.scoreboard.gui.ScoreboardSetupScreen
 import com.soulreturns.ui.hud.movable.HudTransform

@@ -2,7 +2,7 @@ package com.soulreturns.features.inventory
 
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.GuiPipelines
+import com.soulreturns.soulkit.render.GuiPipelines
 import com.soulreturns.core.events.Events
 import com.soulreturns.data.hypixel.LegacyItemDecoder
 import com.soulreturns.data.hypixel.path
@@ -15,7 +15,7 @@ import com.soulreturns.data.skyblock.SkyblockSelfProfile
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.stats.PlayerDataset
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.SkyblockItemUtils
 import kotlinx.coroutines.launch

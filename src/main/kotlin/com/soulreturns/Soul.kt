@@ -5,7 +5,6 @@ import com.soulreturns.api.HypixelNetwork
 import com.soulreturns.api.LocationApi
 import com.soulreturns.commands.SoulCommand
 import com.soulreturns.config.ConfigManager
-import com.soulreturns.config.gui.render.MsdfFonts
 import com.soulreturns.data.drops.DropCatalogClient
 import com.soulreturns.data.fishing.SeaCreatureCatalog
 import com.soulreturns.data.fishing.SeaCreatureCatalogClient
@@ -41,7 +40,6 @@ import com.soulreturns.features.dungeons.roles.ArcherRoles
 import com.soulreturns.features.dungeons.roles.ArcherRoleDisplay
 import com.soulreturns.platform.ServerTime
 import com.soulreturns.platform.devaccess.DevAccess
-import com.soulreturns.ui.AutoUiScale
 import com.soulreturns.ui.hud.SoulHud
 import com.soulreturns.ui.hud.alert.AlertHud
 import com.soulreturns.ui.hud.alert.Alerts
@@ -153,8 +151,6 @@ object Soul : ClientModInitializer {
         logger.info("Soul initializing on Minecraft {}", SharedConstants.getCurrentVersion().name())
 
         ConfigManager.init()
-        MsdfFonts.init()
-        AutoUiScale.register()
         SoulScope.register()
         // Before PersistentStats: its alive stamp on CLIENT_STOPPING must land before the stats
         // flush, and trackers read freshStart at their own register().

@@ -3,12 +3,12 @@ package com.soulreturns.features.contests.hud
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.GuiPipelines
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.RoundRectRenderState
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.RoundRectRenderState
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.core.events.Events
 import com.soulreturns.features.contests.ContestEndedSignal
 import com.soulreturns.features.contests.ContestsStore
@@ -20,7 +20,7 @@ import com.soulreturns.features.contests.model.ContestSnapshot
 import com.soulreturns.features.contests.model.StandingRow
 import com.soulreturns.features.profileviewer.gui.ProfileFigure
 import com.soulreturns.features.profileviewer.gui.kit.Format
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.hud.HudElement
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.client.Minecraft

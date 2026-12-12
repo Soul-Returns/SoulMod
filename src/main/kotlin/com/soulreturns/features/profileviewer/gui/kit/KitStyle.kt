@@ -1,6 +1,6 @@
 package com.soulreturns.features.profileviewer.gui.kit
 
-import com.soulreturns.config.gui.render.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFont
 
 /**
  * The Profile Viewer's look, ported 1:1 from `mocks/profile-viewer/mock.css` (Soul px). The CSS

@@ -1,6 +1,6 @@
 package com.soulreturns.ui.hud.movable
 
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import net.minecraft.client.Minecraft
 
 /**

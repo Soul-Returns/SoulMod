@@ -3,8 +3,8 @@ package com.soulreturns.features.profit.dragon.gui
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.data.drops.DropCatalogClient
 import com.soulreturns.data.drops.DropResolver
 import com.soulreturns.data.prices.PriceCache
@@ -13,7 +13,7 @@ import com.soulreturns.features.profit.dragon.DragonProfitAnnouncer
 import com.soulreturns.features.profit.dragon.DragonProfitTracker
 import com.soulreturns.features.profit.dragon.DragonType
 import com.soulreturns.features.profit.dragon.KillSource
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.hud.tracker.TrackerTab
 import com.soulreturns.ui.screen.SoulScreenBase
 import net.minecraft.client.Minecraft

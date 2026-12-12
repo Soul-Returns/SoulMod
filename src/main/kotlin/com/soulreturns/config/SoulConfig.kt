@@ -1,5 +1,6 @@
 package com.soulreturns.config
 
+import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.ui.hud.movable.HudAnchor
 import com.soulreturns.ui.hud.movable.HudLink
 import com.soulreturns.ui.hud.movable.HudLinkHidden
@@ -7,103 +8,9 @@ import com.soulreturns.ui.hud.movable.HudPlace
 import com.soulreturns.ui.hud.movable.HudTargets
 import com.soulreturns.ui.hud.movable.HudTransform
 import com.soulreturns.ui.hud.movable.VanillaIds
-import com.soulreturns.config.gui.render.Chroma
 import com.soulreturns.sound.ReplaceRule
 import com.soulreturns.sound.SoundRef
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.buildClassSerialDescriptor
-import kotlinx.serialization.descriptors.element
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.JsonDecoder
-import kotlinx.serialization.json.JsonEncoder
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.floatOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.put
-
-/**
- * A configurable color: a base ARGB [argb] plus an optional **chroma** (SkyHanni/NEU-style) that, when on, ignores
- * the base color's RGB (its alpha stays) and draws the screen-space rainbow shared by every chroma color in Soul
- * ([Chroma]); how it moves and how fast is global ([ChromaConfig], Settings › Interface › Chroma).
- * [effective] is the color to hand to Soul's render layer; [flat] the plain color for vanilla and world drawing.
- *
- * Custom-serialized so a legacy plain-int config value still loads (as a non-chroma color).
- */
-@Serializable(with = ChromaColorSerializer::class)
-data class ChromaColor(
-    val argb: Int,
-    val chroma: Boolean = false,
-    /** The per-color speed of older versions. Kept so players' files keep it; [ChromaConfig.speed] drives every color. */
-    val speed: Float = 6f,
-) {
-    /**
-     * The color for Soul's render layer (SoulText, SoulRichText, round rects, Shapes, [Chroma.fill]): a chroma color
-     * comes back marked ([Chroma.paint]) and is drawn per pixel by the shaders. Changing its alpha keeps it chroma;
-     * any other color math (mixing, tinting) loses the mark.
-     */
-    fun effective(): Int = if (chroma) Chroma.paint(argb ushr 24) else Chroma.plain(argb)
-
-    /** A plain ARGB for vanilla and world drawing: a chroma color in this frame's hue at the screen's corner. */
-    fun flat(): Int = Chroma.flatten(effective())
-}
-
-/** How every chroma color in Soul moves ([Chroma]); one setting for all of them. */
-@Serializable
-data class ChromaConfig(
-    /** [SCREEN] or [TOGETHER]; an unknown value (a later version's) is kept and draws as [SCREEN]. */
-    val motion: String = SCREEN,
-    /** 0.5-20; 6 = one rainbow every 3.3 s. */
-    val speed: Float = 6f,
-) {
-    companion object {
-        /** "Across the screen": one diagonal rainbow over the whole screen, moving down-right. */
-        const val SCREEN = "screen"
-
-        /** "All together": one hue at a time for every chroma color. */
-        const val TOGETHER = "together"
-
-        const val MIN_SPEED = 0.5f
-        const val MAX_SPEED = 20f
-    }
-}
-
-object ChromaColorSerializer : KSerializer<ChromaColor> {
-    override val descriptor: SerialDescriptor =
-        buildClassSerialDescriptor("ChromaColor") {
-            element<Int>("argb")
-            element<Boolean>("chroma")
-            element<Float>("speed")
-        }
-
-    override fun serialize(encoder: Encoder, value: ChromaColor) {
-        (encoder as JsonEncoder).encodeJsonElement(
-            buildJsonObject {
-                put("argb", value.argb)
-                put("chroma", value.chroma)
-                put("speed", value.speed)
-            },
-        )
-    }
-
-    override fun deserialize(decoder: Decoder): ChromaColor {
-        val el = (decoder as JsonDecoder).decodeJsonElement()
-        // Legacy: a bare int → non-chroma color.
-        if (el is JsonPrimitive) el.intOrNull?.let { return ChromaColor(it) }
-        if (el is JsonObject) {
-            val argb = (el["argb"] as? JsonPrimitive)?.intOrNull ?: 0
-            val chroma = (el["chroma"] as? JsonPrimitive)?.booleanOrNull ?: false
-            val speed = (el["speed"] as? JsonPrimitive)?.floatOrNull ?: 6f
-            return ChromaColor(argb, chroma, speed)
-        }
-        return ChromaColor(0)
-    }
-}
 
 @Serializable
 data class IslandChestsConfig(
@@ -168,8 +75,6 @@ data class SoulConfig(
     val updates: UpdatesConfig = UpdatesConfig(),
     /** Friends & Contests ([com.soulreturns.features.contests.ContestsStore]). */
     val contests: ContestsConfig = ContestsConfig(),
-    /** How every chroma color moves ([ChromaConfig]); Settings › Interface › Chroma. */
-    val chroma: ChromaConfig = ChromaConfig(),
     /** Auto meow, the secret card ([AutoMeowConfig]). */
     val meow: AutoMeowConfig = AutoMeowConfig(),
     /** Waypoints on mobs you see, shared with the party, and on coordinates the party sends (rule://waypoints). */
@@ -602,24 +507,6 @@ data class GeneralConfig(
     /** Prefix conversational `/pc` sends with `[Soul] ` so others can identify the mod. */
     val prefixOutgoingMessages: Boolean = false,
     /**
-     * Soul UI scale: everything renders at this scale, ignoring Minecraft's GUI Scale. Null = never
-     * chosen (a brand-new config): the first client start stores the pick for the monitor
-     * ([com.soulreturns.ui.AutoUiScale]), so a stored value is never null after that and never changes by itself.
-     */
-    val uiScale: Float? = null,
-    /**
-     * Font for text OUTSIDE the config menu (HUDs, overlays): 0 = Baloo 2, 1 = Nunito, 2 = Inter,
-     * 3 = Minecraft (the active texture pack's font). Indices match
-     * [com.soulreturns.config.gui.render.MsdfFonts]; default is Baloo 2 (0).
-     */
-    val fontChoice: Int = 0,
-    /**
-     * Font for the config menu's own text: 0 = Baloo 2, 1 = Nunito, 2 = Inter. Vector fonts only —
-     * the menu can't use Minecraft's texture-pack font (ASCII-only, no `↺`/`›`/… chrome glyphs), so
-     * there is deliberately no Minecraft option here. Default is Baloo 2 (0).
-     */
-    val menuFontChoice: Int = 0,
-    /**
      * Render Soul's HUD overlays in the bold (semibold) weight. Each movable HUD can override this
      * per-HUD in the Move GUI (Default / Normal / Bold), where Default follows this global setting.
      */
@@ -882,7 +769,7 @@ data class DungeonsConfig(
     /** Hide the map once you leave the room grid, i.e. in the boss arena. */
     val mapHideInBoss: Boolean = false,
     /**
-     * Font for the dungeon map's text: 0 = Global Default (use `general.fontChoice`), else
+     * Font for the dungeon map's text: 0 = Global Default (SoulKit's HUD font), else
      * 1 = Baloo 2, 2 = Nunito, 3 = Inter, 4 = Minecraft. Lets the map use a different font than
      * the rest of the UI.
      */

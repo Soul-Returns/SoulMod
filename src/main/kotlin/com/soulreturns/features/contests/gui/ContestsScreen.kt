@@ -2,7 +2,7 @@ package com.soulreturns.features.contests.gui
 
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.features.contests.ActionResult
 import com.soulreturns.features.contests.gui.ContestsNavState as N
 import com.soulreturns.features.contests.model.ContestEdit
@@ -16,7 +16,7 @@ import com.soulreturns.features.profileviewer.gui.kit.Node
 import com.soulreturns.features.profileviewer.gui.kit.StackNode
 import com.soulreturns.features.profileviewer.gui.kit.ViewState
 import com.soulreturns.features.contests.gui.ContestsLayout as L
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.ChatScreen

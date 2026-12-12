@@ -8,7 +8,7 @@ import net.minecraft.world.phys.Vec3
 
 /**
  * "Block outline": the outline of the block under the crosshair in the player's color (chroma through
- * [com.soulreturns.config.ChromaColor.flat]), line width and depth choice, in place of vanilla's thin black one.
+ * [com.soulreturns.soulkit.color.ChromaColor.flat]), line width and depth choice, in place of vanilla's thin black one.
  * Vanilla still decides whether and what to outline (hidden GUI, spectator, adventure rules, Hide foliage, the
  * block's shape): `LevelExtractorMixin` hands over the outline state vanilla extracted this frame and
  * `BlockOutlineMixin` cancels vanilla's draw; this frame's gizmo pass draws the same shape's edges as gizmo lines

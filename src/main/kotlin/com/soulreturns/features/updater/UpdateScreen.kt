@@ -3,11 +3,11 @@ package com.soulreturns.features.updater
 import com.soulreturns.config.gui.ConfigRegistry
 import com.soulreturns.config.gui.ConfigScreenBase
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
-import com.soulreturns.config.gui.render.SoulText
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.updater.ReleaseNotesFormat.Block
 import com.soulreturns.platform.updater.ReleaseNote
 import com.soulreturns.platform.updater.ReleaseVersions
@@ -16,7 +16,7 @@ import com.soulreturns.platform.updater.UpdateNotice
 import com.soulreturns.platform.updater.UpdatePhase
 import com.soulreturns.platform.updater.UpdateService
 import com.soulreturns.platform.updater.UpdateSnapshot
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.RichText
 import com.soulreturns.util.WindowSystem
 import net.minecraft.client.Minecraft

@@ -1,6 +1,7 @@
 package com.soulreturns.config
 
 import com.soulreturns.util.SoulLogger
+import com.soulreturns.soulkit.settings.SoulKitSettings
 import com.soulreturns.util.soulChat
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.loader.api.FabricLoader
@@ -73,6 +74,10 @@ object ConfigManager {
             }
         val decoded = ConfigCodec.decode(text)
         val path = file.toPath()
+        // Values that moved to SoulKit (version 25) reach its file before this one drops them. If that save fails,
+        // config.json stays as it is, so the next start hands them over again.
+        val handedOver = decoded.handoff?.let { SoulKitSettings.adopt(it) } ?: true
+        if (!handedOver) logger.warn("Could not save SoulKit's settings; config.json keeps the UI scale, fonts and chroma until the next start")
         if (decoded.notes.isNotEmpty()) {
             val copy = DataBackups.backup(path, "unreadable")
             decoded.notes.forEach { logger.warn("config.json: $it") }
@@ -86,7 +91,7 @@ object ConfigManager {
             DataBackups.backup(path, "newer-v${decoded.fileVersion}")
             logger.warn("config.json was written by a newer Soul (version ${decoded.fileVersion}); a backup was kept")
         }
-        if (decoded.migrated || decoded.notes.isNotEmpty()) save(decoded.config)
+        if ((decoded.migrated || decoded.notes.isNotEmpty()) && handedOver) save(decoded.config)
         return decoded.config
     }
 

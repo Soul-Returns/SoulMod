@@ -1,10 +1,10 @@
 package com.soulreturns.features.pets
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.soulreturns.config.gui.render.GuiPipelines
-import com.soulreturns.config.gui.render.GuiRenderPipeline
-import com.soulreturns.config.gui.render.RoundRectRenderState
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.render.GuiRenderPipeline
+import com.soulreturns.soulkit.render.RoundRectRenderState
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.resources.Identifier
@@ -27,7 +27,7 @@ object PetGlow {
             var b =
                 GuiPipelines.builder()
                     .withLocation(Identifier.fromNamespaceAndPath("soul", if (chroma) "pipeline/pet_glow_chroma" else "pipeline/pet_glow"))
-                    .withVertexShader(Identifier.fromNamespaceAndPath("soul", "core/round_rect"))
+                    .withVertexShader(Identifier.fromNamespaceAndPath("soulkit", "core/round_rect"))
                     .withFragmentShader(Identifier.fromNamespaceAndPath("soul", "core/pet_glow"))
                     .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
                     .withShaderDefine("RADIUS", RADIUS)

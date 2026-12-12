@@ -4,7 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
-import com.soulreturns.config.gui.render.SoulTextures
+import com.soulreturns.soulkit.render.SoulTextures
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.util.SoulLogger
 import kotlinx.coroutines.launch

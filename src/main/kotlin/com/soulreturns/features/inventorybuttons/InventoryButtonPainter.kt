@@ -2,7 +2,7 @@ package com.soulreturns.features.inventorybuttons
 
 import com.soulreturns.config.InventoryButton
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulPanel
 import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component

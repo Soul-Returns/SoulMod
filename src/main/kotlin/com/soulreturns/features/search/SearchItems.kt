@@ -1,6 +1,6 @@
 package com.soulreturns.features.search
 
-import com.soulreturns.config.gui.render.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFont
 import com.soulreturns.features.inventorybuttons.InventoryButtonIcons
 import com.soulreturns.features.islandchests.StoredChestItem
 import com.soulreturns.features.islandchests.searchColor

@@ -1,7 +1,7 @@
 package com.soulreturns.features.search.forge
 
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.features.search.SackSearchSource
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchEverywhereLayout

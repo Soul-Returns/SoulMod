@@ -1,5 +1,5 @@
 #version 330
-#moj_import <soul:compat.glsl>
+#moj_import <soulkit:compat.glsl>
 #moj_import <minecraft:dynamictransforms.glsl>
 
 // The Pet HUD's level-up glow: CSS `box-shadow: 0 0 0 RING rc, 0 0 BLUR BLUR_SPREAD rc` around a
@@ -12,7 +12,7 @@ LOC(2) in vec4 vertexColor;
 
 LOC(0) out vec4 fragColor;
 #ifdef CHROMA
-// Screen-space chroma (config/gui/render/Chroma.kt): the hue parameter (x + y) * slope - phase, interpolated
+// Screen-space chroma (SoulKit's color/Chroma.kt): the hue parameter (x + y) * slope - phase, interpolated
 // exactly (it is linear in screen position); the color is the chroma palette at its fractional part.
 LOC(3) in float chromaHue;
 

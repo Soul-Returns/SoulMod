@@ -7,7 +7,7 @@ import com.soulreturns.data.skyblock.SkyblockLocation
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.data.skyblock.TabWidgets
 import com.soulreturns.ui.SlotMark
-import com.soulreturns.ui.VanillaGui
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.util.toLegacyText
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents

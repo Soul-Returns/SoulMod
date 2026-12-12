@@ -102,8 +102,11 @@ DEV_ACCESS = GAME / "config/soul/dev_access.json"
 DEV_ACCESS_OFFLINE = HERE / "cache/dev_access.offline.json"
 DEV_ACCESS_LOCAL = HERE / "cache/dev_access.local.json"
 SOUL_CONFIG = GAME / "config/soul/config.json"
+SOULKIT_CONFIG = GAME / "config/soulkit/config.json"   # SoulKit's settings: UI scale, fonts, chroma
 # 2/3 of the user's 2560x1440 / GUI scale 3 / Soul scale 2 setup: same proportions in a smaller window, width even so GUI 2 divides it exactly (GUI 2, Soul 2*2/3)
-SOUL_UI_SCALE = float(os.environ.get("SOUL_TEST_UI_SCALE", "1.3333"))   # override per launch, e.g. 1.7787 = a 1080p monitor at Soul 2
+# override per launch, e.g. 1.7787 = a 1080p monitor at Soul 2; "keep" leaves the stored scale alone (upgrade tests)
+SOUL_UI_SCALE = os.environ.get("SOUL_TEST_UI_SCALE", "1.3333")
+SOUL_UI_SCALE = None if SOUL_UI_SCALE == "keep" else float(SOUL_UI_SCALE)
 W, H = 1708, 960
 SHOTS = HERE / "shots"
 CACHE = HERE / "cache"
@@ -563,15 +566,22 @@ def test_token(url):
 
 
 def set_soul_scale(scale):
-    """Pins Soul's own UI scale (None: unset, so the mod picks it for the monitor on start, as on a player's
-    first launch). Only an existing config is patched: the mod writes the versioned file itself on the first launch."""
+    """Pins the UI scale in SoulKit's settings (None: unset, so SoulKit picks it for the monitor on start, as on a
+    player's first launch). A missing file is created holding only the scale; SoulKit fills in the rest."""
     try:
-        conf = json.loads(SOUL_CONFIG.read_text())
-    except (OSError, ValueError):
+        conf = json.loads(SOULKIT_CONFIG.read_text())
+    except OSError:
+        conf = None
+    except ValueError:
         return
-    if conf.get("general", {}).get("uiScale") != scale:
-        conf.setdefault("general", {})["uiScale"] = scale
-        SOUL_CONFIG.write_text(json.dumps(conf, indent=2))
+    if conf is None:
+        if scale is None:
+            return
+        conf = {"version": 1}
+    if conf.get("uiScale") != scale or not SOULKIT_CONFIG.exists():
+        conf["uiScale"] = scale
+        SOULKIT_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        SOULKIT_CONFIG.write_text(json.dumps(conf, indent=2))
 
 
 def swap_dev_access(local):
@@ -842,7 +852,10 @@ def launch(join, local, hot=None, window=False):
     # headless: a fixed 1708x960 frame at GUI 2 and Soul 2/3 of the owner's setup; window: whatever size the
     # desktop gives it, GUI scale Auto and Soul's own first-start pick for the monitor, like a player's game
     set_options({**sound_options(window), "guiScale": "0" if window else "2"})
-    set_soul_scale(None if window else SOUL_UI_SCALE)
+    if window:
+        set_soul_scale(None)
+    elif SOUL_UI_SCALE is not None:
+        set_soul_scale(SOUL_UI_SCALE)
     cp, asset_index = launch_files()
     t0 = time.time()
     java, jvm_extra = JAVA, []

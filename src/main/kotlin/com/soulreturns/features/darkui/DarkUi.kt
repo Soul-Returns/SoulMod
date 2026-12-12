@@ -2,7 +2,7 @@ package com.soulreturns.features.darkui
 
 import com.mojang.blaze3d.platform.NativeImage
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.render.SoulTextures
+import com.soulreturns.soulkit.render.SoulTextures
 import com.soulreturns.util.SoulLogger
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.Minecraft

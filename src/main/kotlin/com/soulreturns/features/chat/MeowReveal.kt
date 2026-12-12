@@ -1,6 +1,6 @@
 package com.soulreturns.features.chat
 
-import com.soulreturns.config.gui.render.Shapes
+import com.soulreturns.soulkit.render.Shapes
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import org.joml.Matrix3x2f

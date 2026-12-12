@@ -13,12 +13,12 @@ import com.soulreturns.config.gui.model.ConfigOption
 import com.soulreturns.config.gui.model.CycleOption
 import com.soulreturns.config.gui.model.SliderOption
 import com.soulreturns.config.gui.model.ToggleOption
-import com.soulreturns.config.gui.render.MsdfFont
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRenderPipelines
+import com.soulreturns.soulkit.text.MsdfFont
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.features.messages.SoulMessages
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.hud.movable.HudMoveScreen
 import net.minecraft.client.Minecraft
 import net.minecraft.client.OptionInstance

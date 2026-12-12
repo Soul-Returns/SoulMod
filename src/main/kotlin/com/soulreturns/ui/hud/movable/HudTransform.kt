@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  * **Link** (optional): the HUD follows another HUD or a vanilla element instead ([HudLink]); the
  * screen anchor is then only its fallback (target hidden, link cycle) and the base of a fixed axis.
  *
- * [scale] multiplies the global [com.soulreturns.ui.SoulUi] scale. Anchors and sides are ints, not
+ * [scale] multiplies the global [com.soulreturns.soulkit.scale.SoulUi] scale. Anchors and sides are ints, not
  * enums: the project avoids `when (enumValue)` (synthetic `$WhenMappings` fails under Fabric's
  * classloader) and ints keep the JSON stable.
  *
@@ -37,7 +37,7 @@ data class HudTransform(
      */
     val fontMode: Int = HudFontMode.DEFAULT,
     /**
-     * Per-HUD font-family override: 0 = Default (follow `general.fontChoice`), else 1 = Baloo 2,
+     * Per-HUD font-family override: 0 = Default (follow SoulKit's HUD font), else 1 = Baloo 2,
      * 2 = Nunito, 3 = Inter, 4 = Minecraft. See [HudFontChoice].
      */
     val fontChoice: Int = HudFontChoice.DEFAULT,
@@ -179,8 +179,8 @@ object HudFontMode {
 }
 
 /**
- * Named values for [HudTransform.fontChoice]. 0 = Default (follow `general.fontChoice`); 1..4 map to
- * the MSDF families offset by one (see [com.soulreturns.config.gui.render.MsdfFonts]).
+ * Named values for [HudTransform.fontChoice]. 0 = Default (follow SoulKit's HUD font); 1..4 map to
+ * the MSDF families offset by one (see [com.soulreturns.soulkit.text.MsdfFonts]).
  */
 object HudFontChoice {
     const val DEFAULT = 0

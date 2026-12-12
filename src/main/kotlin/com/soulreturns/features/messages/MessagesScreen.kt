@@ -3,13 +3,13 @@ package com.soulreturns.features.messages
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.Theme
-import com.soulreturns.config.gui.render.MsdfFonts
-import com.soulreturns.config.gui.render.SoulPanel
-import com.soulreturns.config.gui.render.SoulRichText
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.text.SoulRichText
 import com.soulreturns.features.contests.ContestsStore
 import com.soulreturns.features.profileviewer.gui.ProfileFigure
 import com.soulreturns.platform.concurrent.SoulScope
-import com.soulreturns.ui.SoulUi
+import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.ui.screen.SoulTextField
 import com.soulreturns.util.WindowSystem
