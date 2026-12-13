@@ -39,7 +39,10 @@ import net.minecraft.network.chat.Component
 import java.util.Locale
 
 /** One gallery page: its id (for `/soulkit <id>`), rail label and icon, and its content. */
-internal class Page(val id: String, val title: String, val icon: String, val group: String, val content: KitBuilder.(Gallery) -> Unit)
+internal class Page(val id: String, val title: String, val icon: String, val group: String, val content: KitBuilder.(Gallery) -> Unit) {
+    /** The docs guide page that explains this one ([guideFor]), shown under the title. */
+    val guide: String get() = guideFor(id, group)
+}
 
 /**
  * `/soulkit`: every SoulKit token, part and component with examples and the code that makes each, plus an example
@@ -74,6 +77,7 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
                             column(gap = 2) {
                                 text(p.title, Tokens.Type.PAGE_TITLE)
                                 text(p.group, Tokens.Type.DETAIL)
+                                text("Guide: " + p.guide, Tokens.Type.SMALL)
                             }.enter(Enter.SLIDE)
                             p.content(this, this@Gallery)
                         }.pad(0, 0, 14, 12)
