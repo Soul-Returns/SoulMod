@@ -10,6 +10,9 @@ data class StoragePageId(val kind: String, val index: Int)
 /** [preview]: contents come from the SkyBlock API only; the page was never opened on this client. */
 data class StoragePageView(val id: StoragePageId, val label: String, val rows: Int, val items: List<ItemStack>?, val open: Boolean, val preview: Boolean = false)
 
+/** A backpack slot the Storage overview showed without a backpack ([locked] = not unlocked yet; else empty). */
+data class StorageClosedSlot(val id: StoragePageId, val locked: Boolean)
+
 @Serializable
 internal data class StoredStoragePage(
     val id: StoragePageId,

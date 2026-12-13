@@ -18,6 +18,10 @@ data class StorageOverlayConfig(
     val columns: Int = 3,
     val overrideSkyblocker: Boolean = true,
     val openLastPage: Boolean = false,
+    /** Each page card gets a header with its name, status and slots used; off: the name is a hover tooltip. */
+    val pageNames: Boolean = false,
+    /** While searching, pages without a match leave the wall (the open page stays); off: they are dimmed in place. */
+    val hideUnmatched: Boolean = true,
 )
 
 /** Experimentation Table: Soul's screens + solvers (rule://experiments). */

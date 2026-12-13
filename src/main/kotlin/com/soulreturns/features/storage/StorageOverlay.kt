@@ -68,7 +68,7 @@ object StorageOverlay {
     private var transitionScreen: StorageOverlayScreen? = null
     private var bucketSeen: StorageBucket? = null
     private var snapshot: List<StoragePageView> = emptyList()
-    private var summary = "Storage slots not observed yet"
+    private var closed: List<StorageClosedSlot> = emptyList()
     private var searchMark: SearchMark? = null
     private const val SEARCH_MARK_TIMEOUT_MS = 10_000L
 
@@ -110,7 +110,8 @@ object StorageOverlay {
     fun scopeKey(): String? = scope.takeIf { validContext() }
     fun pages(): List<StoragePageView> = if (validContext()) snapshot else emptyList()
     fun pendingPage(): StoragePageId? = pending.takeIf { validContext() }
-    fun selectorSummary(): String = if (validContext()) summary else "Storage unavailable"
+    /** Backpack slots the last Storage overview showed empty or locked: the overlay's "Empty & locked pages" cards. */
+    fun closedSlots(): List<StorageClosedSlot> = if (validContext()) closed else emptyList()
     fun preservingMenu(menu: ChestMenu): Boolean = menu === preservedMenu
 
     fun interactionReady(menu: ChestMenu): Boolean = contextReady(menu) && observation.description?.page != null
@@ -373,7 +374,7 @@ object StorageOverlay {
 
     private fun publish() {
         val current = scope
-        if (!loaded || current == null || !validContext()) { snapshot = emptyList(); bucketSeen = null; return }
+        if (!loaded || current == null || !validContext()) { snapshot = emptyList(); closed = emptyList(); bucketSeen = null; return }
         val bucket = store.read(current)
         val live = trackedMenu?.takeIf { Minecraft.getInstance().player?.containerMenu === it && observation.contents != null }
         val active = if (live != null && !managing) observation.description?.page else null
@@ -395,9 +396,9 @@ object StorageOverlay {
             StoragePageView(id, page?.label ?: prefill?.label ?: if (id.kind == "ender") "Ender Chest ${id.index}" else "Backpack ${id.index}",
                 page?.rows ?: selector?.rows ?: prefill?.rows ?: 4, contents, active == id, preview != null)
         }
-        val empty = bucket.selectors.count { it.id.kind == "backpack" && it.state == "empty" }
-        val locked = bucket.selectors.count { it.id.kind == "backpack" && it.state == "locked" }
-        summary = if (bucket.selectors.isEmpty()) "Storage slots not observed yet" else "$empty empty backpack slots · $locked locked"
+        val shown = snapshot.mapTo(HashSet()) { it.id }
+        closed = bucket.selectors.filter { it.id.kind == "backpack" && (it.state == "empty" || it.state == "locked") && it.id !in shown }
+            .map { StorageClosedSlot(it.id, it.state == "locked") }
     }
 
     private fun validContext(): Boolean {

@@ -22,7 +22,8 @@ import net.minecraft.client.gui.screens.Screen
  * container screen are the vanilla chest frame hidden under the wall, and its "recipes not full" notice
  * box at the top of the left panel takes every click inside it on 26.2 (even after Okay, and drawn
  * nowhere here). So the panel is also REI's screen bounds: the side panels, that box and the search bar
- * sit around the overlay. The zones still cover the title pill, which can be wider than the panel.
+ * sit around the overlay. The zones still cover the window, the dock row and the open settings menu,
+ * which opens above the dock.
  *
  * REI's default overlay renderer draws from the container screen's background and label hooks, which the
  * overlay never runs (it draws everything itself), and then warns "did not render background and

@@ -6,117 +6,78 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class StorageOverlayLayoutTest {
-    private val BUTTONS = intArrayOf(64, 110, 100)
+    private val L = StorageOverlayLayout
 
     @Test
-    fun cardsHugTheirGridsAndOnlyLoseColumnsWhenNecessary() {
-        val compact = StorageOverlayLayout.frame(1280, 720, 3, false, BUTTONS, contentHeight = 135)
-        val wide = StorageOverlayLayout.frame(2560, 1440, 3, false, BUTTONS, contentHeight = 135)
-        assertEquals(3, compact.columns)
-        assertEquals(compact.cardWidth, wide.cardWidth)
-        val required = 3 * compact.cardWidth + 2 * StorageOverlayLayout.GAP + 48
-        assertEquals(3, StorageOverlayLayout.columnsFor(required, 3, 1f))
-        assertEquals(2, StorageOverlayLayout.columnsFor(required - 1, 3, 1f))
-        assertEquals(1, StorageOverlayLayout.columnsFor(100, 6, 1f))
-        for (column in 0 until compact.columns) {
-            val card = StorageOverlayLayout.card(compact, column, 0, 5, true, 0, 0)
-            assertEquals(20, card.bounds.width - card.grid.width)
-            for (index in 0 until 45) {
-                val cell = card.cell(index)
-                assertTrue(cell.x >= card.bounds.x && cell.right <= card.bounds.right)
-                assertTrue(cell.y >= card.bounds.y && cell.bottom <= card.bounds.bottom)
-            }
-        }
+    fun columnsShrinkOnlyWhenTheWindowWouldNotFit() {
+        val slot = L.slot(0.5f)
+        val three = L.windowWidth(3, slot) + L.MARGIN * 2
+        assertEquals(3, L.columnsFor(three, 3, slot))
+        assertEquals(2, L.columnsFor(three - 1, 3, slot))
+        assertEquals(1, L.columnsFor(100, 6, slot))
+        assertEquals(6, L.columnsFor(10_000, 6, slot))
+        assertEquals(1, L.columnsFor(10_000, 0, slot))
     }
 
     @Test
-    fun nativeSlotPitchAndIconSizeAreIndependentOfSoulScale() {
+    fun nativeSlotPitchIsIndependentOfSoulScale() {
         for (minecraftScale in 1..4) for (soulScale in listOf(1f, 1.5f, 2f, 3f, 6f)) {
-            val factor = soulScale / minecraftScale
-            val frame = StorageOverlayLayout.frame((1920 / soulScale).toInt(), (1080 / soulScale).toInt(),
-                3, false, BUTTONS, factor, 500)
-            val card = StorageOverlayLayout.card(frame, 0, 0, 5, true, 0, 0)
-            val storagePitch = card.cell(1).x - card.cell(0).x
-            val playerPitch = frame.playerCell(1).x - frame.playerCell(0).x
-            assertEquals(18f * minecraftScale, storagePitch * soulScale, 0.001f)
-            assertEquals(18f * minecraftScale, playerPitch * soulScale, 0.001f)
-            assertEquals(16f * minecraftScale, (frame.slotSize - 2f / factor) * soulScale, 0.001f)
-            assertEquals(frame.slotSize, card.cell(0).width)
-            assertEquals(frame.slotSize, frame.playerCell(0).width)
+            val slot = L.slot(soulScale / minecraftScale)
+            assertEquals(18f * minecraftScale, (L.cell(0f, 0f, 1, slot).x - L.cell(0f, 0f, 0, slot).x) * soulScale, 0.001f)
+            assertEquals(18f * minecraftScale, (L.playerCell(0f, 0f, 9, slot).y - L.playerCell(0f, 0f, 0, slot).y) * soulScale, 0.001f)
         }
     }
 
     @Test
-    fun wholeContentGroupIsCenteredAndControlsAlignWithInventoryTop() {
-        for (width in listOf(400, 640, 1280)) {
-            val frame = StorageOverlayLayout.frame(width, 900, 3, true, BUTTONS, contentHeight = 135)
-            assertTrue(kotlin.math.abs(frame.panel.y * 2 + frame.panel.height - (900 - StorageOverlayLayout.BOTTOM_RESERVE_GUI)) <= 1)
-            assertTrue(frame.panel.bottom <= 900 - StorageOverlayLayout.BOTTOM_RESERVE_GUI)
-            assertTrue(frame.header.y > 12)
-            assertEquals(frame.dock.y, frame.filtersButton.y)
-            assertEquals(frame.dock.y, frame.search.y)
-            assertEquals(frame.dock.y, frame.emptyButton.y)
-            assertEquals(frame.dock.x - 12, frame.emptyButton.right)
-            assertEquals(frame.search.height, frame.filtersButton.height)
-            assertTrue(kotlin.math.abs(frame.wall.x * 2 + frame.wall.width - width) <= 1)
-            assertTrue(kotlin.math.abs(frame.dock.x * 2 + frame.dock.width - width) <= 1)
-            assertTrue(frame.filtersButton.right < frame.dock.x)
-            assertTrue(frame.search.x > frame.dock.right)
-            assertTrue(frame.wall.bottom < frame.dockArea.y)
-        }
+    fun theHotbarSitsAGapBelowTheMainInventory() {
+        val slot = 36f
+        val last = L.playerCell(0f, 0f, 26, slot)
+        val hotbar = L.playerCell(0f, 0f, 27, slot)
+        assertEquals(last.bottom + L.hotbarGap(slot), hotbar.y)
+        assertTrue(L.playerCell(0f, 0f, 35, slot).bottom <= L.inventoryGridHeight(slot))
     }
 
     @Test
-    fun wallScrollingNeverMovesOrOccludesTheNativePlayerSlots() {
-        val frame = StorageOverlayLayout.frame(1280, 720, 3, false, BUTTONS, contentHeight = 2000)
-        val first = StorageOverlayLayout.card(frame, 2, 320, 5, true, 0, 0)
-        val scrolled = StorageOverlayLayout.card(frame, 2, 320, 5, true, 100, 240)
-        for (index in 0 until 45) {
-            assertEquals(first.cell(index).x - 100, scrolled.cell(index).x)
-            assertEquals(first.cell(index).y - 240, scrolled.cell(index).y)
-        }
-        val player = frame.playerCell(35)
-        assertTrue(player.bottom <= frame.dock.bottom)
-        assertFalse(frame.storageContains(player.x + 1.0, player.y + 1.0))
-        assertTrue(frame.nativeContains(true, player.x + 1.0, player.y + 1.0))
-        assertTrue(frame.wall.bottom < frame.inventoryClip.y)
-    }
-
-    @Test
-    fun adjacentDisplayedCellsHaveExclusivePointerEdges() {
-        val frame = StorageOverlayLayout.frame(1280, 720, 3, false, BUTTONS)
-        val card = StorageOverlayLayout.card(frame, 0, 0, 5, true, 0, 0)
-        val first = card.cell(0)
-        val next = card.cell(1)
+    fun adjacentCellsHaveExclusivePointerEdges() {
+        val first = L.cell(10f, 20f, 0, 36f)
+        val next = L.cell(10f, 20f, 1, 36f)
         assertTrue(first.contains(first.x.toDouble(), first.y.toDouble()))
         assertFalse(first.contains(first.right.toDouble(), first.y.toDouble()))
         assertTrue(next.contains(first.right.toDouble(), first.y.toDouble()))
-        assertEquals(first.y + first.height, card.cell(9).y)
+        assertEquals(first.bottom, L.cell(10f, 20f, 9, 36f).y)
     }
 
     @Test
-    fun clippedWallAndScrollbarCannotReceiveNativeSlotInput() {
-        val frame = StorageOverlayLayout.frame(400, 240, 3, false, BUTTONS, contentHeight = 2000)
-        val card = StorageOverlayLayout.card(frame, 0, 0, 5, true, 0, 0)
-        val bottomCell = card.cell(44)
-        assertFalse(frame.nativeContains(false, bottomCell.x + 1.0, bottomCell.bottom - 1.0))
-        assertFalse(frame.nativeContains(false, frame.wall.right - 3.0, frame.wall.y + 3.0))
-        assertFalse(frame.nativeContains(false, frame.search.x + 1.0, frame.search.y + 1.0))
-        assertFalse(frame.nativeContains(true, frame.search.x + 1.0, frame.search.y + 1.0))
+    fun wallRowsAreAsTallAsTheirTallestCard() {
+        assertEquals(L.EMPTY_WALL, L.wallHeight(IntArray(0), 3))
+        assertEquals(100 + L.CARD_GAP + 50, L.wallHeight(intArrayOf(80, 100, 60, 50), 3))
+        assertEquals(80 + 100 + 60 + 50 + 3 * L.CARD_GAP, L.wallHeight(intArrayOf(80, 100, 60, 50), 1))
     }
 
     @Test
-    fun shortViewportsScrollTheDockWithoutOverlappingTheWall() {
-        val first = StorageOverlayLayout.frame(400, 150, 3, false, BUTTONS, contentHeight = 1000)
-        assertTrue(first.dockContentHeight > first.dockArea.height)
-        val scroll = first.dockContentHeight - first.dockArea.height
-        val last = StorageOverlayLayout.frame(400, 150, 3, false, BUTTONS, contentHeight = 1000, dockScroll = scroll)
-        assertEquals(first.wall, last.wall)
-        assertEquals(first.playerCell(35).y - scroll, last.playerCell(35).y)
-        assertEquals(last.dock.y, last.search.y)
-        assertEquals(last.dock.y, last.filtersButton.y)
-        assertTrue(last.inventoryClip.y >= last.dockArea.y)
-        assertTrue(last.inventoryClip.bottom <= last.dockArea.bottom)
-        assertFalse(last.nativeContains(true, last.playerCell(0).x + 1.0, last.playerCell(0).y + 1.0))
+    fun theWindowIsAsTallAsTheWallWithoutASearchCappedByTheScreen() {
+        val short = L.frame(1280, 720, 3, 0.5f, 300)
+        assertEquals(300 + L.WALL_PAD_TOP + L.WALL_PAD_BOTTOM, short.wallHeight)
+        val tall = L.frame(1280, 720, 3, 0.5f, 5000)
+        assertTrue(tall.wallHeight < 5000)
+        val reserve = kotlin.math.ceil(L.BOTTOM_RESERVE_GUI / 0.5f).toInt()
+        val bottom = tall.top + tall.window.height + L.GROUP_GAP + tall.dockHeight
+        assertTrue(bottom <= 720 - reserve - L.MARGIN, "the dock stays above REI's search bar")
+        // Short content is centered in the room above the reserve.
+        val group = short.window.height + L.GROUP_GAP + short.dockHeight
+        assertTrue(kotlin.math.abs(short.top * 2 + group - (720 - reserve)) <= 1)
+    }
+
+    @Test
+    fun theDockLeavesRoomForTheSearchBesideTheInventory() {
+        val wide = L.frame(1280, 720, 1, 0.5f, 300)
+        assertEquals(1, wide.columns)
+        assertTrue(wide.dockWidth > wide.window.width, "a one-column window still leaves the search its width")
+        assertTrue(wide.flank >= L.SEARCH_WIDTH)
+        assertEquals(wide.dockWidth, wide.inventoryWidth + 2 * (wide.flank + L.GROUP_GAP) + (wide.dockWidth - wide.inventoryWidth - 2 * L.GROUP_GAP) % 2)
+        val narrow = L.frame(640, 360, 3, 0.5f, 300)
+        assertTrue(narrow.dockWidth <= 640 - L.MARGIN * 2)
+        assertTrue(narrow.window.width <= 640 - L.MARGIN * 2)
+        assertTrue(narrow.flank > 0)
     }
 }

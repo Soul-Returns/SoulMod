@@ -998,6 +998,14 @@ object ConfigRegistry {
                             { cfg.storageOverlay.columns.toDouble() }, { v ->
                                 ConfigManager.update { copy(storageOverlay = storageOverlay.copy(columns = v.toInt().coerceIn(1, 6))) }
                             }, d.storageOverlay.columns.toDouble(), 1.0, 6.0, 1.0),
+                        toggle("Page names", "Show each page's name, status and slots used above it; off, hover a page to see its name",
+                            { cfg.storageOverlay.pageNames }, { v ->
+                                ConfigManager.update { copy(storageOverlay = storageOverlay.copy(pageNames = v)) }
+                            }, d.storageOverlay.pageNames),
+                        toggle("Hide pages without a match", "While searching, pages with no matching item leave the wall; off, they are dimmed in place",
+                            { cfg.storageOverlay.hideUnmatched }, { v ->
+                                ConfigManager.update { copy(storageOverlay = storageOverlay.copy(hideUnmatched = v)) }
+                            }, d.storageOverlay.hideUnmatched),
                         toggle("Override Skyblocker storage", "Use Soul's overlay even when Skyblocker's storage overlay is enabled; its settings stay unchanged",
                             { cfg.storageOverlay.overrideSkyblocker }, { v ->
                                 ConfigManager.update { copy(storageOverlay = storageOverlay.copy(overrideSkyblocker = v)) }
