@@ -491,7 +491,8 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
                 chip("${FILTER_LABELS[FILTER_IDS.indexOf(kind)]} ×", ACCENT, style = ChipStyle.STATUS, textColor = Tokens.Accent.LIGHT)
                     .tooltip("Show all pages").onClick { setFilter("all") }
             }
-            iconButton(icon("gear"), "Storage settings") {}.popover(Placement.ABOVE_END, MENU_KEY) { settingsMenu() }
+            iconButton(icon("gear"), "Storage settings") {}.also { it.filled = true; it.tooltip = null }
+                .popover(Placement.ABOVE_END, MENU_KEY) { settingsMenu() }
         }
     }
 

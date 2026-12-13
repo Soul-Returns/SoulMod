@@ -59,6 +59,9 @@ public class Button(
     /** For [ButtonVariant.ICON]: the icon turns a quarter on hover (the close button). */
     public var spin: Boolean = false
 
+    /** For [ButtonVariant.ICON]: a control fill and hairline ring at rest, for icon buttons that stand alone over the game. */
+    public var filled: Boolean = false
+
     init {
         if (text.isNotEmpty()) label = text
     }
@@ -94,6 +97,9 @@ public class Button(
         } else if (variant == ButtonVariant.DEFAULT) {
             d.panel(x, y, x1, y1, radius, Lerp.color(t.surfaceControl, t.surfaceControlHover, h))
             textColor = t.textPrimary
+        } else if (isIcon && filled) {
+            d.panel(x, y, x1, y1, radius, Lerp.color(t.surfaceWindow, t.surfaceControlHover, h), t.borderWindow)
+            textColor = Lerp.color(t.textSecondary, t.textStrong, h)
         } else {
             d.panel(x, y, x1, y1, radius, d.color(t.surfaceIconNeutralHover, h))
             textColor = Lerp.color(t.textDim, t.textStrong, h)
