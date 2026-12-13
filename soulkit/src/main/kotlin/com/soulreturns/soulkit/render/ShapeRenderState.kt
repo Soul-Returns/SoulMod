@@ -25,7 +25,7 @@ import kotlin.math.sqrt
  * over about one physical pixel on each side. Build with [Shapes], submit once per shape group.
  * [chroma]: every vertex is a chroma color ([Chroma]); drawn with the GUI pipeline's chroma variant.
  */
-public class ShapeRenderState(
+internal class ShapeRenderState(
     private val pose: Matrix3x2fc,
     /** x, y, color per vertex; four vertices per quad. */
     private val xs: FloatArray,

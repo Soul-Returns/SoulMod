@@ -1163,7 +1163,7 @@ public abstract class TrackerHud<T : Any>(
      *
      * @return the rect to thread into `SoulText` draws (our MSDF states do not capture the GL scissor
      *   by themselves), or **null when nothing of it is on screen** — in which case no scissor was
-     *   enabled, [endClip] must not be called, and the caller should skip drawing entirely.
+     *   enabled, `endClip` must not be called, and the caller should skip drawing entirely.
      */
     private fun beginClip(
         g: GuiGraphicsExtractor,

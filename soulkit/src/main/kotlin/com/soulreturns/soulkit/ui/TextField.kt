@@ -696,7 +696,7 @@ public open class TextField(
 }
 
 /** What a [TextField] keeps across rebuilds: the editing model, scroll offsets, the focus look and click tracking. */
-public class TextFieldState : NodeState() {
+internal class TextFieldState : NodeState() {
     /** The text being edited, with caret, selection and undo. */
     public val edit: KitTextEdit = KitTextEdit()
 

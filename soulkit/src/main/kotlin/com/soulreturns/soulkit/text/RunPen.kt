@@ -1,6 +1,6 @@
 package com.soulreturns.soulkit.text
 
-/** Kerning between two codepoints in px at nominal [size]; 0 when either glyph is not this font's own. */
+/** Kerning between two codepoints in px at a nominal text size; 0 when either glyph is not this font's own. */
 public fun interface Kerning {
     /** Kerning between [prev] and [next] in px at nominal [size]. */
     public fun kernPx(prev: Int, next: Int, size: Float): Float

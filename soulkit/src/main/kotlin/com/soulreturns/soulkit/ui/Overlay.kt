@@ -335,7 +335,7 @@ internal class TooltipState {
     }
 }
 
-/** Draws [tree] (after [KitTree.update] and [KitTree.updateHover]): the tree, then overlays and the tooltip on top. */
+/** Draws the tree (after [KitTree.update] and [KitTree.updateHover]): the tree, then overlays and the tooltip on top. */
 public fun KitTree.draw(g: GuiGraphicsExtractor, now: Long = Motion.now()) {
     val d = drawer
     d.begin(g, now)

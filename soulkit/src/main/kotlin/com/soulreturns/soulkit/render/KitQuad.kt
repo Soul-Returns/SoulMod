@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 /**
  * One quad of a design-system part ([Surfaces], [Shadows], [Orb], [PulseDot], [Progress], [Backdrop]): every
  * parameter rides in the vertex data ([SoulPanel.FORMAT]), so parts of any size and color batch. The quad's local
- * coordinates (UV0) are pose units relative to [cx], [cy]; the shaders measure their shapes in them and take one
+ * coordinates (UV0) are pose units relative to `cx`, `cy`; the shaders measure their shapes in them and take one
  * physical pixel from the screen-space derivatives, so a rotated or scaled pose stays correct.
  */
 internal abstract class KitQuadState(

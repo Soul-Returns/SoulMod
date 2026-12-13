@@ -8,10 +8,10 @@ import org.joml.Matrix3x2fc
 import kotlin.math.roundToInt
 
 /**
- * Glass surfaces: a window or a tile in one quad ([SoulRenderPipelines.SURFACE], shader `core/kit_surface`). Layers,
+ * Glass surfaces: a window or a tile in one quad (shader `core/kit_surface`). Layers,
  * bottom to top as CSS paints them: the fill over the whole rounded box, the top highlight (CSS `inset 0 1px 0`: a
  * hairline along the inside of the top edge that follows the corner arcs and thins out down the sides), the hairline
- * ring inside the edge (CSS `inset 0 0 0 1px`), then the radial light in [tint] around a point: a soft circle over the
+ * ring inside the edge (CSS `inset 0 0 0 1px`), then the radial light in `tint` around a point: a soft circle over the
  * fill (`radial-gradient(230px circle, rgba(tint, .15), transparent 65%)`) and a brighter one on the hairline band
  * (`radial-gradient(170px circle, rgba(tint, .9), transparent 70%)` masked to the 1 px ring), both times the light
  * amount. Hairlines are whole physical pixels, at least one, so they stay crisp at fractional UI scales.

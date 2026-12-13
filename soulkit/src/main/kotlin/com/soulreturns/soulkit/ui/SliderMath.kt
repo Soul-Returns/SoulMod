@@ -10,7 +10,7 @@ import kotlin.math.roundToLong
  * A `step` of 0 (or less) is continuous. When `max - min` is not a multiple of the step, `max` is still a stop: it is
  * reached from the upper half of the last gap, so the end of the track always means the maximum.
  */
-public object SliderMath {
+internal object SliderMath {
     /** [value] clamped into `min..max` and snapped to the step grid (the maximum counts as a stop). */
     public fun snap(value: Double, min: Double, max: Double, step: Double): Double {
         if (max <= min) return min

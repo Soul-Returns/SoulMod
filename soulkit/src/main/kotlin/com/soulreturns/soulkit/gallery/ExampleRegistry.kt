@@ -4,7 +4,7 @@ import net.minecraft.client.gui.screens.Screen
 
 /**
  * A full-size example the Examples page lists and `/soulkit <id>` opens: [open] makes its screen; closing it returns to
- * [back] (the gallery when opened from there, else nothing).
+ * `back` (the gallery when opened from there, else nothing).
  */
 internal class Example(
     val id: String,

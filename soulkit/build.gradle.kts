@@ -123,6 +123,11 @@ dokka {
         reportUndocumented.set(true)
         skipEmptyPackages.set(true)
         jdkVersion.set(25)
+        // Mixin classes are public because Mixin requires it, not because a mod should call them.
+        perPackageOption {
+            matchingRegex.set("com\\.soulreturns\\.soulkit\\.mixin.*")
+            suppress.set(true)
+        }
     }
     dokkaPublications.configureEach {
         // -Psoulkit.docsLenient lets a work-in-progress build through; the default (and every check) fails.

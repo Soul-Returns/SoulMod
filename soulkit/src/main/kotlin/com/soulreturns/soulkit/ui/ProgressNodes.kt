@@ -13,7 +13,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /** The arithmetic of progress parts: clamping and the percent they show. */
-public object ProgressMath {
+internal object ProgressMath {
     /** [value] as a fraction 0..1: NaN and anything below 0 is 0, anything above 1 is 1. */
     public fun clamp(value: Float): Float = if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
 
@@ -31,7 +31,7 @@ public object ProgressMath {
 }
 
 /** The retained fill of a [ProgressBar] or [ProgressRing]: it grows in on first show and glides to each new value. */
-public class ProgressState : NodeState() {
+internal class ProgressState : NodeState() {
     /** The shown fraction (0..1). */
     public val fill: Tween = Tween(0f)
 

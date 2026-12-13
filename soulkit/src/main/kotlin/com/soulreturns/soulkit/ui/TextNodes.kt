@@ -6,7 +6,7 @@ import com.soulreturns.soulkit.theme.TypeStyle
 import java.util.Locale
 import kotlin.math.ceil
 
-/** The text level's color of [style] in [theme]: titles strong, headings heading, body body, small sizes dim, captions the accent label. */
+/** The text level's color of [style] in this theme: titles strong, headings heading, body body, small sizes dim, captions the accent label. */
 public fun KitTheme.textColorOf(style: TypeStyle): Int =
     if (style === Tokens.Type.CAPTION) {
         accentLabel

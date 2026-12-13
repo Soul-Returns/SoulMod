@@ -27,6 +27,7 @@ public object SoulKit : ClientModInitializer {
 
     private val log = LoggerFactory.getLogger("SoulKit/Draw")
 
+    /** Runs once at client start (Fabric calls it from `fabric.mod.json`); mods never call it. */
     override fun onInitializeClient() {
         MsdfFonts.init()
         AutoUiScale.register()

@@ -10,7 +10,7 @@ import kotlin.math.max
  * Not rounded to whole pixels: a HUD scaled in small steps would jump from a 2 px to a 3 px shadow between two
  * steps, which on small letters is a visible change of weight.
  */
-public object TextShadow {
+internal object TextShadow {
     /** Soul's body text size, in Soul units: the size the shadow is tuned for. */
     public const val BODY_SIZE: Float = 14f
 

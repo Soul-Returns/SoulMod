@@ -181,7 +181,7 @@ public class Stack(
 }
 
 /**
- * A grid (CSS grid, row-major auto placement): [columns] and [rows] tracks, [gap] px between them; children span
+ * A grid (CSS grid, row-major auto placement): [columns] and [rows] tracks, [colGap] and [rowGap] px between them; children span
  * [Node.colSpan] x [Node.rowSpan] cells and fill their area. Rows past [rows] are [Track.auto].
  */
 public class Grid(

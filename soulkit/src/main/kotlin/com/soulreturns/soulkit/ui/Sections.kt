@@ -207,7 +207,7 @@ public class Collapsible(
 }
 
 /** What a [Collapsible] keeps: whether it is open, the animated opening and the height it was laid out at. */
-public class CollapsibleState(open: Boolean) : NodeState() {
+internal class CollapsibleState(open: Boolean) : NodeState() {
     /** Whether it is open (or opening). */
     public var open: Boolean = open
         internal set

@@ -145,7 +145,7 @@ public class TimerText(
 }
 
 /** A [CountNumber]'s retained count: where it counts from and to, and how far it got. */
-public class CountState : NodeState() {
+internal class CountState : NodeState() {
     /** 0..1 along the current count. */
     public val progress: Tween = Tween(1f)
 

@@ -10,7 +10,8 @@ import org.joml.Matrix3x2fc
 import kotlin.math.ceil
 
 /**
- * A custom GUI element that draws a quad with the SDF [SoulRenderPipelines.ROUND_RECT] pipeline.
+ * A custom GUI element that draws a quad with one of the SDF `core/round_rect` pipelines ([SoulRenderPipelines.ROUND_SMALL]
+ * and the other `ROUND_*`, `STROKE_*` and `DASH_*` ones, or [SoulRenderPipelines.cellStyle]'s).
  * Modeled on vanilla `ColoredRectangleRenderState`, but emits POSITION_TEX_COLOR vertices with
  * UV = quad-local [0,1] so the fragment shader can compute the rounded-rect SDF.
  *
@@ -37,6 +38,7 @@ public class RoundRectRenderState(
             scissor?.intersection(b) ?: b
         }
 
+    /** Emits the quad's four vertices (position, quad-local UV, color), its edges snapped to whole physical pixels. */
     override fun buildVertices(vertexConsumer: VertexConsumer) {
         val q = SNAPPED
         snapQuad(pose, x0, y0, x1, y1, q)
@@ -66,12 +68,16 @@ public class RoundRectRenderState(
         vertexConsumer.addVertexWith2DPose(pose, ax1, ay0).setUv(hw, -hh).setColor(c)
     }
 
+    /** The pipeline it was made with, or that pipeline's chroma variant for a chroma color. */
     override fun pipeline(): GuiRenderPipeline = chromaPipeline ?: pipeline
 
+    /** The texture setup it was made with (`TextureSetup.noTexture()` for the SDF shapes). */
     override fun textureSetup(): TextureSetup = textureSetup
 
+    /** The scissor it was made with, or null. */
     override fun scissorArea(): ScreenRectangle? = scissor
 
+    /** The quad's screen bounds under its pose, cut to the scissor. */
     override fun bounds(): ScreenRectangle? = bounds
 
     private companion object {

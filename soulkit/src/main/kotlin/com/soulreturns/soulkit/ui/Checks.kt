@@ -122,7 +122,7 @@ public class Checkbox(
 }
 
 /** A [Checkbox]'s retained fades: the fill, the check stroke and the dash. */
-public class CheckboxState(value: CheckValue) : NodeState() {
+internal class CheckboxState(value: CheckValue) : NodeState() {
     internal val fill = Tween(if (value == CheckValue.OFF) 0f else 1f)
     internal val mark = Tween(if (value == CheckValue.ON) 1f else 0f)
     internal val dash = Tween(if (value == CheckValue.MIXED) 1f else 0f)
@@ -266,7 +266,7 @@ public class RadioGroup(
 }
 
 /** A [RadioGroup]'s retained dots and hover fades. */
-public class RadioState : NodeState() {
+internal class RadioState : NodeState() {
     internal val dot = ItemTweens()
     internal val itemHover = ItemTweens()
     internal var down = -1

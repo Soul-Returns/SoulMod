@@ -390,7 +390,7 @@ public class OptionStrip(
 }
 
 /** What an [OptionStrip] keeps across rebuilds: the marker's springs, the scroll position, per-option hover and selection fades. */
-public class StripState : NodeState() {
+internal class StripState : NodeState() {
     internal val scroll = Tween(0f)
     internal val markX = Spring(0f)
     internal val markW = Spring(0f)

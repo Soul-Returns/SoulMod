@@ -68,7 +68,7 @@ public class Split internal constructor(
 }
 
 /** What a [Split] keeps: the rail width while it is being dragged (-1 otherwise). */
-public class SplitState : NodeState() {
+internal class SplitState : NodeState() {
     /** The live width during a drag, or -1. */
     public var live: Int = -1
         internal set

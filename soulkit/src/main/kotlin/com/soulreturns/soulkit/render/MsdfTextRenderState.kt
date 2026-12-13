@@ -47,6 +47,7 @@ public class MsdfTextRenderState(
     /** The chroma variant, when [color] is chroma and [pipeline] has one. */
     private val chromaPipeline: GuiRenderPipeline? = if (Chroma.isChroma(color)) SoulRenderPipelines.chroma(pipeline) else null
 
+    /** Emits four vertices (position, atlas UV, color) per glyph quad. */
     override fun buildVertices(vertexConsumer: VertexConsumer) {
         if (chromaPipeline != null) {
             val slope = Chroma.slope()
@@ -71,11 +72,15 @@ public class MsdfTextRenderState(
         }
     }
 
+    /** The pipeline it was made with, or that pipeline's chroma variant for a chroma color. */
     override fun pipeline(): GuiRenderPipeline = chromaPipeline ?: pipeline
 
+    /** The texture setup it was made with (the font atlas). */
     override fun textureSetup(): TextureSetup = textureSetup
 
+    /** The scissor it was made with, or null. */
     override fun scissorArea(): ScreenRectangle? = scissor
 
+    /** The bounds it was made with. */
     override fun bounds(): ScreenRectangle? = bnds
 }

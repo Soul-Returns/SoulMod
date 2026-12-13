@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /** A writable [HudSource] the HUD editor edits through (the real HUDs in game, a map in tests). */
-public interface HudEditStore : HudSource {
+internal interface HudEditStore : HudSource {
     /** Every known HUD key, in draw order. */
     public fun ids(): List<String>
 
@@ -24,7 +24,7 @@ public interface HudEditStore : HudSource {
  * keeps the HUD where the player put it and re-derives the stored values (link offsets, screen
  * anchor) from that box. [linkGap] is the gap a new link leaves.
  */
-public class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float) {
+internal class HudEdits(private val store: HudEditStore, private val linkGap: () -> Float) {
     private fun t(id: String): HudTransform = store.transform(id)!!
 
     /** Link offset on axis [ax] that puts the HUD at [box] for target rect [target], per that axis's mode. */
@@ -329,7 +329,7 @@ public class HudEdits(private val store: HudEditStore, private val linkGap: () -
 }
 
 /** Snapping and drag-to-attach math of the HUD editor (pure). */
-public object HudSnap {
+internal object HudSnap {
     /** Within this many px of the default gap (or overlapping by up to it) a drop attaches. */
     public const val LINK_PX: Float = 6f
 

@@ -49,7 +49,7 @@ public object HudGroups {
 }
 
 /** Mods by id, for the editor's labels. */
-public object HudMods {
+internal object HudMods {
     /** Mod [modId]'s name from its Fabric metadata, or the id when it is not loaded. */
     public fun displayName(modId: String): String =
         runCatching { FabricLoader.getInstance().getModContainer(modId).map { it.metadata.name }.orElse(null) }.getOrNull() ?: modId

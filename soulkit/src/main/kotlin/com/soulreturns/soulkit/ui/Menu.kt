@@ -91,7 +91,7 @@ public fun menuItems(block: MenuBuilder.() -> Unit): List<MenuItem> = MenuBuilde
  * jumps to the next selectable item whose label starts with it. One letter typed again cycles through the items
  * starting with it; a longer prefix stays on the current item while it still matches.
  */
-public class TypeAhead(
+internal class TypeAhead(
     /** Ms after which the typed prefix starts over. */
     public val timeoutMs: Long = 700,
 ) {

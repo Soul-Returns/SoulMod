@@ -159,7 +159,7 @@ internal class TableSpec(val columns: List<TableColumn>, val stickyFirst: Boolea
  * flexible widths with minimums ([TableColumn]); cells align per column and text in them ends in an ellipsis. Sortable
  * columns show a caret when sorted and sort on a header click (or Enter): the table reports the new [TableSort] through
  * `onSort`, the caller sorts its data and passes it back. Rows wash on hover; with a row action they are clickable and
- * focusable, and [selected] marks one.
+ * focusable, and `selected` marks one.
  *
  * Columns wider than the table in sum (fixed widths, or minimums that do not fit) keep their widths and the table
  * scrolls sideways, header and rows together: Shift+wheel (or a sideways wheel), the thin scrollbar under the rows

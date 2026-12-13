@@ -48,8 +48,13 @@ public data class ChromaColor(
     public fun flat(): Int = Chroma.flatten(effective())
 }
 
-/** [ChromaColor] as `{"argb": …, "chroma": …, "speed": …}`; a bare int (older files) reads as a plain color. */
+/**
+ * [ChromaColor] as `{"argb": …, "chroma": …, "speed": …}`; a bare int (older files) reads as a plain color.
+ * JSON only (kotlinx.serialization's `Json`). [ChromaColor] names it in its `@Serializable`, so a mod's own
+ * serializable settings class takes a [ChromaColor] property without naming it.
+ */
 public object ChromaColorSerializer : KSerializer<ChromaColor> {
+    /** The object's shape: `argb`, `chroma`, `speed`. */
     override val descriptor: SerialDescriptor =
         buildClassSerialDescriptor("ChromaColor") {
             element<Int>("argb")
@@ -57,6 +62,7 @@ public object ChromaColorSerializer : KSerializer<ChromaColor> {
             element<Float>("speed")
         }
 
+    /** Writes [value] as its JSON object. */
     override fun serialize(encoder: Encoder, value: ChromaColor) {
         (encoder as JsonEncoder).encodeJsonElement(
             buildJsonObject {
@@ -67,6 +73,7 @@ public object ChromaColorSerializer : KSerializer<ChromaColor> {
         )
     }
 
+    /** Reads the JSON object (missing fields take their defaults) or a bare ARGB int. */
     override fun deserialize(decoder: Decoder): ChromaColor {
         val el = (decoder as JsonDecoder).decodeJsonElement()
         // Legacy: a bare int → non-chroma color.

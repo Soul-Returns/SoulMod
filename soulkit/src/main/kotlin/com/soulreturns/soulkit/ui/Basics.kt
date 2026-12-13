@@ -4,7 +4,16 @@ import com.soulreturns.soulkit.motion.Easing
 import com.soulreturns.soulkit.motion.Easings
 
 /** Space inside a node's edge, in logical px. */
-public class Insets(public val left: Int, public val top: Int, public val right: Int, public val bottom: Int) {
+public class Insets(
+    /** Space on the left. */
+    public val left: Int,
+    /** Space at the top. */
+    public val top: Int,
+    /** Space on the right. */
+    public val right: Int,
+    /** Space at the bottom. */
+    public val bottom: Int,
+) {
     /** Left plus right. */
     public val horizontal: Int get() = left + right
 

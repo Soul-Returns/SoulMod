@@ -39,7 +39,7 @@ public object HudLayouts {
     }
 
     /** A layout over [source] at the current window (the editor's); [overrides] pins boxes by HUD key. */
-    public fun build(source: HudSource, overrides: Map<String, HudBox> = emptyMap()): HudLayout {
+    internal fun build(source: HudSource, overrides: Map<String, HudBox> = emptyMap()): HudLayout {
         val window = Minecraft.getInstance().window
         val f = SoulUi.factor()
         val guiW = window.guiScaledWidth

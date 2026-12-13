@@ -61,7 +61,7 @@ public class Tile(
 }
 
 /** A [Tile]'s retained light position (where the pointer last was, so the light fades out in place). */
-public class TileState : NodeState() {
+internal class TileState : NodeState() {
     /** Light x relative to the tile. */
     public var lightX: Float = 0f
 

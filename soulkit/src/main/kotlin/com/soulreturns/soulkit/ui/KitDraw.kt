@@ -19,7 +19,7 @@ import net.minecraft.client.renderer.state.gui.GuiElementRenderState
  * Records the GUI elements submitted while [sink] is set (a mixin on `GuiRenderState.addGuiElement` feeds it), so a node
  * that did not change replays last frame's elements instead of building new ones.
  */
-public object KitCapture {
+internal object KitCapture {
     /** Where submitted elements go while a node draws; null when nothing records. Render thread only. */
     @JvmField
     public var sink: ArrayList<GuiElementRenderState>? = null

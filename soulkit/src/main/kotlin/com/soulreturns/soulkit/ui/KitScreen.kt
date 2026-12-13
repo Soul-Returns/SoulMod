@@ -41,6 +41,7 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
         tree.onEscape = { onClose() }
     }
 
+    /** False: a SoulKit screen never pauses a single-player game. Override to pause. */
     override fun isPauseScreen(): Boolean = false
 
     private fun logical(v: Double): Float = (v / SoulUi.factor()).toFloat()
@@ -57,10 +58,12 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     }
 
     //? if >=26.4 {
-    /*override fun extractRenderState(g: GuiGraphicsExtractor) {
+    /*/** Draws the frame: backdrop, then the tree laid out at the SoulKit UI scale ([KitTree.update], [KitTree.draw]). */
+    override fun extractRenderState(g: GuiGraphicsExtractor) {
         frame(g, g.mouseX(), g.mouseY())
     }
     *///?} else {
+    /** Draws the frame: backdrop, then the tree laid out at the SoulKit UI scale ([KitTree.update], [KitTree.draw]). */
     override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
         frame(g, mouseX, mouseY)
     }
@@ -115,6 +118,7 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
         Minecraft.getInstance().onTextInputFocusChange(this, want)
     }
 
+    /** Releases the text input this screen asked Minecraft for when the screen goes away. */
     override fun removed() {
         if (textInput) {
             textInput = false
@@ -123,10 +127,12 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
         super.removed()
     }
 
+    /** Routes Minecraft's pointer movement into the tree (see [KitTree.pointerMoved]). */
     override fun mouseMoved(mouseX: Double, mouseY: Double) {
         tree.pointerMoved(logical(mouseX), logical(mouseY))
     }
 
+    /** Routes Minecraft's mouse press into the tree (see [KitTree.pointerDown]); a press no node takes goes to [Screen]. */
     override fun mouseClicked(click: MouseButtonEvent, doubleClick: Boolean): Boolean {
         val button = KitInput.button(click.button())
         val mods = KitInput.mods(click.modifiers())
@@ -136,15 +142,19 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
         return taken || super.mouseClicked(click, doubleClick)
     }
 
+    /** Routes Minecraft's mouse release into the tree (see [KitTree.pointerUp]). */
     override fun mouseReleased(click: MouseButtonEvent): Boolean =
         tree.pointerUp(logical(click.x()), logical(click.y()), KitInput.button(click.button())) || super.mouseReleased(click)
 
+    /** Routes Minecraft's mouse drag into the tree (see [KitTree.pointerDragged]). */
     override fun mouseDragged(click: MouseButtonEvent, dragX: Double, dragY: Double): Boolean =
         tree.pointerDragged(logical(click.x()), logical(click.y())) || super.mouseDragged(click, dragX, dragY)
 
+    /** Routes the mouse wheel into the tree (see [KitTree.scroll]) with Shift as a modifier (a table scrolls sideways then). */
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontal: Double, vertical: Double): Boolean =
         tree.scroll(logical(mouseX), logical(mouseY), horizontal.toFloat(), vertical.toFloat(), if (minecraft?.hasShiftDown() == true) Keys.SHIFT else 0)
 
+    /** Routes a key press into the tree as a [Keys] code (see [KitTree.key]); a key no node takes goes to [Screen]. */
     override fun keyPressed(event: KeyEvent): Boolean {
         val key = KitInput.key(event.key())
         val mods = KitInput.mods(event.modifiers())
@@ -154,13 +164,16 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
         return taken || super.keyPressed(event)
     }
 
+    /** Routes a key release into the tree (see [KitTree.keyUp]). */
     override fun keyReleased(event: KeyEvent): Boolean = tree.keyUp(KitInput.key(event.key())) || super.keyReleased(event)
 
+    /** Routes a typed character into the focused node (see [KitTree.char]). */
     override fun charTyped(event: CharacterEvent): Boolean {
         lastInput = "char ${event.codepoint()}"
         return tree.char(event.codepoint()) || super.charTyped(event)
     }
 
+    /** True: Esc reaches [onClose] once the tree did not use it (an open overlay closes first, then [KitTree.onEscape]). */
     override fun shouldCloseOnEsc(): Boolean = true
 
     // ---------------------------------------------------------------- narration

@@ -167,7 +167,7 @@ public class KeyCapture(
 }
 
 /** A [KeyCapture]'s retained listening flag and fades. */
-public class KeyCaptureState : NodeState() {
+internal class KeyCaptureState : NodeState() {
     internal var listening = false
     internal var downButton = 0
     internal val listen = Tween(0f)

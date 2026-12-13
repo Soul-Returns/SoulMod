@@ -231,7 +231,16 @@ public object SoulText {
     }
 
     /** A copy of a text run drawn behind it (glows, shadows): offset in the pose's units, color, soft or crisp edge. */
-    public class Copy(public val dx: Float, public val dy: Float, public val color: Int, public val soft: Boolean)
+    public class Copy(
+        /** Horizontal offset from the run, in the pose's units. */
+        public val dx: Float,
+        /** Vertical offset from the run. */
+        public val dy: Float,
+        /** The copy's ARGB color. */
+        public val color: Int,
+        /** True for a soft edge (glows, [SoulRenderPipelines.MSDF_SOFT]), false for crisp glyphs. */
+        public val soft: Boolean,
+    )
 
     /**
      * Draw [text] (MSDF [font] only, no fallback glyphs) with its top-left at ([x], [y]), [tracking] px

@@ -194,7 +194,7 @@ public class Slider(
 }
 
 /** A [Slider]'s retained knob position, drag and cached label. */
-public class SliderState(fraction: Float) : NodeState() {
+internal class SliderState(fraction: Float) : NodeState() {
     internal val pos = Tween(fraction)
     internal var dragging = false
     internal var dragValue = 0.0

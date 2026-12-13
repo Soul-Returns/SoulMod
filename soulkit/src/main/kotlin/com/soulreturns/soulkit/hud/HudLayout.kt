@@ -5,7 +5,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** What [HudLayout] reads about the HUDs, by HUD key (`<modId>:<id>`); the live HUD and the HUD editor each provide one. */
-public interface HudSource {
+internal interface HudSource {
     /** The HUD's transform, or null for an unknown id. */
     public fun transform(id: String): HudTransform?
 
@@ -114,7 +114,7 @@ public class HudBox(
  * screen) → its placement → offsets → kept on screen. One instance is one frame: boxes are memoized.
  * [overrides] pins boxes (the HUD being dragged), so followers move with it live. HUDs are named by key.
  */
-public class HudLayout(
+public class HudLayout internal constructor(
     /** Screen width, SoulKit px. */
     public val screenW: Float,
     /** Screen height, SoulKit px. */
@@ -270,7 +270,7 @@ public class HudLayout(
      * The point of HUD [id] on axis [ax] that stays put when it grows (0 start, 1 center, 2 end): its
      * screen anchor, or for an attached HUD the edge facing its target / its glued edge / its target's point.
      */
-    public fun anchorK(id: String, ax: Int, depth: Int = 0): Int {
+    internal fun anchorK(id: String, ax: Int, depth: Int = 0): Int {
         val t = source.transform(id) ?: return 0
         val link = t.link
         if (link != null && depth < 8) {
@@ -284,26 +284,26 @@ public class HudLayout(
     }
 
     /** The anchor point (0/1/2) of a link target on [ax]: a vanilla element's pin, a HUD's [anchorK]. */
-    public fun linkAnchorK(to: String, ax: Int, depth: Int = 0): Int {
+    internal fun linkAnchorK(to: String, ax: Int, depth: Int = 0): Int {
         HudTargets.vanillaId(to)?.let { return VANILLA_ANCHOR[it]?.get(ax) ?: 0 }
         val tid = HudTargets.hudId(to) ?: return 0
         return if (source.transform(tid) == null) 0 else anchorK(tid, ax, depth)
     }
 
     /** The rect a link target has right now, or null when it has none (hidden HUD, cycle, unknown). */
-    public fun targetRect(to: String, forId: String): FloatArray? {
+    internal fun targetRect(to: String, forId: String): FloatArray? {
         val tg = targetOf(to, listOf(forId))
         if (tg.cycle || tg.rect == null) return null
         return tg.rect
     }
 
     /** Whether the link target is hidden right now. */
-    public fun targetHidden(to: String, forId: String): Boolean = targetOf(to, listOf(forId)).hidden
+    internal fun targetHidden(to: String, forId: String): Boolean = targetOf(to, listOf(forId)).hidden
 
     /** Pure helpers of the resolver. */
     public companion object {
         /** Where each vanilla element is pinned (x, y: 0 start, 1 center, 2 end), so it never moves when it grows. */
-        public val VANILLA_ANCHOR: Map<String, IntArray> =
+        internal val VANILLA_ANCHOR: Map<String, IntArray> =
             mapOf(
                 VanillaIds.HOTBAR to intArrayOf(1, 2),
                 VanillaIds.STATUS to intArrayOf(1, 2),
@@ -320,10 +320,10 @@ public class HudLayout(
         public fun overlaps(a: FloatArray, b: FloatArray): Boolean = overlaps(a[0], a[1], a[2], a[3], b)
 
         /** Round to half px (stored offsets). */
-        public fun r05(v: Float): Float = (v * 2f).roundToInt() / 2f
+        internal fun r05(v: Float): Float = (v * 2f).roundToInt() / 2f
 
         /** Nearest screen region per axis: the edge (or the center) the span [a0, a1] is closest to. */
-        public fun pickRegion(a0: Float, a1: Float, len: Float): Int {
+        internal fun pickRegion(a0: Float, a1: Float, len: Float): Int {
             val ds = a0
             val de = len - a1
             val dc = abs((a0 + a1) / 2f - len / 2f)
@@ -335,7 +335,7 @@ public class HudLayout(
          * [t] re-derived so its screen anchor puts it at [box]; [reanchor] re-picks the region when
          * [HudTransform.autoAnchor]. Also the link fallback, so it is kept current while attached.
          */
-        public fun screenFromBox(t: HudTransform, box: HudBox, screenW: Float, screenH: Float, reanchor: Boolean): HudTransform {
+        internal fun screenFromBox(t: HudTransform, box: HudBox, screenW: Float, screenH: Float, reanchor: Boolean): HudTransform {
             var h = t.hAnchor
             var v = t.vAnchor
             if (reanchor && t.autoAnchor) {

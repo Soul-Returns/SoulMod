@@ -61,7 +61,7 @@ import org.lwjgl.glfw.GLFW
  * target's edge, glues to an edge or the center, and detaches when pulled more than [HudSnap.UNLINK_PX] away. Every
  * position edit goes through [HudEdits] and is undoable. Everything is in SoulKit px, the space transforms are stored in.
  */
-public class HudEditorScreen(private val parent: Screen? = null) : KitScreen(Component.literal("HUD editor")) {
+internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(Component.literal("HUD editor")) {
     override val backdrop: Boolean = false
 
     // ---------------------------------------------------------------- model

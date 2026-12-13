@@ -180,7 +180,7 @@ public class Dropdown<T>(
 }
 
 /** A [Dropdown]'s open/closed transition (the chevron's turn, the ring) and its closed type-ahead. */
-public class DropdownState : NodeState() {
+internal class DropdownState : NodeState() {
     /** 0 closed .. 1 open. */
     public val open: Tween = Tween(0f)
 

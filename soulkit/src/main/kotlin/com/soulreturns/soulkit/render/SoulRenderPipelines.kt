@@ -56,9 +56,9 @@ public object SoulRenderPipelines {
     public val ROUND_BR: GuiRenderPipeline = round("round_br", radius = 6f, corners = 0b0100)
 
     /**
-     * Soft outer glow / shadow. Draw behind the content, expanded by ~[spread] all around; the SDF
-     * fades over [spread] px outside the (inset) shape. Small spread + an accent color = a thin glow;
-     * larger spread + black + a downward offset = a drop shadow. Radius matches the card (12).
+     * Soft outer glow / shadow. Draw behind the content, expanded by the spread (2 px) all around; the SDF fades over
+     * that spread outside the (inset) shape. An accent color gives a thin glow; black with a downward offset a drop
+     * shadow. Radius matches the card (12).
      */
     public val ROUND_GLOW: GuiRenderPipeline = round("round_glow", radius = 12f, shadow = true, spread = 2f)
 
@@ -79,7 +79,7 @@ public object SoulRenderPipelines {
      * ([SoulPanel.FORMAT], 40 bytes a vertex against 24) instead of a define, so all panels share this one pipeline.
      * Chroma is resolved in the shader per color, so it has no chroma variant.
      */
-    public val PANEL: GuiRenderPipeline =
+    internal val PANEL: GuiRenderPipeline =
         GuiPipelines.register(
             GuiPipelines.builder()
                 .withLocation(loc("panel", false))
@@ -90,19 +90,19 @@ public object SoulRenderPipelines {
         )
 
     /** [Surfaces], [Progress] and [PulseDot]: fill, hairline ring, top highlight and radial light ([SoulPanel.FORMAT]). */
-    public val SURFACE: GuiRenderPipeline = kit("surface")
+    internal val SURFACE: GuiRenderPipeline = kit("surface")
 
     /** [Shadows]: a rounded box or disc convolved with a Gaussian ([SoulPanel.FORMAT]). */
-    public val SHADOW: GuiRenderPipeline = kit("shadow")
+    internal val SHADOW: GuiRenderPipeline = kit("shadow")
 
     /** [Orb]: the brand orb's shaded disc ([SoulPanel.FORMAT]). */
-    public val ORB: GuiRenderPipeline = kit("orb")
+    internal val ORB: GuiRenderPipeline = kit("orb")
 
     /** [Backdrop]'s radial dim ([SoulPanel.FORMAT]). */
-    public val BACKDROP: GuiRenderPipeline = kit("backdrop")
+    internal val BACKDROP: GuiRenderPipeline = kit("backdrop")
 
     /** [KitIcons][com.soulreturns.soulkit.icon.KitIcons]: line icons from the distance atlas, any size and stroke width. */
-    public val ICON: GuiRenderPipeline =
+    internal val ICON: GuiRenderPipeline =
         GuiPipelines.register(
             GuiPipelines.texturedBuilder()
                 .withLocation(loc("kit_icon", false))

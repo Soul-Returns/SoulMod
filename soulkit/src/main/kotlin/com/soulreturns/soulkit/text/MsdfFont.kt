@@ -13,7 +13,7 @@ import net.minecraft.resources.Identifier
  * pixels, yOrigin = top (`top` < `bottom`, +y down).
  *
  * **Metrics are normalized to the vanilla font**, so any family drops in wherever Minecraft's font
- * (or a texture-pack font) would go. At nominal [size] `s` — the size at which the vanilla font is
+ * (or a texture-pack font) would go. At nominal size `s` — the size at which the vanilla font is
  * drawn at scale `s / 8` — every family has the vanilla cap height (`7/8 s`), the vanilla baseline
  * (`7/8 s` below the text's top, so capitals start exactly at the top) and the vanilla line height
  * (`9/8 s`). Each family's em is scaled by [scale] to reach that cap height: families differ by up
@@ -32,7 +32,7 @@ public class MsdfFont(
 
     /** msdf-atlas-gen's `atlas` block: the distance range and glyph size the atlas was generated with, its size. */
     @Serializable
-    public data class AtlasInfo(
+    internal data class AtlasInfo(
         /** Distance field range in atlas px. */
         public val distanceRange: Float = 4f,
         /** Glyph em size in atlas px. */
@@ -45,7 +45,7 @@ public class MsdfFont(
 
     /** msdf-atlas-gen's `metrics` block, in em. */
     @Serializable
-    public data class Metrics(
+    internal data class Metrics(
         /** The em size (1 for msdf-atlas-gen's em-normalized output). */
         public val emSize: Float = 1f,
         /** The font's own line height. */
@@ -84,7 +84,7 @@ public class MsdfFont(
 
     /** msdf-atlas-gen's kerning entry; written by `scripts/msdf_kerning.py` from the font's GPOS. */
     @Serializable
-    public data class KerningPair(
+    internal data class KerningPair(
         /** The left codepoint. */
         public val unicode1: Int,
         /** The right codepoint. */
@@ -95,7 +95,7 @@ public class MsdfFont(
 
     /** A whole msdf-atlas-gen JSON file. */
     @Serializable
-    public data class FontData(
+    internal data class FontData(
         /** The atlas block. */
         public val atlas: AtlasInfo,
         /** The metrics block. */
@@ -107,7 +107,7 @@ public class MsdfFont(
     )
 
     /** The parsed JSON; set by [init]. */
-    public lateinit var data: FontData
+    internal lateinit var data: FontData
         private set
 
     @PublishedApi internal var glyphs: Map<Int, Glyph> = emptyMap()

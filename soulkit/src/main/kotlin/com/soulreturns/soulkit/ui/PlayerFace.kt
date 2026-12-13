@@ -56,7 +56,7 @@ public enum class FaceFallback {
 }
 
 /** The math of a face stack: how many faces show and how many the "+N" bubble counts. */
-public object FaceStack {
+internal object FaceStack {
     /**
      * Faces drawn when [total] players share a stack of at most [max] places: all of them when they fit, else one place
      * goes to the "+N" bubble. [max] below 1 counts as 1.
@@ -72,7 +72,7 @@ public object FaceStack {
 }
 
 /** A [PlayerFace]'s retained skin lookup and the fade from the fallback to the face. */
-public class FaceState : NodeState() {
+internal class FaceState : NodeState() {
     /** 0 the fallback .. 1 the face. */
     public val shown: Tween = Tween(0f)
 

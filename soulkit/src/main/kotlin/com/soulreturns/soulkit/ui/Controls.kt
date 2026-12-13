@@ -189,7 +189,7 @@ public class Toggle(
 }
 
 /** A [Toggle]'s retained knob position. */
-public class ToggleState(on: Boolean) : NodeState() {
+internal class ToggleState(on: Boolean) : NodeState() {
     /** 0 off .. 1 on. */
     public val knob: Tween = Tween(if (on) 1f else 0f)
 

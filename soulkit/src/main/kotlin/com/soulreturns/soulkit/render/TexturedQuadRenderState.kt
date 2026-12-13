@@ -34,6 +34,7 @@ public class TexturedQuadRenderState(
     private val chromaPipeline: GuiRenderPipeline? = if (Chroma.isChroma(color)) SoulRenderPipelines.chroma(pipeline) else null
     private val clipped: ScreenRectangle? = if (scissor == null || bnds == null) bnds else scissor.intersection(bnds)
 
+    /** Emits the quad's four vertices (position, UV, color). */
     override fun buildVertices(vertexConsumer: VertexConsumer) {
         if (chromaPipeline != null) {
             val slope = Chroma.slope()
@@ -51,11 +52,15 @@ public class TexturedQuadRenderState(
         vertexConsumer.addVertexWith2DPose(pose, x1, y0).setUv(u1, v0).setColor(c)
     }
 
+    /** The pipeline it was made with, or that pipeline's chroma variant for a chroma tint. */
     override fun pipeline(): GuiRenderPipeline = chromaPipeline ?: pipeline
 
+    /** The texture setup it was made with. */
     override fun textureSetup(): TextureSetup = textureSetup
 
+    /** The scissor it was made with, or null. */
     override fun scissorArea(): ScreenRectangle? = scissor
 
+    /** The bounds it was made with, cut to the scissor. */
     override fun bounds(): ScreenRectangle? = clipped
 }

@@ -13,50 +13,95 @@ import kotlin.math.roundToInt
  * [Tokens] directly. The accent is the intended knob: [withAccent] derives the whole accent family from one color.
  */
 public data class KitTheme(
+    /** The glass body of a window ([com.soulreturns.soulkit.ui.window], a [com.soulreturns.soulkit.ui.KitScreen]'s panel). */
     public val surfaceWindow: Int = Tokens.Surface.WINDOW,
+    /** A tile at rest. */
     public val surfaceTile: Int = Tokens.Surface.TILE,
+    /** A tile under the pointer. */
     public val surfaceTileHover: Int = Tokens.Surface.TILE_HOVER,
+    /** A button or other control at rest. */
     public val surfaceControl: Int = Tokens.Surface.CONTROL,
+    /** A button or other control under the pointer. */
     public val surfaceControlHover: Int = Tokens.Surface.CONTROL_HOVER,
+    /** A list row under the pointer. */
     public val surfaceRowHover: Int = Tokens.Surface.ROW_HOVER,
+    /** The inset fill of a text field. */
     public val surfaceField: Int = Tokens.Surface.FIELD,
+    /** A key-cap chip (a keyboard shortcut hint). */
     public val surfaceKbd: Int = Tokens.Surface.KBD,
+    /** A tooltip's background. */
     public val surfaceTooltip: Int = Tokens.Surface.TOOLTIP,
+    /** The background of a popup, menu or search palette. */
     public val surfacePopup: Int = Tokens.Surface.POPUP,
+    /** The dim layer a modal overlay draws over the screen behind it. */
     public val surfaceScrim: Int = Tokens.Surface.SCRIM,
+    /** A neutral (untinted) icon box. */
     public val surfaceIconNeutral: Int = Tokens.Surface.ICON_NEUTRAL,
+    /** A neutral icon box under the pointer. */
     public val surfaceIconNeutralHover: Int = Tokens.Surface.ICON_NEUTRAL_HOVER,
+    /** A switch's track while it is off. */
     public val surfaceSwitchOff: Int = Tokens.Surface.SWITCH_OFF,
+    /** A switch's knob while it is off. */
     public val surfaceSwitchKnobOff: Int = Tokens.Surface.SWITCH_KNOB_OFF,
+    /** A window's hairline ring. */
     public val borderWindow: Int = Tokens.Border.WINDOW,
+    /** The highlight line along a window's top edge. */
     public val borderWindowHighlight: Int = Tokens.Border.WINDOW_HIGHLIGHT,
+    /** A tile's hairline ring. */
     public val borderTile: Int = Tokens.Border.TILE,
+    /** A tile's ring under the pointer. */
     public val borderTileHover: Int = Tokens.Border.TILE_HOVER,
+    /** The ring of a control or text field. */
     public val borderControl: Int = Tokens.Border.CONTROL,
+    /** A tooltip's ring. */
     public val borderTooltip: Int = Tokens.Border.TOOLTIP,
+    /** The gap ring that cuts an avatar or status dot out of what lies under it. */
     public val borderRingSeparator: Int = Tokens.Border.RING_SEPARATOR,
+    /** Titles and emphasis: the strongest text. */
     public val textStrong: Int = Tokens.Text.STRONG,
+    /** Default text. */
     public val textPrimary: Int = Tokens.Text.PRIMARY,
+    /** Body and row text. */
     public val textBody: Int = Tokens.Text.BODY,
+    /** Secondary lines under a title. */
     public val textSecondary: Int = Tokens.Text.SECONDARY,
+    /** Large headings (a greeting). */
     public val textHeading: Int = Tokens.Text.HEADING,
+    /** Hints and captions. */
     public val textDim: Int = Tokens.Text.DIM,
+    /** Timestamps and disabled text: the weakest text. */
     public val textFaint: Int = Tokens.Text.FAINT,
+    /** Text on an accent fill (a primary button). */
     public val textOnAccent: Int = Tokens.Text.ON_ACCENT,
+    /** Text on a solid tint badge. */
     public val textOnBadge: Int = Tokens.Text.ON_BADGE,
+    /** The accent: primary buttons, switches that are on, selection, focus rings. [withAccent] sets it with its family. */
     public val accent: Int = Tokens.Accent.BASE,
+    /** A light accent for icons and text on dark accent fills. */
     public val accentLight: Int = Tokens.Accent.LIGHT,
+    /** The accent for small labels (readable at caption size). */
     public val accentLabel: Int = Tokens.Accent.LABEL,
+    /** An accent fill under the pointer. */
     public val accentHover: Int = Tokens.Accent.HOVER,
+    /** A pressed or darker accent. */
     public val accentDim: Int = Tokens.Accent.DIM,
+    /** The blue category tint (tiles, icon boxes, badges pick one of the six). */
     public val tintBlue: Int = Tokens.Tint.BLUE,
+    /** The green category tint. */
     public val tintGreen: Int = Tokens.Tint.GREEN,
+    /** The amber category tint. */
     public val tintAmber: Int = Tokens.Tint.AMBER,
+    /** The violet category tint. */
     public val tintViolet: Int = Tokens.Tint.VIOLET,
+    /** The pink category tint. */
     public val tintPink: Int = Tokens.Tint.PINK,
+    /** The cyan category tint. */
     public val tintCyan: Int = Tokens.Tint.CYAN,
+    /** Success. */
     public val stateOk: Int = Tokens.State.OK,
+    /** Warning. */
     public val stateWarn: Int = Tokens.State.WARN,
+    /** Error and destructive actions. */
     public val stateDanger: Int = Tokens.State.DANGER,
 ) {
     /** The six tints in the order of [Tokens.Tint.ALL]. */
@@ -75,6 +120,7 @@ public data class KitTheme(
         accentDim = shifted(argb, 4f, -0.08f, -0.065f),
     )
 
+    /** Holds [DEFAULT]. */
     public companion object {
         /** The look of the dashboard mock. */
         public val DEFAULT: KitTheme = KitTheme()

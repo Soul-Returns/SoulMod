@@ -85,7 +85,7 @@ public object KitColor {
  * The picker's working color: hue, saturation, value and alpha, kept across rebuilds so dragging to black or gray does
  * not lose the hue. A value from outside that is not the one the picker last reported replaces it.
  */
-public class ColorPanelState : NodeState() {
+internal class ColorPanelState : NodeState() {
     /** Hue 0..1. */
     public var hue: Float = 0f
         internal set
