@@ -7,6 +7,7 @@ import com.soulreturns.features.islandchests.groupKey
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.ui.Spinner
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.scale.SoulUi
@@ -548,20 +549,13 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         }.pad(10, 0, 8, 0).fixedHeight(32).fixedWidth(width).onClick { searchField?.let { tree.setFocus(it, false) } }
     }
 
-    /** Under the search: where Search everywhere landed, and what the overlay is waiting for or refused. */
+    /** Under the search: where Search everywhere landed, and what the overlay refused (a page being opened shows a spinner on its card instead). */
     private fun KitBuilder.status(width: Int) {
         rev.value
         val note = message.value
         val mark = searchMark
         if (mark != null) markCard(mark, width)
-        val line = when {
-            note.isNotEmpty() -> note
-            StorageOverlay.pendingPage() != null -> "Waiting for the server…"
-            StorageOverlay.overviewReady(menu) -> "Click a page to open it."
-            !StorageOverlay.interactionReady(menu) -> "Waiting for the server…"
-            else -> null
-        }
-        if (line != null) text(line, Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true).fixedWidth(width).pad(4, 0, 4, 0)
+        if (note.isNotEmpty()) text(note, Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true).fixedWidth(width).pad(4, 0, 4, 0)
     }
 
     private fun KitBuilder.markCard(mark: StorageOverlay.SearchMark, width: Int) {
@@ -990,13 +984,15 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
 
     // ---------------------------------------------------------------- nodes
 
-    /** A page card (mock `.card`): tile surface; the open page and the page being opened get the accent ring. */
+    /** A page card (mock `.card`): tile surface; the open page and the page being opened get the accent ring, and the page being opened a spinner over its slots until the server sends it. */
     private class PageCard(val entry: Entry, val open: Boolean, val opening: Boolean, val miss: Boolean, val badge: Int) : Flex(false, 0) {
         var grid: SlotGrid? = null
 
         override val hoverable: Boolean get() = true
 
         override val radius: Float get() = Tokens.Radius.TILE
+
+        override fun dynamic(now: Long): Boolean = opening && !Motion.reduced
 
         override fun drawSelf(d: KitDraw) {
             val x1 = x + w
@@ -1013,8 +1009,12 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             }
         }
 
-        /** Page names off: the search's match count as a badge in the top-right corner. */
+        /** The opening page's scrim and spinner; with page names off, the search's match count as a badge in the top-right corner. */
         override fun drawOver(d: KitDraw) {
+            if (opening) {
+                d.panel(x, y, x + w, y + h, radius, 0x66000000)
+                Spinner.draw(d, x + w / 2f, y + h / 2f, 28, ACCENT)
+            }
             if (badge < 0) return
             val text = badge.toString()
             val tw = d.textWidth(text, COUNT)

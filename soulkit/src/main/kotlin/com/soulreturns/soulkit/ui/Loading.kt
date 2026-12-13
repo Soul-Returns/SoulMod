@@ -82,27 +82,29 @@ public class Spinner(
     override fun dynamic(now: Long): Boolean = !Motion.reduced
 
     override fun drawSelf(d: KitDraw) {
-        val c = tint ?: d.theme.accent
-        val cx = x + w / 2f
-        val cy = y + h / 2f
-        val dot = maxOf(1.2f, size * 0.09f)
-        val r = size / 2f - dot - 0.5f
-        val head = Motion.loop(PERIOD_MS, d.now) * DOTS
-        val shapes = Shapes(PixelSnap.feather(d))
-        for (i in 0 until DOTS) {
-            // How far behind the head this dot is, in dots (0 = the head).
-            val behind = ((head - i) % DOTS + DOTS) % DOTS
-            val a = 1f - behind / DOTS
-            val angle = 2 * PI * i / DOTS
-            shapes.disc(cx + r * sin(angle).toFloat(), cy - r * cos(angle).toFloat(), dot, d.color(c, 0.15f + 0.85f * a * a))
-        }
-        shapes.submit(d.g, d.scissor)
+        draw(d, x + w / 2f, y + h / 2f, size, tint ?: d.theme.accent)
     }
 
     /** Shared constants. */
     public companion object {
         /** Dots on the circle. */
         public const val DOTS: Int = 8
+
+        /** Draws a spinner of diameter [size] centered on ([cx], [cy]) in [color], for nodes that show one over their own content. */
+        public fun draw(d: KitDraw, cx: Float, cy: Float, size: Int, color: Int) {
+            val dot = maxOf(1.2f, size * 0.09f)
+            val r = size / 2f - dot - 0.5f
+            val head = Motion.loop(PERIOD_MS, d.now) * DOTS
+            val shapes = Shapes(PixelSnap.feather(d))
+            for (i in 0 until DOTS) {
+                // How far behind the head this dot is, in dots (0 = the head).
+                val behind = ((head - i) % DOTS + DOTS) % DOTS
+                val a = 1f - behind / DOTS
+                val angle = 2 * PI * i / DOTS
+                shapes.disc(cx + r * sin(angle).toFloat(), cy - r * cos(angle).toFloat(), dot, d.color(color, 0.15f + 0.85f * a * a))
+            }
+            shapes.submit(d.g, d.scissor)
+        }
 
         private const val PERIOD_MS = 900L
     }
