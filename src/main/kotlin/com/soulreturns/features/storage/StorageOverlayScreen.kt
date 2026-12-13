@@ -1037,7 +1037,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         }
     }
 
-    /** The search pill (mock `.spill`): field inset, an accent ring and halo while searching or focused. */
+    /** The search pill (mock `.spill`): the cog button's glass fill and ring, an accent ring and halo while searching or focused. */
     private inner class SearchPill : Flex(true, 8) {
         override val radius: Float get() = 10f
 
@@ -1046,7 +1046,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         override fun drawSelf(d: KitDraw) {
             val active = query.peek().isNotEmpty() || searchFocused()
             if (active) d.panel(x - 3, y - 3, x + w + 3, y + h + 3, SoulPanel.outer(radius, 3f), 0, d.color(ACCENT, 0.16f), 3f)
-            d.panel(x, y, x + w, y + h, radius, Tokens.Surface.FIELD, if (active) d.color(ACCENT, 0.7f) else 0x14FFFFFF)
+            d.panel(x, y, x + w, y + h, radius, d.theme.surfaceWindow, if (active) d.color(ACCENT, 0.7f) else d.theme.borderWindow)
         }
     }
 }
