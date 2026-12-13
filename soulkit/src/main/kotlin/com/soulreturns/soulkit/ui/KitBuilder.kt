@@ -134,7 +134,9 @@ public class KitBuilder internal constructor(private val into: MutableList<Node>
 
     /**
      * A tile: a lit card in [tint] with a header (icon box, [title], [sub], an optional [chip] at the right and an arrow
-     * that appears on hover) and [body] below. [compact] is the tools grid's one-row form.
+     * that appears on hover) and [body] below. [compact] is the tools grid's one-row form. Without [arrow] the header
+     * keeps still on hover (a chip holding a switch); [selected] marks the tile whose details show elsewhere (an accent
+     * wash and ring).
      */
     public fun tile(
         tint: Int,
@@ -143,11 +145,15 @@ public class KitBuilder internal constructor(private val into: MutableList<Node>
         sub: String? = null,
         subDot: Int = 0,
         compact: Boolean = false,
+        arrow: Boolean = true,
+        selected: Boolean = false,
         chip: (KitBuilder.() -> Unit)? = null,
         onClick: (() -> Unit)? = null,
         body: (KitBuilder.() -> Unit)? = null,
     ): Tile {
         val t = Tile(tint, compact)
+        t.arrow = arrow
+        t.selected = selected
         val head = TileHead(t, icon, title, sub).also { it.subDot = subDot }
         if (chip != null) KitBuilder(head.kids).chip()
         t.kids.add(head)

@@ -67,6 +67,12 @@ public open class Scroll : Container() {
         if (a < pos) st.scrollTo(a.toFloat()) else if (b > pos + st.view) st.scrollTo((b - st.view).toFloat())
     }
 
+    /** Scrolls so that [top]..[bottom] (unscrolled tree px) sits in the middle of the view, as far as the content allows. */
+    public fun revealCenter(top: Int, bottom: Int) {
+        val st = scroll
+        st.scrollTo((top + bottom) / 2f - contentY - st.view / 2f)
+    }
+
     override fun scroll(dx: Float, dy: Float): Boolean {
         val st = scroll
         if (st.max <= 0 || dy == 0f) return false

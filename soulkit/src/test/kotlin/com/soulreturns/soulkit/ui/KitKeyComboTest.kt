@@ -70,6 +70,7 @@ class KitKeyComboTest {
             combos += KitKeyCombo(k, Keys.SUPER or Keys.CTRL)
         }
         for (b in 0 until 8) combos += KitKeyCombo.mouse(b)
+        combos += KitKeyCombo.mouse(4, Keys.CTRL or Keys.SHIFT)
         for (c in listOf(0, 1, 96, 280, 348, 511)) combos += KitKeyCombo(Keys.PLATFORM_BASE - c, Keys.SHIFT)
         for (c in combos) assertEquals(c, KitKeyCombo.parse(c.serialize()), "round trip of ${c.serialize()}")
     }
@@ -86,8 +87,16 @@ class KitKeyComboTest {
 
     @Test
     fun `parse refuses text that names no combo`() {
-        for (bad in listOf("", " ", "+", "ctrl", "ctrl+", "+k", "ctrl++k", "ctrl+ctrl+k", "k+ctrl", "f13", "f0", "f01", "mouse0", "mouse", "ctrl+mouse1", "key", "key-1", "hyper+k", "kk", "code5", "ctrl+shift")) {
+        for (bad in listOf("", " ", "+", "ctrl", "ctrl+", "+k", "ctrl++k", "ctrl+ctrl+k", "k+ctrl", "f13", "f0", "f01", "mouse0", "mouse", "ctrl+mouse0", "key", "key-1", "hyper+k", "kk", "code5", "ctrl+shift")) {
             assertNull(KitKeyCombo.parse(bad), "should not parse: '$bad'")
         }
+    }
+
+    @Test
+    fun `mouse buttons carry the modifiers held`() {
+        val c = KitKeyCombo.mouse(3, Keys.SHIFT or 0x400)
+        assertEquals(Keys.SHIFT, c.modifiers, "only the four modifier bits stay")
+        assertEquals("shift+mouse4", c.serialize())
+        assertEquals(c, KitKeyCombo.parse("Shift + Mouse4"))
     }
 }

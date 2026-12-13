@@ -71,6 +71,7 @@ public class KitTree(
     internal val focusOrder = ArrayList<Node>()
     private val overlays = ArrayList<KitOverlay>()
     private val frameNodes = ArrayList<FrameSync>()
+    private val escapeNodes = ArrayList<EscapeTarget>()
     private var focusStale = false
     private var mountEnter = 0
     private var mountReplay = false
@@ -93,6 +94,8 @@ public class KitTree(
 
     private var pressed: Node? = null
     private var dragging = false
+    private var pressX = 0f
+    private var pressY = 0f
     private var focusPath: String? = null
 
     /** The focused node, if any. */
@@ -354,6 +357,7 @@ public class KitTree(
         val st = n.retained
         if (st != null && st.stamp != stamp && retained[n.path] === st) retained.remove(n.path)
         if (n is FrameSync) frameNodes.remove(n)
+        if (n is EscapeTarget) escapeNodes.remove(n)
         val kids = n.children
         for (i in kids.indices) sweep(kids[i], stamp)
     }
@@ -460,6 +464,7 @@ public class KitTree(
         mountStamp++
         focusOrder.clear()
         frameNodes.clear()
+        escapeNodes.clear()
         focusStale = false
         mountEnter = 0
         mountReplay = replayEnter
@@ -520,6 +525,7 @@ public class KitTree(
             // A lazily mounted node lands in the middle of the Tab order: the order is collected anew instead.
             if (lazy) focusStale = true else focusOrder.add(n)
         }
+        if (n is EscapeTarget) escapeNodes.add(n)
         if (n is FrameSync) {
             frameNodes.add(n)
             val previous = syncing
@@ -631,6 +637,7 @@ public class KitTree(
             dragging = false
         }
         if (n is FrameSync) frameNodes.remove(n)
+        if (n is EscapeTarget) escapeNodes.remove(n)
         val kids = n.children
         for (i in kids.indices) dropRetained(kids[i])
     }
@@ -721,7 +728,17 @@ public class KitTree(
         if (kids.isEmpty()) return
         val childBlocked = blocked || (n.clips && !inside)
         val cy = py + n.scrollOffsetY
-        for (i in kids.indices) hoverPass(kids[i], px, cy, childBlocked, now)
+        // A child that covers the pointer (a floating drawer) hides the siblings drawn before it from the pointer.
+        var cover = -1
+        if (!childBlocked) {
+            for (i in kids.indices.reversed()) {
+                if (kids[i].retained != null && kids[i].occludes(px, cy)) {
+                    cover = i
+                    break
+                }
+            }
+        }
+        for (i in kids.indices) hoverPass(kids[i], px, cy, childBlocked || i < cover, now)
     }
 
     // ---------------------------------------------------------------- pointer
@@ -775,6 +792,8 @@ public class KitTree(
 
     private fun press(target: Node, x: Float, y: Float, button: Int, now: Long): Boolean {
         pressed = target
+        pressX = x
+        pressY = y
         val st = target.state
         st.pressed = true
         st.press.to(1f, Tokens.Motion.PRESS, now = now)
@@ -808,8 +827,32 @@ public class KitTree(
     public fun pointerDragged(x: Float, y: Float): Boolean {
         pointerMoved(x, y)
         val p = pressed ?: return false
-        if (dragging) p.pointerDrag(x, y + scrollAbove(p))
+        if (dragging) {
+            p.pointerDrag(x, y + scrollAbove(p))
+        } else if (Math.hypot((x - pressX).toDouble(), (y - pressY).toDouble()) > ADOPT_DISTANCE) {
+            adoptDrag(p, x, y)
+        }
         return true
+    }
+
+    /** Hands a press that started moving to the nearest [DragAdopter] ancestor that takes it (a sortable list). */
+    private fun adoptDrag(p: Node, x: Float, y: Float) {
+        var a = p.parent
+        while (a != null) {
+            if (a is DragAdopter && a.enabled) {
+                val s = scrollAbove(a)
+                if (a.adopt(p, pressX, pressY + s)) {
+                    val st = p.state
+                    st.pressed = false
+                    st.press.to(0f, Tokens.Motion.HOVER)
+                    pressed = a
+                    dragging = true
+                    a.pointerDrag(x, y + s)
+                    return
+                }
+            }
+            a = a.parent
+        }
     }
 
     /** The wheel turned by ([dx], [dy]) notches over ([x], [y]); Shift turns a vertical wheel sideways. */
@@ -910,6 +953,8 @@ public class KitTree(
         if (key == Keys.ESCAPE) {
             if (closeTop()) return true
             if (f != null && f.key(key, modifiers)) return true
+            // Then the innermost open panel that closes on Esc (a drawer), before the screen.
+            for (i in escapeNodes.indices.reversed()) if (escapeNodes[i].escape()) return true
             onEscape?.invoke()
             return onEscape != null
         }
@@ -1049,7 +1094,25 @@ public class KitTree(
             if (buildThread !== Thread.currentThread()) return null
             return reader ?: building?.rootReader
         }
+
+        /** Px a press moves before a [DragAdopter] ancestor may take it over. */
+        internal const val ADOPT_DISTANCE: Double = 4.0
     }
+}
+
+/** A node that closes on Esc while open (a drawer): asked after overlays and the focused node, innermost first. */
+internal interface EscapeTarget {
+    /** Closes this node's open part; false when nothing was open. */
+    fun escape(): Boolean
+}
+
+/**
+ * A container that takes over a press on one of its descendants once the pointer moved (a sortable list): the
+ * descendant's click is cancelled and this node gets the drag ([Node.pointerDrag], [Node.pointerUp]).
+ */
+internal interface DragAdopter {
+    /** Whether this node takes the press that started on [from] at ([x], [y]) (this node's coordinates). */
+    fun adopt(from: Node, x: Float, y: Float): Boolean
 }
 
 /**

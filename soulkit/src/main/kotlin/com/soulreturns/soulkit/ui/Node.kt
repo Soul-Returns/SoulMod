@@ -425,6 +425,12 @@ public abstract class Node {
     /** Whether this node clips its children to its bounds. */
     internal open val clips: Boolean get() = false
 
+    /**
+     * Whether this node covers ([px], [py]) for the siblings drawn before it (a drawer floating over a grid): they then
+     * show no hover there. Press and wheel already go to the topmost node; this is for hover.
+     */
+    internal open fun occludes(px: Float, py: Float): Boolean = false
+
     private companion object {
         val NO_CHILDREN: List<Node> = emptyList()
         const val LOG = 3

@@ -5,6 +5,33 @@ All notable changes to SoulKit are written down here. The format follows
 release may change the public API, a patch release never does ([Versioning](docs/versioning.md)). Deprecations and
 breaking changes are listed under their release.
 
+## 0.2.0 (unreleased)
+
+Parts for settings screens, made for SoulMod's settings menu.
+
+### Added
+
+- `drawerHost`: a content area with a drawer at its right edge that docks beside wide content and floats over narrow
+  content; it slides in and closes on Esc after overlays and the focused node.
+- `flow`: a row that wraps its children to more lines (`FlowRow`).
+- `sortable`: items reordered by dragging (a press that moves becomes a drag; the item's click is cancelled), and
+  `List.moved(from, to)`.
+- `flash`: a node a search result or link lands on scrolls to the middle and flashes an accent ring;
+  `Scroll.revealCenter`.
+- `link`: a text link (`LinkText`).
+- `listRow(wrap = true)`: title and sub line wrap and the row grows to fit them.
+- `StripItem.dot` and `StripItem.tag`: a "you are here" dot and a NEW mark on segments and tabs.
+- `tile(arrow = false, selected = …)`: a header that keeps still for a switch in its chip slot, and a selected look.
+- `colorButton(note = …)` / `colorPanel(note = …)`: a line under the chroma switch while chroma is on.
+- `PaletteItem.tag` and `tagTint` (a chip after the title), the matched part of a title lit, a palette `decor` slot
+  and `PaletteState.rowOf`.
+- `KitInput` is public, with `minecraftKey` and `minecraftButton` for mods that store bindings in Minecraft's codes.
+
+### Changed
+
+- Key capture: a mouse button binds with the modifiers held (`KitKeyCombo.mouse(button, modifiers)`, `shift+mouse4`
+  parses), and a modifier pressed and released alone binds itself.
+
 ## 0.1.0 (unreleased)
 
 The first version: SoulKit split out of SoulMod as a library mod of its own.

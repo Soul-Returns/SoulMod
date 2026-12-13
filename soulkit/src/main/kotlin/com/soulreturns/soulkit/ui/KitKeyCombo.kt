@@ -9,8 +9,8 @@ import com.mojang.blaze3d.platform.InputConstants
  * - [key] is a [Keys] code (letters, digits, F-keys, arrows, Enter, Space ... ), a `Keys.PLATFORM_BASE - code` key
  *   (anything else the keyboard has, see [Keys.platformCode]), or a mouse button: a button is stored as
  *   `MOUSE_BASE - button` (`button(0)` is the left button), a range far below the platform keys, see [mouse].
- * - [modifiers] is a mask of [Keys.SHIFT], [Keys.CTRL], [Keys.ALT] and [Keys.SUPER]. Mouse combos carry none: a press
- *   event does not say which modifiers are down.
+ * - [modifiers] is a mask of [Keys.SHIFT], [Keys.CTRL], [Keys.ALT] and [Keys.SUPER], for mouse buttons too (the
+ *   modifiers held at the press). A modifier key can itself be the [key] (a binding to Left Alt alone).
  *
  * Text form ([serialize], [parse]): the modifiers in the order `ctrl`, `alt`, `shift`, `super`, then the key, joined
  * by `+` and lower case: `ctrl+k`, `ctrl+shift+f5`, `mouse4`. A key SoulKit has no name for is `key<code>`
@@ -54,8 +54,8 @@ public data class KitKeyCombo(
 
         private const val MOD_MASK: Int = Keys.SHIFT or Keys.CTRL or Keys.ALT or Keys.SUPER
 
-        /** The combo of mouse [button] (0 left, 1 right, 2 middle, 3 and up the side buttons). */
-        public fun mouse(button: Int): KitKeyCombo = KitKeyCombo(MOUSE_BASE - button.coerceAtLeast(0), 0)
+        /** The combo of mouse [button] (0 left, 1 right, 2 middle, 3 and up the side buttons) with [modifiers] held. */
+        public fun mouse(button: Int, modifiers: Int = 0): KitKeyCombo = KitKeyCombo(MOUSE_BASE - button.coerceAtLeast(0), modifiers and MOD_MASK)
 
         /** [key] with [modifiers] reduced to the four modifier bits. */
         public fun of(key: Int, modifiers: Int): KitKeyCombo = KitKeyCombo(key, modifiers and MOD_MASK)
@@ -71,7 +71,7 @@ public data class KitKeyCombo(
                 mods = mods or m.bit
             }
             val key = keyFromToken(tokens[tokens.size - 1]) ?: return null
-            return if (key <= MOUSE_BASE) KitKeyCombo(key, 0).takeIf { mods == 0 } else KitKeyCombo(key, mods)
+            return KitKeyCombo(key, mods)
         }
 
         private class Mod(val bit: Int, val token: String, val display: String)

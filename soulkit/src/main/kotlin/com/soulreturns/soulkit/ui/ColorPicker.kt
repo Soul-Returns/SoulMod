@@ -378,6 +378,10 @@ public class ColorButton(
 ) : Node() {
     private val text: String = if (color.chroma) "Chroma" else KitColor.hex(color.argb, alpha)
 
+    /** A line under the picker's chroma switch while chroma is on (where its speed is set), or null. */
+    public var note: String? = null
+        internal set
+
     init {
         onClick = { toggleOpen() }
     }
@@ -425,12 +429,13 @@ public class ColorButton(
         val report = onChange
         val withAlpha = alpha
         val withChroma = allowChroma
+        val chromaNote = note
         val ay = (y - t.scrollAbove(this)).toInt()
         t.open(
             KitOverlay(key, Placement.BELOW, anchorX = x, anchorY = ay, anchorW = w, anchorH = h) {
                 add(PopPanel(Enter(dy = -4f, scale = 0.97f, durationMs = Tokens.Motion.QUICK)).also { pop ->
                     pop.padding = Insets.all(12)
-                    KitBuilder(pop.kids).colorPanel(live.value, withAlpha, withChroma) {
+                    KitBuilder(pop.kids).colorPanel(live.value, withAlpha, withChroma, chromaNote) {
                         live.value = it
                         report(it)
                     }
@@ -552,9 +557,9 @@ private const val SWATCH_RING = 0x29FFFFFF
 
 /**
  * The picker panel inline (what a [colorButton] opens): square, hue bar, optional [alpha] bar, preview, hex field and,
- * with [chroma], a chroma switch.
+ * with [chroma], a chroma switch; [note] is a line under the switch while chroma is on (where its speed is set).
  */
-public fun KitBuilder.colorPanel(value: ChromaColor, alpha: Boolean = true, chroma: Boolean = true, onChange: (ChromaColor) -> Unit): ColorPanel {
+public fun KitBuilder.colorPanel(value: ChromaColor, alpha: Boolean = true, chroma: Boolean = true, note: String? = null, onChange: (ChromaColor) -> Unit): ColorPanel {
     val p = ColorPanel(value, onChange, alpha, chroma)
     p.width = 200
     val locked = value.chroma
@@ -571,11 +576,15 @@ public fun KitBuilder.colorPanel(value: ChromaColor, alpha: Boolean = true, chro
                 toggle(value.chroma, "Chroma") { p.commit(chromaOn = it) }
                 text("Chroma", Tokens.Type.DETAIL)
             }
+            if (note != null && value.chroma) text(note, Tokens.Type.SMALL, wrap = true)
         }
     }
     return add(p)
 }
 
-/** A color button showing [value]; a click opens the picker in a popover below it. */
-public fun KitBuilder.colorButton(value: ChromaColor, alpha: Boolean = true, chroma: Boolean = true, onChange: (ChromaColor) -> Unit): ColorButton =
-    add(ColorButton(value, onChange, alpha, chroma))
+/**
+ * A color button showing [value]; a click opens the picker in a popover below it. [note] is a line the picker shows
+ * under its chroma switch while chroma is on.
+ */
+public fun KitBuilder.colorButton(value: ChromaColor, alpha: Boolean = true, chroma: Boolean = true, note: String? = null, onChange: (ChromaColor) -> Unit): ColorButton =
+    add(ColorButton(value, onChange, alpha, chroma).also { it.note = note })

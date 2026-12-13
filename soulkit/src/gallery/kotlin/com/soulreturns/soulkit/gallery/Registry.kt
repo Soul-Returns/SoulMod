@@ -8,7 +8,7 @@ internal val GROUPS: List<String> = listOf("Foundations", "Inputs", "Structure",
  * its pages in its own file, so they can grow independently.
  */
 internal val PAGES: List<Page> =
-    (CORE_PAGES + INPUT_PAGES + TEXT_PAGES + OVERLAY_PAGES + STRUCTURE_PAGES + DASH_PARTS_PAGES + FEEDBACK_PAGES + PLAYGROUND_PAGES + HUD_PAGES)
+    (CORE_PAGES + INPUT_PAGES + TEXT_PAGES + OVERLAY_PAGES + STRUCTURE_PAGES + SETTINGS_PARTS_PAGES + DASH_PARTS_PAGES + FEEDBACK_PAGES + PLAYGROUND_PAGES + HUD_PAGES)
         .sortedBy { GROUPS.indexOf(it.group) }
 
 /**

@@ -19,6 +19,14 @@ public class Tile(
     /** The one-row form. */
     public val compact: Boolean,
 ) : Flex(false, 0, Align.STRETCH, if (compact) Justify.CENTER else Justify.START) {
+    /** Whether the header's arrow slides in on hover (pushing the chip left). */
+    public var arrow: Boolean = true
+        internal set
+
+    /** Whether this tile is the selected one: an accent wash and ring. */
+    public var selected: Boolean = false
+        internal set
+
     init {
         padding = if (compact) Insets.of(12, 0) else Insets.all(14)
         if (compact) height = 58
@@ -57,6 +65,7 @@ public class Tile(
             Lerp.color(t.borderTile, t.borderTileHover, h),
             tint = tint, light = h, lightX = st.lightX, lightY = st.lightY,
         )
+        if (selected) d.panel(x, y, x1, y1, radius, d.color(t.accent, 0.1f), d.color(t.accent, 0.75f))
     }
 }
 
@@ -152,7 +161,7 @@ public class TileHead(
         }
         pose.popMatrix()
 
-        val arrowSpace = ((ARROW + GAP) * h).toInt()
+        val arrowSpace = if (tile.arrow) ((ARROW + GAP) * h).toInt() else 0
         val chip = if (kids.isEmpty()) 0 else chipW + GAP
         val tx = bx + box + GAP
         fit((contentX + contentW - arrowSpace - chip - tx).coerceAtLeast(0), d.tree.metrics)
@@ -169,7 +178,7 @@ public class TileHead(
             d.text(shownSub, sx, ty + titleH, subStyle, t.textDim)
         }
 
-        if (h > 0.01f) {
+        if (h > 0.01f && tile.arrow) {
             val right = contentX + contentW
             val aw = (ARROW * h).toInt().coerceAtLeast(1)
             val ay = contentY + (contentH - ARROW) / 2
@@ -180,7 +189,7 @@ public class TileHead(
 
     override fun drawChildren(d: KitDraw) {
         if (kids.isEmpty()) return
-        val h = if (tile.onClick == null) 0f else tile.state.hover.value(d.now)
+        val h = if (tile.onClick == null || !tile.arrow) 0f else tile.state.hover.value(d.now)
         val shift = (ARROW + GAP) * h
         if (shift == 0f) {
             super.drawChildren(d)

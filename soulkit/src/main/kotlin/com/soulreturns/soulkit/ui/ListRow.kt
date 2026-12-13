@@ -39,6 +39,10 @@ public open class ListRow(
 ) : Flex(true, if (variant == RowVariant.NAV) 9 else 10) {
     internal val text = RowText(this)
 
+    /** Whether the title and sub line wrap to more lines instead of ending in an ellipsis (a settings row's description). */
+    public var wrap: Boolean = false
+        internal set
+
     init {
         padding = Insets.of(PAD_X, 0)
         minHeight = if (variant == RowVariant.NAV) NAV_H else if (sub != null) TALL_H else LIST_H
@@ -52,6 +56,21 @@ public open class ListRow(
     override val radius: Float get() = if (nav) Tokens.Radius.CONTROL else Tokens.Radius.ROW
 
     override val hoverable: Boolean get() = true
+
+    // A wrapping row measures its text in the width its other children leave, so the row is as tall as the wrapped text.
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        if (!wrap) return super.measureContent(maxW, maxH, ctx)
+        var used = gap * (kids.size - 1).coerceAtLeast(0)
+        var cross = 0
+        for (c in kids) {
+            if (c === text) continue
+            measureChild(c, maxW, maxH, ctx)
+            used += measuredW(c)
+            cross = maxOf(cross, measuredH(c))
+        }
+        measureChild(text, (maxW - used).coerceAtLeast(0), maxH, ctx)
+        return size(used + measuredW(text), maxOf(cross, measuredH(text)))
+    }
 
     /** The nudge of the icon and text to the right while hovered (navigation rows), in px. */
     internal fun nudge(now: Long): Float = if (nav && !selected) NUDGE * state.hover.value(now) else 0f
@@ -76,6 +95,22 @@ public open class ListRow(
         val ic = icon
         if (ic != null) d.icon(ic, x + PAD_X + shift, y + (this.h - ICON) / 2f, ICON.toFloat(), iconColor(d, color))
         val tx = text.x + shift
+        if (wrap) {
+            val tl = text.titleLines
+            val sl = text.subLines
+            val th = lineHeightOf(titleStyle)
+            val sh = lineHeightOf(SUB)
+            var ty = y + (this.h - (tl.size * th + sl.size * sh)) / 2f
+            for (i in tl.indices) {
+                d.text(tl[i], tx, ty, titleStyle, color)
+                ty += th
+            }
+            for (i in sl.indices) {
+                d.text(sl[i], tx, ty, SUB, t.textDim)
+                ty += sh
+            }
+            return
+        }
         val sub = text.subShown
         if (sub == null) {
             d.text(text.titleShown, tx, y + (this.h - lineHeightOf(titleStyle)) / 2f, titleStyle, color)
@@ -127,6 +162,8 @@ public open class ListRow(
 internal class RowText(private val row: ListRow) : Node() {
     var titleShown: String = row.title
     var subShown: String? = row.sub
+    var titleLines: List<String> = emptyList()
+    var subLines: List<String> = emptyList()
 
     init {
         grow = 1f
@@ -134,19 +171,37 @@ internal class RowText(private val row: ListRow) : Node() {
     }
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        var w = ctx.textWidth(row.title, row.titleStyle)
         val sub = row.sub
+        if (row.wrap) {
+            val tl = Wrap.lines(row.title, maxW, row.titleStyle, ctx)
+            val sl = if (sub == null) emptyList() else Wrap.lines(sub, maxW, ListRow.SUB, ctx)
+            var w = 0f
+            for (l in tl) w = maxOf(w, ctx.textWidth(l, row.titleStyle))
+            for (l in sl) w = maxOf(w, ctx.textWidth(l, ListRow.SUB))
+            return size(ceil(w).toInt(), tl.size * lineHeightOf(row.titleStyle) + sl.size * lineHeightOf(ListRow.SUB))
+        }
+        var w = ctx.textWidth(row.title, row.titleStyle)
         if (sub != null) w = maxOf(w, ctx.textWidth(sub, ListRow.SUB))
         val h = lineHeightOf(row.titleStyle) + if (sub != null) lineHeightOf(ListRow.SUB) else 0
         return size(ceil(w).toInt(), h)
     }
 
-    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = if (row.wrap) MIN_WRAP.coerceAtMost(natural) else 0
 
     override fun layoutContent(ctx: LayoutContext) {
-        titleShown = Wrap.ellipsize(row.title, contentW, row.titleStyle, ctx)
         val sub = row.sub
+        if (row.wrap) {
+            titleLines = Wrap.lines(row.title, contentW, row.titleStyle, ctx)
+            subLines = if (sub == null) emptyList() else Wrap.lines(sub, contentW, ListRow.SUB, ctx)
+            return
+        }
+        titleShown = Wrap.ellipsize(row.title, contentW, row.titleStyle, ctx)
         subShown = if (sub == null) null else Wrap.ellipsize(sub, contentW, ListRow.SUB, ctx)
+    }
+
+    private companion object {
+        /** The narrowest a wrapping row's text gets before its row overflows. */
+        const val MIN_WRAP = 80
     }
 }
 
@@ -157,7 +212,8 @@ internal class RowIconSpace : Node() {
 
 /**
  * A list row (see [ListRow]): [title], an optional [sub] line, an [icon] or a [leading] slot, a [trailing] slot, and
- * [selected]. Clickable and focusable when given [onClick].
+ * [selected]. Clickable and focusable when given [onClick]. With [wrap] the title and sub line wrap instead of ending
+ * in an ellipsis, and the row grows to fit them.
  */
 public fun KitBuilder.listRow(
     title: String,
@@ -167,9 +223,14 @@ public fun KitBuilder.listRow(
     variant: RowVariant = RowVariant.LIST,
     leading: (KitBuilder.() -> Unit)? = null,
     trailing: (KitBuilder.() -> Unit)? = null,
+    wrap: Boolean = false,
     onClick: (() -> Unit)? = null,
 ): ListRow {
     val r = ListRow(title, sub, icon, selected, variant)
+    if (wrap) {
+        r.wrap = true
+        r.padding = Insets.of(ListRow.PAD_X, WRAP_PAD_Y)
+    }
     if (icon != null) r.kids.add(RowIconSpace())
     if (leading != null) KitBuilder(r.kids).leading()
     r.kids.add(r.text)
@@ -177,6 +238,9 @@ public fun KitBuilder.listRow(
     r.onClick = onClick
     return add(r)
 }
+
+/** Px above and below a wrapping row's text. */
+private const val WRAP_PAD_Y = 6
 
 /** A navigation rail entry: a [ListRow] in [RowVariant.NAV] with an [icon], [selected] for the current page. */
 public fun KitBuilder.railItem(

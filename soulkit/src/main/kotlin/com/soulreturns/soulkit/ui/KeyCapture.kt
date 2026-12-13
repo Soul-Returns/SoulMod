@@ -11,8 +11,9 @@ import kotlin.math.ceil
 /**
  * A key binding button: shows the bound [KitKeyCombo] as key chips (the look of [Kbd]). A click (or Enter) starts
  * listening: a pulsing accent ring and "Press a key…". Then
- * - the next key, with the modifiers held, becomes the value (a modifier pressed alone binds nothing, it waits for the key);
- * - a mouse button pressed on the button becomes the value (a mouse combo, [KitKeyCombo.mouse]; without modifiers);
+ * - the next key, with the modifiers held, becomes the value; a modifier pressed and released alone becomes the value
+ *   itself (Left Alt);
+ * - a mouse button pressed on the button becomes the value with the modifiers held (a mouse combo, [KitKeyCombo.mouse]);
  * - Esc clears the binding (value null) and stops listening;
  * - clicking elsewhere, or anything else that takes the focus away, cancels.
  *
@@ -125,7 +126,7 @@ public class KeyCapture(
         if (!listening(st)) return false
         st.listening = false
         drawVersion++
-        onChange(KitKeyCombo.mouse(button))
+        onChange(KitKeyCombo.mouse(button, tree?.pointerModifiers ?: 0))
         return true
     }
 
@@ -138,15 +139,35 @@ public class KeyCapture(
         if (!listening(st)) return false
         if (key == Keys.ESCAPE) {
             st.listening = false
+            st.lone = 0
             drawVersion++
             onChange(null)
             return true
         }
         val platform = Keys.platformCode(key)
-        if (platform >= 0 && PlatformKeys.isModifier(platform)) return true
+        if (platform >= 0 && PlatformKeys.isModifier(platform)) {
+            // A modifier waits for the key; released with nothing else pressed it binds itself.
+            st.lone = key
+            return true
+        }
         st.listening = false
+        st.lone = 0
         drawVersion++
         onChange(KitKeyCombo.of(key, modifiers))
+        return true
+    }
+
+    override fun keyUp(key: Int): Boolean {
+        val st = retained as? KeyCaptureState ?: return false
+        if (!listening(st) || st.lone == 0) return false
+        if (key != st.lone) {
+            st.lone = 0
+            return true
+        }
+        st.listening = false
+        st.lone = 0
+        drawVersion++
+        onChange(KitKeyCombo.of(key, 0))
         return true
     }
 
@@ -170,6 +191,9 @@ public class KeyCapture(
 internal class KeyCaptureState : NodeState() {
     internal var listening = false
     internal var downButton = 0
+
+    /** The modifier pressed alone while listening (bound on its release), or 0. */
+    internal var lone = 0
     internal val listen = Tween(0f)
 
     override fun running(now: Long): Boolean = super.running(now) || listen.running(now)

@@ -12,7 +12,10 @@ import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
 import kotlin.math.ceil
 
-/** One option of an [OptionStrip] (a segment or a tab): its [text], an optional [icon] before it and [count] badge after it. */
+/**
+ * One option of an [OptionStrip] (a segment or a tab): its [text], an optional [icon] before it, a [count] badge and a
+ * [tag] (NEW) after it, and a small [dot] at its top right (a "you are here" mark).
+ */
 public class StripItem(
     /** The label. */
     public val text: String,
@@ -22,6 +25,10 @@ public class StripItem(
     public val count: Int? = null,
     /** Whether this option can be chosen; a disabled one is dimmed and skipped by the arrow keys. */
     public val enabled: Boolean = true,
+    /** The tint of a 5 px dot at the option's top right, or 0 for none. */
+    public val dot: Int = 0,
+    /** A short word in small caps on an accent wash after the label (NEW), or null. */
+    public val tag: String? = null,
 )
 
 /** How an [OptionStrip] looks. */
@@ -152,6 +159,8 @@ public class OptionStrip(
         if (it.icon != null) w += ICON + if (it.text.isEmpty()) 0 else ICON_GAP
         val c = it.count
         if (c != null) w += COUNT_GAP + ceil(ctx.textWidth(c.toString(), COUNT)).toInt() + COUNT_PAD * 2
+        val tag = it.tag
+        if (tag != null) w += COUNT_GAP + ceil(ctx.textWidth(tag, COUNT)).toInt() + COUNT_PAD * 2
         return w
     }
 
@@ -288,16 +297,29 @@ public class OptionStrip(
                 cx += ICON + if (it.text.isEmpty()) 0 else ICON_GAP
             }
             d.text(it.text, cx, ty, TEXT, color)
+            var bx = (cx + ceil(d.textWidth(it.text, TEXT)).toInt() + COUNT_GAP).toInt()
+            val by = y + ((if (tabs) h - 2 else h) - COUNT_H) / 2
             val c = it.count
             if (c != null) {
                 val label = c.toString()
-                val tw = ceil(d.textWidth(it.text, TEXT)).toInt()
-                val bx = (cx + tw + COUNT_GAP).toInt()
                 val bw = ceil(d.textWidth(label, COUNT)).toInt() + COUNT_PAD * 2
-                val by = y + ((if (tabs) h - 2 else h) - COUNT_H) / 2
                 val bc = Lerp.color(COUNT_WASH, d.color(t.accent, 0.25f), sv)
                 d.panel(bx, by, bx + bw, by + COUNT_H, SoulPanel.PILL, if (fade == null) bc else fade.apply(bc, bx + bw / 2f))
                 d.text(label, bx + COUNT_PAD.toFloat(), by + (COUNT_H - lineHeightOf(COUNT)) / 2f, COUNT, Lerp.color(t.textDim, t.accentLight, sv))
+                bx += bw + COUNT_GAP
+            }
+            val tag = it.tag
+            if (tag != null) {
+                val bw = ceil(d.textWidth(tag, COUNT)).toInt() + COUNT_PAD * 2
+                val bc = d.color(t.accent, 0.2f)
+                d.panel(bx, by, bx + bw, by + COUNT_H, SoulPanel.PILL, if (fade == null) bc else fade.apply(bc, bx + bw / 2f))
+                d.text(tag, bx + COUNT_PAD.toFloat(), by + (COUNT_H - lineHeightOf(COUNT)) / 2f, COUNT, t.accentLight)
+            }
+            if (it.dot != 0) {
+                val dx = ix + iw - DOT_INSET - DOT
+                val dy = y + (if (tabs) 4 else MARK_INSET + 2)
+                val dc = d.color(it.dot, fade?.alpha(dx.toFloat()) ?: 1f)
+                d.panel(dx, dy, dx + DOT, dy + DOT, SoulPanel.PILL, dc)
             }
         }
         d.scissor = outerClip
@@ -379,6 +401,8 @@ public class OptionStrip(
         const val COUNT_GAP = 6
         const val COUNT_PAD = 5
         const val COUNT_H = 14
+        const val DOT = 5
+        const val DOT_INSET = 6
         const val MIN_VIEW = 56
         const val REVEAL_PAD = 12
         const val SCROLL_MS = 220
