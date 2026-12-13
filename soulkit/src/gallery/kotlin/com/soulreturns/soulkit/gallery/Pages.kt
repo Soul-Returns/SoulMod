@@ -27,6 +27,7 @@ import com.soulreturns.soulkit.ui.Redraw
 import com.soulreturns.soulkit.ui.Run
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.Track
+import com.soulreturns.soulkit.ui.choiceChip
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.enter
 import com.soulreturns.soulkit.ui.shrinks
@@ -431,6 +432,15 @@ internal val CORE_PAGES: List<Page> = listOf(
         }
     },
     Page("chip", "Chip and badge", "tag", "Inputs") { _ ->
+        statesRow(
+            "choiceChip(\"Labels\", on) { on = it }",
+            "off" to { choiceChip("Labels", false) {} },
+            "hover" to { choiceChip("Labels", false) {}.force(hover = true) },
+            "on" to { choiceChip("Labels", true) {} },
+            "on, hover" to { choiceChip("Labels", true) {}.force(hover = true) },
+            "focused" to { choiceChip("Labels", true) {}.force(focus = true) },
+            "disabled" to { choiceChip("Labels", false) {}.enabled(false) },
+        )
         section("Chips") {
             row(gap = 16) {
                 specimen("chip(\"LIVE\", AMBER, dot = true)") { chip("LIVE", Tokens.Tint.AMBER, dot = true) }

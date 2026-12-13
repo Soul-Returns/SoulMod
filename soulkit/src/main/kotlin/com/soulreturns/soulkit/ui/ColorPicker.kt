@@ -167,15 +167,15 @@ public class ColorPanel(
         onChange(c)
     }
 
-    /** Takes [argb] (typed hex) as the working color. */
-    internal fun setArgb(argb: Int) {
+    /** Takes [argb] (typed hex, a preset) as the working color; [chromaOn] keeps or drops chroma (a preset drops it). */
+    internal fun setArgb(argb: Int, chromaOn: Boolean = latest.chroma) {
         val m = model
         val hsv = KitColor.toHsv(argb, m.scratch)
         if (hsv[1] > 0f && hsv[2] > 0f) m.hue = hsv[0]
         if (hsv[2] > 0f) m.saturation = hsv[1]
         m.brightness = hsv[2]
         if (alpha) m.alpha = (argb ushr 24) / 255f
-        commit()
+        commit(chromaOn)
     }
 
     private fun bump(n: Node) {
@@ -376,11 +376,23 @@ public class ColorButton(
     /** Whether the picker offers chroma. */
     public val allowChroma: Boolean,
 ) : Node() {
-    private val text: String = if (color.chroma) "Chroma" else KitColor.hex(color.argb, alpha)
-
     /** A line under the picker's chroma switch while chroma is on (where its speed is set), or null. */
     public var note: String? = null
         internal set
+
+    /** Quick colors (RGB) the picker offers as swatches above its square; empty for none. */
+    public var presets: List<Int> = emptyList()
+        internal set
+
+    /**
+     * Shown dim instead of the hex while the color is not set and something else decides it ("Default", "Inherited");
+     * the swatch then shows [color], the one in effect (fully transparent draws the checker: no color at all). Null for
+     * a set color.
+     */
+    public var placeholder: String? = null
+        internal set
+
+    private val text: String get() = placeholder ?: if (color.chroma) "Chroma" else KitColor.hex(color.argb, alpha)
 
     init {
         onClick = { toggleOpen() }
@@ -413,7 +425,7 @@ public class ColorButton(
         val sy = y + (h - SW) / 2
         swatch(d, x + PAD, sy, x + PAD + SW, sy + SW, 5f, color)
         val tx = x + PAD + SW + GAP
-        d.text(text, tx.toFloat(), y + (h - lineHeightOf(STYLE)) / 2f, STYLE, t.textPrimary)
+        d.text(text, tx.toFloat(), y + (h - lineHeightOf(STYLE)) / 2f, STYLE, if (placeholder != null) t.textDim else t.textPrimary)
         d.icon(if (open) UP else DOWN, (x + w - PAD - ARROW).toFloat(), y + (h - ARROW) / 2f, ARROW.toFloat(), if (open) t.accentLight else t.textDim)
     }
 
@@ -430,12 +442,13 @@ public class ColorButton(
         val withAlpha = alpha
         val withChroma = allowChroma
         val chromaNote = note
+        val quick = presets
         val ay = (y - t.scrollAbove(this)).toInt()
         t.open(
             KitOverlay(key, Placement.BELOW, anchorX = x, anchorY = ay, anchorW = w, anchorH = h) {
                 add(PopPanel(Enter(dy = -4f, scale = 0.97f, durationMs = Tokens.Motion.QUICK)).also { pop ->
                     pop.padding = Insets.all(12)
-                    KitBuilder(pop.kids).colorPanel(live.value, withAlpha, withChroma, chromaNote) {
+                    KitBuilder(pop.kids).colorPanel(live.value, withAlpha, withChroma, chromaNote, quick) {
                         live.value = it
                         report(it)
                     }
@@ -558,12 +571,29 @@ private const val SWATCH_RING = 0x29FFFFFF
 /**
  * The picker panel inline (what a [colorButton] opens): square, hue bar, optional [alpha] bar, preview, hex field and,
  * with [chroma], a chroma switch; [note] is a line under the switch while chroma is on (where its speed is set).
+ * [presets] (RGB) show as quick swatches above the square, eight to a row; picking one turns chroma off.
  */
-public fun KitBuilder.colorPanel(value: ChromaColor, alpha: Boolean = true, chroma: Boolean = true, note: String? = null, onChange: (ChromaColor) -> Unit): ColorPanel {
+public fun KitBuilder.colorPanel(
+    value: ChromaColor,
+    alpha: Boolean = true,
+    chroma: Boolean = true,
+    note: String? = null,
+    presets: List<Int> = emptyList(),
+    onChange: (ChromaColor) -> Unit,
+): ColorPanel {
     val p = ColorPanel(value, onChange, alpha, chroma)
     p.width = 200
     val locked = value.chroma
     KitBuilder(p.kids).apply {
+        if (presets.isNotEmpty()) {
+            column(gap = PRESET_GAP) {
+                for (start in presets.indices step PRESETS_PER_ROW) {
+                    row(gap = PRESET_GAP) {
+                        for (i in start until minOf(start + PRESETS_PER_ROW, presets.size)) add(PresetSwatch(p, presets[i]))
+                    }
+                }
+            }
+        }
         add(SatValPad(p)).enabled(!locked)
         add(ColorBar(p, alphaBar = false)).enabled(!locked)
         if (alpha) add(ColorBar(p, alphaBar = true))
@@ -582,9 +612,50 @@ public fun KitBuilder.colorPanel(value: ChromaColor, alpha: Boolean = true, chro
     return add(p)
 }
 
+private const val PRESETS_PER_ROW = 8
+private const val PRESET_GAP = 5
+
+/** One quick color of a [ColorPanel]: a click makes [rgb] the color, chroma off. */
+internal class PresetSwatch(private val p: ColorPanel, private val rgb: Int) : Node() {
+    init {
+        label = KitColor.hex(rgb or OPAQUE, false)
+        tooltip = label
+        onClick = { p.setArgb(rgb or OPAQUE, chromaOn = false) }
+    }
+
+    override val radius: Float get() = 5f
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(SIZE, SIZE)
+
+    override fun drawSelf(d: KitDraw) {
+        val hov = state.hover.value(d.now)
+        swatch(d, x, y, x + w, y + h, radius, ChromaColor(rgb or OPAQUE))
+        if (hov > 0f) d.panel(x - 2, y - 2, x + w + 2, y + h + 2, radius + 2f, 0, Lerp.color(0x00FFFFFF, WHITE, hov), 1.5f)
+    }
+
+    override fun narration(): String = "Quick color " + label
+
+    private companion object {
+        const val SIZE = 20
+    }
+}
+
 /**
  * A color button showing [value]; a click opens the picker in a popover below it. [note] is a line the picker shows
- * under its chroma switch while chroma is on.
+ * under its chroma switch while chroma is on; [presets] are quick colors (RGB) in the picker; [placeholder] replaces the
+ * hex (dim) while the color is not set and [value] is only the one in effect.
  */
-public fun KitBuilder.colorButton(value: ChromaColor, alpha: Boolean = true, chroma: Boolean = true, note: String? = null, onChange: (ChromaColor) -> Unit): ColorButton =
-    add(ColorButton(value, onChange, alpha, chroma).also { it.note = note })
+public fun KitBuilder.colorButton(
+    value: ChromaColor,
+    alpha: Boolean = true,
+    chroma: Boolean = true,
+    note: String? = null,
+    presets: List<Int> = emptyList(),
+    placeholder: String? = null,
+    onChange: (ChromaColor) -> Unit,
+): ColorButton =
+    add(ColorButton(value, onChange, alpha, chroma).also {
+        it.note = note
+        it.presets = presets
+        it.placeholder = placeholder
+    })

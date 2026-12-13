@@ -26,8 +26,26 @@ public class PaletteItem(
     public val tag: String? = null,
     /** The [tag] chip's tint (0: the accent). */
     public val tagTint: Int = 0,
+    /** A dim second line under the title (what the item is), or null; the row grows taller for it. */
+    public val detail: String? = null,
+    /** A short text at the row's right end ("✓ added", "In use"), or null. */
+    public val note: String? = null,
+    /** The [note]'s color (0: dim text). */
+    public val noteTint: Int = 0,
+    /** A drawing at the row's right, before the [note] (an example of what the item makes), or null. */
+    public val preview: PalettePreview? = null,
     /** What Enter or a click on it does; the palette closes first. */
     public val action: () -> Unit,
+)
+
+/** A drawing at the right of a palette row (an example of what the item makes, rendered), the row's height. */
+public class PalettePreview(
+    /** Its width in px. */
+    public val width: Int,
+    /** Whether it moves (the row redraws every frame, e.g. for chroma); a still one is recorded with the row. */
+    public val animated: Boolean = false,
+    /** Draws it into the box at [x], [y] of [w] by [h] (tree px); it should stay inside. */
+    public val draw: (d: KitDraw, x: Int, y: Int, w: Int, h: Int) -> Unit,
 )
 
 /** Ranks palette items for a query: a score, higher first, or below 0 to leave the item out. */
@@ -127,6 +145,7 @@ public class PaletteState(query: String = "") {
     internal var keyX = Float.NaN
     internal var keyY = Float.NaN
     internal var count = 0
+    internal var listHeight = PALETTE_LIST_HEIGHT
     internal var results: List<PaletteItem> = emptyList()
     internal var tree: KitTree? = null
     internal val rows = ArrayList<PaletteRow>()
@@ -183,6 +202,7 @@ public class PalettePanel internal constructor(
 ) : Flex(false, 0) {
     internal val decor = ArrayList<Node>()
     private var all: List<Node>? = null
+    internal var foot: Node? = null
 
     override val children: List<Node>
         get() {
@@ -209,6 +229,8 @@ public class PalettePanel internal constructor(
         d.shadow(x, y, x1, y1, radius, Tokens.Shadow.POPUP)
         d.surface(x, y, x1, y1, radius, d.theme.surfacePopup, RING)
         d.panel(x + 1, y + SEARCH_H, x1 - 1, y + SEARCH_H + 1, 0f, SEPARATOR)
+        val f = foot
+        if (f != null) d.panel(x + 1, f.y, x1 - 1, f.y + 1, 0f, SEPARATOR)
     }
 
     /** Runs the selected item. */
@@ -258,19 +280,30 @@ internal class PaletteRow(
 
     override val focusable: Boolean get() = false
 
+    override fun dynamic(now: Long): Boolean = item.preview?.animated == true
+
+    private val tall: Boolean get() = item.detail != null
+
+    /** Room before the title: the icon's slot, kept for rows without an icon unless they are tall (detail) rows. */
+    private val lead: Int get() = if (item.icon != null || !tall) ICON + GAP else 0
+
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        var w = PAD + ICON + GAP + ceil(ctx.textWidth(item.title, TITLE)).toInt() + PAD
+        var w = PAD + lead + ceil(ctx.textWidth(item.title, TITLE)).toInt() + PAD
         val tag = item.tag
         if (tag != null) w += TAG_GAP + tagWidth(tag, ctx)
         val sub = item.sub
         if (sub != null) w += GAP * 2 + ceil(ctx.textWidth(sub, SUB)).toInt()
+        val pv = item.preview
+        if (pv != null) w += GAP + pv.width
+        val note = item.note
+        if (note != null) w += GAP + ceil(ctx.textWidth(note, NOTE)).toInt()
         val sc = item.shortcut
         if (sc != null) w += GAP + kbdWidth(sc, ctx)
         if (selected) w += GAP + kbdWidth(ENTER, ctx)
-        return size(w, H)
+        return size(w, if (tall) H_DETAIL else H)
     }
 
-    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = PAD * 2 + ICON + GAP + 40
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = PAD * 2 + lead + 40
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
@@ -293,10 +326,24 @@ internal class PaletteRow(
         if (selected) right = kbd(d, ENTER, right) - GAP
         val sc = item.shortcut
         if (sc != null) right = kbd(d, sc, right) - GAP
-        val tx = x + PAD + ICON + GAP
         val ctx = metrics()
+        val note = item.note
+        if (note != null) {
+            val nw = ceil(ctx.textWidth(note, NOTE)).toInt()
+            d.text(note, (right - nw).toFloat(), y + (h - lineHeightOf(NOTE)) / 2f, NOTE, if (item.noteTint != 0) item.noteTint else t.textDim)
+            right -= nw + GAP
+        }
+        val pv = item.preview
+        if (pv != null) {
+            right -= pv.width
+            pv.draw(d, right, y + PREVIEW_INSET, pv.width, h - PREVIEW_INSET * 2)
+            right -= GAP
+        }
+        val tx = x + PAD + lead
         val tag = item.tag
         val tagSpace = if (tag == null) 0 else TAG_GAP + tagWidth(tag, ctx)
+        val ty = if (tall) y + TALL_TOP.toFloat() else y + (h - lineHeightOf(TITLE)) / 2f
+        val lineH = lineHeightOf(TITLE)
         // The title wins: the sub text takes only what the whole title leaves, ellipsized, and goes when too little is left.
         val titleW = ceil(ctx.textWidth(item.title, TITLE)).toInt()
         val sub = item.sub
@@ -305,11 +352,10 @@ internal class PaletteRow(
             if (room >= MIN_SUB) {
                 val shown = Wrap.ellipsize(sub, room, SUB, ctx)
                 val sx = right - ctx.textWidth(shown, SUB)
-                d.text(shown, sx, y + (h - lineHeightOf(SUB)) / 2f, SUB, t.textDim)
+                d.text(shown, sx, ty + (lineH - lineHeightOf(SUB)) / 2f, SUB, t.textDim)
             }
         }
         val title = Wrap.ellipsize(item.title, right - tx - tagSpace, TITLE, ctx)
-        val ty = y + (h - lineHeightOf(TITLE)) / 2f
         val base = if (selected) t.textStrong else t.textBody
         val q = palette?.query?.peek()?.trim().orEmpty()
         val at = if (q.isEmpty() || title != item.title) -1 else title.lowercase(Locale.ROOT).indexOf(q.lowercase(Locale.ROOT))
@@ -330,9 +376,13 @@ internal class PaletteRow(
             val tint = if (item.tagTint != 0) item.tagTint else t.accent
             val cx = tx + ceil(ctx.textWidth(title, TITLE)).toInt() + TAG_GAP
             val tw = tagWidth(tag, ctx)
-            val cy = y + (h - TAG_H) / 2
+            val cy = (ty + (lineH - TAG_H) / 2f).toInt()
             d.panel(cx, cy, cx + tw, cy + TAG_H, -1f, d.color(tint, 0.16f))
             d.text(tag, cx + TAG_PAD.toFloat(), cy + (TAG_H - lineHeightOf(TAG)) / 2f, TAG, tint)
+        }
+        val detail = item.detail
+        if (detail != null) {
+            d.text(Wrap.ellipsize(detail, right - tx, SUB, ctx), tx.toFloat(), ty + lineH + 1f, SUB, t.textDim)
         }
     }
 
@@ -352,15 +402,20 @@ internal class PaletteRow(
 
     private fun metrics(): LayoutContext = tree?.metrics ?: KitText.metrics
 
-    override fun narration(): String = item.title + (item.tag?.let { ", $it" } ?: "") + (item.sub?.let { ", $it" } ?: "") + (item.shortcut?.let { ", $it" } ?: "")
+    override fun narration(): String = item.title + (item.tag?.let { ", $it" } ?: "") + (item.detail?.let { ", $it" } ?: "") +
+        (item.sub?.let { ", $it" } ?: "") + (item.note?.let { ", $it" } ?: "") + (item.shortcut?.let { ", $it" } ?: "")
 
     companion object {
         val TITLE = TypeStyle(12f, 400, 0f, false, 15f)
         val SUB = TypeStyle(10.5f, 400, 0f, false, 13f)
+        val NOTE = TypeStyle(10f, 600, 0f, false, 12.5f)
         val KBD = TypeStyle(9.5f, 600, 0f, false, 12f)
         val TAG = TypeStyle(8.5f, 600, 0.08f, true, 10f)
         const val ENTER = "Enter"
         const val H = 32
+        const val H_DETAIL = 44
+        const val TALL_TOP = 7
+        const val PREVIEW_INSET = 5
         const val PAD = 8
         const val ICON = 14
         const val GAP = 10
@@ -372,8 +427,12 @@ internal class PaletteRow(
 }
 
 private const val SEARCH_H = 46
-private const val PALETTE_W = 520
-private const val LIST_MAX_H = 320
+
+/** The palette's default width in px (narrower on small screens). */
+public const val PALETTE_WIDTH: Int = 520
+
+/** The default height in px the palette's result list grows to before it scrolls. */
+public const val PALETTE_LIST_HEIGHT: Int = 320
 private val SEARCH_STYLE = TypeStyle(14f, 400, 0f, false, 18f)
 private val CAPTION_COLOR = 0xFF666A73.toInt()
 
@@ -382,8 +441,10 @@ private val CAPTION_COLOR = 0xFF666A73.toInt()
  * query (ranked by [ranker]; return the same list for a fixed set), [state] holds the query and selection, [onRun]
  * runs an item (an overlay closes itself first). [autoFocus] focuses the search field when it first shows. [decor]
  * adds nodes laid over the panel's box and drawn between its surface and its content (an animation pointing at a
- * result, see [PaletteState.rowOf]); they take no input unless they ask for it. Give it a width (`fixedWidth(520)`;
- * the overlay sizes it to the screen).
+ * result, see [PaletteState.rowOf]); they take no input unless they ask for it. [header] goes between the search line
+ * and the results (filter chips: keep the filter in a [KitState] and read it in [items]), [footer] under the results
+ * behind a hairline (what Enter does, where an item goes). The results grow to [listHeight] px, then scroll. Give it a
+ * width (`fixedWidth(520)`; the overlay sizes it to the screen).
  */
 public fun KitBuilder.palette(
     state: PaletteState,
@@ -391,12 +452,16 @@ public fun KitBuilder.palette(
     ranker: PaletteRanker = PaletteRanking.DEFAULT,
     autoFocus: Boolean = false,
     decor: (KitBuilder.() -> Unit)? = null,
+    header: (KitBuilder.() -> Unit)? = null,
+    footer: (KitBuilder.() -> Unit)? = null,
+    listHeight: Int = PALETTE_LIST_HEIGHT,
     onRun: (PaletteItem) -> Unit = { it.action() },
     items: (query: String) -> List<PaletteItem>,
 ): PalettePanel {
     val q = state.query.value
     state.revision.value
     KitTree.building?.let { state.tree = it }
+    state.listHeight = listHeight
     val sel = state.selected.value
     val groups = PaletteRanking.grouped(PaletteRanking.rank(q, items(q), ranker))
     val flat = ArrayList<PaletteItem>()
@@ -427,6 +492,7 @@ public fun KitBuilder.palette(
             }.grow()
             kbd("Esc")
         }.fixedHeight(SEARCH_H).pad(14, 0, 14, 0)
+        if (header != null) column(gap = 6) { header() }.pad(12, 10, 12, 4)
         scroll {
             add(PaletteList(state)).also { list ->
                 list.padding = Insets(6, 4, 6, 8)
@@ -444,7 +510,8 @@ public fun KitBuilder.palette(
                     }
                 }
             }
-        }.limits(maxH = LIST_MAX_H)
+        }.limits(maxH = listHeight)
+        if (footer != null) row(gap = 12) { footer() }.pad(14, 8, 14, 9).also { panel.foot = it }
     }
     return add(panel)
 }
@@ -455,7 +522,7 @@ private fun paletteKey(state: PaletteState, panel: PalettePanel, key: Int, modif
         return true
     }
     if (key == Keys.PAGE_DOWN || key == Keys.PAGE_UP) {
-        val n = (LIST_MAX_H / PaletteRow.H - 1).coerceAtLeast(1)
+        val n = (state.listHeight / PaletteRow.H - 1).coerceAtLeast(1)
         val cur = state.selected.peek()
         val target = if (key == Keys.PAGE_DOWN) minOf(state.count - 1, cur + n) else maxOf(0, cur - n)
         state.move(target - cur)
@@ -468,8 +535,9 @@ private fun paletteKey(state: PaletteState, panel: PalettePanel, key: Int, modif
 /**
  * Opens a search palette (Ctrl K style) as a modal overlay near the top: blurred and dimmed backdrop, the field
  * focused. Esc or a click outside closes it; running an item closes it first, unless [keepOpen] says the item stays (a
- * switch it flips: the item runs, then the palette asks [items] again so the row shows its new state). [decor] is
- * [palette]'s. Returns its state.
+ * switch it flips: the item runs, then the palette asks [items] again so the row shows its new state). [decor],
+ * [header], [footer] and [listHeight] are [palette]'s; it is [width] px wide where the screen has room. Returns its
+ * state.
  */
 public fun KitTree.openPalette(
     placeholder: String = "Search",
@@ -477,6 +545,10 @@ public fun KitTree.openPalette(
     key: String = PALETTE_KEY,
     keepOpen: (PaletteItem) -> Boolean = { false },
     decor: (KitBuilder.() -> Unit)? = null,
+    width: Int = PALETTE_WIDTH,
+    listHeight: Int = PALETTE_LIST_HEIGHT,
+    header: (KitBuilder.() -> Unit)? = null,
+    footer: (KitBuilder.() -> Unit)? = null,
     items: (query: String) -> List<PaletteItem>,
 ): PaletteState {
     val st = PaletteState()
@@ -488,9 +560,9 @@ public fun KitTree.openPalette(
         KitOverlay(key, Placement.CENTER, modal = true, scrim = true, blur = true, top = 0, onClose = {
             if (before != null && before.tree === tree) tree.setFocus(before, false)
         }) {
-            add(PaletteLayer { tree.close(key) }).also { layer ->
+            add(PaletteLayer(width) { tree.close(key) }).also { layer ->
                 KitBuilder(layer.kids).apply {
-                    palette(st, placeholder, ranker, autoFocus = true, decor = decor, onRun = { item ->
+                    palette(st, placeholder, ranker, autoFocus = true, decor = decor, header = header, footer = footer, listHeight = listHeight, onRun = { item ->
                         if (keepOpen(item)) {
                             item.action()
                             st.refresh()
@@ -518,10 +590,10 @@ public fun KitTree.openPalette(
 public const val PALETTE_KEY: String = "soulkit-palette"
 
 /**
- * The full-screen layer of an open palette: places the panel centered near the top (narrower on small screens) and
- * closes on a click beside it.
+ * The full-screen layer of an open palette: places the panel ([panelW] px, narrower on small screens) centered near the
+ * top and closes on a click beside it.
  */
-internal class PaletteLayer(private val dismiss: () -> Unit) : Container() {
+internal class PaletteLayer(private val panelW: Int, private val dismiss: () -> Unit) : Container() {
 
     init {
         onClick = dismiss
@@ -544,7 +616,7 @@ internal class PaletteLayer(private val dismiss: () -> Unit) : Container() {
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         val avail = (maxW - 32).coerceAtLeast(160)
         for (c in kids) {
-            measureChild(c, minOf(avail, PALETTE_W), maxH, ctx)
+            measureChild(c, minOf(avail, panelW), maxH, ctx)
             startEntrance(c)
         }
         return size(maxW, maxH)
@@ -562,7 +634,7 @@ internal class PaletteLayer(private val dismiss: () -> Unit) : Container() {
 
     override fun layoutContent(ctx: LayoutContext) {
         for (c in kids) {
-            val cw = minOf(PALETTE_W, contentW - 32).coerceAtLeast(160)
+            val cw = minOf(panelW, contentW - 32).coerceAtLeast(160)
             if (cw != measuredW(c)) measureChild(c, cw, contentH, ctx)
             val top = (contentH * 0.16f).toInt().coerceIn(16, 118)
             placeChild(c, contentX + (contentW - cw) / 2, contentY + top, cw, minOf(measuredH(c), contentH - top - 16), ctx)

@@ -235,6 +235,12 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
                         text("For a button at the end of a row near the bottom: the menu grows up and to the left.", Tokens.Type.BODY, wrap = true).fixedWidth(220)
                     }
                 }
+                specimen(".popover(Placement.BELOW_END) { … }") {
+                    button("Presets", icon("spark")) {}.popover(Placement.BELOW_END) {
+                        text("Opens down, right edges aligned", Tokens.Type.TITLE)
+                        text("For a button at the end of a header: the panel grows down and to the left, under the button.", Tokens.Type.BODY, wrap = true).fixedWidth(220)
+                    }
+                }
             }
         }
     },

@@ -6,6 +6,7 @@ import com.soulreturns.data.skyblock.ProfileType
 import com.soulreturns.data.skyblock.TabSnapshot
 import com.soulreturns.data.skyblock.TabWidgetParser
 import com.soulreturns.features.scoreboard.BuiltLine
+import com.soulreturns.features.scoreboard.LegacyText
 import com.soulreturns.features.scoreboard.LineColors
 import com.soulreturns.features.scoreboard.OptionValues
 import com.soulreturns.features.scoreboard.LineContext
@@ -34,8 +35,17 @@ internal object ScoreboardPreview {
      */
     class Place(val label: String, val sample: ScoreboardSnapshot, val shows: Set<String>)
 
-    /** What the preview draws: the lines, the setup indexes that show here at all, where it is. */
-    class Result(val lines: List<BuiltLine>, val here: Set<Int>, val label: String)
+    /**
+     * What the preview draws: the lines, the setup indexes that show here at all, where it is, and each shown entry's
+     * own lines (hidden ones included), the list's values.
+     */
+    class Result(val lines: List<BuiltLine>, val here: Set<Int>, val label: String, val shown: Map<Int, List<String>>)
+
+    /** The value a list row shows for [lines]: the first line with a colon (else the first), after its last ": ". */
+    fun rowValue(lines: List<String>): String {
+        val first = lines.firstOrNull { ':' in LegacyText.strip(it) } ?: lines.firstOrNull() ?: return ""
+        return LegacyText.strip(first).split(": ").last().trim()
+    }
 
     private const val REFRESH_MS = 250L
 
@@ -63,11 +73,28 @@ internal object ScoreboardPreview {
             GainTracker.frozen = false
         }
         val here = HashSet<Int>()
-        for (l in shown) if (l.entry >= 0) here += l.entry
-        val result = Result(lines, here, label)
+        val byEntry = HashMap<Int, MutableList<String>>()
+        for (l in shown) {
+            if (l.entry < 0) continue
+            here += l.entry
+            if (!l.gap) byEntry.getOrPut(l.entry) { ArrayList() } += l.text
+        }
+        val result = Result(lines, here, label, byEntry)
         cacheKey = key
         cached = result
         return result
+    }
+
+    /** [entries] as the preview would draw them at [activity]'s sample place, uncached (the preset cards). */
+    fun sample(c: ScoreboardConfig, entries: List<ScoreboardEntry>, activity: String?, nowMs: Long): List<BuiltLine> {
+        val place = place(activity)
+        val types: (String) -> LineType? = { id -> ScoreboardCatalog.type(id)?.let { PreviewType(it, place) } }
+        GainTracker.frozen = true
+        try {
+            return ScoreboardBuilder.build(entries, place.sample, c.look, nowMs, activity, types)
+        } finally {
+            GainTracker.frozen = false
+        }
     }
 
     /** Whether [live] is drawn with the setup of [activity] (null = Everywhere) right now. */

@@ -85,6 +85,14 @@ class OverlaysTest {
     }
 
     @Test
+    fun `an end-aligned popover below keeps the anchor's right edge`() {
+        val p = Anchoring.place(Placement.BELOW_END, 700, 40, 90, 28, 520, 200, 1000, 600, 6)
+        assertFalse(p.above)
+        assertEquals(790 - 520, p.x)
+        assertEquals(40 + 28 + 6, p.y)
+    }
+
+    @Test
     fun `a menu at the pointer opens right and down, flipping left and up at the edges`() {
         val a = Anchoring.place(Placement.POINTER, 50, 60, 0, 0, 100, 80, 400, 300, 0)
         assertEquals(50 to 60, a.x to a.y)

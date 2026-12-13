@@ -8,6 +8,8 @@ import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitColor
 import com.soulreturns.soulkit.ui.PaletteItem
 import com.soulreturns.soulkit.ui.PaletteRow
+import com.soulreturns.soulkit.ui.PalettePreview
+import com.soulreturns.soulkit.ui.choiceChip
 import com.soulreturns.soulkit.ui.PaletteState
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.Track
@@ -47,11 +49,19 @@ private object TextDemo {
     val glow = state(ChromaColor(0xB3A78BFA.toInt()))
     val inline = state(ChromaColor(Tokens.Tint.GREEN))
     val ran = state("")
+    val greeting = state("Hello ")
     val preview = PaletteState("nuc")
     val tracker = state(true)
+    val filter = state("All")
 }
 
 private const val NOTE_MAX = 280
+
+/** Minecraft's sixteen chat colors, the quick swatches of the presets specimen. */
+private val QUICK_COLORS = listOf(
+    0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
+    0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
+)
 
 private fun minThree(text: String): String? = if (text.isNotEmpty() && text.length < 3) "At least 3 characters" else null
 
@@ -69,6 +79,19 @@ private fun paletteItems(query: String): List<PaletteItem> {
     )
     if (query.isBlank()) return base
     return base + PaletteItem("/sp ${query.trim()}", "Players", "Profile Viewer", icon("user")) { ran.value = "/sp ${query.trim()}" }
+}
+
+/** Rows with a description, an example drawn at the right and a note: the palette of an "add a line" button. */
+private fun detailItems(): List<PaletteItem> {
+    fun example(text: String, color: Int) = PalettePreview(96) { d, x, y, w, h ->
+        d.panel(x, y, x + w, y + h, 6f, 0x40000000)
+        d.text(text, x + 8f, y + (h - 13f) / 2f, Tokens.Type.SMALL, color)
+    }
+    return listOf(
+        PaletteItem("Purse", "Money", detail = "Your coins, with a gain since a moment ago", tag = "SOUL", note = "\u2713 added", noteTint = Tokens.State.OK, preview = example("1,204,330", 0xFFFFAA00.toInt())) { TextDemo.ran.value = "Purse" },
+        PaletteItem("Bank", "Money", detail = "Coins in your bank and the interest timer", preview = example("8.2M", 0xFFFFAA00.toInt())) { TextDemo.ran.value = "Bank" },
+        PaletteItem("Time", "Time", detail = "The in-game time of day", preview = example("7:40pm", 0xFFAAAAAA.toInt())) { TextDemo.ran.value = "Time" },
+    )
 }
 
 private fun KitBuilder.keyHelp(text: String) {
@@ -109,6 +132,13 @@ internal val TEXT_PAGES: List<Page> = listOf(
                     textField(TextDemo.pin, "PIN, digits only")
                         .maxLength(6)
                         .allow { it in '0'.code..'9'.code }
+                }
+                specimen("field.insert(\"{name}\") — a toolbar puts text at the caret") {
+                    val field = textField(TextDemo.greeting, "Greeting")
+                    row(gap = 6) {
+                        button("Insert {name}") { field.insert("{name}") }
+                        button("Insert !") { field.insert("!") }
+                    }
                 }
             }
         }
@@ -176,7 +206,9 @@ internal val TEXT_PAGES: List<Page> = listOf(
             "translucent" to { colorButton(ChromaColor(0x80F472B6.toInt())) {} },
             "chroma" to { colorButton(ChromaColor(Tokens.Accent.BASE, chroma = true)) {} },
             "disabled" to { colorButton(ChromaColor(Tokens.Tint.AMBER)) {}.enabled(false) },
-            perRow = 4,
+            "inherited" to { colorButton(ChromaColor(Tokens.Tint.AMBER), placeholder = "Default") {} },
+            "unset" to { colorButton(ChromaColor(0x00FFFFFF), placeholder = "None") {} },
+            perRow = 5,
         )
         section("Open: the popover's panel, inline") {
             row(gap = 24, align = Align.START) {
@@ -185,6 +217,9 @@ internal val TEXT_PAGES: List<Page> = listOf(
                 }
                 specimen("colorPanel(…, alpha = false, chroma = false)") {
                     surface(SurfaceStyle.POPUP) { colorPanel(TextDemo.inline.value, alpha = false, chroma = false) { TextDemo.inline.value = it } }.pad(12)
+                }
+                specimen("colorPanel(…, presets = listOf(0xFF5555, …))") {
+                    surface(SurfaceStyle.POPUP) { colorPanel(TextDemo.inline.value, alpha = false, presets = QUICK_COLORS) { TextDemo.inline.value = it } }.pad(12)
                 }
             }
         }
@@ -213,6 +248,8 @@ internal val TEXT_PAGES: List<Page> = listOf(
             "hover" to { add(PaletteRow(paletteItems("")[1], 0, false, null) {}).alignSelf(Align.STRETCH).force(hover = true) },
             "selected" to { add(PaletteRow(paletteItems("")[0], 0, true, null) {}).alignSelf(Align.STRETCH) },
             "with shortcut" to { add(PaletteRow(paletteItems("")[5], 0, false, null) {}).alignSelf(Align.STRETCH) },
+            "detail, preview, note" to { add(PaletteRow(detailItems()[0], 0, false, null) {}).alignSelf(Align.STRETCH) },
+            "detail, selected" to { add(PaletteRow(detailItems()[1], 0, true, null) {}).alignSelf(Align.STRETCH) },
             perRow = 2,
         )
         section("Open (the panel inline; type, Up/Down, Enter, hover and click work here too)") {
@@ -237,6 +274,20 @@ internal val TEXT_PAGES: List<Page> = listOf(
                         }
                     }
                     text(if (TextDemo.tracker.value) "Tracker on" else "Tracker off", Tokens.Type.SMALL)
+                }
+            }
+            specimen("openPalette(width = 640, header = { chips }, footer = { … }) { … }: detail rows, filter chips") {
+                button("Open with filters", icon("plus")) {
+                    g.tree.openPalette(
+                        placeholder = "Search lines",
+                        width = 640,
+                        header = {
+                            row(gap = 6) {
+                                for (f in listOf("All", "Money", "Time")) choiceChip(f, TextDemo.filter.value == f) { TextDemo.filter.value = f }
+                            }
+                        },
+                        footer = { text("Adds under the selected line · Enter add · Esc close", Tokens.Type.SMALL, Tokens.Text.DIM) },
+                    ) { detailItems().filter { TextDemo.filter.value == "All" || it.group == TextDemo.filter.value } }
                 }
             }
             keyHelp(

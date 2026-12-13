@@ -268,6 +268,61 @@ public class Chip(
     }
 }
 
+/**
+ * A chip that is on or off (the mock's filter and option chips): a pill with its label, accent-washed and ringed while
+ * [on], a control fill while off. A click, Enter or Space calls [onChange] with the flipped value; a group of them is a
+ * multi-choice (each flips) or a filter (the caller turns the others off).
+ */
+public class ChoiceChip(
+    /** The label. */
+    public val text: String,
+    /** Whether it is on. */
+    public val on: Boolean,
+    /** Called with the new value. */
+    public val onChange: (Boolean) -> Unit,
+) : Node() {
+    init {
+        label = text
+        onClick = { onChange(!on) }
+    }
+
+    override val radius: Float get() = SoulPanel.PILL
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(ceil(ctx.textWidth(text, STYLE)).toInt() + PAD_X * 2, HEIGHT)
+
+    override fun drawScale(now: Long): Float = if (enabled) 1f - 0.03f * state.press.value(now) else 1f
+
+    override fun drawSelf(d: KitDraw) {
+        val t = d.theme
+        val h = if (enabled) state.hover.value(d.now) else 0f
+        val fill: Int
+        val ring: Int
+        val color: Int
+        if (on) {
+            fill = d.color(t.accent, 0.18f + 0.06f * h)
+            ring = d.color(t.accent, 0.5f)
+            color = t.accentLight
+        } else {
+            fill = Lerp.color(t.surfaceControl, t.surfaceControlHover, h)
+            ring = t.borderControl
+            color = Lerp.color(t.textSecondary, t.textStrong, h)
+        }
+        d.panel(x, y, x + w, y + this.h, SoulPanel.PILL, fill, ring)
+        d.text(text, x + PAD_X.toFloat(), y + (this.h - lineHeightOf(STYLE)) / 2f, STYLE, color)
+    }
+
+    override fun narration(): String = named(text, "toggle chip") + (if (on) ", on" else ", off") + if (enabled) "" else ", disabled"
+
+    private companion object {
+        val STYLE = TypeStyle(10.5f, 600, 0f, false, 13f)
+        const val HEIGHT = 22
+        const val PAD_X = 10
+    }
+}
+
+/** A [ChoiceChip]: [text], lit while [on]; [onChange] hears the flipped value. */
+public fun KitBuilder.choiceChip(text: String, on: Boolean, onChange: (Boolean) -> Unit): ChoiceChip = add(ChoiceChip(text, on, onChange))
+
 /** A pulsing dot (the mock's `.dot`) at ([cx], [cy]) in [tint]. */
 internal fun drawDot(d: KitDraw, cx: Float, cy: Float, tint: Int, pulse: Boolean) {
     val phase = if (pulse && !Motion.reduced) Motion.loop(Tokens.Motion.PULSE.toLong(), d.now) else -1f

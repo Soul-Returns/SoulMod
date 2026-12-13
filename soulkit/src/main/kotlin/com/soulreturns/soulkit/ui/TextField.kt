@@ -199,6 +199,41 @@ public open class TextField(
         return taken
     }
 
+    /** The caret's index in the text being edited; 0 while the field is not shown. It stays put while focus is elsewhere. */
+    public val caret: Int get() = if (retained == null) 0 else model.caret
+
+    /**
+     * Puts [text] at the caret, over the selection, as typing or pasting would (filtered the same way, reported through
+     * [onChange], one undo step); the caret ends after it. For a toolbar next to the field (a code or placeholder inserted
+     * where the player was typing): the caret keeps its place while the toolbar's button has focus. Returns the index the
+     * text went to, or -1 when the field is not shown or nothing went in.
+     */
+    public fun insert(text: String): Int {
+        if (retained == null) return -1
+        var at = -1
+        applyEdit { e ->
+            val start = e.selectionStart
+            if (e.insert(text)) at = start
+            true
+        }
+        return at
+    }
+
+    /**
+     * Replaces the characters [start] until [end] (clamped to the text) with [text], as [insert] does: a value put in
+     * earlier and now picked again (a color code changed while its picker is open). The caret ends after it.
+     */
+    public fun replace(start: Int, end: Int, text: String) {
+        if (retained == null) return
+        applyEdit { e ->
+            val n = e.text.length
+            val a = start.coerceIn(0, n)
+            e.select(a, end.coerceIn(a, n))
+            if (text.isNotEmpty()) e.insert(text) else if (e.hasSelection) e.deleteBackward()
+            true
+        }
+    }
+
     private var errFor: String? = null
     private var errText: String? = null
 
