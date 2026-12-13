@@ -767,6 +767,13 @@ def sweep_hud():
         return
     pause(1.0)
     v = snap()
+    # The editor reopens on the last tab used; the steps below start from Soul's first group.
+    if not (v.state.get("tab") or "").startswith("soul/"):
+        mod = editor_bar(v).one("OptionStrip", r"^Mod", 0)
+        if mod:
+            click(mod, 0.05)
+            pause(0.8)
+        v = snap()
     px = v.kit.get("px", 1)
     huds = [h for h in v.state.get("huds", []) if h["w"] * px >= 60 and h["h"] * px >= 30
             and 40 < h["x"] * px and (h["x"] + h["w"]) * px < 1660 and 120 < h["y"] * px and (h["y"] + h["h"]) * px < 920]
