@@ -108,6 +108,34 @@ tasks.register("soulkitPublishLocal") {
     dependsOn(stonecutter.versions.map { ":soulkit:${it.project}:publishSoulkitPublicationToLocalRepository" })
 }
 
+/**
+ * The example mod (soulkit-example/, a build of its own that takes SoulKit from the local repository by coordinates):
+ * publishes SoulKit, then builds the example for every Minecraft version, one after the other. Jars:
+ * soulkit-example/build/<mc>/libs/. One wrapper run per version, not a GradleBuild: Gradle refuses to include one
+ * directory twice in a build.
+ */
+val soulkitExampleBuilds = stonecutter.versions.map { it.project }.let { versions ->
+    val builds = ArrayList<TaskProvider<Exec>>()
+    for (mc in versions) {
+        val previous = builds.lastOrNull()
+        builds += tasks.register<Exec>("soulkitExample-$mc") {
+            description = "Build soulkit-example for Minecraft $mc."
+            workingDir = rootDir
+            commandLine("./gradlew", "--no-daemon", "--console=plain", "-p", "soulkit-example", "build", "-Pmc=$mc")
+            dependsOn("soulkitPublishLocal")
+            // Loom sets up one Minecraft at a time; never two example builds at once.
+            if (previous != null) mustRunAfter(previous)
+        }
+    }
+    builds
+}
+
+tasks.register("soulkitExample") {
+    group = "soulkit"
+    description = "Publish SoulKit locally, then build the SoulKit Example mod for every Minecraft version."
+    dependsOn(soulkitExampleBuilds)
+}
+
 // Source differences between Minecraft versions. The committed sources are written for the vcs
 // version (26.2); a rule's direction is true for the versions that need the right-hand side.
 // Prefer a rule (a pure rename) or a seam in shared code over a `//? if` in feature code.
