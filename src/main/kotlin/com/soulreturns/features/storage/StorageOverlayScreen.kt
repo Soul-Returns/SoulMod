@@ -7,6 +7,7 @@ import com.soulreturns.features.islandchests.groupKey
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.render.Backdrop
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.scale.SoulUi
@@ -337,20 +338,33 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
 
     //? if >=26.4 {
     /*override fun extractBackground(graphics: GuiGraphicsExtractor) {
-        extractTransparentBackground(graphics)
+        backdrop(graphics)
+    }
+    *///?} else {
+    override fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
+        backdrop(g)
+    }
+    //?}
+
+    /** The dashboard's backdrop (blurred world, radial dim, two slow lights) instead of vanilla's flat dark gradient. */
+    private fun backdrop(g: GuiGraphicsExtractor) {
+        if (!tree.overlayBlur) extractBlurredBackground(g)
+        val s = SoulUi.factor()
+        val pose = g.pose()
+        pose.pushMatrix()
+        pose.scale(s, s)
+        Backdrop.draw(g, (width / s).toInt(), (height / s).toInt(), if (Motion.reduced) 0L else Motion.now(), 0xFF3B82F6.toInt(), 0xFF8B5CF6.toInt(), worldDim = Backdrop.WORLD_DIM)
+        pose.popMatrix()
     }
 
-    override fun extractContents(graphics: GuiGraphicsExtractor) {
+    //? if >=26.4 {
+    /*override fun extractContents(graphics: GuiGraphicsExtractor) {
         val g = graphics
         val mouseX = g.mouseX()
         val mouseY = g.mouseY()
         // Runs vanilla's drag-split preview into the slot widgets; they draw nothing themselves ([drawSlot] does).
         if (ready()) extractSlots(g)
     *///?} else {
-    override fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-        extractTransparentBackground(g)
-    }
-
     override fun extractContents(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
     //?}
         val factor = SoulUi.factor()
