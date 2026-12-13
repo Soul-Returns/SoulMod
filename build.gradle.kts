@@ -77,6 +77,8 @@ dependencies {
     // the published jar and never exposed to consumers. Enable via JVM args on the run config
     // -Ddevauth.enabled=1 + the device-code flow flags.
     "localRuntime"("net.litetex.mcm:dev-auth-neo:1.1.1")
+    // The dev-only soulkit-gallery mod on the dev run, never bundled (loom.mods groups it below).
+    "localRuntime"(soulkit.extensions.getByType<SourceSetContainer>().getByName("gallery").output)
 
     // Unit tests for pure code (config migrations and recovery). kotlinx-serialization is
     // compileOnly above (FLK provides it in game), so tests need it on their own classpath.
@@ -140,8 +142,8 @@ loom {
         // Share the launch configuration between CLI and IDE runs.
         named("client") {
             source(devbridge)
-            // The dev-only soulkit-gallery mod (`/soulkit [page]`), never in the jar.
-            source(soulkit.extensions.getByType<SourceSetContainer>().getByName("gallery"))
+            // The dev-only soulkit-gallery mod (`/soulkit [page]`) is on the run classpath through `localRuntime`
+            // (dependencies below): Loom resolves a run's `source(...)` by name in this project only.
             // Formerly IntelliJ-only VM args. `property(k, v)` becomes a `-Dk=v` JVM arg.
             property("devauth.enabled", "1")
             property("devauth.microsoft.oauth2.grant-flow", "device-code")
