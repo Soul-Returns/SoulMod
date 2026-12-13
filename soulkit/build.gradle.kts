@@ -130,8 +130,8 @@ dokka {
         }
     }
     dokkaPublications.configureEach {
-        // -Psoulkit.docsLenient lets a work-in-progress build through; the default (and every check) fails.
-        failOnWarning.set(!providers.gradleProperty("soulkit.docsLenient").isPresent)
+        // An undocumented public symbol or a broken KDoc link fails the build.
+        failOnWarning.set(true)
     }
 }
 
