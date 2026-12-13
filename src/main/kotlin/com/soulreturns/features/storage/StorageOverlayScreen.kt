@@ -104,7 +104,6 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         private const val MENU_KEY = "storage-settings"
         private const val ACCENT = Tokens.Accent.BASE
         private const val HIT_RING = 0xFF60A5FA.toInt()
-        private const val AMBER = Tokens.Tint.AMBER
         private const val MARK = 0xFF72BBFF.toInt()
         private const val CELL = 0x47000000
         private const val CELL_RING = 0x09FFFFFF
@@ -297,11 +296,6 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             }
         }
         pointerInWall = wallBox()?.contains(mx, my) == true && !tree.hasOverlay
-        // Hovering an item of a card shows the item's tooltip, not the card's name.
-        for (card in cards) {
-            val tip = card.tip ?: continue
-            card.tooltip = if (pointerInWall && card.contains(mx.toFloat(), (my + scrollY()).toFloat()) && itemUnder(card) != null) null else tip
-        }
     }
 
     private fun scrollY(): Float = (wallScroll?.state as? ScrollState)?.pos?.value() ?: 0f
@@ -445,14 +439,6 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         }.pad(StorageOverlayLayout.CARD_PAD_X, StorageOverlayLayout.CARD_PAD_Y, StorageOverlayLayout.CARD_PAD_X, StorageOverlayLayout.CARD_PAD_Y)
             .key("${entry.id.kind}:${entry.id.index}")
         if (page != null && !open && !opening) card.onClick = { openPage(page.id) }
-        if (!withNames) {
-            card.tip = when {
-                page == null -> null
-                page.preview -> "${page.label} · from the SkyBlock API, not opened yet"
-                else -> page.label
-            }
-            card.tooltip = card.tip
-        }
         cards.add(card)
     }
 
@@ -465,7 +451,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             custom(16, 16, Redraw.ON_CHANGE) { d, n -> pageIcon(d, n, ender, tint, fade) }
             text(entry.label, NAME, alpha(Tokens.Text.STRONG, fade)).shrinks()
             when {
-                opening -> chip("Opening…", AMBER)
+                opening -> chip("Opening…", ACCENT, textColor = Tokens.Accent.LIGHT)
                 open -> chip("Open", ACCENT, textColor = Tokens.Accent.LIGHT)
                 page?.preview == true -> chip("API", 0xFFAAB0BB.toInt()).tooltip("From the SkyBlock API, not opened yet")
             }
@@ -996,38 +982,26 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
 
     // ---------------------------------------------------------------- nodes
 
-    /** A page card (mock `.card`): tile surface, the open page's accent ring, a pulsing amber ring while it opens. */
+    /** A page card (mock `.card`): tile surface; the open page and the page being opened get the accent ring. */
     private class PageCard(val entry: Entry, val open: Boolean, val opening: Boolean, val miss: Boolean, val badge: Int) : Flex(false, 0) {
-        /** The card's name tooltip with page names off, set aside while an item under the pointer shows its own. */
-        var tip: String? = null
         var grid: SlotGrid? = null
 
         override val hoverable: Boolean get() = true
 
         override val radius: Float get() = Tokens.Radius.TILE
 
-        override fun dynamic(now: Long): Boolean = opening && !Motion.reduced
-
         override fun drawSelf(d: KitDraw) {
             val x1 = x + w
             val y1 = y + h
             val r = radius
             val a = if (miss) 0.4f else 1f
-            when {
-                opening -> {
-                    val p = if (Motion.reduced) 1f else Motion.pingPong(600, d.now)
-                    d.glow(x, y, x1, y1, r, 26f, d.color(AMBER, 0.25f * p * a))
-                    d.panel(x, y, x1, y1, r, d.color(AMBER, 0.06f * a), d.color(AMBER, (0.35f + 0.45f * p) * a))
-                }
-                open -> {
-                    d.glow(x, y, x1, y1, r, 26f, d.color(ACCENT, 0.14f * a))
-                    d.panel(x, y, x1, y1, r, d.color(ACCENT, 0.09f * a), d.color(ACCENT, 0.55f * a))
-                }
-                else -> {
-                    val hv = if (onClick != null) state.hover.value(d.now) else 0f
-                    d.shadow(x, y, x1, y1, r, Tokens.Shadow.TILE_HOVER, hv * a)
-                    d.panel(x, y, x1, y1, r, d.color(Lerp.color(Tokens.Surface.TILE, 0x0EFFFFFF, hv), a), d.color(Lerp.color(Tokens.Border.TILE, 0x17FFFFFF, hv), a))
-                }
+            if (open || opening) {
+                d.glow(x, y, x1, y1, r, 26f, d.color(ACCENT, 0.14f * a))
+                d.panel(x, y, x1, y1, r, d.color(ACCENT, 0.09f * a), d.color(ACCENT, 0.55f * a))
+            } else {
+                val hv = if (onClick != null) state.hover.value(d.now) else 0f
+                d.shadow(x, y, x1, y1, r, Tokens.Shadow.TILE_HOVER, hv * a)
+                d.panel(x, y, x1, y1, r, d.color(Lerp.color(Tokens.Surface.TILE, 0x0EFFFFFF, hv), a), d.color(Lerp.color(Tokens.Border.TILE, 0x17FFFFFF, hv), a))
             }
         }
 
