@@ -98,6 +98,12 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     public var lastInput: String = ""
         private set
 
+    /**
+     * What this screen holds outside its nodes, for debug dumps and input tests (a HUD editor's selection and HUD boxes);
+     * plain values, lists and maps. Empty by default.
+     */
+    public open fun inspectState(): Map<String, Any?> = emptyMap()
+
     // Whether this screen asked the platform for text input (a focused node takes text).
     private var textInput = false
 

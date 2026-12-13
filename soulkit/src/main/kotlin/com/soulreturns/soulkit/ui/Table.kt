@@ -460,7 +460,7 @@ internal class HeaderCell(
 
     override fun narration(): String {
         val s = StringBuilder(column.title).append(", column")
-        if (sorted == 1) s.append(", sorted ascending") else if (sorted == 0) s.append(", sorted descending")
+        if (sorted == 1) s.append(", sorted ascending") else if (sorted == 0) s.append(", sorted descending") else if (onClick != null) s.append(", sortable")
         return s.toString()
     }
 

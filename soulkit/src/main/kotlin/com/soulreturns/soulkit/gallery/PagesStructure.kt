@@ -40,6 +40,15 @@ private val selectedRow = state(1)
 /** The List row page's switches. */
 private val rowSwitches = state(setOf(0))
 
+/** The structure pages' other switches inside rows, by label: the ones that are on. */
+private val rowDemoSwitches = state(setOf("Metal Detector solver", "Friend requests", "Updates", "Only online"))
+
+private fun KitBuilder.demoSwitch(name: String) =
+    toggle(name in rowDemoSwitches.value, name) { on -> rowDemoSwitches.value = if (on) rowDemoSwitches.value + name else rowDemoSwitches.value - name }
+
+/** The List row page's rail entry. */
+private val railDemo = state(1)
+
 /** The Virtual list page's selected row. */
 private val selectedItem = state(-1)
 
@@ -143,7 +152,7 @@ internal val STRUCTURE_PAGES: List<Page> = listOf(
                     listRow("Contests", "Nucleus profit · 50 runs", icon("trophy"), trailing = { chip("LIVE", Tokens.Tint.AMBER, dot = true) }) { }
                 }
                 specimen("trailing = { toggle(on, …) }") {
-                    listRow("Metal Detector solver", icon = icon("target"), trailing = { toggle(true, "Metal Detector solver") { } })
+                    listRow("Metal Detector solver", icon = icon("target"), trailing = { demoSwitch("Metal Detector solver") })
                 }
                 specimen("trailing = { kbd(\"Ctrl K\") }") {
                     listRow("Search everywhere", icon = icon("search"), trailing = { kbd("Ctrl K") }) { }
@@ -169,8 +178,8 @@ internal val STRUCTURE_PAGES: List<Page> = listOf(
         }
         section("Navigation rail entries (RowVariant.NAV): the marker sits in the rail's padding") {
             column(gap = 2) {
-                railItem("Home", icon("home")) { }
-                railItem("Friends", icon("users"), selected = true) { }
+                railItem("Home", icon("home"), selected = railDemo.value == 0) { railDemo.value = 0 }
+                railItem("Friends", icon("users"), selected = railDemo.value == 1) { railDemo.value = 1 }
                 railItem("Contests", icon("trophy"), trailing = { badge(2, Tokens.Tint.AMBER) }) { }.force(hover = true)
             }.pad(10, 0, 0, 0).fixedWidth(210)
         }
@@ -211,9 +220,9 @@ internal val STRUCTURE_PAGES: List<Page> = listOf(
         section("Live: click, or Tab to a header and press Enter/Space (Right opens, Left closes)") {
             column(gap = 6) {
                 collapsible("Notifications", initiallyOpen = true, trailing = { chip("3", Tokens.Tint.BLUE) }) {
-                    listRow("Friend requests", icon = icon("users"), trailing = { toggle(true, "Friend requests") { } })
-                    listRow("Contest results", icon = icon("trophy"), trailing = { toggle(false, "Contest results") { } })
-                    listRow("Updates", icon = icon("download"), trailing = { toggle(true, "Updates") { } })
+                    listRow("Friend requests", icon = icon("users"), trailing = { demoSwitch("Friend requests") })
+                    listRow("Contest results", icon = icon("trophy"), trailing = { demoSwitch("Contest results") })
+                    listRow("Updates", icon = icon("download"), trailing = { demoSwitch("Updates") })
                 }
                 collapsible("Advanced", initiallyOpen = false) {
                     text("Deep settings live here, out of a newcomer's way. Sections nest:", Tokens.Type.BODY, wrap = true)
@@ -223,7 +232,7 @@ internal val STRUCTURE_PAGES: List<Page> = listOf(
                 }
                 specimen("collapsible(\"Filters\", open = state.value, onToggle = { state.value = it }) — the caller owns it") {
                     collapsible("Filters", open = controlledOpen.value, onToggle = { controlledOpen.value = it }) {
-                        listRow("Only online", trailing = { toggle(true, "Only online") { } })
+                        listRow("Only online", trailing = { demoSwitch("Only online") })
                     }
                 }
             }.fixedWidth(420)

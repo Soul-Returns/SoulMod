@@ -52,6 +52,9 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
     /** The Toggle page's live switches. */
     val live = listOf(state(true), state(true), state(false))
 
+    /** Presses of the Button page's live button. */
+    val presses = state(0)
+
     /** Time the Motion page's demos were last replayed. */
     val motionStart = state(Motion.now())
     private val frameLog = FrameLog { PAGES[page.peek()].id }

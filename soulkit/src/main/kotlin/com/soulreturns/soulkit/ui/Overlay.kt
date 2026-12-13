@@ -289,6 +289,9 @@ internal class TooltipState {
 
     fun running(now: Long): Boolean = shown.running(now)
 
+    /** The text of the tooltip showing at [now] (half faded in or more), or null. */
+    fun shownText(now: Long): String? = if (node != null && text.isNotEmpty() && shown.value(now) >= 0.5f) text else null
+
     fun draw(d: KitDraw, screenW: Int, screenH: Int, offsetY: Float) {
         val n = node ?: return
         val r = rich

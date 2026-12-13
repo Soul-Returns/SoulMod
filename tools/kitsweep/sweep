@@ -1,0 +1,963 @@
+#!/usr/bin/env python3
+"""SoulKit interaction sweep in the agent test client.
+
+Drives every live control of the SoulKit gallery, the /soul dashboard and the HUD editor with real input
+(tools/testclient/c: xdotool through gamescope, so Minecraft's own GLFW or SDL input path) and reads each control's
+state back through the dev bridge (`screen` provider, `kit`: every SoulKit node's narration and box, the screen's own
+state). A control that ignores input fails here instead of under a player's hands.
+
+    tools/testclient/lock testclient tools/kitsweep/sweep --mc 26.3
+    tools/kitsweep/sweep --only gallery --pages slider,tabs        # against the running client
+    tools/kitsweep/sweep --table build/kitsweep/26.2.json build/kitsweep/26.3.json build/kitsweep/26.4.json
+
+--mc installs that version (c install --mc), starts the test server and the client at UI scale 1.5, sweeps and stops
+both. Without it the running client is swept. Results: one line per check on stdout and build/kitsweep/<mc>.json
+(<mc>.partial.json for a run limited by --only or --pages); --table merges result files into a control x version
+table. Needs the dev bridge (c install ships it). A full run takes about 15 minutes.
+
+Outcomes: pass, FAIL (the control did not react or reacted wrongly), inert (the press reached the control, whose demo
+action changes nothing that can be read: a finding, not an input failure), skip (not reachable on screen).
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+C = str(ROOT / "tools/testclient/c")
+S = str(ROOT / "tools/testserver/s")
+LISTEN = str(ROOT / "tools/devbridge/listen")
+OUT = ROOT / "build/kitsweep"
+
+# Gallery pages with live controls (foundation pages only show specimens).
+PAGES = [
+    "button", "toggle", "tile", "tooltip", "scroll", "ticker", "progress", "timers", "counters", "segmented", "tabs",
+    "checkbox", "radio", "slider", "keycapture", "dropdown", "menu", "popover", "dialog", "tooltip-rich", "toast",
+    "banner", "playground", "listrow", "sections", "collapsible", "virtual", "table", "split", "window", "textfield",
+    "textarea", "number", "color", "palette",
+]
+
+CONTENT_X = 380          # gallery: left edge of the page content (the rail and its resize handle are left of it)
+VIEW_TOP, VIEW_BOTTOM = 150, 880
+WHEEL_AT = (1600, 520)   # gallery: a spot in the page scroll that no control covers
+
+
+# ---------------------------------------------------------------------------------------------------------- driver
+
+def c(*args):
+    subprocess.run([C, *map(str, args)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+
+def pause(s=0.35):
+    time.sleep(s)
+
+
+class View:
+    """One dev-bridge dump of the open screen."""
+
+    def __init__(self, screen):
+        screen = screen or {}
+        self.cls = screen.get("class")
+        self.kit = screen.get("kit") or {}
+        self.nodes = self.kit.get("nodes", [])
+        self.state = self.kit.get("state") or {}
+
+    def all(self, kind=None, text=None, layer=None, live=False, content=False):
+        out = []
+        for n in self.nodes:
+            if kind and n["kind"] != kind and not (isinstance(kind, tuple) and n["kind"] in kind):
+                continue
+            if text and not re.search(text, n["text"]):
+                continue
+            if layer is not None and n["layer"] != layer:
+                continue
+            if live and (n.get("forced") or not n["enabled"] or not n.get("interactive", True)):
+                continue
+            # The page content: right of the rail, below the header (header nodes show at its top, always visible).
+            if content and (n["x"] < CONTENT_X or (n["visible"] and n["y"] < VIEW_TOP - 25)):
+                continue
+            out.append(n)
+        return out
+
+    def one(self, kind=None, text=None, layer=None):
+        a = self.all(kind, text, layer)
+        return a[0] if a else None
+
+    @property
+    def top(self):
+        return max((n["layer"] for n in self.nodes), default=0)
+
+    def signature(self):
+        """What a press can change: texts, overlay, tooltip and the screen's own state (not hover or focus)."""
+        return (self.cls, self.kit.get("overlay"), json.dumps(self.state, sort_keys=True),
+                tuple((n["kind"], n["text"], n["layer"]) for n in self.nodes))
+
+
+def snap():
+    r = subprocess.run([LISTEN, "--test", "snapshot", "--providers", "screen", "--json"], cwd=ROOT, capture_output=True, text=True)
+    try:
+        return View(json.loads(r.stdout)["data"]["screen"])
+    except (ValueError, KeyError, TypeError):
+        return View(None)
+
+
+def poll(pred, timeout=1.6):
+    """Snapshots until [pred] holds; returns (held, last view)."""
+    end = time.time() + timeout
+    v = snap()
+    while True:
+        if pred(v):
+            return True, v
+        if time.time() > end:
+            return False, v
+        pause(0.15)
+        v = snap()
+
+
+def center(n):
+    return n["x"] + n["w"] // 2, n["y"] + n["h"] // 2
+
+
+def click(n, fx=0.5, fy=0.5):
+    c("click", int(n["x"] + n["w"] * fx), int(n["y"] + n["h"] * fy))
+
+
+def index_of(text):
+    m = re.search(r"(\d+) of (\d+)", text)
+    return (int(m.group(1)), int(m.group(2))) if m else (None, None)
+
+
+def number_in(text):
+    m = re.findall(r"-?\d+(?:[.,]\d+)?", text.replace(",", ""))
+    return float(m[-1]) if m else None
+
+
+# ---------------------------------------------------------------------------------------------------------- results
+
+class Results:
+    def __init__(self):
+        self.rows = []
+
+    def add(self, area, name, outcome, detail=""):
+        self.rows.append({"area": area, "check": name, "outcome": outcome, "detail": detail})
+        mark = {"pass": "ok  ", "FAIL": "FAIL", "inert": "inrt", "skip": "skip"}[outcome]
+        print(f"{mark} {area:12} {name:46} {detail}", flush=True)
+
+
+R = Results()
+
+
+def check(area, name, ok, detail=""):
+    R.add(area, name, "pass" if ok else "FAIL", detail)
+    return ok
+
+
+# ---------------------------------------------------------------------------------------------------------- gallery
+
+def open_page(page):
+    v = snap()
+    for _ in range(3):
+        if v.cls is None:
+            break
+        c("key", "Escape")
+        pause(0.5)
+        v = snap()
+    c("run", f"/soulkit {page}")
+    ok, v = poll(lambda v: v.cls == "Gallery", 4)
+    pause(0.6)
+    return snap()
+
+
+def reveal(v, key):
+    """Scrolls the page until the control [key] (kind, ordinal) shows whole; returns (node, view) or (None, view)."""
+    last = None
+    for _ in range(20):
+        n = control(v, key)
+        if n is None:
+            return None, v
+        if n["visible"] and n["y"] >= VIEW_TOP and n["y"] + n["h"] <= VIEW_BOTTOM:
+            if last is None or last == n["y"]:
+                return n, v
+            # The page still glides after a wheel turn: settle before anything aims at the control.
+            last = n["y"]
+            pause(0.25)
+            v = snap()
+            continue
+        if last == n["y"]:
+            return None, v  # the page scrolls no further
+        last = n["y"]
+        c("wheel", *WHEEL_AT, "down" if n["y"] > (VIEW_TOP + VIEW_BOTTOM) // 2 else "up", 3)
+        pause(0.35)
+        v = snap()
+    return None, v
+
+
+def control(v, key):
+    kind, i = key
+    a = v.all(kind, layer=0, live=True, content=True)
+    return a[i] if i < len(a) else None
+
+
+def close_overlays(page):
+    v = snap()
+    for _ in range(4):
+        if v.cls != "Gallery":
+            open_page(page)
+            return
+        if not v.kit.get("overlay") and v.kit.get("focused") is None:
+            return
+        if v.kit.get("overlay"):
+            c("key", "Escape")
+        else:
+            # Focus without an overlay: a click on the page title drops it (Esc would close the gallery).
+            c("click", 1500, 120)
+        pause(0.35)
+        v = snap()
+
+
+def same(key, before):
+    """A predicate: the control's narration differs from [before]."""
+    return lambda v: (control(v, key) or {}).get("text") not in (None, before)
+
+
+def g_toggle(page, key, n, v):
+    before = n["text"]
+    click(n)
+    ok, v2 = poll(same(key, before))
+    check(page, f"{n['kind']} '{label(n)}' click", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+    if ok:
+        click(control(v2, key))
+        pause(0.4)
+
+
+def g_radio(page, key, n, v):
+    i, total = index_of(n["text"])
+    if not total:
+        R.add(page, f"RadioGroup '{label(n)}'", "skip", "no selection in narration")
+        return
+    target = i % total + 1
+    horizontal = n["w"] > n["h"] * 2.5
+    fx, fy = ((target - 0.5) / total, 0.5) if horizontal else (0.06, (target - 0.5) / total)
+    before = n["text"]
+    click(n, fx, fy)
+    ok, v2 = poll(same(key, before))
+    check(page, f"RadioGroup '{label(n)}' click option {target}", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+    before = (control(v2, key) or {}).get("text")
+    c("key", "Down")
+    ok, v3 = poll(same(key, before))
+    check(page, f"RadioGroup '{label(n)}' arrow key", ok, f"{before} -> {(control(v3, key) or {}).get('text')}")
+
+
+def g_slider(page, key, n, v):
+    # "applied N times" belongs to the applyOnRelease example: the slider just above it.
+    applied = next((t for t in v.all("TextNode", r"^applied \d+", 0) if 0 < t["y"] - n["y"] < 120 and abs(t["x"] - n["x"]) < 60), None)
+    before = n["text"]
+    click(n, 0.85)
+    ok, v2 = poll(same(key, before))
+    check(page, f"Slider '{label(n)}' click track", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+    n2 = control(v2, key) or n
+    before = n2["text"]
+    y = n2["y"] + n2["h"] // 2
+    c("drag", int(n2["x"] + n2["w"] * 0.85), y, int(n2["x"] + n2["w"] * 0.2), y)
+    ok, v3 = poll(same(key, before))
+    check(page, f"Slider '{label(n)}' drag", ok, f"{before} -> {(control(v3, key) or {}).get('text')}")
+    if applied:
+        a2 = v3.one("TextNode", r"^applied \d+")
+        check(page, f"Slider '{label(n)}' applyOnRelease", a2 is not None and a2["text"] != applied["text"], f"{applied['text']} -> {a2 and a2['text']}")
+    before = (control(v3, key) or n)["text"]
+    c("key", "Right")
+    ok, v4 = poll(same(key, before))
+    check(page, f"Slider '{label(n)}' arrow key", ok, f"{before} -> {(control(v4, key) or {}).get('text')}")
+
+
+def g_strip(page, key, n, v):
+    i, total = index_of(n["text"])
+    if not total:
+        R.add(page, f"OptionStrip '{label(n)}'", "skip", "no selection")
+        return
+    before = n["text"]
+    # Some other option: segments stretch, so the next share of the width hits the next one; tabs sit at their own
+    # widths, so other spots follow until one lands on another tab.
+    spots = [min(0.97, (i + 0.5) / total) if i < total else 0.5 / total, 0.08, 0.3, 0.55, 0.8]
+    ok, v2 = False, v
+    for fx in spots:
+        click(n, fx)
+        ok, v2 = poll(same(key, before), 1.0)
+        if ok:
+            break
+    check(page, f"OptionStrip '{label(n)}' click", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+    before = (control(v2, key) or n)["text"]
+    j, _ = index_of(before)
+    c("key", "Left" if j and j > 1 else "Right")
+    ok, v3 = poll(same(key, before))
+    check(page, f"OptionStrip '{label(n)}' arrow key", ok, f"{before} -> {(control(v3, key) or {}).get('text')}")
+    if total >= 6:
+        # Scrolling strip: the option at its right end moves on after a wheel turn.
+        c("key", "Home")
+        pause(0.5)
+        n3 = control(snap(), key) or n
+        click(n3, 0.95)
+        pause(0.5)
+        a, _ = index_of((control(snap(), key) or n)["text"])
+        c("key", "Home")
+        pause(0.5)
+        n3 = control(snap(), key) or n
+        c("wheel", *center(n3), "down", 4)
+        pause(0.6)
+        click(n3, 0.95)
+        pause(0.5)
+        b, _ = index_of((control(snap(), key) or n)["text"])
+        check(page, f"OptionStrip '{label(n)}' wheel scrolls", a is not None and b is not None and b > a, f"right end {a} -> {b} after the wheel")
+
+
+def g_dropdown(page, key, n, v):
+    def attempt(act):
+        before = (control(snap(), key) or n)["text"]
+        click(control(snap(), key) or n)
+        opened, v2 = poll(lambda v: v.top >= 1 and v.all("MenuList", layer=v.top))
+        if not opened:
+            return None, before, v2
+        pause(0.45)  # the list grows in; a click during its entrance lands off the final rows
+        act(v2.all("MenuList", layer=v2.top)[0])
+        ok, v3 = poll(same(key, before), 1.2)
+        close_overlays(page)
+        return ok, before, v3
+
+    # The open list is one node (its narration names the highlighted option): pick by position, then by keys. A spot
+    # may hold the chosen option itself or a disabled one, so other spots follow.
+    ok, before, v3 = attempt(lambda menu: click(menu, 0.5, 0.8))
+    if ok is None:
+        check(page, f"Dropdown '{label(n)}' opens", False)
+        return
+    for fy in (0.15, 0.5, 0.35):
+        if ok:
+            break
+        ok, before, v3 = attempt(lambda menu: click(menu, 0.5, fy))
+    check(page, f"Dropdown '{label(n)}' pick (click)", ok, f"{before} -> {(control(v3, key) or {}).get('text')}")
+    for k in ("Down", "Up"):
+        ok, before, v3 = attempt(lambda menu: (c("key", k), c("key", "Return")))
+        if ok:
+            break
+    check(page, f"Dropdown '{label(n)}' pick (keys)", bool(ok), f"{before} -> {(control(v3, key) or {}).get('text')}")
+
+
+def g_text(page, key, n, v):
+    if "Read only" in n["text"]:
+        R.add(page, f"TextField '{label(n)}'", "skip", "read-only example")
+        return
+    digits = "digits only" in n["text"]
+    password = "password field" in n["text"]
+    typed = "12" if digits else "Ab1"
+    click(n, 0.3)
+    ok, v2 = poll(lambda v: (control(v, key) or {}).get("focused"))
+    if not check(page, f"TextField '{label(n)}' focus", ok):
+        return
+    before = control(v2, key)["text"]
+    c("key", "End")
+    c("type", typed)
+    if password:
+        ok, v3 = poll(lambda v: number_in((control(v, key) or {}).get("text", "")) != number_in(before))
+    else:
+        ok, v3 = poll(lambda v: typed in (control(v, key) or {}).get("text", ""))
+    check(page, f"TextField '{label(n)}' typing", ok, f"{before} -> {(control(v3, key) or {}).get('text')}")
+    for _ in typed:
+        c("key", "BackSpace")
+
+
+def g_number(page, key, n, v):
+    click(n, 0.3)
+    pause(0.3)
+    before = (control(snap(), key) or n)["text"]
+    c("key", "Up")
+    ok, v2 = poll(same(key, before))
+    check(page, f"NumberField '{label(n)}' arrow key", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+    before = (control(v2, key) or n)["text"]
+    c("key", "ctrl+a")
+    c("type", "7")
+    c("key", "Return")
+    ok, v3 = poll(same(key, before))
+    check(page, f"NumberField '{label(n)}' typing", ok, f"{before} -> {(control(v3, key) or {}).get('text')}")
+
+
+def g_keycapture(page, key, n, v):
+    if "press a key" in n["text"]:
+        return
+    click(n)
+    ok, v2 = poll(lambda v: "press a key" in (control(v, key) or {}).get("text", ""))
+    if not check(page, f"KeyCapture '{label(n)}' listens on click", ok, (control(v2, key) or {}).get("text", "")):
+        return
+    c("key", "g")
+    ok, v3 = poll(lambda v: re.search(r"\bG$", (control(v, key) or {}).get("text", "")) is not None)
+    check(page, f"KeyCapture '{label(n)}' takes a key", ok, (control(v3, key) or {}).get("text", ""))
+
+
+def g_colorbutton(page, key, n, v):
+    click(n)
+    ok, v2 = poll(lambda v: v.top >= 1 and v.all("SatValPad", layer=v.top))
+    if not check(page, f"ColorButton '{label(n)}' opens the picker", ok):
+        return
+    pad = v2.all("SatValPad", layer=v2.top)[0]
+    panel = v2.all("ColorPanel", layer=v2.top)[0]
+    click(pad, 0.15, 0.2)
+    ok, v3 = poll(lambda v: any(p["text"] != panel["text"] for p in v.all("ColorPanel", layer=v.top)))
+    check(page, f"ColorButton '{label(n)}' picker takes a click", ok, panel["text"])
+    close_overlays(page)
+
+
+def g_colorpanel(page, key, n, v):
+    pads = [p for p in v.all("SatValPad", layer=0, live=True, content=True)
+            if p["visible"] and n["x"] <= p["x"] < n["x"] + n["w"] and n["y"] <= p["y"] < n["y"] + n["h"]]
+    if not pads:
+        return
+    pad = pads[0]
+    before = n["text"]
+    click(pad, 0.8, 0.7)
+    ok, v2 = poll(same(key, before))
+    check(page, f"ColorPanel '{label(n)}' sat/value pad", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+    bars = [b for b in v2.all("ColorBar", layer=0, live=True, content=True) if b["visible"] and b["text"].startswith("Hue")]
+    if bars:
+        bar = next((b for b in bars if n["x"] <= b["x"] < n["x"] + n["w"] and n["y"] <= b["y"] < n["y"] + n["h"]), None)
+        if bar is None:
+            return
+        before = (control(v2, key) or n)["text"]
+        y = bar["y"] + bar["h"] // 2
+        c("drag", bar["x"] + int(bar["w"] * 0.2), y, bar["x"] + int(bar["w"] * 0.7), y)
+        ok, v3 = poll(same(key, before))
+        check(page, f"ColorPanel '{label(n)}' hue drag", ok, f"{before} -> {(control(v3, key) or {}).get('text')}")
+
+
+def g_collapsible(page, key, n, v):
+    before = n["text"]
+    click(n)
+    ok, v2 = poll(same(key, before))
+    check(page, f"Collapsible '{label(n)}' click", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+    if ok:
+        click(control(v2, key))
+        pause(0.5)
+
+
+def row_group(v, n):
+    """The rows stacked with [n] (same column, one after another): a list whose selection one click moves."""
+    rows = sorted((r for r in v.all(n["kind"], layer=0, live=True, content=True) if r["x"] == n["x"] and r["w"] == n["w"]), key=lambda r: r["y"])
+    i = next((k for k, r in enumerate(rows) if r["y"] == n["y"]), None)
+    if i is None:
+        return [n]
+    lo = hi = i
+    while lo > 0 and rows[lo]["y"] - rows[lo - 1]["y"] <= rows[lo - 1]["h"] + 12:
+        lo -= 1
+    while hi + 1 < len(rows) and rows[hi + 1]["y"] - rows[hi]["y"] <= rows[hi]["h"] + 12:
+        hi += 1
+    return rows[lo:hi + 1]
+
+
+def g_row(page, key, n, v):
+    if "selected" in n["text"]:
+        return
+    if not any("selected" in s["text"] for s in row_group(v, n)):
+        g_button(page, key, n, v)
+        return
+    click(n, 0.3)
+    ok, v2 = poll(lambda v: "selected" in (control(v, key) or {}).get("text", ""))
+    check(page, f"{n['kind']} '{label(n)}' select", ok, (control(v2, key) or {}).get("text", ""))
+
+
+def g_header(page, key, n, v):
+    before = n["text"]
+    click(n)
+    ok, v2 = poll(same(key, before))
+    check(page, f"HeaderCell '{label(n)}' sorts", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+
+
+def g_split(page, key, n, v):
+    before = n["text"]
+    x, y = center(n)
+    c("drag", x, y, x + 90, y)
+    ok, v2 = poll(same(key, before))
+    check(page, f"SplitHandle drag", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+
+
+def g_tile(page, key, n, v):
+    c("move", *center(n))
+    ok, v2 = poll(lambda v: (control(v, key) or {}).get("hovered") or v.kit.get("tooltip"), 1.5)
+    check(page, f"{n['kind']} '{label(n)}' hover", ok)
+    g_button(page, key, control(v2, key) or n, v2)
+
+
+def g_tooltip(page, key, n, v):
+    c("move", 1500, 900)
+    pause(0.3)
+    c("move", *center(n))
+    ok, v2 = poll(lambda v: v.kit.get("tooltip") is not None, 2)
+    check(page, f"{n['kind']} '{label(n)}' tooltip on hover", ok, str(v2.kit.get("tooltip")))
+
+
+def g_button(page, key, n, v):
+    before = v.signature()
+    clicked = v.kit.get("clicked")
+    click(n)
+    ok, v2 = poll(lambda v: v.signature() != before, 1.8)
+    name = f"{n['kind']} '{label(n)}' click"
+    if ok:
+        R.add(page, name, "pass", "screen changed" + (" (overlay)" if v2.kit.get("overlay") else ""))
+    elif v2.kit.get("clicked") != clicked and n["text"] in (v2.kit.get("clicked") or ""):
+        R.add(page, name, "inert", "press delivered, the demo action changes nothing")
+    else:
+        R.add(page, name, "FAIL", f"the press never reached it (last click: {v2.kit.get('clicked')})")
+    close_overlays(page)
+
+
+def g_context(page, key, n, v):
+    c("rclick", *center(n))
+    ok, v2 = poll(lambda v: v.top >= 1 and v.all("MenuList", layer=v.top))
+    check(page, f"{n['kind']} '{label(n)}' right click menu", ok)
+    close_overlays(page)
+
+
+def label(n):
+    t = n["text"]
+    return (t.split(",")[0] or t)[:28]
+
+
+HANDLERS = {
+    "Toggle": g_toggle, "Checkbox": g_toggle, "RadioGroup": g_radio, "Slider": g_slider, "OptionStrip": g_strip,
+    "Dropdown": g_dropdown, "TextField": g_text, "NumberField": g_number, "KeyCapture": g_keycapture,
+    "ColorButton": g_colorbutton, "ColorPanel": g_colorpanel, "CollapsibleHeader": g_collapsible, "TableRow": g_row,
+    "ListRow": g_row, "HeaderCell": g_header, "SplitHandle": g_split, "Button": g_button, "TintButton": g_button,
+    "Ticker": g_button, "Box": g_tooltip, "Tile": g_tile,
+}
+
+
+def reveal_text(v, kind, pattern):
+    """Scrolls the page until the first [kind] node saying [pattern] shows whole; returns (node, view)."""
+    a = v.all(kind, pattern, 0)
+    if not a:
+        return None, v
+    same_kind = v.all(kind, layer=0, live=True, content=True)
+    i = next((k for k, x in enumerate(same_kind) if x is a[0]), None)
+    return reveal(v, (kind, i)) if i is not None else (None, v)
+
+
+# Page-specific extras beyond the generic per-kind checks.
+def extra_menu(page, v):
+    tile, v = reveal_text(v, "Tile", r"Nucleus profit")
+    if tile:
+        g_context(page, None, tile, v)
+    else:
+        R.add(page, "Tile 'Nucleus profit' right click menu", "skip", "not on screen")
+
+
+def extra_scroll(page, v):
+    first = v.one("TextNode", r"^Row 1$", 0)
+    if not first:
+        return
+    c("wheel", *center(first), "down", 3)
+    ok, v2 = poll(lambda v: not (v.one("TextNode", r"^Row 1$", 0) or {}).get("visible", True))
+    check(page, "Scroll wheel moves the list", ok)
+
+
+def extra_virtual(page, v):
+    rows = [r for r in v.all("ListRow", layer=0, content=True) if r["visible"]]
+    if not rows:
+        return
+    first = rows[0]["text"]
+    c("wheel", *center(rows[0]), "down", 4)
+    ok, v2 = poll(lambda v: ([r for r in v.all("ListRow", layer=0, content=True) if r["visible"]] or [{}])[0].get("text") != first)
+    check(page, "Virtual list wheel scrolls", ok, first)
+
+
+def extra_palette(page, v):
+    b, v = reveal_text(v, "Button", r"^Open the palette")
+    if not b:
+        R.add(page, "Palette opens", "skip", "button not on screen")
+        return
+    click(b)
+    ok, v2 = poll(lambda v: v.top >= 1 and v.one("TextField", None, v.top))
+    if check(page, "Palette opens", ok):
+        c("type", "nuc")
+        ok, v3 = poll(lambda v: "nuc" in (v.one("TextField", None, v.top) or {}).get("text", ""))
+        check(page, "Palette typing", ok, (v3.one("TextField", None, v3.top) or {}).get("text", ""))
+    close_overlays(page)
+
+
+EXTRAS = {"menu": extra_menu, "scroll": extra_scroll, "virtual": extra_virtual, "palette": extra_palette}
+
+
+def sweep_gallery(pages):
+    for page in pages:
+        v = open_page(page)
+        if v.cls != "Gallery":
+            R.add(page, "open page", "FAIL", f"screen {v.cls}")
+            continue
+        keys = []
+        counts = {}
+        for n in v.all(layer=0, live=True, content=True):
+            if n["kind"] in HANDLERS:
+                i = counts.get(n["kind"], 0)
+                counts[n["kind"]] = i + 1
+                keys.append((n["kind"], i))
+        for key in keys:
+            v = snap()
+            if v.cls != "Gallery":
+                v = open_page(page)
+            n, v = reveal(v, key)
+            if n is None:
+                R.add(page, f"{key[0]} #{key[1]}", "skip", "not on screen")
+                continue
+            try:
+                HANDLERS[key[0]](page, key, n, v)
+            except subprocess.CalledProcessError as e:
+                R.add(page, f"{key[0]} #{key[1]}", "FAIL", f"driver: {e.stderr.decode(errors='replace').strip()[:80]}")
+            close_overlays(page)
+        if page in EXTRAS:
+            v = open_page(page)
+            EXTRAS[page](page, v)
+
+
+# ---------------------------------------------------------------------------------------------------------- dashboard
+
+def open_dashboard():
+    v = snap()
+    for _ in range(4):
+        if v.cls is None:
+            break
+        c("key", "Escape")
+        pause(0.5)
+        v = snap()
+    c("run", "/soul")
+    ok, v = poll(lambda v: v.cls == "DashboardScreen", 5)
+    pause(1.2)
+    return snap()
+
+
+def back_to_dashboard():
+    for _ in range(3):
+        v = snap()
+        if v.cls == "DashboardScreen" and not v.kit.get("overlay"):
+            return v
+        c("key", "Escape")
+        pause(0.6)
+    return open_dashboard()
+
+
+def sweep_dashboard():
+    a = "dashboard"
+    v = open_dashboard()
+    if not check(a, "/soul opens the dashboard", v.cls == "DashboardScreen", str(v.cls)):
+        return
+    # Search palette: Ctrl+K, typing, a jump.
+    c("key", "ctrl+k")
+    ok, v = poll(lambda v: v.top >= 1 and (v.one("TextField", None, v.top) or {}).get("focused"))
+    if check(a, "Ctrl+K opens the palette, field focused", ok):
+        c("type", "timest")
+        ok, v = poll(lambda v: "timest" in (v.one("TextField", None, v.top) or {}).get("text", ""))
+        check(a, "Palette typing", ok, (v.one("TextField", None, v.top) or {}).get("text", ""))
+        row = v.one("PaletteRow", r"^Timestamps", v.top)
+        if check(a, "Palette finds Timestamps", row is not None):
+            c("key", "Return")
+            ok, v = poll(lambda v: v.cls not in (None, "DashboardScreen"), 3)
+            check(a, "Palette Enter jumps to the setting", ok, str(v.cls))
+    v = back_to_dashboard()
+    # The palette's switch rows flip and stay open.
+    c("key", "ctrl+k")
+    poll(lambda v: v.top >= 1)
+    c("type", "toggle sprint")
+    ok, v = poll(lambda v: v.one("PaletteRow", r"^Toggle sprint", v.top) is not None)
+    if check(a, "Palette lists Toggle sprint", ok):
+        row = v.one("PaletteRow", r"^Toggle sprint", v.top)
+        before = row["text"]
+        click(row)
+        ok, v = poll(lambda v: (v.one("PaletteRow", r"^Toggle sprint", v.top) or {}).get("text") not in (None, before))
+        check(a, "Palette switch row flips", ok, f"{before} -> {(v.one('PaletteRow', r'^Toggle sprint', v.top) or {}).get('text')}")
+        if ok:
+            click(v.one("PaletteRow", r"^Toggle sprint", v.top))
+            pause(0.4)
+    v = back_to_dashboard()
+    # The search box opens the palette too.
+    box = v.one("Box", r"^Search features", 0)
+    if box:
+        click(box)
+        ok, _ = poll(lambda v: v.top >= 1)
+        check(a, "Search box opens the palette", ok)
+        v = back_to_dashboard()
+    # A Right now switch.
+    t = v.one("Toggle", None, 0)
+    if t:
+        before = t["text"]
+        click(t)
+        ok, v = poll(lambda v: (v.one("Toggle", None, 0) or {}).get("text") not in (None, before))
+        check(a, "Right now switch flips", ok, f"{before} -> {(v.one('Toggle', None, 0) or {}).get('text')}")
+        if ok:
+            click(v.one("Toggle", None, 0))
+            pause(0.5)
+    # Tiles, a category square and a tool open their screens; Esc comes back.
+    for kind, pattern in [("Tile", r"^Features and Settings"), ("Tile", r"^Contests"), ("Tile", r"^Friends"), ("Tile", r"^Keybinds"),
+                          ("Tile", r"^Edit HUD"), ("IconSquare", r"^Mining$")]:
+        v = back_to_dashboard()
+        n = v.one(kind, pattern, 0)
+        if not n:
+            R.add(a, f"{kind} {pattern}", "skip", "not shown")
+            continue
+        click(n, 0.3, 0.3)
+        ok, v2 = poll(lambda v: v.cls not in (None, "DashboardScreen"), 3)
+        check(a, f"{kind} '{pattern.strip('^$')}' opens", ok, str(v2.cls))
+        c("key", "Escape")
+        ok, _ = poll(lambda v: v.cls == "DashboardScreen", 3)
+        check(a, f"Esc from '{pattern.strip('^$')}' returns", ok)
+    v = back_to_dashboard()
+    more = v.one("Tile", r"^More tools", 0)
+    if more:
+        click(more, 0.3, 0.3)
+        ok, v2 = poll(lambda v: v.top >= 1 and v.all("MenuList", layer=v.top))
+        if check(a, "More tools opens its menu", ok):
+            item = v2.one("MenuList", r"^Chat settings", v2.top)
+            if item:
+                click(item)
+                ok, v3 = poll(lambda v: v.cls not in (None, "DashboardScreen"), 3)
+                check(a, "More tools item opens its screen", ok, str(v3.cls))
+    v = back_to_dashboard()
+    tick = v.one("Ticker", None, 0)
+    if tick:
+        click(tick, 0.2)
+        ok, _ = poll(lambda v: v.top >= 1)
+        check(a, "What's new ticker opens the notes", ok)
+    back_to_dashboard()
+    c("key", "Escape")
+
+
+# ---------------------------------------------------------------------------------------------------------- HUD editor
+
+def hud_box(v, hid):
+    for h in v.state.get("huds", []):
+        if h["id"] == hid:
+            return h
+    return None
+
+
+def hud_px(v, h, fx=0.5, fy=0.5):
+    px = v.kit.get("px", 1)
+    return int((h["x"] + h["w"] * fx) * px), int((h["y"] + h["h"] * fy) * px)
+
+
+def editor_bar(v):
+    """Brings the editor bar in (it slides away while unused); returns the fresh view."""
+    if v.one("Button", r"^Show all", 0) and v.one("Button", r"^Show all", 0)["visible"] and v.one("Button", r"^Show all", 0)["y"] >= 0:
+        return v
+    c("move", 854, 4)
+    ok, v = poll(lambda v: (v.one("Button", r"^Show all", 0) or {}).get("y", -1) >= 0, 2)
+    return v
+
+
+def sweep_hud():
+    a = "hud editor"
+    v = snap()
+    for _ in range(4):
+        if v.cls is None:
+            break
+        c("key", "Escape")
+        pause(0.5)
+        v = snap()
+    c("run", "/soul gui")
+    ok, v = poll(lambda v: v.cls == "HudEditorScreen", 5)
+    if not check(a, "/soul gui opens the editor", ok, str(v.cls)):
+        return
+    pause(1.0)
+    v = snap()
+    px = v.kit.get("px", 1)
+    huds = [h for h in v.state.get("huds", []) if h["w"] * px >= 60 and h["h"] * px >= 30
+            and 40 < h["x"] * px and (h["x"] + h["w"]) * px < 1660 and 120 < h["y"] * px and (h["y"] + h["h"]) * px < 920]
+    if not huds:
+        R.add(a, "a HUD to drive", "skip", "no HUD fully on screen")
+        return
+    h = max(huds, key=lambda h: h["w"] * h["h"])
+    hid = h["id"]
+    c("click", *hud_px(v, h))
+    ok, v = poll(lambda v: v.state.get("selected") == hid)
+    check(a, f"Click selects {h['name']}", ok, str(v.state.get("selected")))
+    h = hud_box(v, hid) or h
+    x0, y0 = h["x"], h["y"]
+    sx, sy = hud_px(v, h)
+    c("drag", sx, sy, sx + 90, sy + 60)
+    ok, v = poll(lambda v: (hud_box(v, hid) or {}).get("x") != x0 or (hud_box(v, hid) or {}).get("y") != y0)
+    hb = hud_box(v, hid) or {}
+    check(a, "Drag moves the HUD", ok, f"({x0:.0f},{y0:.0f}) -> ({hb.get('x', 0):.0f},{hb.get('y', 0):.0f})")
+    c("key", "ctrl+z")
+    ok, v = poll(lambda v: abs((hud_box(v, hid) or {}).get("x", -99) - x0) < 1 and abs((hud_box(v, hid) or {}).get("y", -99) - y0) < 1)
+    check(a, "Ctrl+Z undoes the move", ok)
+    ok, _ = poll(lambda v: v.state.get("canRedo"))
+    check(a, "Undo enables redo", ok)
+    s0 = (hud_box(v, hid) or h)["scale"]
+    c("wheel", *hud_px(v, hud_box(v, hid) or h), "up", 1)
+    ok, v = poll(lambda v: (hud_box(v, hid) or {}).get("scale") != s0)
+    check(a, "Wheel scales the HUD", ok, f"{s0} -> {(hud_box(v, hid) or {}).get('scale')}")
+    c("key", "ctrl+z")
+    pause(0.4)
+    # Reset group: move the HUD first so its group differs from the defaults, reset, then undo both.
+    v = snap()
+    sx, sy = hud_px(v, hud_box(v, hid) or h)
+    c("drag", sx, sy, sx + 90, sy + 60)
+    moved_ok, v = poll(lambda v: abs((hud_box(v, hid) or {}).get("x", x0) - x0) >= 1 or abs((hud_box(v, hid) or {}).get("y", y0) - y0) >= 1)
+    moved = hud_box(v, hid) or {}
+    at = lambda v, p: abs((hud_box(v, hid) or {}).get("x", -99) - p["x"]) < 1 and abs((hud_box(v, hid) or {}).get("y", -99) - p["y"]) < 1
+    v = editor_bar(snap())
+    reset = v.one("Button", r"^Reset group", 0)
+    if reset and moved_ok:
+        click(reset)
+        ok, v = poll(lambda v: v.top >= 1)
+        if check(a, "Reset group asks first", ok):
+            confirm = [b for b in v.all(("Button", "TintButton"), layer=v.top) if not re.match(r"Cancel", b["text"])]
+            click(confirm[-1])
+            ok, v = poll(lambda v: v.top == 0 and not at(v, moved))
+            hb = hud_box(v, hid) or {}
+            check(a, "Reset group puts the HUD back", ok, f"({moved['x']:.0f},{moved['y']:.0f}) -> ({hb.get('x', 0):.0f},{hb.get('y', 0):.0f})")
+            c("key", "ctrl+z")
+            ok, v = poll(lambda v: at(v, moved))
+            check(a, "Ctrl+Z undoes the reset", ok)
+    else:
+        R.add(a, "Reset group", "skip", "no Reset group button" if moved_ok else "the HUD did not move")
+    c("key", "ctrl+z")
+    pause(0.4)
+    v = snap()
+    c("rclick", *hud_px(v, hud_box(v, hid) or h))
+    ok, v = poll(lambda v: v.state.get("inspector") is True)
+    check(a, "Right click opens the inspector", ok, f"inspector={v.state.get('inspector')}")
+    # A number field in the inspector takes typed text.
+    field = next((n for n in v.all("EditorField", layer=0) if n["visible"]), None)
+    if field:
+        before = field["text"]
+        click(field, 0.3)
+        pause(0.3)
+        c("key", "ctrl+a")
+        c("type", "3")
+        ok, v2 = poll(lambda v: any(n["text"] != before for n in v.all("EditorField", layer=0)[:1]))
+        check(a, "Inspector field takes typing", ok, f"{before} -> {(v2.all('EditorField', layer=0) or [{}])[0].get('text')}")
+        c("key", "Escape")
+        pause(0.3)
+        c("key", "ctrl+z")
+        pause(0.3)
+    c("key", "Escape")
+    pause(0.4)
+    def switch(pattern, name, changed):
+        """Clicks spots along the strip saying [pattern] until the editor's tab changes as [changed] says."""
+        v = editor_bar(snap())
+        strip = v.one("OptionStrip", pattern, 0)
+        if not strip or strip["y"] < 0:
+            R.add(a, name, "skip", "bar not shown")
+            return
+        before = v.state.get("tab") or ""
+        ok = False
+        for fx in (0.08, 0.3, 0.55, 0.8, 0.95):
+            v = editor_bar(snap())
+            click(v.one("OptionStrip", pattern, 0) or strip, fx)
+            ok, v = poll(lambda v: changed(before, v.state.get("tab") or ""), 1.0)
+            if ok:
+                break
+        check(a, name, ok, f"{before} -> {v.state.get('tab')}")
+
+    other_mod = lambda before, now: now.split("/")[0] != before.split("/")[0]
+    switch(r"^Mod", "Mod tabs switch", other_mod)
+    if (snap().state.get("tab") or "").split("/")[0] != "soul":
+        switch(r"^Mod", "Mod tabs switch back", other_mod)
+    switch(r"^Group", "Group tabs switch", lambda before, now: now != before)
+    v = editor_bar(snap())
+    show = v.one("Button", r"^Show all", 0)
+    if show:
+        before = v.state.get("showAll")
+        click(show)
+        ok, v = poll(lambda v: v.state.get("showAll") != before)
+        check(a, "Show all", ok, f"{before} -> {v.state.get('showAll')}")
+        if ok:
+            v = editor_bar(v)
+            click(v.one("Button", r"^Show all", 0))
+            pause(0.4)
+    v = editor_bar(snap())
+    cog = v.one("BarIcon", r"^Editor settings", 0)
+    if cog:
+        click(cog)
+        ok, v = poll(lambda v: v.state.get("cog") is True)
+        check(a, "Editor settings menu opens", ok)
+        c("key", "Escape")
+    c("key", "Escape")
+    pause(0.4)
+    c("key", "Escape")
+
+
+# ---------------------------------------------------------------------------------------------------------- main
+
+def installed_mc():
+    """The Stonecutter version of the test instance's Minecraft (as tools/testclient does)."""
+    pack = Path.home() / ".local/share/PrismLauncher/instances/soulmod-test/mmc-pack.json"
+    try:
+        game = next(x["version"] for x in json.loads(pack.read_text())["components"] if x["uid"] == "net.minecraft")
+    except (OSError, ValueError, KeyError, StopIteration):
+        return None
+    for p in (ROOT / "versions").glob("*/gradle.properties"):
+        if f"minecraft_version={game}" in p.read_text().splitlines():
+            return p.parent.name
+    return game
+
+
+def table(files):
+    data = {}
+    versions = []
+    for f in files:
+        d = json.loads(Path(f).read_text())
+        versions.append(d["mc"])
+        for r in d["results"]:
+            data.setdefault((r["area"], r["check"]), {})[d["mc"]] = r["outcome"]
+    print("| area | check | " + " | ".join(versions) + " |")
+    print("|---|---|" + "---|" * len(versions))
+    for (area, name), by in data.items():
+        print(f"| {area} | {name} | " + " | ".join(by.get(v, "-") for v in versions) + " |")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--mc", help="install this Minecraft version first, start server and client, stop both after")
+    ap.add_argument("--only", default="gallery,dashboard,hud", help="areas: gallery,dashboard,hud")
+    ap.add_argument("--pages", help="gallery pages (default: every page with live controls)")
+    ap.add_argument("--scale", default="1.5", help="Soul UI scale for --mc (default 1.5; the coordinates assume 1708x960)")
+    ap.add_argument("--table", nargs="+", metavar="RESULT_JSON", help="print a control x version table of result files and exit")
+    args = ap.parse_args()
+    if args.table:
+        table(args.table)
+        return 0
+    mc = args.mc
+    if mc:
+        subprocess.run([S, "down"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([C, "down"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([C, "install", "--mc", mc], cwd=ROOT, check=True)
+        subprocess.run([S, "--mc", mc, "up"], cwd=ROOT, check=True)
+        subprocess.run([C, "up"], cwd=ROOT, check=True, env={**os.environ, "SOUL_TEST_UI_SCALE": args.scale})
+        pause(3)
+    else:
+        mc = installed_mc() or "running"
+    areas = args.only.split(",")
+    # A partial run (some areas or pages) keeps the full run's file.
+    out = OUT / (f"{mc}.partial.json" if args.pages or len(areas) < 3 else f"{mc}.json")
+    try:
+        if "gallery" in areas:
+            sweep_gallery(args.pages.split(",") if args.pages else PAGES)
+        if "dashboard" in areas:
+            sweep_dashboard()
+        if "hud" in areas:
+            sweep_hud()
+    finally:
+        OUT.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps({"mc": mc, "results": R.rows}, indent=1))
+        if args.mc:
+            subprocess.run([C, "down"], cwd=ROOT)
+            subprocess.run([S, "down"], cwd=ROOT)
+    counts = {}
+    for r in R.rows:
+        counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
+    print(f"\n{mc}: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + f"  -> {out}")
+    return 1 if counts.get("FAIL") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

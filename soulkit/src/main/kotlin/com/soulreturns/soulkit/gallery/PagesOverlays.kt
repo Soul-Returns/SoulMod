@@ -233,32 +233,34 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
         }
     },
     Page("dialog", "Dialog", "warn", "Feedback") { g ->
+        // The panels in place answer like the live ones: the line under the live buttons names the button.
+        val inPlace: (DialogAction) -> Unit = { dialogResult.value = "In place: ${it.label}." }
         section("Shown in place (dialogPanel); the live ones are centered over a dimmed screen") {
             grid(listOf(Track.fr(), Track.fr()), gap = 14) {
                 specimen("tree.alert(title, text)") {
-                    dialogPanel("Update installed", "Soul 0.3.6 is ready. It loads the next time you start the game.", icon("info"), width = 260, actions = listOf(DialogAction("OK", DialogRole.PRIMARY)), onAction = {})
+                    dialogPanel("Update installed", "Soul 0.3.6 is ready. It loads the next time you start the game.", icon("info"), width = 260, actions = listOf(DialogAction("OK", DialogRole.PRIMARY)), onAction = inPlace)
                 }
                 specimen("tree.confirm(…, danger = true)") {
                     dialogPanel(
                         "Delete this profile?", "Its settings and history go for good.", icon("warn"), Tokens.State.DANGER, 260,
-                        listOf(DialogAction("Cancel", DialogRole.CANCEL), DialogAction("Delete", DialogRole.DANGER)), onAction = {},
+                        listOf(DialogAction("Cancel", DialogRole.CANCEL), DialogAction("Delete", DialogRole.DANGER)), onAction = inPlace,
                     )
                 }
                 specimen("tree.dialog(title, actions = …) { body }") {
                     dialogPanel(
                         "Export settings", null, icon("upload"), width = 260,
-                        actions = listOf(DialogAction("Cancel", DialogRole.CANCEL), DialogAction("Export", DialogRole.PRIMARY)), onAction = {},
+                        actions = listOf(DialogAction("Cancel", DialogRole.CANCEL), DialogAction("Export", DialogRole.PRIMARY)), onAction = inPlace,
                     ) {
                         row(gap = 8) {
                             text("Format", Tokens.Type.BODY).grow()
-                            dropdown("JSON", listOf("JSON", "TOML", "Plain text"), "Format") {}
+                            dropdown(exportFormat.value, listOf("JSON", "TOML", "Plain text"), "Format") { exportFormat.value = it }
                         }
                     }
                 }
                 specimen("no icon, no text: just the question") {
                     dialogPanel(
                         "Leave the party?", null, null, width = 260,
-                        actions = listOf(DialogAction("Stay", DialogRole.CANCEL), DialogAction("Leave", DialogRole.PRIMARY)), onAction = {},
+                        actions = listOf(DialogAction("Stay", DialogRole.CANCEL), DialogAction("Leave", DialogRole.PRIMARY)), onAction = inPlace,
                     )
                 }
             }

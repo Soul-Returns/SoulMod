@@ -1,6 +1,8 @@
 package com.soulreturns.devbridge
 
 import com.soulreturns.features.dev.DevBridgeApi
+import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.ui.KitScreen
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -342,7 +344,31 @@ object Providers {
             if (!menu.carried.isEmpty) out["carried"] = MenuEvents.item(menu.carried)
             out["slots"] = JsonArray(menu.slots.withIndex().filter { it.value.hasItem() }.map { (i, s) -> MenuEvents.slot(menu, i, s.item) })
         }
+        if (screen is KitScreen) out["kit"] = kit(screen)
         return JsonObject(out)
+    }
+
+    /**
+     * A SoulKit screen's nodes that say something (narration or text) with their boxes in window pixels (what `c click`
+     * takes), the last input event raw and translated, and the screen's own state ([KitScreen.inspectState]).
+     */
+    private fun kit(screen: KitScreen): JsonElement {
+        val px = SoulUi.factor() * Minecraft.getInstance().window.guiScale
+        fun p(v: Int): Int = Math.round(v * px)
+        val nodes = screen.tree.inspect().map { n ->
+            linkedMapOf(
+                "kind" to n.kind, "text" to n.text, "x" to p(n.x), "y" to p(n.y), "w" to p(n.w), "h" to p(n.h),
+                "layer" to n.layer, "visible" to n.visible, "enabled" to n.enabled, "interactive" to n.interactive, "forced" to n.forced,
+                "focused" to n.focused, "hovered" to n.hovered,
+            )
+        }
+        return json(
+            linkedMapOf(
+                "px" to px, "lastInput" to screen.lastInput, "focused" to screen.tree.focused?.narration(),
+                "overlay" to screen.tree.hasOverlay, "tooltip" to screen.tree.shownTooltip(), "clicked" to screen.tree.lastClicked,
+                "state" to screen.inspectState(), "nodes" to nodes,
+            ),
+        )
     }
 
     // ---------- helpers ----------

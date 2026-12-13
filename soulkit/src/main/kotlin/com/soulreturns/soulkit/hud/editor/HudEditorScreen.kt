@@ -1034,13 +1034,21 @@ public class HudEditorScreen(private val parent: Screen? = null) : KitScreen(Com
         dirty()
     }
 
-    //? if >=26.3 {
-    /*override fun added() {
-        super.added()
-        // Typed characters reach a screen without vanilla's EditBox only while text input is on.
-        Minecraft.getInstance().textInputManager().startTextInput(this)
-    }
-    *///?}
+    override fun inspectState(): Map<String, Any?> = linkedMapOf(
+        "selected" to sel,
+        "inspector" to inspOpen,
+        "tab" to activeTab?.let { it.modId + "/" + it.groupId },
+        "tabs" to tabs().map { it.modId + "/" + it.groupId },
+        "showAll" to HudEditor.showAll,
+        "pick" to pick,
+        "cog" to cogOpen,
+        "canUndo" to history.canUndo,
+        "canRedo" to history.canRedo,
+        "huds" to visibleIds().mapNotNull { id ->
+            val b = box(id) ?: return@mapNotNull null
+            linkedMapOf("id" to id, "name" to name(id), "x" to b.x0, "y" to b.y0, "w" to b.w, "h" to b.h, "scale" to hud(id)?.readTransform()?.scale)
+        },
+    )
 
     override fun isPauseScreen(): Boolean = false
 

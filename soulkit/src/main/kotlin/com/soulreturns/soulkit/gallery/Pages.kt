@@ -18,8 +18,10 @@ import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.ButtonVariant
 import com.soulreturns.soulkit.ui.ChipStyle
 import com.soulreturns.soulkit.ui.Enter
+import com.soulreturns.soulkit.ui.Forced
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitOverlay
+import com.soulreturns.soulkit.ui.Node
 import com.soulreturns.soulkit.ui.Placement
 import com.soulreturns.soulkit.ui.Redraw
 import com.soulreturns.soulkit.ui.Run
@@ -70,14 +72,22 @@ internal fun KitBuilder.statesRow(code: String, vararg states: Pair<String, KitB
     section("States") {
         grid(Track.repeat(minOf(states.size, perRow)), gap = 14) {
             for ((name, block) in states) {
-                column(gap = 6, align = Align.START) {
+                val cell = column(gap = 6, align = Align.START) {
                     block()
                     text(name, Tokens.Type.SMALL)
                 }.shrinks()
+                // A states row shows pictures: its specimens hold still (and input tests skip them).
+                cell.children.firstOrNull()?.let(::holdStill)
             }
         }
         text(code, CODE, CODE_COLOR, wrap = true)
     }
+}
+
+/** Holds [n] and everything in it in its own state ([Forced] with nothing set where none is): it takes no input. */
+private fun holdStill(n: Node) {
+    if (n.forced == null) n.forced = Forced()
+    for (c in n.children) holdStill(c)
 }
 
 private fun hex(c: Int): String =
@@ -325,7 +335,7 @@ internal val CORE_PAGES: List<Page> = listOf(
             }
         }
     },
-    Page("button", "Button", "cursor", "Inputs") { _ ->
+    Page("button", "Button", "cursor", "Inputs") { g ->
         section("Variants") {
             row(gap = 18) {
                 specimen("button(\"What's new\") { }") { button("What's new") {} }
@@ -333,6 +343,14 @@ internal val CORE_PAGES: List<Page> = listOf(
                 specimen("button(\"New contest\", icon(\"plus\"), ACCENT)") { button("New contest", icon("plus"), ButtonVariant.ACCENT) {} }
                 specimen("button(\"Home\", icon(\"left\"), GHOST)") { button("Home", icon("left"), ButtonVariant.GHOST) {} }
                 specimen("iconButton(icon(\"close\"), \"Close\", spin = true)") { iconButton(icon("close"), "Close", spin = true) {} }
+            }
+        }
+        section("Live: click it, or Tab to it and press Enter or Space") {
+            specimen("val presses = state(0)  …  button(\"Press me\") { presses.update { it + 1 } }") {
+                row(gap = 14) {
+                    button("Press me", variant = ButtonVariant.ACCENT) { g.presses.update { it + 1 } }
+                    scope { text(if (g.presses.value == 1) "Pressed once" else "Pressed ${g.presses.value} times", Tokens.Type.BODY) }
+                }
             }
         }
         statesRow(

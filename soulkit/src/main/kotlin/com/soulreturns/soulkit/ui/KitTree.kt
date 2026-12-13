@@ -797,6 +797,8 @@ public class KitTree(
             dragging = false
             p.pointerUp(x, ly)
         } else if (p.contains(x, ly)) {
+            clicks++
+            lastClicked = "$clicks ${p.javaClass.simpleName} ${p.narration().orEmpty()}"
             p.activate()
         }
         return true
@@ -855,6 +857,47 @@ public class KitTree(
             p = p.parent
         }
         return s
+    }
+
+    /**
+     * Every mounted node that says something (its narration, or a text node's text) in draw order: the root's nodes, then
+     * each open overlay's. For test drivers and debug dumps; allocates, never call it per frame.
+     */
+    public fun inspect(): List<NodeInfo> {
+        val out = ArrayList<NodeInfo>()
+        val all = intArrayOf(0, 0, width, height)
+        root?.let { inspect(it, 0f, 0, all, false, out) }
+        for (i in overlays.indices) inspect(overlays[i].root, 0f, i + 1, all, false, out)
+        return out
+    }
+
+    /** The text of the tooltip showing now, or null: for test drivers and debug dumps, with [inspect]. */
+    public fun shownTooltip(): String? = tip.shownText(Motion.now())
+
+    private var clicks = 0
+
+    /**
+     * The last click: a running count, the node's kind and its narration (`"12 Button What's new, button"`), or null.
+     * Shows that a press reached its node even when the node's action changes nothing; for test drivers and dumps.
+     */
+    public var lastClicked: String? = null
+        private set
+
+    private fun inspect(n: Node, scroll: Float, layer: Int, clip: IntArray, heldAbove: Boolean, out: ArrayList<NodeInfo>) {
+        val st = n.retained ?: return
+        val y = Math.round(n.y - scroll)
+        val held = heldAbove || n.forced != null
+        val text = n.narration()
+        if (!text.isNullOrBlank()) {
+            val cx = n.x + n.w / 2
+            val cy = y + n.h / 2
+            val visible = n.w > 0 && n.h > 0 && cx >= clip[0] && cx < clip[2] && cy >= clip[1] && cy < clip[3]
+            val interactive = n.focusable || n.pressable || n.tooltip != null || n.richTooltip != null
+            out.add(NodeInfo(n.javaClass.simpleName, text, n.x, y, n.w, n.h, layer, visible, n.enabled, interactive, held, st.focused, st.hovered))
+        }
+        val inner = if (n.clips) intArrayOf(maxOf(clip[0], n.x), maxOf(clip[1], y), minOf(clip[2], n.x + n.w), minOf(clip[3], y + n.h)) else clip
+        val kids = n.children
+        for (i in kids.indices) inspect(kids[i], scroll + n.scrollOffsetY, layer, inner, held, out)
     }
 
     // ---------------------------------------------------------------- keys
