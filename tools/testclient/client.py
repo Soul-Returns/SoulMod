@@ -8,10 +8,10 @@ server 127.0.0.1:25590 (tools/testserver/s).
                        of that version, downloads Fabric API + FLK). Every other command uses the installed version;
                        `--mc V` there only asserts it. The test server must run the same version (s --mc V up).
   c update             rebuild the Soul + dev bridge jars and replace them in the instance (client must be down)
-  c up [--no-join] [--backend local] [--hot[=watch]] [--window]
+  c up [--no-join] [--backend local] [--hot[=watch] [--mixins]] [--window]
                        launch, join 127.0.0.1:25590, wait until in the world (--no-join: title screen;
                        --backend local: talk to the local dev SkyBackend with a pre-issued test bearer;
-                       --hot: UI hot reload, see below; --window: visible on the desktop, see below; both 26.2 only:
+                       --hot: hot reload, see below; --window: visible on the desktop, see below, 26.2 only:
                        the test agent sends GLFW key and button codes)
   c down               quit the client
   c status             running? joined? test server port open? hot reload, window, frame size
@@ -28,30 +28,33 @@ server 127.0.0.1:25590 (tools/testserver/s).
   c hold KEY SECS      hold a key down
   c type TEXT          type text into the focused field
   c run "/cmd"         a command as the player: open chat, type, Enter (no screen may be open)
-  c reload [--reopen]  hot mode: compile, then swap the changed classes into the running game (--reopen: then
-                       close the screen with Escape and repeat the last `c run`, e.g. for new fields)
+  c reload [--reopen]  hot mode: compile, then swap the changed classes (and assets, through a dev resource pack) into
+                       the running game and refresh the open screen in place (--reopen: then also close the screen with
+                       Escape and repeat the last `c run`, a fresh screen instance)
   c log [N]            last N (default 40) lines of the client's latest.log
 
 SOUL_TEST_JVM_ARGS adds JVM options to `c up`, e.g. SOUL_TEST_JVM_ARGS=-Dmixin.debug.verbose=true logs every
 mixin Mixin applies (a Minecraft port's check that each retargeted hook still lands).
 
-Hot reload (`c up --hot`, dev-only): the game runs on JetBrains Runtime 25 (downloaded once into
-~/.cache/soulmod/jbr, sha512-checked) with -XX:+AllowEnhancedClassRedefinition and the agent
-tools/testclient/agent/SoulTestAgent.java. Nothing changes in the game until `c reload`: it runs
-./gradlew compileKotlin compileJava -q (on a compile error it prints the error, exits 1 and pushes
-nothing), copies the classes that differ from what the game runs into cache/hotswap/live and has the
-agent redefine them, structural changes (new methods, fields, lambdas, classes) included. Other
-compiles in the checkout (another agent's build or test) never reach the game by themselves. Classes
-the game loads later get the bytes of the last `c reload`, or the installed jar's before the first one
-(c update first: the game starts from the jar). `--hot=watch` instead reloads after every save under
-src/main. Logs: cache/hotswap/compile.log (watch mode), <game>/logs/testagent.log (redefinitions).
+Hot reload (`c up --hot`, dev-only; tools/hotreload, shared with the owner's dev client tools/devclient): the game runs
+on JetBrains Runtime 25 (downloaded once into ~/.cache/soulmod/jbr, sha512-checked) with
+-XX:+AllowEnhancedClassRedefinition and the agent tools/hotreload/agent/SoulDevAgent.java. Nothing changes in the game
+until `c reload`: it runs ./gradlew compileKotlin compileJava processResources -q for the installed version (on a compile
+error it prints the error, exits 1 and pushes nothing), copies the classes that differ from what the game runs into
+cache/hotswap/live and has the agent redefine them, structural changes (new methods, fields, lambdas, classes)
+included, runs new static fields' initializers and rebuilds the open screen in place. Changed assets go into the dev
+resource pack resourcepacks/soul-hot (enabled only in hot mode), followed by a resource reload. Other compiles in the
+checkout (another agent's build or test) never reach the game by themselves. Classes the game loads later get the
+bytes of the last `c reload`, or the installed jar's before the first one (c update first: the game starts from the
+jar). `--hot=watch` instead reloads after every save under src/main and soulkit/src/main; `--mixins` (with --hot) also
+hot-swaps mixins. Logs: cache/hotswap/compile.log (watch mode), <game>/logs/testagent.log (redefinitions).
 
 Visible window (`c up --window`, combinable with --hot): the same offline instance as a normal game window on
 the desktop (resizable, tiled like any window; GUI scale Auto, Soul's UI scale picked for the monitor),
 started as the systemd user unit soulmod-testclient so it never replaces the terminal that ran `c up`. Every
 command above works the same and needs no focus, workspace or pointer: input goes through Minecraft's own
 mouse/keyboard handlers and `c shot` reads the game's frame, both via the test agent
-(tools/testclient/agent/SoulTestAgent.java, attached only by c up --window/--hot, and refusing input unless
+(tools/hotreload/agent/SoulDevAgent.java, attached only by c up --window/--hot, and refusing input unless
 the game is the offline SoulTester on 127.0.0.1:25590). The frame follows the window, so check `c size`
 before clicking; the owner's own mouse inside the window still moves the same pointer. The window has sound
 (master 50 %, music off) so sound features can be heard; headless stays silent on a null audio device.
@@ -59,7 +62,6 @@ before clicking; the owner's own mouse inside the window still moves the same po
 Wrap a whole session in the lock so agents take turns:
   tools/testclient/lock testclient bash -c 'tools/testclient/c up && ...; tools/testclient/c down'
 """
-import fcntl
 import hashlib
 import io
 import json
@@ -112,11 +114,9 @@ SHOTS = HERE / "shots"
 CACHE = HERE / "cache"
 DEFAULT_MC = "26.2"
 OPTIONS_BASE = PRISM / "instances/26.2 mod testing/minecraft/options.txt"
-# `c up --hot`: JetBrains Runtime (GPLv2 + Classpath Exception, like OpenJDK) can redefine classes structurally
-JBR_BUILD = "jbrsdk-25.0.5.1-linux-x64-b635.102"
-JBR_SHA512 = ("d7e61f7057d4d464a5a8f85c4c830cd7b66e54bbef6080deb0d0b17d817cc0d6"
-              "5b0c8b3cf7c89406ad8d2f1be83738497e1535a92c0eeb6f0d203723604b53f6")
-JBR_HOME = Path.home() / ".cache/soulmod/jbr" / JBR_BUILD
+# `c up --hot`: tools/hotreload (JetBrains Runtime, the agent, the reload itself), shared with tools/devclient
+sys.path.insert(0, str(REPO / "tools/hotreload"))
+import hotreload  # noqa: E402
 HOTSWAP = CACHE / "hotswap"
 # Set by use_mc() from the installed instance (or `c install --mc`): Stonecutter builds one subproject per
 # Minecraft version, and the loader, Fabric API and FLK pins are the build's own. MC names the subproject
@@ -126,8 +126,7 @@ MODS = CLASS_DIRS = ()
 LIVE = HOTSWAP / "live"   # the Soul classes the game runs: the jar's at launch, then each c reload's
 WATCHER_PID = HOTSWAP / "watcher.pid"
 LAST_RUN = HOTSWAP / "last_run"   # the last `c run` command, for c reload --reopen
-AGENT = CACHE / "agent"    # tools/testclient/agent/SoulTestAgent.java, built here
-CTL = AGENT / "ctl"        # req-<id> / res-<id> files between c and the agent in the game
+CTL = CACHE / "agent/ctl"   # req-<id> / res-<id> files between c and the agent in the game
 WINDOW_WORKSPACE = "gaming"   # Hyprland workspace a --window client is moved to once it maps
 UNIT = "soulmod-testclient"   # systemd user unit of a --window client (outside the caller's process tree)
 
@@ -336,11 +335,15 @@ def sound_options(audible):
         "master", "music", "record", "weather", "block", "hostile", "neutral", "player", "ambient", "voice", "ui")}
 
 
-def set_options(values):
+def read_options():
     opts = GAME / "options.txt"
-    cur = dict(l.split(":", 1) for l in opts.read_text().splitlines() if ":" in l) if opts.exists() else {}
+    return dict(l.split(":", 1) for l in opts.read_text().splitlines() if ":" in l) if opts.exists() else {}
+
+
+def set_options(values):
+    cur = read_options()
     cur.update(values)
-    opts.write_text("".join("%s:%s\n" % kv for kv in cur.items()))
+    (GAME / "options.txt").write_text("".join("%s:%s\n" % kv for kv in cur.items()))
 
 
 def add_group():
@@ -615,125 +618,24 @@ def running_backend():
     return None if url == BACKEND else url
 
 
-# ---------- hot reload (c up --hot) ----------
+# ---------- hot reload (c up --hot), shared with the dev client through tools/hotreload ----------
 
-def jbr_java():
-    """JetBrains Runtime 25 in ~/.cache/soulmod/jbr (outside the repo), fetched once and sha512-checked."""
-    java = JBR_HOME / "bin/java"
-    if not java.exists():
-        url = "https://cache-redirector.jetbrains.com/intellij-jbr/%s.tar.gz" % JBR_BUILD
-        print("downloading", url)
-        data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "soulmod-testclient"}),
-                                      timeout=600).read()
-        if hashlib.sha512(data).hexdigest() != JBR_SHA512:
-            sys.exit("checksum mismatch for %s" % url)
-        JBR_HOME.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["tar", "xz", "-C", str(JBR_HOME.parent)], input=data, check=True)
-    return java
-
-
-def test_agent():
-    """Builds tools/testclient/agent/SoulTestAgent.java into cache/agent/soul-test-agent.jar when it changed
-    (with the JDK 25 every build here needs) and empties the request directory."""
-    src, jar = HERE / "agent/SoulTestAgent.java", AGENT / "soul-test-agent.jar"
-    shutil.rmtree(CTL, ignore_errors=True)
-    CTL.mkdir(parents=True)
-    if jar.exists() and jar.stat().st_mtime >= src.stat().st_mtime:
-        return jar
-    jdk = Path(os.environ.get("JAVA25_HOME", "/usr/lib/jvm/java-25-openjdk"))
-    classes = AGENT / "classes"
-    shutil.rmtree(classes, ignore_errors=True)
-    subprocess.run([str(jdk / "bin/javac"), "--release", "25", "-d", str(classes), str(src)], check=True)
-    manifest = AGENT / "MANIFEST.MF"
-    manifest.write_text("Premain-Class: SoulTestAgent\nCan-Redefine-Classes: true\n")
-    subprocess.run([str(jdk / "bin/jar"), "cfm", str(jar), str(manifest), "-C", str(classes), "."], check=True)
-    return jar
-
-
-class AgentError(Exception):
-    pass
-
-
-def agent_request(verb, *args, timeout=20):
-    """One request to the agent in the game; returns its result lines or raises AgentError."""
-    rid = "%d-%d" % (time.time_ns(), os.getpid())
-    tmp = CTL / ("req-%s.tmp" % rid)
-    tmp.write_text("\n".join([rid, verb, *map(str, args)]) + "\n")
-    tmp.replace(CTL / ("req-" + rid))
-    response = CTL / ("res-" + rid)
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        time.sleep(0.01)
-        try:
-            lines = response.read_text().split("\n")
-        except FileNotFoundError:
-            continue
-        response.unlink()
-        if lines[1] == "ok":
-            return [l for l in lines[2:] if l]
-        raise AgentError("\n".join(lines[2:]).strip())
-    (CTL / ("req-" + rid)).unlink(missing_ok=True)
-    raise AgentError("the game-side agent did not answer within %d s" % timeout)
-
-
-def hot_class(rel):
-    """Soul and SoulKit classes the reload handles; mixins stay as launched (Mixin applies them once, at target load)."""
-    return (rel.startswith("com/soulreturns/") and rel.endswith(".class")
-            and not rel.startswith(("com/soulreturns/mixin/", "com/soulreturns/soulkit/mixin/")))
-
-
-def seed_live():
-    """cache/hotswap/live = the installed jar's Soul classes and its nested SoulKit's, what the game runs at launch."""
+def launch_zips():
+    """The installed Soul jar and its nested SoulKit jar, opened: what the game runs at launch."""
     jars = [j for j in (GAME / "mods").glob("soul-*.jar") if not j.name.startswith("soul-devbridge")]
     if len(jars) != 1:
         sys.exit("expected one Soul jar in %s: c update first" % (GAME / "mods"))
+    soul = zipfile.ZipFile(jars[0])
+    return [soul, *(zipfile.ZipFile(io.BytesIO(soul.read(n))) for n in soul.namelist()
+                    if n.startswith("META-INF/jars/soulkit-") and n.endswith(".jar"))]
+
+
+def seed_live(mixins):
+    """cache/hotswap/live = the installed jar's Soul classes and its nested SoulKit's, what the game runs at launch."""
     shutil.rmtree(LIVE, ignore_errors=True)
     LAST_RUN.unlink(missing_ok=True)
-    with zipfile.ZipFile(jars[0]) as z:
-        z.extractall(LIVE, [n for n in z.namelist() if hot_class(n)])
-        for nested in (n for n in z.namelist() if n.startswith("META-INF/jars/soulkit-") and n.endswith(".jar")):
-            with zipfile.ZipFile(io.BytesIO(z.read(nested))) as kit:
-                kit.extractall(LIVE, [n for n in kit.namelist() if hot_class(n)])
-
-
-class ReloadError(Exception):
-    pass
-
-
-def reload_classes():
-    """Compiles, copies the classes that differ from what the game runs into LIVE and has the game-side agent
-    redefine them. Returns (redefined, changed); raises ReloadError with the game left as it was."""
-    with open(HOTSWAP / "reload.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)   # c reload and the watch loop never overlap
-        r = subprocess.run(["./gradlew", ":%s:compileKotlin" % MC, ":%s:compileJava" % MC, "-q"], cwd=REPO, capture_output=True, text=True)
-        if r.returncode:
-            raise ReloadError("compile failed, nothing reloaded:\n" + (r.stdout + r.stderr).strip())
-        changed, undo = [], {}
-        for d in CLASS_DIRS:
-            for root, _, files in os.walk(d):
-                for f in files:
-                    src = Path(root, f)
-                    rel = src.relative_to(d).as_posix()
-                    if not hot_class(rel):
-                        continue
-                    new, dest = src.read_bytes(), LIVE / rel
-                    old = dest.read_bytes() if dest.exists() else None
-                    if new != old:
-                        undo[dest] = old
-                        dest.parent.mkdir(parents=True, exist_ok=True)
-                        dest.write_bytes(new)
-                        changed.append(rel[:-len(".class")])
-        if not changed:
-            return 0, 0
-        try:
-            return int(agent_request("reload", *changed)[0]), len(changed)
-        except AgentError as e:
-            for dest, old in undo.items():   # later class loads keep the previous bytes too
-                if old is None:
-                    dest.unlink(missing_ok=True)
-                else:
-                    dest.write_bytes(old)
-            raise ReloadError("redefinition failed: %s; the game keeps the previous classes" % e)
+    for z in launch_zips():
+        z.extractall(LIVE, [n for n in z.namelist() if hotreload.hot_class(n, mixins)])
 
 
 def jvm_args_have(text):
@@ -745,17 +647,35 @@ def hot_running():
     return jvm_args_have("AllowEnhancedClassRedefinition")
 
 
+def reloader():
+    zips = []
+
+    def launched(rel):
+        """An asset as the installed jar has it (what the game reads while the dev pack has no copy)."""
+        if not zips:
+            zips.extend(launch_zips())
+        for z in zips:
+            try:
+                return z.read(rel)
+            except KeyError:
+                pass
+        return None
+
+    pack = GAME / "resourcepacks" / hotreload.HOT_PACK
+    resources = [REPO / "versions" / MC / "build/resources/main", REPO / "soulkit/versions" / MC / "build/resources/main"]
+    return hotreload.Reloader(HOTSWAP, CTL, LIVE, MC, CLASS_DIRS, assets=[(r, pack, launched) for r in resources],
+                              mixins=jvm_args_have(",mixins"))
+
+
 def cmd_reload(args):
     if not hot_running():
         sys.exit("no hot client running: c up --hot")
     t0 = time.time()
     try:
-        redefined, changed = reload_classes()
-    except ReloadError as e:
+        result = reloader().reload()
+    except hotreload.ReloadError as e:
         sys.exit(str(e))
-    print("reloaded %d classes in %.1f s" % (redefined, time.time() - t0) +
-          (" (%d class files changed; the rest load when first used)" % changed if changed > redefined else
-           "" if changed else " (nothing changed)"))
+    print(result.describe(time.time() - t0))
     if "--reopen" in args:
         if not LAST_RUN.exists():
             sys.exit("--reopen: no `c run` since c up")
@@ -765,58 +685,17 @@ def cmd_reload(args):
         print("reopened: /" + LAST_RUN.read_text())
 
 
-def source_mtimes():
-    out = {}
-    for root, _, files in os.walk(REPO / "src/main"):
-        for f in files:
-            if f.endswith((".kt", ".java")):
-                p = os.path.join(root, f)
-                try:
-                    out[p] = os.stat(p).st_mtime_ns
-                except OSError:
-                    pass
-    return out
-
-
 def cmd_watch(_):
-    """Background loop of `c up --hot=watch`: reloads after every save under src/main."""
-    log = open(HOTSWAP / "compile.log", "a", buffering=1)
-    seen = source_mtimes()
-    started = False
-    while True:
-        time.sleep(0.2)
-        alive = java_pid() is not None
-        if started and not alive:
-            return   # the game is gone (c down, crash)
-        started |= alive
-        now = source_mtimes()
-        if now == seen:
-            continue
-        saved = sorted(p for p in now if now[p] != seen.get(p))
-        seen = now
-        t0 = time.time()
-        try:
-            redefined, changed = reload_classes()
-            result = "reloaded %d classes (%d changed)" % (redefined, changed)
-        except ReloadError as e:
-            result = str(e)
-        log.write("%d save %s; %s in %.1f s\n" % (t0 * 1000, " ".join(os.path.relpath(p, REPO) for p in saved),
-                                                 result, time.time() - t0))
+    """Background loop of `c up --hot=watch`: reloads after every save until the game exits."""
+    reloader().watch(lambda: java_pid() is not None, HOTSWAP / "compile.log")
 
 
 def stop_watcher():
-    try:
-        os.killpg(int(WATCHER_PID.read_text()), 15)
-    except (OSError, ValueError):
-        pass
-    WATCHER_PID.unlink(missing_ok=True)
+    hotreload.stop_watcher(WATCHER_PID)
 
 
 def start_watcher():
-    stop_watcher()
-    p = subprocess.Popen([sys.executable, str(HERE / "client.py"), "_watch"], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=open(HOTSWAP / "compile.log", "a"), start_new_session=True)
-    WATCHER_PID.write_text(str(p.pid))
+    hotreload.start_watcher(WATCHER_PID, [sys.executable, str(HERE / "client.py"), "_watch"], HOTSWAP / "compile.log")
 
 
 def hypr(what):
@@ -836,8 +715,9 @@ def focus_window(address):
             return
 
 
-def launch(join, local, hot=None, window=False):
-    """hot: None, "reload" (c reload only) or "watch" (reload after every save)."""
+def launch(join, local, hot=None, window=False, mixins=False):
+    """hot: None, "reload" (c reload only) or "watch" (reload after every save; cmd_up starts the watcher);
+    mixins: sponge-mixin's hot swap too."""
     if join and not server_up():
         sys.exit("test server not reachable on %s: start it with tools/testserver/s up" % SERVER)
     if not GAME.exists():
@@ -864,17 +744,17 @@ def launch(join, local, hot=None, window=False):
     t0 = time.time()
     java, jvm_extra = JAVA, []
     stop_watcher()
+    hotreload.hot_pack(GAME, LIBS / maven_path("com.mojang:minecraft:%s:client" % MC_GAME), bool(hot))
     if hot or window:
-        live = ""
+        live = None
         if hot:
-            java = jbr_java()
+            java = hotreload.jbr_java()
             HOTSWAP.mkdir(parents=True, exist_ok=True)
-            seed_live()
-            jvm_extra = ["-XX:+AllowEnhancedClassRedefinition"]
-            live = ":%s" % LIVE
-        jvm_extra.append("-javaagent:%s=%s%s" % (test_agent(), CTL, live))
-        if hot == "watch":
-            start_watcher()
+            seed_live(mixins)
+            live = LIVE
+        shutil.rmtree(CTL, ignore_errors=True)
+        CTL.mkdir(parents=True)
+        jvm_extra = hotreload.jvm_args(CTL, live, GAME / "logs/testagent.log", input=True, mixins=mixins)
     # authlib's Mojang hosts go to the dead port; Realms still contacts Mojang with the dummy token "0"
     hosts = ["-Dminecraft.api.%s.host=%s" % (h, BACKEND) for h in ("auth", "account", "session", "services", "profiles")]
     args = [str(INSTANCE / "wrap.sh"), str(java), "-Xms1024m", "-Xmx4096m", *jvm_extra, "-Dsoul.backendUrl=%s" % backend,
@@ -957,22 +837,27 @@ def stop():
 
 
 def cmd_up(args):
-    join, local, hot, window, rest = True, False, None, False, list(args)
+    join, local, hot, window, mixins, rest = True, False, None, False, False, list(args)
     while rest:
         a = rest.pop(0)
         if a == "--no-join":
             join = False
         elif a in ("--hot", "--hot=watch"):
             hot = "watch" if a == "--hot=watch" else "reload"
+        elif a == "--mixins":
+            mixins = True
         elif a == "--window":
             window = True
         elif a == "--backend" and rest and rest[0] in ("local", "off"):
             local = rest.pop(0) == "local"
         else:
             refuse_hypixel(a)
-            sys.exit("unknown argument %s (the server is always %s; --backend local|off, --hot[=watch], --window)" % (a, SERVER))
-    if (hot or window) and MC != DEFAULT_MC:
-        sys.exit("--hot and --window drive the game through the test agent, which sends GLFW codes: %s only "
+            sys.exit("unknown argument %s (the server is always %s; --backend local|off, --hot[=watch], --mixins, --window)"
+                     % (a, SERVER))
+    if mixins and not hot:
+        sys.exit("--mixins hot-swaps mixins: only with --hot")
+    if window and MC != DEFAULT_MC:
+        sys.exit("--window drives the game through the test agent, which sends GLFW codes: %s only "
                  "(this instance runs %s)" % (DEFAULT_MC, MC))
     if java_pid():
         if join and not joined(log_text() or ""):
@@ -983,10 +868,13 @@ def cmd_up(args):
             sys.exit("client is running %s hot reload: c down first" % ("with" if hot_running() else "without"))
         print("client already running")
         return
-    launch(join, local, hot, window)
+    launch(join, local, hot, window, mixins)
+    if hot == "watch":
+        start_watcher()
     print("client up" + (", joined %s" % SERVER if join else " (title screen)") +
           (", backend %s" % running_backend() if local else "") +
-          (", hot reload on (%s)" % ("after every save" if hot == "watch" else "c reload") if hot else "") +
+          (", hot reload on (%s%s)" % ("after every save" if hot == "watch" else "c reload", ", mixins too" if mixins else "")
+           if hot else "") +
           (", window on the desktop" if window else ""))
 
 
@@ -998,9 +886,7 @@ def cmd_status(_):
         print("joined:", "yes" if joined(text) else "no")
         print("backend:", running_backend() or "off (dead port)")
     print("test server %s:" % SERVER, "up" if server_up() else "down")
-    watcher = WATCHER_PID.read_text() if WATCHER_PID.exists() else None
-    if watcher and not Path("/proc/%s" % watcher).exists():
-        watcher = None
+    watcher = hotreload.watcher_pid(WATCHER_PID)
     print("hot reload:", "off" if not (pid and hot_running()) else
           "on, after every save (watcher pid %s)" % watcher if watcher else "on, c reload")
     if pid:
@@ -1022,8 +908,8 @@ def in_window():
 
 def agent(verb, *args):
     try:
-        return agent_request(verb, *args, timeout=15)
-    except AgentError as e:
+        return hotreload.request(CTL, verb, *args, timeout=15)
+    except hotreload.AgentError as e:
         sys.exit("%s: %s" % (verb, e))
 
 

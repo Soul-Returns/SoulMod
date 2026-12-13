@@ -37,6 +37,7 @@ local.properties
 # Agent test client (tools/testclient): downloaded mods and screenshots
 tools/testclient/cache/
 tools/testclient/shots/
+tools/devclient/shots/
 __pycache__/
 /logs/
 

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Short form of devclient.py (stdlib only): hot reload and read-only status of the dev client. See `d help`.
+exec python3 "$(dirname "$0")/devclient.py" "$@"

@@ -16,8 +16,9 @@ import org.slf4j.LoggerFactory
 
 /**
  * SoulKit's client entrypoint (`fabric.mod.json`): loads the font atlases' metrics, registers the one-time UI-scale
- * pick for the first client start, drops recorded GUI draws on every resource reload, connects the clipboard, registers
- * the HUD host ([SoulKitHud]). It adds no command: a mod opens the HUD editor from its own command or button
+ * pick for the first client start, re-reads changed font metrics and drops recorded GUI draws on every resource reload,
+ * connects the clipboard, registers the HUD host ([SoulKitHud]). It adds no command: a mod opens the HUD editor from its
+ * own command or button
  * ([com.soulreturns.soulkit.hud.editor.HudEditor.open]). Mods never call it. Settings
  * ([com.soulreturns.soulkit.settings.SoulKitSettings]) load on first use, so it does not matter whether this runs before
  * or after a depending mod's entrypoint; render pipelines compile on first draw.
@@ -34,7 +35,8 @@ public object SoulKit : ClientModInitializer {
         AutoUiScale.register()
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
             Identifier.fromNamespaceAndPath(MOD_ID, "recorded_draws"),
-            ResourceManagerReloadListener {
+            ResourceManagerReloadListener { manager ->
+                MsdfFonts.reload(manager)
                 KitCapture.invalidateAll()
                 log.info("[SoulKit/Draw] resources reloaded: recorded GUI draws dropped (generation {})", KitCapture.generation)
             },

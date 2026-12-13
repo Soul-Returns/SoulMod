@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import net.minecraft.resources.Identifier
+import net.minecraft.server.packs.resources.ResourceManager
 
 /**
  * One MSDF font weight, parsed from an msdf-atlas-gen JSON + its atlas PNG. One instance per weight
@@ -134,16 +135,43 @@ public class MsdfFont(
         try {
             val stream = javaClass.getResourceAsStream(jsonResource)
                 ?: error("$jsonResource not found on classpath")
-            data = json.decodeFromString<FontData>(stream.bufferedReader().use { it.readText() })
-            glyphs = data.glyphs.associateBy { it.unicode }
-            kerning = data.kerning.associate { pairKey(it.unicode1, it.unicode2) to it.advance }
-            val capHeight = glyphs['H'.code]?.planeBounds?.top?.let { -it }
-            scale = if (capHeight != null && capHeight > 0f) CAP_HEIGHT / capHeight else 1f
-            loaded = true
+            read(stream.bufferedReader().use { it.readText() })
             logger.debug("MSDF font loaded: $jsonResource, ${glyphs.size} glyphs, atlas ${data.atlas.width}x${data.atlas.height}")
         } catch (t: Throwable) {
             logger.warn("Failed to load MSDF font $jsonResource", t)
         }
+    }
+
+    // Hash of the JSON text last read, so a resource reload parses only a changed file.
+    private var readHash = 0
+
+    /**
+     * Reads the JSON again through [manager] on a resource reload, so a regenerated atlas (or a resource pack's) comes
+     * with its own metrics. A missing or unreadable file keeps the current metrics.
+     */
+    internal fun reload(manager: ResourceManager) {
+        val id = Identifier.tryParse(jsonResource.removePrefix("/assets/").replaceFirst('/', ':')) ?: return
+        try {
+            val text = manager.getResource(id).orElse(null)?.openAsReader()?.use { it.readText() } ?: return
+            if (text.hashCode() != readHash) {
+                read(text)
+                logger.info("MSDF font reloaded: $id, ${glyphs.size} glyphs")
+            }
+        } catch (t: Throwable) {
+            logger.warn("Failed to reload MSDF font $id", t)
+        }
+    }
+
+    private fun read(text: String) {
+        val parsed = json.decodeFromString<FontData>(text)
+        val byCodepoint = parsed.glyphs.associateBy { it.unicode }
+        val capHeight = byCodepoint['H'.code]?.planeBounds?.top?.let { -it }
+        data = parsed
+        glyphs = byCodepoint
+        kerning = parsed.kerning.associate { pairKey(it.unicode1, it.unicode2) to it.advance }
+        scale = if (capHeight != null && capHeight > 0f) CAP_HEIGHT / capHeight else 1f
+        readHash = text.hashCode()
+        loaded = true
     }
 
     /** This atlas's own glyph for [codepoint] (no fallback), or null. */
@@ -427,5 +455,13 @@ public object MsdfFonts {
         nunitoSemibold.fallback = interSemibold
         baloo2Semibold.fallback = interSemibold
         ready = true
+    }
+
+    /** Re-reads every changed atlas JSON after a resource reload (SoulKit's reload listener). */
+    internal fun reload(manager: ResourceManager) {
+        if (!ready) return
+        for (font in listOf(interRegular, interSemibold, nunitoRegular, nunitoSemibold, baloo2Regular, baloo2Semibold)) {
+            font.reload(manager)
+        }
     }
 }

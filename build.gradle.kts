@@ -122,6 +122,22 @@ if (accessWidener != rootProject.file("src/main/resources/soul.accesswidener")) 
     tasks.processResources { from(accessWidener) }
 }
 
+// Launch options the dev client launcher (.agents/skills/run-client, tools/devclient) passes as environment variables;
+// unset for a plain `./gradlew runClient` and the IDE (S-166):
+// - SOUL_RUN_JAVA: the java to run the game on (JetBrains Runtime for hot reload) instead of the toolchain's;
+// - SOUL_RUN_JVM_ARGS: extra JVM options, space-separated (the hot-reload agent);
+// - SOUL_RUN_ISOLATED: an agent's offline check of this launch path: its own game directory (the value) instead of
+//   the owner's run/, no DevAuth or Microsoft login, no Wayland display (the launcher runs it headless);
+// - SOUL_RUN_ARGS: extra game arguments, space-separated (e.g. --quickPlayMultiplayer 127.0.0.1:25590).
+fun runEnv(name: String): String? = providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+val isolatedGameDir = runEnv("SOUL_RUN_ISOLATED")
+
+tasks.withType<net.fabricmc.loom.task.RunGameTask>().configureEach {
+    runEnv("SOUL_RUN_JAVA")?.let { setExecutable(it) }
+    runEnv("SOUL_RUN_JVM_ARGS")?.let { jvmArgs(it.split(' ')) }
+    if (isolatedGameDir != null) offline.set(true)
+}
+
 loom {
     accessWidenerPath = accessWidener
 
@@ -145,7 +161,7 @@ loom {
             // The dev-only soulkit-gallery mod (`/soulkit [page]`) is on the run classpath through `localRuntime`
             // (dependencies below): Loom resolves a run's `source(...)` by name in this project only.
             // Formerly IntelliJ-only VM args. `property(k, v)` becomes a `-Dk=v` JVM arg.
-            property("devauth.enabled", "1")
+            property("devauth.enabled", if (isolatedGameDir == null) "1" else "0")
             property("devauth.microsoft.oauth2.grant-flow", "device-code")
             property("devauth.microsoft.oauth2.predefined-provider", "multimc")
             // Take the Wayland GLFW backend instead of XWayland. GLX pins the game to X11
@@ -163,10 +179,11 @@ loom {
             // worktree launches the client. Without this, each worktree gets a fresh empty run/
             // and you'd lose all settings every launch. DevAuth's token cache lives in
             // ~/.dev-auth-neo (home), so login persists independently of this.
-            programArgs("--gameDir", "/home/soul/projects/SoulMod/run")
+            programArgs("--gameDir", isolatedGameDir ?: "/home/soul/projects/SoulMod/run")
+            runEnv("SOUL_RUN_ARGS")?.let { programArgs(*it.split(' ').toTypedArray()) }
 
             // Gradle daemons may predate the desktop session; pass the discovered display explicitly.
-            rootProject.extra["waylandDisplay"].toString().takeIf { it.isNotEmpty() }
+            rootProject.extra["waylandDisplay"].toString().takeIf { it.isNotEmpty() && isolatedGameDir == null }
                 ?.let { environmentVariable("WAYLAND_DISPLAY", it) }
         }
     }
