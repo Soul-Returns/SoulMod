@@ -7,8 +7,10 @@
 # published here: the push filter skips them and both jobs refuse them on a manual run too.
 # Run `make publish` BEFORE pushing the tag: the jars attached here are the ones the backend serves,
 # fetched and verified against TrustedKeys.kt (tools/release/fetch-signed.sh). The job builds the
-# tag too, but only as a check: two machines never produce the same jar bytes, so a second build
-# would give the public download a different hash than the signed one.
+# tag too, but only to compare jars: two machines never produce the same jar bytes, so a second build
+# would give the public download a different hash than the signed one. It runs no tests: those ran
+# when `make publish` built the signed jars and run on every push to main (build.yml), and a test
+# that fails on this runner must not block a release that is already live for players.
 #
 # Safe to re-run: an existing release for the tag is updated in place, never duplicated, and a
 # release only becomes public after its files are attached.
@@ -134,7 +136,7 @@ jobs:
       - name: Build
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./gradlew build "-Pmod_version=$VERSION" --no-daemon --stacktrace
+        run: ./gradlew build -x test "-Pmod_version=$VERSION" --no-daemon --stacktrace
 
       - name: Compare the signed jars with this build
         env:

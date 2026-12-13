@@ -25,12 +25,16 @@ class MotionTest {
     @Test
     fun `slow motion keeps the clock continuous and runs it slower`() {
         try {
+            // Bounds come from the real time that passed, so a stalled machine cannot fail them.
+            val start = System.nanoTime()
             val before = Motion.now()
             Motion.timeScale = 50f
             val at = Motion.now()
-            assertTrue(at >= before && at - before < 20, "no jump when the scale changes: $before -> $at")
+            assertTrue(at >= before && at - before <= (System.nanoTime() - start) / 1_000_000 + 1, "no jump when the scale changes: $before -> $at")
             Thread.sleep(200)
-            assertTrue(Motion.now() - at < 20, "200 ms at 50x slower is about 4 ms")
+            val slow = Motion.now() - at
+            val real = (System.nanoTime() - start) / 1_000_000
+            assertTrue(slow in 3..real / 50 + 1, "200 ms at 50x slower is about 4 ms: $slow of $real")
             Motion.timeScale = 1f
             assertTrue(Motion.now() >= at)
         } finally {

@@ -7,7 +7,7 @@
 # Writes one jar per Minecraft version the tag builds, `soul-<version>+mc<minecraft>.jar`, to
 # <out-dir> (the list: tools/release/versions.py jars, from the tag's settings.gradle.kts). A Minecraft
 # version the tag pins to a prerelease is built but gets no release jar.
-# Same recipe as .github/workflows/release.yml: JDK 25, `./gradlew build -Pmod_version=<version>`.
+# JDK 25, `./gradlew build -Pmod_version=<version>` (tests included; release.yml's check build skips them).
 # JAVA25_HOME overrides the JDK location. The worktree lives under ~/.cache/soulmod/ (disk, not
 # tmpfs; Loom unpacks a Minecraft jar per fresh checkout, so the first build takes a few minutes)
 # and is removed on exit.
