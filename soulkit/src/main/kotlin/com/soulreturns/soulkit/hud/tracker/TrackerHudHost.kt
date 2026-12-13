@@ -80,13 +80,16 @@ public object TrackerHudHost {
 
     private var registered = false
 
-    /** Draws [hud] over the player's inventory too (once per key); it is still added to the HUD with `SoulKitHud.add`. */
+    /**
+     * Draws [hud] over the player's inventory too (once per key), with its tab strip and footer controls; it is still
+     * added to the HUD with `SoulKitHud.add`. SoulKit hooks the inventory screen itself at startup.
+     */
     public fun add(hud: TrackerHud<*>) {
         if (huds.none { it.key == hud.key }) huds.add(hud)
     }
 
-    /** Hooks the inventory screen (once; later calls do nothing). Client thread, at start. */
-    public fun register() {
+    /** Hooks the inventory screen (once; later calls do nothing). SoulKit's entrypoint calls it; client thread. */
+    internal fun register() {
         if (registered) return
         registered = true
         ScreenEvents.AFTER_INIT.register(

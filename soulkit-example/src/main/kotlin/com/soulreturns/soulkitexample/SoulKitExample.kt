@@ -34,10 +34,8 @@ object SoulKitExample : ClientModInitializer {
         HudGroups.register(MOD_ID, HudGroup(GROUP, "Example", 0))
         // Draws the tracker on the HUD and lists it in the HUD editor.
         SoulKitHud.add(ExampleTrackerHud)
-        // Also draws it over the player's inventory, with the tab strip and footer controls. Safe to call when
-        // another mod (Soul) did already: it hooks the inventory screen once.
+        // Also draws it over the player's inventory, with the tab strip and footer controls.
         TrackerHudHost.add(ExampleTrackerHud)
-        TrackerHudHost.register()
 
         ClientTickEvents.END_CLIENT_TICK.register(ClientTickEvents.EndTick { mc -> ExampleCounters.tick(mc) })
         ClientPlayConnectionEvents.JOIN.register { _, _, _ -> greetOnce() }

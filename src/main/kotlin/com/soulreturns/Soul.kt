@@ -384,8 +384,6 @@ object Soul : ClientModInitializer {
         TrackerHudHost.add(NucleusHud)
         TrackerHudHost.add(SackTrackerHud)
         SoulHuds.register()
-        // Draws the tracker again on top of container screens, and routes clicks + the wheel into it.
-        TrackerHudHost.register()
     }
 
     fun getLogger(): SoulLogger = logger

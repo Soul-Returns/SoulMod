@@ -6,6 +6,7 @@ import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.ui.KitCapture
 import com.soulreturns.soulkit.ui.KitClipboard
 import com.soulreturns.soulkit.hud.SoulKitHud
+import com.soulreturns.soulkit.hud.tracker.TrackerHudHost
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.Minecraft
@@ -46,6 +47,8 @@ public object SoulKit : ClientModInitializer {
             }
         }
         SoulKitHud.register()
+        // Tracker panels drawn over the player's inventory (mods add theirs with TrackerHudHost.add).
+        TrackerHudHost.register()
         Gallery.register()
     }
 }
