@@ -10,7 +10,8 @@ any one game mode; SoulMod, a Hypixel SkyBlock mod, is built on it.
 
 ![The Bento dashboard example, built with SoulKit](images/bento.png)
 
-In game, `/soulkit` opens the gallery: every component with its states and the code that makes it.
+With the dev-only `soulkit-gallery` mod on your dev run (see [Getting started](getting-started.md)), `/soulkit` opens
+the gallery: every component with its states and the code that makes it.
 
 ## Where to go next
 

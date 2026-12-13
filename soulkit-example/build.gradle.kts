@@ -55,6 +55,8 @@ dependencies {
     implementation("com.soulreturns.soulkit:soulkit:$soulkitVersion")
     include("com.soulreturns.soulkit:soulkit:$soulkitVersion")
     // endregion
+    // The gallery (`/soulkit [page]`: every component with its code) on the dev run only; never in the jar.
+    localRuntime("com.soulreturns.soulkit:soulkit-gallery:$soulkitVersion")
 }
 
 java {

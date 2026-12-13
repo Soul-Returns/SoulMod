@@ -58,6 +58,7 @@ tasks.test {
 loom {
     mods {
         register("soulkit") { sourceSet(sourceSets.main.get()) }
+        register("soulkit-gallery") { sourceSet("gallery") }
     }
     // SoulKit has no client run of its own: the mod's runClient loads it next to the mod.
     runs { removeIf { true } }
@@ -111,6 +112,36 @@ val docsSamples: SourceSet = sourceSets.create("docsSamples") {
 
 tasks.named("check") { dependsOn(tasks.named("compileDocsSamplesKotlin")) }
 
+// ---------------------------------------------------------------- gallery (dev-only mod)
+
+// `soulkit-gallery` (src/gallery): `/soulkit [page]`, the examples, the demo HUD and `/soulkit slowmo`. A mod of its
+// own like Soul's soul-devbridge: on Soul's runClient, packaged by `galleryJar` for the test client and published
+// as its own artifact, never in `jar`, Soul's nested jar or a release. It sees SoulKit's internals (associateWith).
+val gallery: SourceSet = sourceSets.create("gallery") {
+    compileClasspath += sourceSets.main.get().compileClasspath
+    runtimeClasspath += sourceSets.main.get().runtimeClasspath + sourceSets.main.get().output
+}
+kotlin.target.compilations.named("gallery") { associateWith(kotlin.target.compilations.getByName("main")) }
+// Gallery tests (RegistryTest) live in src/test and see the gallery's internals too.
+kotlin.target.compilations.named("test") { associateWith(kotlin.target.compilations.getByName("gallery")) }
+dependencies { "testImplementation"(gallery.output) }
+
+tasks.named<ProcessResources>("processGalleryResources") {
+    val expansions = mapOf("version" to project.version, "minecraft_dependency" to minecraftDependency)
+    inputs.properties(expansions)
+    filesMatching("fabric.mod.json") { expand(expansions) }
+}
+
+/** The gallery mod for the test client and the dev run: soulkit/versions/<mc>/build/gallery/. */
+val galleryJar by tasks.registering(Jar::class) {
+    group = "soulkit"
+    description = "Package the dev-only soulkit-gallery mod into build/gallery/."
+    from(gallery.output)
+    from(rootProject.file("soulkit/LICENSE")) { rename { "LICENSE_soulkit-gallery" } }
+    archiveBaseName.set("soulkit-gallery")
+    destinationDirectory.set(layout.buildDirectory.dir("gallery"))
+}
+
 // ---------------------------------------------------------------- API reference (Dokka)
 
 dokka {
@@ -145,6 +176,28 @@ val javadocJar by tasks.registering(Jar::class) {
 
 publishing {
     publications {
+        register<MavenPublication>("soulkitGallery") {
+            artifact(galleryJar)
+            artifactId = "soulkit-gallery"
+            pom {
+                name.set("SoulKit Gallery")
+                description.set("Developer companion to SoulKit for Minecraft $minecraft: /soulkit opens a gallery of every component. Dev runtime only, never bundle it.")
+                url.set("https://github.com/Soul-Returns/SoulMod/tree/main/soulkit")
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+                withXml {
+                    val dep = asNode().appendNode("dependencies").appendNode("dependency")
+                    dep.appendNode("groupId", project.group.toString())
+                    dep.appendNode("artifactId", "soulkit")
+                    dep.appendNode("version", project.version.toString())
+                    dep.appendNode("scope", "runtime")
+                }
+            }
+        }
         register<MavenPublication>("soulkit") {
             from(components["java"])
             artifact(javadocJar)

@@ -66,7 +66,9 @@ fractions of the node's size). Use it for states rows in a gallery, stable scree
 
 ## The gallery
 
-`/soulkit` opens SoulKit's gallery: every token, part and component on its own page, with its states row (built with
+`/soulkit` opens SoulKit's gallery, which comes with the dev-only `soulkit-gallery` jar
+(`localRuntime("com.soulreturns.soulkit:soulkit-gallery:<version>")`, never in a release; SoulMod's `runClient` and test
+client load it): every token, part and component on its own page, with its states row (built with
 `force`) and the code that makes it, plus example screens (`/soulkit bento`, `settings`, `friends`, `form`). The
 header switches the UI scale, the accent and reduce motion and replays the entrance. `/soulkit <page>` opens a page
 directly, `/soulkit hud` the HUD editor; `/soulkit slowmo <factor>` slows all motion down for stills

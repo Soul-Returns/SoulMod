@@ -1,6 +1,8 @@
 package com.soulreturns.soulkit
 
-import com.soulreturns.soulkit.gallery.Gallery
+import com.soulreturns.soulkit.hud.editor.HudEditor
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import com.soulreturns.soulkit.scale.AutoUiScale
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.ui.KitCapture
@@ -18,7 +20,7 @@ import org.slf4j.LoggerFactory
 /**
  * SoulKit's client entrypoint (`fabric.mod.json`): loads the font atlases' metrics, registers the one-time UI-scale
  * pick for the first client start, drops recorded GUI draws on every resource reload, connects the clipboard, registers
- * the HUD host ([SoulKitHud]) and the `/soulkit` gallery. Mods never call it. Settings
+ * the HUD host ([SoulKitHud]) and `/soulkit hud`. Mods never call it. Settings
  * ([com.soulreturns.soulkit.settings.SoulKitSettings]) load on first use, so it does not matter whether this runs before
  * or after a depending mod's entrypoint; render pipelines compile on first draw.
  */
@@ -49,6 +51,17 @@ public object SoulKit : ClientModInitializer {
         SoulKitHud.register()
         // Tracker panels drawn over the player's inventory (mods add theirs with TrackerHudHost.add).
         TrackerHudHost.register()
-        Gallery.register()
+        // `/soulkit hud`: the way to the HUD editor for a player of any mod that bundles SoulKit. The dev-only
+        // soulkit-gallery mod adds `/soulkit [page]` to the same literal (Brigadier merges both registrations).
+        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
+            dispatcher.register(
+                ClientCommands.literal("soulkit").then(
+                    ClientCommands.literal("hud").executes {
+                        HudEditor.open(null)
+                        1
+                    },
+                ),
+            )
+        }
     }
 }

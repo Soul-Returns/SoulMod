@@ -101,11 +101,13 @@ tasks.register("soulkitSite") {
     dependsOn(":soulkit:26.2:soulkitSite")
 }
 
-/** SoulKit for every Minecraft version into the local directory repository soulkit/build/repo/ (nothing remote). */
+/** SoulKit and the dev-only soulkit-gallery for every Minecraft version into soulkit/build/repo/ (nothing remote). */
 tasks.register("soulkitPublishLocal") {
     group = "soulkit"
-    description = "Publish SoulKit for every Minecraft version to soulkit/build/repo/."
-    dependsOn(stonecutter.versions.map { ":soulkit:${it.project}:publishSoulkitPublicationToLocalRepository" })
+    description = "Publish SoulKit and soulkit-gallery for every Minecraft version to soulkit/build/repo/."
+    dependsOn(stonecutter.versions.flatMap { v ->
+        listOf("Soulkit", "SoulkitGallery").map { ":soulkit:${v.project}:publish${it}PublicationToLocalRepository" }
+    })
 }
 
 /**

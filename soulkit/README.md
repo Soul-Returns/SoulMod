@@ -13,7 +13,9 @@ SoulKit is MIT licensed ([LICENSE](LICENSE)); bundled fonts and icons are listed
 
 ![The Bento dashboard example, built with SoulKit](docs/images/bento.png)
 
-In game, `/soulkit` opens the gallery: every component with its states and the code that makes it.
+The gallery, every component with its states and the code that makes it, is a separate dev-only mod: add
+`localRuntime("com.soulreturns.soulkit:soulkit-gallery:<version>")` to your dev run (never `include` it), then `/soulkit`
+opens it in game. Players without it still have `/soulkit hud`, the HUD editor.
 
 ## A first screen
 

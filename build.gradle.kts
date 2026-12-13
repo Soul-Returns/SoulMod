@@ -127,6 +127,7 @@ loom {
         register("soul") { sourceSet(sourceSets.main.get()) }
         register("soulkit") { sourceSet("main", soulkit.path) }
         register("soul-devbridge") { sourceSet(devbridge) }
+        register("soulkit-gallery") { sourceSet("gallery", soulkit.path) }
     }
 
     runs {
@@ -139,6 +140,8 @@ loom {
         // Share the launch configuration between CLI and IDE runs.
         named("client") {
             source(devbridge)
+            // The dev-only soulkit-gallery mod (`/soulkit [page]`), never in the jar.
+            source(soulkit.extensions.getByType<SourceSetContainer>().getByName("gallery"))
             // Formerly IntelliJ-only VM args. `property(k, v)` becomes a `-Dk=v` JVM arg.
             property("devauth.enabled", "1")
             property("devauth.microsoft.oauth2.grant-flow", "device-code")

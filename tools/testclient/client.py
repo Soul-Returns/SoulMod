@@ -290,14 +290,18 @@ def modrinth_jar(project, version):
 
 
 def soul_jar(build=True):
-    """The Soul jar plus the dev-only bridge jar (tools/devbridge), which only this instance gets."""
+    """The Soul jar plus the dev-only bridge (tools/devbridge) and SoulKit gallery jars, which only this instance gets."""
     if build:
-        subprocess.run(["./gradlew", ":%s:build" % MC, ":%s:devbridgeJar" % MC, "-q"], cwd=REPO, check=True)
+        subprocess.run(["./gradlew", ":%s:build" % MC, ":%s:devbridgeJar" % MC, ":soulkit:%s:galleryJar" % MC, "-q"],
+                       cwd=REPO, check=True)
     # The jar names carry the build's version (the next beta.0.dev, not gradle.properties' last
     # release) plus +mc<minecraft>.
     ver = subprocess.run(["./gradlew", "-q", "soulVersion"], cwd=REPO, check=True, capture_output=True, text=True).stdout.strip().splitlines()[-1]
     ver = "%s+mc%s" % (ver, MC)
-    jars = [BUILD / ("libs/soul-%s.jar" % ver), BUILD / ("devbridge/soul-devbridge-%s.jar" % ver)]
+    galleries = sorted((REPO / "soulkit" / "versions" / MC / "build" / "gallery").glob("soulkit-gallery-*+mc%s.jar" % MC))
+    jars = [BUILD / ("libs/soul-%s.jar" % ver), BUILD / ("devbridge/soul-devbridge-%s.jar" % ver)] + galleries[-1:]
+    if not galleries:
+        sys.exit("missing soulkit-gallery jar for %s" % MC)
     for jar in jars:
         if not jar.exists():
             sys.exit("missing %s" % jar)
@@ -307,7 +311,7 @@ def soul_jar(build=True):
 def install_soul(jars):
     mods = GAME / "mods"
     mods.mkdir(parents=True, exist_ok=True)
-    for old in mods.glob("soul-*.jar"):
+    for old in [*mods.glob("soul-*.jar"), *mods.glob("soulkit-gallery-*.jar")]:
         old.unlink()
     for jar in jars:
         shutil.copy(jar, mods / jar.name)

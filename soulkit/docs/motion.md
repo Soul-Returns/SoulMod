@@ -103,6 +103,6 @@ animate with SoulKit's types. For anything else, read `Motion.reduced` at the po
 
 ## Slow motion
 
-`/soulkit slowmo <factor>` (1 to 100) slows every SoulKit animation in every screen by that factor, to look at motion
+`/soulkit slowmo <factor>` (1 to 100; part of the dev-only `soulkit-gallery` mod) slows every SoulKit animation in every screen by that factor, to look at motion
 frame by frame or take stills of an entrance; `/soulkit slowmo 1` is real time again. The clock stays continuous when
 the factor changes, so nothing jumps. It is not saved. Code can set `Motion.timeScale` the same way.
