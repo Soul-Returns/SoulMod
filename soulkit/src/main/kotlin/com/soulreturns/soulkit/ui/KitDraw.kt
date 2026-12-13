@@ -25,6 +25,14 @@ internal object KitCapture {
     public var sink: ArrayList<GuiElementRenderState>? = null
 
     /**
+     * Set when something other than a GUI element (vanilla text, an item, a picture-in-picture) was submitted while
+     * [sink] recorded: those never reach the recording, so that node must draw afresh next frame instead of replaying.
+     * Render thread only.
+     */
+    @JvmField
+    public var live: Boolean = false
+
+    /**
      * Bumped on every resource reload (F3+T, a pack change): recordings from before hold texture views and atlas
      * sprites the reload replaced, so no node replays one; each draws afresh once.
      */
@@ -168,10 +176,13 @@ public class KitDraw internal constructor(
         if (alpha > 0.002f) {
             val replay = cacheValid(n, st)
             val cache = n.cache ?: DrawCache().also { n.cache = it }
-            if (replay) replay(cache.under) else record(cache.under) { n.drawSelf(this) }
+            var live = false
+            if (replay) replay(cache.under) else live = record(cache.under) { n.drawSelf(this) }
             n.drawChildren(this)
-            if (replay) replay(cache.over) else record(cache.over) { n.drawOver(this) }
-            if (!replay) remember(n, cache)
+            if (replay) replay(cache.over) else live = record(cache.over) { n.drawOver(this) } || live
+            if (!replay) {
+                if (live) cache.valid = false else remember(n, cache)
+            }
             if (replay) replayedNodes++ else recordedNodes++
             val ring = st.focus.value(now)
             if (ring > 0.01f && n.drawsFocusRing && (tree.focused === n || n.forced?.focus == true)) focusRing(n, ring)
@@ -209,17 +220,23 @@ public class KitDraw internal constructor(
         poseNow[3] = m.m11(); poseNow[4] = m.m20(); poseNow[5] = m.m21()
     }
 
-    private inline fun record(into: ArrayList<GuiElementRenderState>, draw: () -> Unit) {
+    /** Records what [draw] submits into [into]; returns whether it also submitted something a recording cannot hold. */
+    private inline fun record(into: ArrayList<GuiElementRenderState>, draw: () -> Unit): Boolean {
         into.clear()
         val outer = KitCapture.sink
+        val outerLive = KitCapture.live
         KitCapture.sink = into
+        KitCapture.live = false
         try {
             draw()
         } finally {
             KitCapture.sink = outer
         }
+        val live = KitCapture.live
+        KitCapture.live = outerLive || live
         // An enclosing recorder (none today: nodes record only their own phases) would miss these otherwise.
         outer?.addAll(into)
+        return live
     }
 
     private fun replay(list: ArrayList<GuiElementRenderState>) {

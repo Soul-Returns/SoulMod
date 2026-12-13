@@ -11,6 +11,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -56,11 +57,14 @@ internal object LegacyDraw {
         font(p)?.widthF(text, size)
             ?: (Minecraft.getInstance().font.width(Component.literal(text).withStyle(Style.EMPTY.withBold(p.bold))) * size / 8f)
 
-    /** Advance width of [text] at [size]. */
-    fun width(text: String, size: Float): Int {
+    /** Advance width of [text] at [size], rounded up: [draw] fits it whole in that width. */
+    fun width(text: String, size: Float): Int = ceil(advance(pieces(text, -1, 255), size)).toInt()
+
+    /** The advance of [all] laid out as one line (with the kerning between runs), as [draw] places them. */
+    private fun advance(all: List<Piece>, size: Float): Float {
         val pen = RunPen(size)
-        for (p in pieces(text, -1, 255)) pen.place(p.text, pieceWidth(p, p.text, size), font(p))
-        return pen.pen.roundToInt()
+        for (p in all) pen.place(p.text, pieceWidth(p, p.text, size), font(p))
+        return pen.pen
     }
 
     /**
@@ -81,7 +85,7 @@ internal object LegacyDraw {
     ): Int {
         val top = cy - (size * 7f / 16f).roundToInt()
         val all = pieces(text, defaultColor, alpha)
-        val total = all.sumOf { pieceWidth(it, it.text, size).toDouble() }.toFloat()
+        val total = advance(all, size)
         val ellipsisW = if (total > maxW) MsdfFonts.menuRegular.widthF(ELLIPSIS, size) else 0f
         val limit = if (total > maxW) maxW - ellipsisW else Float.MAX_VALUE
         // One snapped origin, every piece at its exact fractional offset (RunPen): same as one run.
@@ -114,10 +118,13 @@ internal object LegacyDraw {
             return
         }
         val scale = size / 8f
+        // Vanilla text follows the GL scissor only, not the MSDF runs' clip rectangle.
+        if (scissor != null) g.scissorStack.push(scissor)
         g.pose().pushMatrix()
         g.pose().translate(SoulText.snapX(g, x), top.toFloat())
         g.pose().scale(scale, scale)
         SoulText.mcText(g, Minecraft.getInstance().font, text, p.bold, 0, 0, p.color, shadow)
         g.pose().popMatrix()
+        if (scissor != null) g.scissorStack.pop()
     }
 }

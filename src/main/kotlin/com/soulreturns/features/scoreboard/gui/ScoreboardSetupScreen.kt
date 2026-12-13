@@ -183,6 +183,10 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
     private var listScroll: Scroll? = null
     private val rowNodes = HashMap<Int, Node>()
 
+    /** A row added this frame: the list shows it once it is laid out ([revealNode] is its node from the next build). */
+    private var revealRow = -1
+    private var revealNode: Node? = null
+
     init {
         tree.replayIfFresh = true
     }
@@ -208,6 +212,12 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
             changed = true
         }
         if (changed) rev.update { it + 1 }
+        revealNode?.let { n ->
+            if (n.h > 0) {
+                revealNode = null
+                listScroll?.reveal(n.y, n.y + n.h)
+            }
+        }
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
@@ -382,6 +392,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
             }
         updateEntries { list -> list.toMutableList().also { it.add(at.coerceIn(0, list.size), type.newEntry()) } }
         select(at)
+        revealRow = at
     }
 
     private fun applyPreset(p: ScoreboardDefaults.Preset) {
@@ -669,7 +680,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
                     icon(activityIcon(t), 14, Tokens.Accent.LABEL)
                     rich(listOf(Run("Editing "), Run(name, Tokens.Text.STRONG, bold = true), Run(" only · Everywhere stays as it is")), Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = false).grow().shrinks()
                     button("Same as Everywhere") {
-                        tree.confirm("Use Everywhere for $name?", "$name's own lines are removed and it shows your Everywhere setup again.", "Use Everywhere") {
+                        tree.confirm("Use Everywhere for $name?", "Its own lines are removed and $name shows your Everywhere setup again.", "Use Everywhere") {
                             select(-1)
                             applied.value = null
                             sb { copy(activities = activities - t) }
@@ -753,6 +764,10 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
         }.fixedHeight(if (sep) GAP_ROW_H else ROW_H).pad(6, 0, 3, 0).key("e$idx").label(if (sep) "Empty line" else type.name)
         if (ed) row.onClick = { select(if (sel.peek() == idx) -1 else idx) }
         rowNodes[idx] = row
+        if (idx == revealRow) {
+            revealRow = -1
+            revealNode = row
+        }
     }
 
     private fun KitBuilder.keys() {
