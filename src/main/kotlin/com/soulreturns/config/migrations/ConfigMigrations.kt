@@ -86,9 +86,11 @@ import java.util.Locale
  * - 26: every HUD placement (`HudTransform` fields, `scoreboard.activityPositions`), `general.actionBarCustomPosition` and
  *   `general.moveGui` move to SoulKit's `config/soulkit/huds.json`; [run] hands them over, the step drops them
  *   ([HudHandoverMigration]).
+ * - 27: the settings menu moved to SoulKit (mocks/settings/) without a collapsible sidebar: `menu.sidebarCollapsed` is
+ *   dropped.
  */
 object ConfigMigrations {
-    const val CURRENT = 26
+    const val CURRENT = 27
 
     /** `steps[n]` turns a version-n root into version n+1. */
     private val steps: List<(Map<String, JsonElement>) -> Map<String, JsonElement>> =
@@ -119,6 +121,7 @@ object ConfigMigrations {
             ChatDefaultsMigration::migrate, // 23 → 24
             SoulKitHandoffMigration::migrate, // 24 → 25
             HudHandoverMigration::migrate, // 25 → 26
+            { root -> root.withObject("menu") { it - "sidebarCollapsed" } }, // 26 → 27
         )
 
     init {

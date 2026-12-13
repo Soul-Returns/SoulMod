@@ -1488,7 +1488,6 @@ object ConfigRegistry {
                     SettingsSection(
                         "menu", "This menu", "How the config menu itself behaves",
                         listOf(
-                            ToggleOption("Compact sidebar", "Icons only; hover the sidebar to see the names", { cfg.menu.sidebarCollapsed }, { v -> MenuState.set { copy(sidebarCollapsed = v) } }, false).syn("sidebar"),
                             ToggleOption("Always show Advanced", "Opens every Advanced fold; the same switch sits top right", { cfg.menu.alwaysAdvanced }, { v -> MenuState.set { copy(alwaysAdvanced = v) } }, false),
                             action("What do you play?", "The first-launch question again", "Ask again", "replayOnboarding"),
                         ),

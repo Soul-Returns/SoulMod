@@ -192,8 +192,6 @@ data class ConfigMenuState(
     val recent: List<String> = emptyList(),
     /** NEW items of [SeenNew.version] already seen; another version means none seen. */
     val seenNew: SeenNew = SeenNew(),
-    /** Icons-only sidebar. */
-    val sidebarCollapsed: Boolean = false,
     /** The global Advanced switch: every Advanced fold open. */
     val alwaysAdvanced: Boolean = false,
     /** The first-launch "What do you play?" was answered or skipped. */

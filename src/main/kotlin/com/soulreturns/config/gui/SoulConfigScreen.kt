@@ -306,7 +306,7 @@ class SoulConfigScreen(
         val x1 = x0 + cardW
         val y1 = y0 + cardH
         collapseForced = cardW < SIDEBAR_W + LIST_MIN_W
-        collapsed = cfg.menu.sidebarCollapsed || collapseForced
+        collapsed = collapseForced
         val sideW = if (collapsed) SIDEBAR_COLLAPSED_W else SIDEBAR_W
         val mainX0 = x0 + sideW
         val topY1 = y0 + TOP_NAV_H
@@ -445,8 +445,7 @@ class SoulConfigScreen(
         drawScrollbar(g, mx, my, st, x0, navTop, x1, navBottom)
         val cy0 = y1 - 6 - collapseH
         // Bottom-left corner of the window, 6 px from both edges.
-        if (!collapseForced) navItem(g, mx, my, x0 + 6, cy0, x1 - 6, cy0 + collapseH, if (collapsed) "Expand sidebar" else "Collapse", if (collapsed) "expand" else "collapse", false, narrow, false, null, y0, y1, soft = true, radius = SoulPanel.nested(SoulPanel.MEDIUM, 6f, SoulPanel.SMALL)) {
-            MenuState.set { copy(sidebarCollapsed = !sidebarCollapsed) }
+        if (!collapseForced) navItem(g, mx, my, x0 + 6, cy0, x1 - 6, cy0 + collapseH, "Collapse", "collapse", false, narrow, false, null, y0, y1, soft = true, radius = SoulPanel.nested(SoulPanel.MEDIUM, 6f, SoulPanel.SMALL)) {
             peeking = false
             peekSince = 0L
         }
