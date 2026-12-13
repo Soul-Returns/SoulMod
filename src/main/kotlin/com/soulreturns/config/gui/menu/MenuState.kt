@@ -16,6 +16,12 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.4.0-beta.1" to
+                listOf(
+                    ReleaseNote("Dashboard: /soul opens a home screen with your contest, friends, messages and tools", listOf("s:interface")),
+                    ReleaseNote("Search with Ctrl K: find any feature, setting, tool or player", listOf("s:interface")),
+                    ReleaseNote("Edit HUD: a new look for the editor, your HUDs stay where they are", listOf("s:interface")),
+                ),
             "0.3.6-beta.5" to
                 listOf(
                     ReleaseNote("Packmaster Soul target: carry mode, a mark on the flying boss and a fade setting", listOf("f:packmaster")),
