@@ -38,9 +38,9 @@ The first version: SoulKit split out of SoulMod as a library mod of its own.
   the HUD editor (`HudEditor.open`), tracker panels, alerts and HUD toasts; placements in `config/soulkit/huds.json`.
 - **Settings**: `config/soulkit/config.json` (UI scale, menu and HUD fonts, chroma, reduce motion) shared by every mod,
   with versioned, atomic, backed-up saves and `SoulKitSettings.adopt` for taking over a mod's earlier values.
-- **Gallery**: `/soulkit`, every token, part and component with its states and code, and example screens.
-- **Documentation**: a guide in `soulkit/docs` with compiled code samples, a Dokka API reference, and the docs site
-  task `./gradlew soulkitSite`.
-- **Publication**: `./gradlew soulkitPublishLocal` publishes `com.soulreturns.soulkit:soulkit:<version>+mc<minecraft>`
-  with sources and javadoc jars to a local directory repository; `soulkit-example/` is a mod built only on the public
-  API.
+- **Gallery**: the dev-only `soulkit-gallery` mod (`/soulkit`): every token, part and component with its states and
+  code, and example screens.
+- **Documentation**: a guide in `soulkit/docs` with compiled code samples and a Dokka API reference, as one site at
+  <https://soulkit.soulreturns.com>.
+- **Publication**: `com.soulreturns.soulkit:soulkit:<version>+mc<minecraft>` with sources and javadoc jars in the Maven
+  repository `https://soulkit.soulreturns.com/maven/`; `soulkit-example/` is a mod built only on the public API.

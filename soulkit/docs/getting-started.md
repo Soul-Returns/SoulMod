@@ -14,9 +14,7 @@ this (and more: a settings page, a HUD tracker and toasts); its build files are 
 
 ## Add the dependency
 
-SoulKit is not on a public Maven repository yet. In a checkout of the SoulMod repository, `./gradlew
-soulkitPublishLocal` publishes it for every Minecraft version into the directory repository `soulkit/build/repo/`.
-Point your build at that directory:
+SoulKit's Maven repository is `https://soulkit.soulreturns.com/maven/`. Add it to your build's repositories:
 
 @sample soulkit-example/build.gradle.kts#repo
 

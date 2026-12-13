@@ -101,7 +101,7 @@ tasks.register("soulkitSite") {
     dependsOn(":soulkit:26.2:soulkitSite")
 }
 
-/** SoulKit and the dev-only soulkit-gallery for every Minecraft version into soulkit/build/repo/ (nothing remote). */
+/** SoulKit and the dev-only soulkit-gallery for every Minecraft version into soulkit/build/repo/ (upload: soulkit/publish.sh). */
 tasks.register("soulkitPublishLocal") {
     group = "soulkit"
     description = "Publish SoulKit and soulkit-gallery for every Minecraft version to soulkit/build/repo/."

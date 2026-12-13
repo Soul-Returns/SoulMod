@@ -44,6 +44,7 @@ help:
 	@echo "  make publish V=<x.y.z> [ROLLOUT=100]   check the notes, sign, then upload every jar to the backend"
 	@echo "  make test-release [NOTES=\"…\" | NOTES_FILE=<f>]   tag HEAD as the next <last release>.test.M for"
 	@echo "                        the Test channel (local tag only); then make publish V=<that version>"
+	@echo "  make soulkit-publish [DRY_RUN=1]   SoulKit's docs site and Maven artifacts to soulkit.soulreturns.com"
 	@echo
 	@echo "  Options for sign/publish (all optional; append them, e.g. make publish V=0.2.1 DRY_RUN=1):"
 	@echo "    GITHUB=1       use the CI release's jar (digest-checked) instead of a local build; needs the"
@@ -56,6 +57,11 @@ help:
 	@echo "    SIGNING_KEY=<base64 PKCS#8 DER>     the signing key, normally given by 'secret run' (see tools/release/README.md)"
 	@echo
 	@echo "Release: make bump V=<x.y.z> && make publish V=<x.y.z>, then git push origin <branch> --follow-tags"
+
+# SoulKit's docs site and Maven repository (soulkit/publish.sh). Independent of the mod's releases.
+.PHONY: soulkit-publish
+soulkit-publish:
+	@DRY_RUN='$(DRY_RUN)' bash soulkit/publish.sh
 
 .PHONY: version
 version:

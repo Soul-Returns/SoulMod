@@ -166,7 +166,7 @@ dokka {
     }
 }
 
-// ---------------------------------------------------------------- Maven publication (local directory only)
+// ---------------------------------------------------------------- Maven publication
 
 val javadocJar by tasks.registering(Jar::class) {
     description = "The Dokka API reference in Javadoc format, as the publication's -javadoc jar."
@@ -236,7 +236,7 @@ publishing {
         }
     }
     repositories {
-        // A directory repository in this checkout; SoulKit is not published anywhere remote.
+        // A directory repository in this checkout; soulkit/publish.sh uploads it to soulkit.soulreturns.com/maven/.
         maven {
             name = "local"
             url = rootProject.layout.projectDirectory.dir("soulkit/build/repo").asFile.toURI()

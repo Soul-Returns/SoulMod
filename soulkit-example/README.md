@@ -27,14 +27,15 @@ The code: `SoulKitExample.kt` (entrypoint, command), `ExampleScreen.kt`, `Exampl
 
 ## Build
 
-SoulKit has to be in the local repository first: `./gradlew soulkitPublishLocal` in the SoulMod checkout writes it to
-`soulkit/build/repo/` (one artifact per Minecraft version: `com.soulreturns.soulkit:soulkit:<version>+mc<mc>`).
+SoulKit comes from its Maven repository, `https://soulkit.soulreturns.com/maven/` (one artifact per Minecraft version:
+`com.soulreturns.soulkit:soulkit:<version>+mc<mc>`). Inside the SoulMod checkout the SoulKit built from the source tree
+comes first: `./gradlew soulkitPublishLocal` writes it to `soulkit/build/repo/`.
 
 From the repository root:
 
 ```sh
-./gradlew soulkitExample                       # publish SoulKit, then build the example for 26.2, 26.3 and 26.4
-./gradlew -p soulkit-example build -Pmc=26.3   # one version (SoulKit already published); default is 26.2
+./gradlew soulkitExample                       # publish SoulKit locally, then build the example for 26.2, 26.3 and 26.4
+./gradlew -p soulkit-example build -Pmc=26.3   # one version; default is 26.2
 ```
 
 The jars are `soulkit-example/build/<mc>/libs/soulkit-example-<version>+mc<mc>.jar`; each nests SoulKit, so it is the only

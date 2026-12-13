@@ -33,13 +33,21 @@ base {
 // One build directory per Minecraft version, so building all three never overwrites the others' jars.
 layout.buildDirectory.set(layout.projectDirectory.dir("build/$mc"))
 
+// In the SoulMod checkout only: the SoulKit built from this source tree (`./gradlew soulkitPublishLocal`) comes
+// before the published one.
+repositories {
+    val local = file("../soulkit/build/repo")
+    if (local.isDirectory) maven(local) { name = "SoulKitLocal" }
+}
+
 // region repo
 repositories {
     maven("https://maven.fabricmc.net/") { name = "Fabric" }
     mavenCentral()
-    // SoulKit is not on a public repository yet: `./gradlew soulkitPublishLocal` in the SoulMod checkout
-    // publishes it into this directory.
-    maven(uri("../soulkit/build/repo")) { name = "SoulKitLocal" }
+    maven("https://soulkit.soulreturns.com/maven/") {
+        name = "SoulKit"
+        content { includeGroup("com.soulreturns.soulkit") }
+    }
 }
 // endregion
 
