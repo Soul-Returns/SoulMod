@@ -86,7 +86,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         var filter = "all"
         var showEmpty = false
         var scroll = 0f
-        val hits = StorageSearchHits<StoragePageId, ItemStack>(ItemStack::copy)
+        val hits = StorageSearchHits<StoragePageId, ItemStack>()
     }
 
     /** A card of the wall: a page (remembered, API preview or not viewed yet), or an empty or locked backpack slot. */
@@ -111,7 +111,6 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         private const val CELL_HOVER = 0x1FFFFFFF
         private const val CELL_HOVER_OPEN = 0x2E93C5FD
         private const val DIM = 0xC8121317.toInt()
-        private const val GHOST = 0xB0121317.toInt()
         private val NAME = TypeStyle(12f, 600, 0f, false, 15f)
         private val COUNT = TypeStyle(10.5f, 600, 0f, false, 13f)
         private val PLACEHOLDER = TypeStyle(12.5f, 400, 0f, false, 16f)
@@ -221,7 +220,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         return text.contains(q, ignoreCase = true)
     }
 
-    private fun hitsOf(page: StoragePageView): StorageSearchHits.Page<ItemStack>? = view.hits.of(page.id, page.items, ::matches)
+    private fun hitsOf(page: StoragePageView): StorageSearchHits.Page? = view.hits.of(page.id, page.items, ::matches)
 
     /**
      * The cards in wall order: the filter, empty pages only with Empty & locked on (never the open or opening page),
@@ -450,7 +449,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         cards.add(card)
     }
 
-    private fun KitBuilder.header(entry: Entry, hits: StorageSearchHits.Page<ItemStack>?, open: Boolean, opening: Boolean, miss: Boolean, searching: Boolean) {
+    private fun KitBuilder.header(entry: Entry, hits: StorageSearchHits.Page?, open: Boolean, opening: Boolean, miss: Boolean, searching: Boolean) {
         val page = entry.page
         val fade = if (miss) 0.4f else 1f
         row(gap = 7) {
@@ -637,7 +636,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     private inner class SlotGrid(
         val page: StoragePageView,
         val slot: Float,
-        val hits: StorageSearchHits.Page<ItemStack>?,
+        val hits: StorageSearchHits.Page?,
         val searching: Boolean,
         val marked: Boolean,
     ) : Node() {
@@ -677,7 +676,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         val hits = n.hits
         // Lit cells glow onto their neighbours: glows first, then every cell over them.
         if (hits != null && hits.count > 0) {
-            for (i in 0 until page.rows * 9) if (hits.lit(i)) {
+            for (i in 0 until page.rows * 9) if (hits.lit(i) && matches(stackAt(items, live, i))) {
                 val cx = n.x + i % 9 * slot
                 val cy = n.y + i / 9 * slot
                 if (cy + slot < d.viewTop || cy > d.viewBottom) continue
@@ -691,13 +690,12 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             val cy = n.y + i / 9 * slot
             if (cy + slot < d.viewTop || cy > d.viewBottom) continue
             val real = if (live) menu.slots.getOrNull(9 + i) else null
-            val stack = real?.item ?: items.getOrNull(i) ?: ItemStack.EMPTY
-            val lit = hits?.lit(i) == true
-            val ghost = if (lit && !matches(stack)) hits!!.stacks[i] else null
+            val stack = stackAt(items, live, i)
+            // A hit taken out just turns back into a plain cell; the page itself stays on the wall (fixed hits).
+            val lit = hits?.lit(i) == true && matches(stack)
             val hovered = pointer && px >= cx && px < cx + slot && py >= cy && py < cy + slot
             cellPose(g, cx, cy)
             when {
-                ghost != null -> SoulPanel.draw(g, 0, 0, 18, 18, 0f, 0x1A3B82F6, 0x8C60A5FA.toInt(), 0.75f, scissor)
                 lit -> SoulPanel.draw(g, 0, 0, 18, 18, 0f, if (hovered) 0x523B82F6 else 0x383B82F6, HIT_RING, 0.75f, scissor)
                 else -> SoulPanel.draw(g, 0, 0, 18, 18, 0f, if (hovered) (if (page.open) CELL_HOVER_OPEN else CELL_HOVER) else CELL, CELL_RING, 0.5f, scissor)
             }
@@ -705,16 +703,14 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             if (n.marked && markMatches(stack)) SlotMark.draw(g, 1, 1, MARK)
             if (real != null) drawRealSlot(g, real)
             else if (!stack.isEmpty) item(g, stack)
-            if (ghost != null) {
-                item(g, ghost)
-                g.fill(1, 1, 17, 17, GHOST)
-            } else if (n.searching && !lit) {
-                g.fill(0, 0, 18, 18, DIM)
-            }
+            if (n.searching && !lit) g.fill(0, 0, 18, 18, DIM)
             g.pose().popMatrix()
         }
         if (scissor != null) g.scissorStack.pop()
     }
+
+    private fun stackAt(items: List<ItemStack>, live: Boolean, i: Int): ItemStack =
+        (if (live) menu.slots.getOrNull(9 + i)?.item else null) ?: items.getOrNull(i) ?: ItemStack.EMPTY
 
     /** Pushes a pose at a cell's top-left in native GUI px: Soul's pose scale cancelled, so items keep their vanilla size. */
     private fun cellPose(g: GuiGraphicsExtractor, x: Float, y: Float) {

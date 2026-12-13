@@ -7,20 +7,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StorageSearchHitsTest {
-    private fun hits() = StorageSearchHits<Int, String>(copy = { it })
+    private fun hits() = StorageSearchHits<Int, String>()
     private fun matcher(hits: StorageSearchHits<Int, String>): (String) -> Boolean = { it.contains(hits.query) }
 
     @Test
-    fun aMatchTakenOutStaysLitAndCountedUntilTheQueryChanges() {
+    fun aPageKeepsItsHitsWhenAMatchIsTakenOutUntilTheQueryChanges() {
         val hits = hits()
         hits.query("sword")
         val first = hits.of(1, listOf("sword", "", "bow", "sword"), matcher(hits))!!
         assertEquals(2, first.count)
-        // The player takes the first sword out: the page still shows it as a hit, with its item as the ghost.
+        // The player takes the first sword out: the page keeps its count (it stays on the wall).
         val after = hits.of(1, listOf("", "", "bow", "sword"), matcher(hits))!!
         assertEquals(2, after.count)
-        assertTrue(after.lit(0))
-        assertEquals("sword", after.stacks[0])
         assertFalse(after.lit(2))
 
         hits.query("sword")
