@@ -1,4 +1,7 @@
+## Start
+- [SoulKit](index.md)
 - [Getting started](getting-started.md)
+
 ## Concepts
 - [Concepts](concepts.md)
 - [Layout](layout.md)
