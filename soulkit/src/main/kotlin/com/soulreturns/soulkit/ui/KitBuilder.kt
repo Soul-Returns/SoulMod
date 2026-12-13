@@ -20,6 +20,12 @@ public class KitBuilder internal constructor(private val into: MutableList<Node>
         return node
     }
 
+    /**
+     * Adds [node], a container of your own (a [Flex] subclass drawing its own background, say), filled with the
+     * children [block] declares, and returns it.
+     */
+    public fun <T : Container> add(node: T, block: KitBuilder.() -> Unit): T = container(node, block)
+
     private fun <T : Container> container(node: T, block: KitBuilder.() -> Unit): T {
         KitBuilder(node.kids).block()
         return add(node)

@@ -44,6 +44,8 @@ internal object KitIconAtlas {
         "fish",
         "sword",
         "sun",
+        "gear",
+        "box",
         "collapse",
         "expand",
         "check",

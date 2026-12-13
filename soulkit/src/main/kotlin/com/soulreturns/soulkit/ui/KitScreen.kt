@@ -4,7 +4,6 @@ import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.Backdrop
 import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.theme.KitTheme
-import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.narration.NarratedElementType
 import net.minecraft.client.gui.narration.NarrationElementOutput
@@ -26,6 +25,9 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     /** The tree of this screen. */
     public val tree: KitTree = KitTree(theme) { build() }
 
+    // Draws the tree and routes Minecraft's input into it.
+    private val host = KitHost(tree, this)
+
     /** Whether the backdrop (dim and two slow lights) is drawn behind the content. */
     protected open val backdrop: Boolean = true
 
@@ -43,8 +45,6 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
 
     /** False: a SoulKit screen never pauses a single-player game. Override to pause. */
     override fun isPauseScreen(): Boolean = false
-
-    private fun logical(v: Double): Float = (v / SoulUi.factor()).toFloat()
 
     // ---------------------------------------------------------------- frame
 
@@ -82,12 +82,7 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
         }
         val t0 = System.nanoTime()
         val a0 = stats.allocated()
-        val now = Motion.now()
-        tree.update(w, h)
-        if (mouseX >= 0 && mouseY >= 0) tree.pointerMoved(mouseX / s, mouseY / s) else tree.pointerLeft()
-        tree.updateHover(now)
-        tree.draw(g, now)
-        syncTextInput()
+        host.drawScaled(g, w, h, mouseX, mouseY)
         stats.add(System.nanoTime() - t0, stats.allocated() - a0)
         pose.popMatrix()
     }
@@ -98,8 +93,7 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
      * The last input event as Minecraft reported it and as the tree got it ([KitInput]), e.g.
      * `press button 1 -> 0, mods 0 -> 0`: for debug dumps and input tests.
      */
-    public var lastInput: String = ""
-        private set
+    public val lastInput: String get() = host.lastInput
 
     /**
      * What this screen holds outside its nodes, for debug dumps and input tests (a HUD editor's selection and HUD boxes);
@@ -107,71 +101,40 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
      */
     public open fun inspectState(): Map<String, Any?> = emptyMap()
 
-    // Whether this screen asked the platform for text input (a focused node takes text).
-    private var textInput = false
-
-    /** Asks Minecraft for text input while the focused node takes typed text and stops it after (SDL sends none unasked). */
-    private fun syncTextInput() {
-        val want = tree.focused?.takesText == true
-        if (want == textInput) return
-        textInput = want
-        Minecraft.getInstance().onTextInputFocusChange(this, want)
-    }
-
     /** Releases the text input this screen asked Minecraft for when the screen goes away. */
     override fun removed() {
-        if (textInput) {
-            textInput = false
-            Minecraft.getInstance().onTextInputFocusChange(this, false)
-        }
+        host.removed()
         super.removed()
     }
 
     /** Routes Minecraft's pointer movement into the tree (see [KitTree.pointerMoved]). */
     override fun mouseMoved(mouseX: Double, mouseY: Double) {
-        tree.pointerMoved(logical(mouseX), logical(mouseY))
+        host.mouseMoved(mouseX, mouseY)
     }
 
     /** Routes Minecraft's mouse press into the tree (see [KitTree.pointerDown]); a press no node takes goes to [Screen]. */
-    override fun mouseClicked(click: MouseButtonEvent, doubleClick: Boolean): Boolean {
-        val button = KitInput.button(click.button())
-        val mods = KitInput.mods(click.modifiers())
-        lastInput = "press button ${click.button()} -> $button, mods ${click.modifiers()} -> $mods"
-        val taken = tree.pointerDown(logical(click.x()), logical(click.y()), button, mods)
-        syncTextInput()
-        return taken || super.mouseClicked(click, doubleClick)
-    }
+    override fun mouseClicked(click: MouseButtonEvent, doubleClick: Boolean): Boolean =
+        host.mouseClicked(click) || super.mouseClicked(click, doubleClick)
 
     /** Routes Minecraft's mouse release into the tree (see [KitTree.pointerUp]). */
-    override fun mouseReleased(click: MouseButtonEvent): Boolean =
-        tree.pointerUp(logical(click.x()), logical(click.y()), KitInput.button(click.button())) || super.mouseReleased(click)
+    override fun mouseReleased(click: MouseButtonEvent): Boolean = host.mouseReleased(click) || super.mouseReleased(click)
 
     /** Routes Minecraft's mouse drag into the tree (see [KitTree.pointerDragged]). */
     override fun mouseDragged(click: MouseButtonEvent, dragX: Double, dragY: Double): Boolean =
-        tree.pointerDragged(logical(click.x()), logical(click.y())) || super.mouseDragged(click, dragX, dragY)
+        host.mouseDragged(click) || super.mouseDragged(click, dragX, dragY)
 
     /** Routes the mouse wheel into the tree (see [KitTree.scroll]) with Shift as a modifier (a table scrolls sideways then). */
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontal: Double, vertical: Double): Boolean =
-        tree.scroll(logical(mouseX), logical(mouseY), horizontal.toFloat(), vertical.toFloat(), if (minecraft?.hasShiftDown() == true) Keys.SHIFT else 0)
+        host.mouseScrolled(mouseX, mouseY, horizontal, vertical, minecraft?.hasShiftDown() == true)
 
     /** Routes a key press into the tree as a [Keys] code (see [KitTree.key]); a key no node takes goes to [Screen]. */
-    override fun keyPressed(event: KeyEvent): Boolean {
-        val key = KitInput.key(event.key())
-        val mods = KitInput.mods(event.modifiers())
-        lastInput = "key ${event.key()} -> $key, mods ${event.modifiers()} -> $mods"
-        val taken = tree.key(key, mods)
-        syncTextInput()
-        return taken || super.keyPressed(event)
-    }
+    override fun keyPressed(event: KeyEvent): Boolean = host.keyPressed(event) || super.keyPressed(event)
 
     /** Routes a key release into the tree (see [KitTree.keyUp]). */
-    override fun keyReleased(event: KeyEvent): Boolean = tree.keyUp(KitInput.key(event.key())) || super.keyReleased(event)
+    override fun keyReleased(event: KeyEvent): Boolean = host.keyReleased(event) || super.keyReleased(event)
 
     /** Routes a typed character into the focused node (see [KitTree.char]). */
-    override fun charTyped(event: CharacterEvent): Boolean {
-        lastInput = "char ${event.codepoint()}"
-        return tree.char(event.codepoint()) || super.charTyped(event)
-    }
+    override fun charTyped(event: CharacterEvent): Boolean = host.charTyped(event) || super.charTyped(event)
 
     /** True: Esc reaches [onClose] once the tree did not use it (an open overlay closes first, then [KitTree.onEscape]). */
     override fun shouldCloseOnEsc(): Boolean = true

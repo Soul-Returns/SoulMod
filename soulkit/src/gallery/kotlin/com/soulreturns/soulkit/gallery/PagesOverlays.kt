@@ -229,6 +229,12 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
                         text("Text, controls, a small form. They sit next to what opened them and follow it while the page scrolls.", Tokens.Type.BODY, wrap = true).fixedWidth(220)
                     }
                 }
+                specimen(".popover(Placement.ABOVE_END) { … }") {
+                    iconButton(icon("gear"), "Settings") {}.popover(Placement.ABOVE_END) {
+                        text("Opens up, right edges aligned", Tokens.Type.TITLE)
+                        text("For a button at the end of a row near the bottom: the menu grows up and to the left.", Tokens.Type.BODY, wrap = true).fixedWidth(220)
+                    }
+                }
             }
         }
     },

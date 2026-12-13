@@ -18,6 +18,9 @@ public enum class Placement {
     /** Above the anchor, centered on it; below it when there is more room there. */
     ABOVE,
 
+    /** Above the anchor, right edges aligned (a menu opening up from a button at the end of a row); below it when there is more room there. */
+    ABOVE_END,
+
     /** At a point (the anchor's top-left, e.g. the pointer), opening right and down, flipping left and up at the edges (context menus). */
     POINTER,
 }
@@ -117,11 +120,11 @@ internal object Anchoring {
         val below = ay + ah + gap
         val roomBelow = (sh - MARGIN - below).coerceAtLeast(0)
         val roomAbove = (ay - gap - MARGIN).coerceAtLeast(0)
-        val preferAbove = placement == Placement.ABOVE
+        val preferAbove = placement == Placement.ABOVE || placement == Placement.ABOVE_END
         val above = if (preferAbove) h <= roomAbove || roomAbove >= roomBelow else h > roomBelow && roomAbove > roomBelow
         val hh = minOf(h, if (above) roomAbove else roomBelow)
         val y = if (above) ay - gap - hh else below
-        val x = if (preferAbove) ax + (aw - w) / 2 else ax
+        val x = if (placement == Placement.ABOVE_END) ax + aw - w else if (preferAbove) ax + (aw - w) / 2 else ax
         return Placed(x.coerceIn(MARGIN, maxX), y, hh, above)
     }
 
