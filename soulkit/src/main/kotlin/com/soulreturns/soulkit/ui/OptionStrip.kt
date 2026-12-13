@@ -228,7 +228,11 @@ public class OptionStrip(
         if (overflow) {
             d.scissor = d.clipBox(x, y, w, h) ?: return
             // Labels past the edges fade out instead of ending mid-letter; each side only while there is more beyond it.
-            d.fade = EdgeFade(x.toFloat(), (x + w).toFloat(), FADE, (off / FADE).coerceIn(0f, 1f), ((st.maxScroll - off) / FADE).coerceIn(0f, 1f))
+            // Clear FADE_END in from the clip: text alpha is per glyph corner, so a glyph across the edge still ends at 0.
+            d.fade = EdgeFade(
+                x + FADE_END, x + w - FADE_END, FADE,
+                (off / FADE).coerceIn(0f, 1f), ((st.maxScroll - off) / FADE).coerceIn(0f, 1f),
+            )
         }
         val fade = d.fade
 
@@ -380,7 +384,8 @@ public class OptionStrip(
         const val SCROLL_MS = 220
         const val WHEEL = 36f
         const val DRAG_SLOP = 3f
-        const val FADE = 28f
+        const val FADE = 36f
+        const val FADE_END = 6f
     }
 }
 
