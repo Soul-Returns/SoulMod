@@ -15,6 +15,9 @@ plugins {
     // 1.19.7 is the first Loom that reads Minecraft 26.4's LWJGL version ("3.4.3-mojang"; older Loom fails at
     // configure with NumberFormatException "3-mojang"). It needs Gradle 9.8+ running on Java 25.
     id("net.fabricmc.fabric-loom") version "1.19.7" apply false
+    // SoulKit's API reference (HTML for the docs site, Javadoc format for the published -javadoc jar).
+    id("org.jetbrains.dokka") version "2.3.1" apply false
+    id("org.jetbrains.dokka-javadoc") version "2.3.1" apply false
     id("dev.kikugie.stonecutter")
 }
 
@@ -89,6 +92,20 @@ tasks.register("soulVersion") {
 /** Diagnostic: what the client run will set WAYLAND_DISPLAY to (blank = nothing found). */
 tasks.register("soulWaylandDisplay") {
     doLast { println(waylandDisplay) }
+}
+
+/** SoulKit's docs site (guide + API reference) into soulkit/build/site/; built from the vcs version (26.2). */
+tasks.register("soulkitSite") {
+    group = "soulkit"
+    description = "Build SoulKit's docs site (guide and API reference) into soulkit/build/site/."
+    dependsOn(":soulkit:26.2:soulkitSite")
+}
+
+/** SoulKit for every Minecraft version into the local directory repository soulkit/build/repo/ (nothing remote). */
+tasks.register("soulkitPublishLocal") {
+    group = "soulkit"
+    description = "Publish SoulKit for every Minecraft version to soulkit/build/repo/."
+    dependsOn(stonecutter.versions.map { ":soulkit:${it.project}:publishSoulkitPublicationToLocalRepository" })
 }
 
 // Source differences between Minecraft versions. The committed sources are written for the vcs
