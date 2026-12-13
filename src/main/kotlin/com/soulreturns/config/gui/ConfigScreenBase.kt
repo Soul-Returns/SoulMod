@@ -467,9 +467,6 @@ abstract class ConfigScreenBase(title: Component) : SoulScreenBase(title) {
         const val PAL_COLS = 8
         const val PAL_CHIP = 10
         const val PAL_GAP = 2
-
-        /** Under the picker's Chroma toggle: chroma has no per-color settings. */
-        const val CHROMA_NOTE = "Speed and motion: Settings › Interface › Chroma"
     }
 
     // ---------------------------------------------------------------- checkbox group

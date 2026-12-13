@@ -5,27 +5,16 @@ import com.soulreturns.Soul
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.ConfigRegistry
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.menu.MenuSearch
 import com.soulreturns.config.gui.menu.MenuState
 import com.soulreturns.config.gui.menu.Releases
-import com.soulreturns.config.gui.menu.RightNow
-import com.soulreturns.features.chat.ChatSettingsScreen
 import com.soulreturns.features.contests.ContestsStore
 import com.soulreturns.features.contests.gui.ContestsFormat
 import com.soulreturns.features.contests.gui.ContestsNavState
 import com.soulreturns.features.contests.gui.ContestsScreen
-import com.soulreturns.features.cosmetics.wardrobe.WardrobeScreen
-import com.soulreturns.features.dungeons.map.DungeonMapConfigScreen
-import com.soulreturns.features.inventorybuttons.InventoryButtonsScreen
-import com.soulreturns.features.keybinds.CommandKeybindScreen
 import com.soulreturns.features.messages.MessagesScreen
 import com.soulreturns.features.profileviewer.gui.ProfileFigure
 import com.soulreturns.features.profileviewer.gui.ProfileViewerScreen
-import com.soulreturns.features.profit.dragon.gui.DragonSessionScreen
-import com.soulreturns.features.scoreboard.gui.ScoreboardSetupScreen
-import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.updater.UpdateScreen
-import com.soulreturns.platform.devaccess.DevAccess
 import com.soulreturns.platform.updater.UpdateService
 import com.soulreturns.soulkit.hud.editor.HudEditor
 import com.soulreturns.soulkit.icon.KitIcon
@@ -44,8 +33,6 @@ import com.soulreturns.soulkit.ui.Justify
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitNumbers
 import com.soulreturns.soulkit.ui.KitScreen
-import com.soulreturns.soulkit.ui.PaletteItem
-import com.soulreturns.soulkit.ui.PaletteRanker
 import com.soulreturns.soulkit.ui.Presence
 import com.soulreturns.soulkit.ui.Run
 import com.soulreturns.soulkit.ui.TickerLine
@@ -71,7 +58,6 @@ import com.soulreturns.soulkit.ui.limits
 import com.soulreturns.soulkit.ui.listRow
 import com.soulreturns.soulkit.ui.Node
 import com.soulreturns.soulkit.ui.onClick
-import com.soulreturns.soulkit.ui.openPalette
 import com.soulreturns.soulkit.ui.openMenu
 import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.padHV
@@ -83,18 +69,14 @@ import com.soulreturns.soulkit.ui.skeleton
 import com.soulreturns.soulkit.ui.skeletonCircle
 import com.soulreturns.soulkit.ui.span
 import com.soulreturns.soulkit.ui.state
-import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.ticker
 import com.soulreturns.soulkit.ui.tooltip
-import com.soulreturns.sound.gui.SoundLibraryScreen
-import com.soulreturns.sound.gui.SoundReplacerScreen
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.component.ResolvableProfile
 import java.time.LocalTime
-import java.util.IdentityHashMap
 
 /**
  * What `/soul` opens (spec `mocks/dashboard/`, design a, the Bento window): a greeting, the Features tile with what
@@ -601,56 +583,9 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
 
     /** Opens what [id] ([DashboardSearch.DESTINATIONS]) names, with this dashboard as the way back. */
     private fun openDestination(id: String) {
-        val me: Screen = this
-        when (id) {
-            "features" -> go(SoulConfigScreen(me))
-            "contests" -> ContestsScreen.open(ContestsNavState.HOME, parent = me)
-            "friends" -> ContestsScreen.open(ContestsNavState.FRIENDS, parent = me)
-            "messages" -> if (cfg.messages.window) MessagesScreen.open(null, me) else go(SoulConfigScreen.forFeature(me, "messages"))
-            "hud" -> HudEditor.open(me)
-            "buttons" -> InventoryButtonsScreen.open(me)
-            "keys" -> CommandKeybindScreen.open(me)
-            "wardrobe" -> WardrobeScreen.open(me)
-            "sp" -> lookupPrompt()
-            "scoreboard" -> ScoreboardSetupScreen.open(me)
-            "sounds" -> SoundLibraryScreen.open(me)
-            "replacer" -> SoundReplacerScreen.open(me)
-            "search" -> SearchEverywhere.open(me)
-            "map" -> go(DungeonMapConfigScreen(me))
-            "dragons" -> DragonSessionScreen.open(me)
-            "chat" -> go(ChatSettingsScreen.create(me))
-            "news" -> openNews()
-            "update" -> {
-                UpdateService.checkNow()
-                go(UpdateScreen(me, UpdateScreen.AUTO))
-            }
-            "reload" -> command("soul reload")
-            "dev" -> command("soul dev")
-            "devbackend" -> command("soul dev backend")
-        }
-    }
-
-    /** Runs a Soul chat command as typed (Fabric handles client commands before anything goes to the server). */
-    private fun command(cmd: String) {
-        onClose()
-        Minecraft.getInstance().player?.connection?.sendCommand(cmd)
-    }
-
-    /** The Profile Viewer tile: whose profile (the own name by default). */
-    private fun lookupPrompt() {
-        val who = state("")
-        tree.dialog(
-            "Look up a player", "Their SkyBlock profile in the Profile Viewer. Leave it empty for your own.", icon("user"),
-            actions = listOf(
-                DialogAction("Cancel", DialogRole.CANCEL),
-                DialogAction("Look up", DialogRole.PRIMARY, enabled = { DashboardSearch.lookupName(who.value.ifBlank { name }) != null }) {
-                    ProfileViewerScreen.lookup(who.peek().trim(), this)
-                    true
-                },
-            ),
-        ) {
-            textField(who, name, icon("user")).label("Player name")
-        }
+        if (id == "features") go(SoulConfigScreen(this))
+        else if (id == "news") openNews()
+        else SoulSearch.openDestination(id, this, tree)
     }
 
     // ------------------------------------------------------------------ what's new
@@ -720,25 +655,7 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
     // ------------------------------------------------------------------ palette
 
     private fun openSearch() {
-        val index = MenuSearch.index(ConfigRegistry.cards, ConfigRegistry.visibleSettingsTabs(), ConfigRegistry.optionSynonyms)
-        val rightNow = RightNow.cards(ConfigRegistry.cards, RightNow.live(back))
-        val entries = IdentityHashMap<PaletteItem, SearchEntry>()
-        val order = IdentityHashMap<PaletteItem, Int>()
-        tree.openPalette(
-            "Search features, settings, players…",
-            ranker = PaletteRanker { _, item -> order[item] ?: -1 },
-            keepOpen = { entries[it]?.kind == SearchEntry.FLIP },
-        ) { q ->
-            val rows = DashboardSearch.entries(q, index, rightNow, DevAccess.unlocked, { it.master?.get() == true }, ConfigRegistry::pathOf)
-            entries.clear()
-            order.clear()
-            rows.mapIndexed { i, e ->
-                PaletteItem(e.title, e.group, e.sub, ic(e.icon)) { run(e) }.also {
-                    entries[it] = e
-                    order[it] = rows.size - i
-                }
-            }
-        }
+        SoulSearch.open(tree, back, ::run)
     }
 
     private fun run(e: SearchEntry) {
