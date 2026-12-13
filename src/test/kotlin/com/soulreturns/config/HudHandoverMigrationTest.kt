@@ -1,5 +1,6 @@
 package com.soulreturns.config
 
+import com.soulreturns.config.migrations.ConfigMigrations
 import com.soulreturns.soulkit.hud.HudEditorSettings
 import com.soulreturns.soulkit.settings.KitSettingsFile
 import com.soulreturns.soulkit.hud.HudPlacementData
@@ -179,7 +180,7 @@ class HudHandoverMigrationTest {
         val v26 = ConfigCodec.decode(resource("v26-hud-handover-2026-12-12.json"))
         assertEquals(emptyList(), v26.notes)
         assertNull(v26.hudHandover)
-        assertFalse(v26.migrated)
+        assertEquals(26, v26.fileVersion)
     }
 
     private fun huds() = HudPlacementsFile(Files.createTempDirectory("soulkit").resolve("huds.json"))
@@ -269,7 +270,7 @@ class HudHandoverMigrationTest {
     }
 
     @Test
-    fun `version 24 directly upgrades both files to version 26`() {
+    fun `version 24 directly upgrades both files to the current version`() {
         val original = JsonObject(oldTree + ("configVersion" to JsonPrimitive(24))).toString()
         val expected = ConfigCodec.decode(original)
         assertTrue(expected.notes.isEmpty())
@@ -299,7 +300,7 @@ class HudHandoverMigrationTest {
         assertEquals("screen", ui.chroma.motion)
         assertEquals(6f, ui.chroma.speed)
         val saved = ConfigCodec.decode(Files.readString(source))
-        assertEquals(26, saved.fileVersion)
+        assertEquals(ConfigMigrations.CURRENT, saved.fileVersion)
         assertEquals(expected.config, saved.config)
         assertNull(saved.handoff)
         assertNull(saved.hudHandover)

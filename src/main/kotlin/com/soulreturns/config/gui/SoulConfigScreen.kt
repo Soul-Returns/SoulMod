@@ -49,7 +49,6 @@ import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
 import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.ButtonVariant
-import com.soulreturns.soulkit.ui.ChipStyle
 import com.soulreturns.soulkit.ui.DialogAction
 import com.soulreturns.soulkit.ui.DialogRole
 import com.soulreturns.soulkit.ui.Enter
@@ -134,6 +133,7 @@ class SoulConfigScreen(
         private const val DRAWER_W = 380
         private const val DOCK_MIN = 440
         private const val TWO_COLUMNS = 440
+        private const val PICK_W = 180
         private const val START = "start"
         private const val SETTINGS = "s:"
 
@@ -681,7 +681,7 @@ class SoulConfigScreen(
                         caption("When it matters")
                         flow(gap = 5, rowGap = 5) {
                             for ((label, lit) in chips) {
-                                chip(label, if (lit) Tokens.Tint.GREEN else OFF_TINT, dot = lit, style = if (lit) ChipStyle.WASH else ChipStyle.PLAIN)
+                                chip(label, if (lit) Tokens.Tint.GREEN else OFF_TINT, dot = lit)
                                     .tooltip(if (lit) "Here now" else "Not here now")
                             }
                         }
@@ -950,8 +950,8 @@ class SoulConfigScreen(
         val cardIds = ConfigRegistry.onboardingPicks.filter { it.id in chosen }.flatMap { it.cards }.distinct()
         val names = cardIds.mapNotNull { ConfigRegistry.card(it)?.name }
         val inner = winW - 56
-        val cols = if (inner >= 3 * 150 + 20) 3 else if (inner >= 2 * 150 + 10) 2 else 1
-        val w = cols * 150 + (cols - 1) * 10
+        val cols = if (inner >= 3 * PICK_W + 20) 3 else if (inner >= 2 * PICK_W + 10) 2 else 1
+        val w = cols * PICK_W + (cols - 1) * 10
         scroll {
             column(align = Align.CENTER) {
                 column(gap = 12) {
@@ -963,7 +963,7 @@ class SoulConfigScreen(
                         "Pick everything that fits. We switch on a few features for each; everything else stays off. Change anything later.",
                         Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = true,
                     )
-                    grid(Track.repeat(cols, Track.px(150)), gap = 10) {
+                    grid(Track.repeat(cols, Track.px(PICK_W)), gap = 10) {
                         for (p in ConfigRegistry.onboardingPicks) {
                             val on = p.id in chosen
                             val flip = { picks.update { if (p.id in it) it - p.id else it + p.id } }
