@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "soulkit_example",
+  "version": "${version}",
+  "name": "SoulKit Example",
+  "description": "A small mod built on SoulKit's public API: a screen, a settings page, a tracker HUD and toasts.",
+  "authors": [
+    "Soul-Returns"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      {
+        "adapter": "kotlin",
+        "value": "com.soulreturns.soulkitexample.SoulKitExample"
+      }
+    ]
+  },
+  "depends": {
+    "minecraft": "${minecraft_dependency}",
+    "java": ">=25",
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "fabric-language-kotlin": ">=1.13.12",
+    "soulkit": ">=${soulkit_version}"
+  }
+}
