@@ -24,8 +24,9 @@ out/
 /BACKLOG.md
 .temp/
 
-# Local-only internal notes (not for the public repo)
+# Local-only internal notes (not for the public repo); SoulKit's guide is public
 docs/
+!/soulkit/docs/
 
 # Owner-local omp settings and memory scoping
 .omp/
