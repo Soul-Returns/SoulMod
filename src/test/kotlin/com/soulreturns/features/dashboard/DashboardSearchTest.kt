@@ -18,7 +18,7 @@ class DashboardSearchTest {
     fun emptyQueryListsTheSwitchesHereThenEveryPlace() {
         val rows = search("", rightNow = listOf("nucleus"))
         assertEquals(DashboardSearch.NOW, rows.first().group)
-        assertEquals(SearchEntry.FLIP, rows.first().kind)
+        assertEquals(SearchEntry.FEATURE, rows.first().kind)
         assertEquals("Nucleus run tracker", rows.first().title)
         assertEquals("Off · Mining › Crystal Hollows", rows.first().sub)
         assertTrue(rows.any { it.title == "Edit HUD" && it.kind == SearchEntry.OPEN })
@@ -26,14 +26,14 @@ class DashboardSearchTest {
     }
 
     @Test
-    fun aStrongToolMatchLeadsAFeatureMatchFlips() {
+    fun aStrongToolMatchLeadsAFeatureMatchOpensItsCard() {
         val keys = search("keybinds")
         assertEquals("Keybinds", keys.first().title)
         assertEquals(DashboardSearch.JUMP, keys.first().group)
         val sprint = search("sprint")
         val first = sprint.first()
         assertEquals("Toggle sprint", first.title)
-        assertEquals(SearchEntry.FLIP, first.kind)
+        assertEquals(SearchEntry.FEATURE, first.kind)
         assertEquals(DashboardSearch.FEATURES, first.group)
         // Settings rows jump; groups stay together.
         assertTrue(search("gui scale").any { it.kind == SearchEntry.JUMP && it.title == "UI Scale" && it.group == DashboardSearch.SETTINGS })
@@ -43,7 +43,7 @@ class DashboardSearchTest {
 
     @Test
     fun aSettingNamedByTheQueryLeadsAFeatureThatOnlyHasItAsAKeyword() {
-        // Enter on the first row would otherwise flip the whole Chat feature.
+        // Enter on the first row would otherwise open the whole Chat feature instead of the setting.
         val first = search("timestamps").first()
         assertEquals("Timestamps", first.title)
         assertEquals(SearchEntry.JUMP, first.kind)

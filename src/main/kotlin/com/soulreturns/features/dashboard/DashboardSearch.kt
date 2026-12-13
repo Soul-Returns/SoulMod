@@ -41,8 +41,8 @@ internal class SearchEntry(
         /** Enter jumps to a setting, a feature or a page in Settings. */
         const val JUMP = 1
 
-        /** Enter flips the feature's switch; the palette stays open. */
-        const val FLIP = 2
+        /** Enter opens the feature's card in Settings (never flips its switch). */
+        const val FEATURE = 2
 
         /** Enter opens the Profile Viewer for [player]. */
         const val LOOKUP = 3
@@ -114,7 +114,7 @@ internal object DashboardSearch {
         val q = query.trim()
         val out = ArrayList<SearchEntry>()
         if (q.isEmpty()) {
-            for (c in rightNow.filter { it.master != null }.take(5)) out += flip(c, NOW, isOn, pathOf)
+            for (c in rightNow.filter { it.master != null }.take(5)) out += feature(c, NOW, isOn, pathOf)
             for (d in dests) if (d.group != DEV) out += open(d)
             return out
         }
@@ -125,15 +125,14 @@ internal object DashboardSearch {
         if (strong) jumps.forEach { out += open(it.first) }
         val shown = jumps.mapTo(HashSet()) { it.first.title.lowercase() }
         // Settings' own order lists features first; here the group whose best row matches by its name leads, so
-        // "timestamps" puts the Timestamps setting before the Chat feature that only has it as a keyword (Enter on a
-        // feature flips it).
+        // "timestamps" puts the Timestamps setting before the Chat feature that only has it as a keyword.
         val found = LinkedHashMap<String, ArrayList<SearchEntry>>()
         for (g in MenuSearch.results(index, q, rightNow)) {
             for (it in g.items) {
                 val card = it.card
                 if (it.kind == SearchItem.Kind.FEATURE && card != null) {
                     if (card.name.lowercase() in shown) continue
-                    found.getOrPut(FEATURES) { ArrayList() } += if (card.master != null) flip(card, FEATURES, isOn, pathOf) else jump(it, FEATURES)
+                    found.getOrPut(FEATURES) { ArrayList() } += if (card.master != null) feature(card, FEATURES, isOn, pathOf) else jump(it, FEATURES)
                 } else if (it.kind == SearchItem.Kind.PAGE) {
                     found.getOrPut(PAGES) { ArrayList() } += jump(it, PAGES)
                 } else {
@@ -168,10 +167,10 @@ internal object DashboardSearch {
         return SearchEntry(SearchEntry.JUMP, it.name, group, sub, it.icon, item = it, card = it.card)
     }
 
-    private fun flip(c: FeatureCard, group: String, isOn: (FeatureCard) -> Boolean, pathOf: (FeatureCard) -> String): SearchEntry {
+    private fun feature(c: FeatureCard, group: String, isOn: (FeatureCard) -> Boolean, pathOf: (FeatureCard) -> String): SearchEntry {
         val blocked = c.blockedBy()
         val state = if (blocked != null) "Needs $blocked" else if (isOn(c)) "On" else "Off"
-        return SearchEntry(SearchEntry.FLIP, c.name, group, "$state · ${pathOf(c)}", c.icon, card = c)
+        return SearchEntry(SearchEntry.FEATURE, c.name, group, "$state · ${pathOf(c)}", c.icon, card = c)
     }
 
     /** Groups in the order of their first row, rows keeping their order within a group. */

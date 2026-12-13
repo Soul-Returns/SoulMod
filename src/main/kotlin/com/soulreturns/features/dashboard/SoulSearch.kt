@@ -66,7 +66,6 @@ internal object SoulSearch {
         st = tree.openPalette(
             "Search features, settings, players…",
             ranker = PaletteRanker { _, item -> order[item] ?: -1 },
-            keepOpen = { entries[it]?.kind == SearchEntry.FLIP },
             decor = {
                 custom(0, 0, Redraw.EVERY_FRAME) { d, n ->
                     if (meowAt == 0L) return@custom
@@ -93,7 +92,7 @@ internal object SoulSearch {
             entries.clear()
             order.clear()
             rows.mapIndexed { i, e ->
-                val feature = e.card != null && (e.kind == SearchEntry.FLIP || e.item?.kind == SearchItem.Kind.FEATURE)
+                val feature = e.card != null && (e.kind == SearchEntry.FEATURE || e.item?.kind == SearchItem.Kind.FEATURE)
                 val tag = if (feature && e.card?.secret == true) "SECRET" else if (feature && e.card?.beta == true) "BETA" else null
                 val tint = if (tag == "SECRET") Tokens.Tint.PINK else if (tag == "BETA") Tokens.Tint.AMBER else 0
                 PaletteItem(e.title, e.group, e.sub, ic(e.icon), tag = tag, tagTint = tint) { run(e) }.also {

@@ -660,8 +660,8 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
 
     private fun run(e: SearchEntry) {
         val card = e.card
-        if (e.kind == SearchEntry.FLIP && card != null) {
-            if (card.blockedBy() == null) flip(card.id, card.master?.get() != true) else go(SoulConfigScreen.forFeature(this, card.id))
+        if (e.kind == SearchEntry.FEATURE && card != null) {
+            go(SoulConfigScreen.forFeature(this, card.id))
         } else if (e.kind == SearchEntry.JUMP) {
             val item = e.item ?: return
             go(SoulConfigScreen.forSearch(this, item))

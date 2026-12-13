@@ -375,9 +375,8 @@ class SoulConfigScreen(
 
     private fun run(e: SearchEntry) {
         val card = e.card
-        if (e.kind == SearchEntry.FLIP && card != null) {
-            val m = card.master
-            if (card.blockedBy() == null && m != null) m.set(!m.get()) else jump("f:${card.id}")
+        if (e.kind == SearchEntry.FEATURE && card != null) {
+            jump("f:${card.id}")
         } else if (e.kind == SearchEntry.JUMP) {
             choose(e.item ?: return)
         } else if (e.kind == SearchEntry.LOOKUP) {
