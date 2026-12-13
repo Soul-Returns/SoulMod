@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "soulkit-gallery",
+  "version": "${version}",
+  "name": "SoulKit Gallery",
+  "description": "Developer companion to SoulKit: /soulkit opens a gallery of every component, the examples and the motion slow-down. Not for players.",
+  "authors": [
+    "Soul-Returns"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      {
+        "adapter": "kotlin",
+        "value": "com.soulreturns.soulkit.gallery.GalleryMod"
+      }
+    ]
+  },
+  "depends": {
+    "soulkit": "${version}",
+    "fabric-language-kotlin": ">=1.13.12",
+    "minecraft": "${minecraft_dependency}",
+    "fabric-api": "*"
+  }
+}
