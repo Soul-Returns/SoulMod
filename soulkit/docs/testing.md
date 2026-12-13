@@ -71,7 +71,7 @@ fractions of the node's size). Use it for states rows in a gallery, stable scree
 client load it): every token, part and component on its own page, with its states row (built with
 `force`) and the code that makes it, plus example screens (`/soulkit bento`, `settings`, `friends`, `form`). The
 header switches the UI scale, the accent and reduce motion and replays the entrance. `/soulkit <page>` opens a page
-directly, `/soulkit hud` the HUD editor; `/soulkit slowmo <factor>` slows all motion down for stills
+directly; `/soulkit slowmo <factor>` slows all motion down for stills
 ([Motion](motion.md#slow-motion)). It is the
 quickest visual check of a change to SoulKit, and a reference for how each component looks at every scale.
 

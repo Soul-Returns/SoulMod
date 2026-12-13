@@ -12,7 +12,7 @@ It is **not** part of Soul's Gradle build and not in Soul's jar: it has its own 
 |---|---|
 | `/soulkitexample` | A `KitScreen` with an Overview page: a toggle, a slider and a segmented control bound to state, and buttons that show a toast, count a click and open the HUD editor. |
 | `/soulkitexample settings` | The same screen on its Settings page: sections of list rows with toggles, a slider and a dropdown bound to state, and a collapsible Advanced section with a confirm dialog. |
-| `/soulkitexample hud` | The shared HUD editor (the same as `/soulkit hud`). |
+| `/soulkitexample hud` | The shared HUD editor (`HudEditor.open`). |
 
 - **A tracker HUD** (`ExampleTrackerHud`): SoulKit's tracker panel counting seconds sprinting, seconds in the air and
   clicks. It is registered with `SoulKitHud.add`, so it draws on the HUD, and with `TrackerHudHost`, so it also shows over

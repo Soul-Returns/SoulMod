@@ -214,7 +214,8 @@ Reference: [`KitHud`](api/-soul-kit/com.soulreturns.soulkit.ui/-kit-hud/index.ht
 ![The shared HUD editor with Soul, SoulKit and SoulKit Example tabs](images/example-hud-editor.png)
 
 `HudEditor.open(parent)` opens the shared editor over the running game; Done and Esc return to `parent` (null: back to
-the game). `HudEditor.screen(parent)` gives the screen to open yourself. Players also reach it with `/soulkit hud`.
+the game). `HudEditor.screen(parent)` gives the screen to open yourself. SoulKit adds no command for it: give players
+a command or a button of your own.
 
 @sample CompHuds.kt#editor
 

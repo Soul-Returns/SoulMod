@@ -80,4 +80,4 @@ file above). Start the game and type `/hello`.
   recipes, starting with [A settings page](recipe-settings-page.md).
 - The gallery, every component and its code, is the dev-only `soulkit-gallery` mod: add
   `localRuntime("com.soulreturns.soulkit:soulkit-gallery:<version>")` (from the same repository, never `include`) and
-  `/soulkit` opens it in your dev client. `/soulkit hud` (the HUD editor) is in SoulKit itself.
+  `/soulkit` opens it in your dev client. SoulKit itself adds no command.

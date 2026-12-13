@@ -15,7 +15,7 @@ import net.minecraft.client.gui.screens.Screen
 /**
  * The example's HUD element: SoulKit's tracker panel (header, rows, a total chip, and in the player's inventory a
  * footer with Sort, Columns and Reset) describing three counters. It is a [TrackerHud], which is a `MovableHud`: the
- * HUD editor (`/soulkit hud`) lists it under this mod's tab and the player can drag, scale and attach it.
+ * HUD editor (`/soulkitexample hud`) lists it under this mod's tab and the player can drag, scale and attach it.
  *
  * The spec is declarative; its lambdas run every frame (twice, the panel measures first), so they only read values.
  */

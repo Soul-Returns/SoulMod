@@ -37,7 +37,7 @@ it before the first catch. `menuToggles()` adds the background switch to the edi
 
 At start, on the client thread (your `ClientModInitializer`): declare the group's tab, add the HUD to the host and to
 the inventory overlay. `HudEditor.open(parent)` is the "Move HUDs" button of your settings screen
-([A settings page](recipe-settings-page.md)); `/soulkit hud` opens the same editor.
+([A settings page](recipe-settings-page.md)) and of a command of your own.
 
 @sample RecipeHudTracker.kt#register
 

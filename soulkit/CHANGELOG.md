@@ -35,7 +35,7 @@ The first version: SoulKit split out of SoulMod as a library mod of its own.
 - **Input**: pointer, Tab and arrow focus, a focus ring after keyboard use, key capture, a clipboard, narration; one set
   of key codes on every Minecraft version (GLFW on 26.2, SDL from 26.3 translated at the screen).
 - **HUD framework**: a shared HUD host, movable HUD elements with stored placements, anchors and links, groups per mod,
-  the HUD editor (`/soulkit hud`), tracker panels, alerts and HUD toasts; placements in `config/soulkit/huds.json`.
+  the HUD editor (`HudEditor.open`), tracker panels, alerts and HUD toasts; placements in `config/soulkit/huds.json`.
 - **Settings**: `config/soulkit/config.json` (UI scale, menu and HUD fonts, chroma, reduce motion) shared by every mod,
   with versioned, atomic, backed-up saves and `SoulKitSettings.adopt` for taking over a mod's earlier values.
 - **Gallery**: `/soulkit`, every token, part and component with its states and code, and example screens.

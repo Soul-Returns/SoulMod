@@ -48,7 +48,7 @@ object SoulKitExample : ClientModInitializer {
         greeted = true
         KitHud.toasts.push(
             "SoulKit Example is loaded",
-            "Open the screen with /soulkitexample. Move the tracker with /soulkit hud.",
+            "Open the screen with /soulkitexample. Move the tracker with /soulkitexample hud.",
             icon("spark"),
             Tokens.Tint.VIOLET,
             durationMs = 8000,

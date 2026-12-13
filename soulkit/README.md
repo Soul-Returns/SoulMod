@@ -15,7 +15,7 @@ SoulKit is MIT licensed ([LICENSE](LICENSE)); bundled fonts and icons are listed
 
 The gallery, every component with its states and the code that makes it, is a separate dev-only mod: add
 `localRuntime("com.soulreturns.soulkit:soulkit-gallery:<version>")` to your dev run (never `include` it), then `/soulkit`
-opens it in game. Players without it still have `/soulkit hud`, the HUD editor.
+opens it in game. SoulKit itself adds no command; your mod opens the HUD editor with `HudEditor.open`.
 
 ## A first screen
 
