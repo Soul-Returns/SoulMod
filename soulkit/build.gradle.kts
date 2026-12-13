@@ -203,6 +203,8 @@ if (stonecutter.current.project == "26.2") {
         inputs.dir(docs)
         inputs.dir(samples)
         inputs.dir(api)
+        // Pages may include the example mod's real build files (`@sample soulkit-example/build.gradle.kts#deps`).
+        inputs.files(rootProject.fileTree("soulkit-example") { exclude("build/**", ".gradle/**") })
         outputs.dir(out)
         doLast { DocsSite.build(docs.asFile, samples.asFile, api.get().asFile, out.asFile) }
     }

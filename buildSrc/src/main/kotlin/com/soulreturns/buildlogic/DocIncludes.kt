@@ -13,12 +13,20 @@ object DocIncludes {
     private val START = Regex("""^\s*//\s*region\s+(\S+)\s*$""")
     private val END = Regex("""^\s*//\s*endregion\b.*$""")
 
-    /** [markdown] with each `@sample` line replaced by its code block; [load] reads a sample file by its path. */
+    /**
+     * [markdown] with each `@sample` line replaced by its code block; [load] reads a sample file by its path. The
+     * block's language follows the file's extension (`.json` JSON, `.toml` TOML, otherwise Kotlin).
+     */
     fun expand(markdown: String, load: (String) -> String): String = markdown.lines().joinToString("\n") { line ->
         val m = DIRECTIVE.matchEntire(line.trim()) ?: return@joinToString line
         val (path, region) = m.destructured
         val code = extract(load(path), region.ifEmpty { null }, path)
-        "```kotlin\n$code\n```"
+        val lang = when (path.substringAfterLast('.')) {
+            "json" -> "json"
+            "toml" -> "toml"
+            else -> "kotlin"
+        }
+        "```$lang\n$code\n```"
     }
 
     /** The lines of [region] in [source] (all of it, minus package and imports, when null), dedented, markers removed. */

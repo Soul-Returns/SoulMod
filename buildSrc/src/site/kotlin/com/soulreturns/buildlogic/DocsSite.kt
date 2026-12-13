@@ -38,7 +38,10 @@ object DocsSite {
         out.mkdirs()
         for (page in pages) {
             val source = DocIncludes.expand(File(docs, page.file).readText()) { path ->
-                val f = File(samples, path).takeIf { it.isFile } ?: findSample(samples, path)
+                // A path with a slash is relative to the repository root (the example mod's real build files);
+                // a bare file name is a docsSamples source.
+                val f = if ('/' in path) File(docs.parentFile.parentFile, path).also { check(it.isFile) { "no file $path" } }
+                else File(samples, path).takeIf { it.isFile } ?: findSample(samples, path)
                 f.readText()
             }
             val doc = parser.parse(source)
