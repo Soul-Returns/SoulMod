@@ -7,7 +7,6 @@ import com.soulreturns.features.islandchests.groupKey
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.soulkit.motion.Lerp
-import com.soulreturns.soulkit.render.Backdrop
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.scale.SoulUi
@@ -346,15 +345,9 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     }
     //?}
 
-    /** The dashboard's backdrop without its colored lights (blurred world, radial dim) instead of vanilla's dark gradient. */
+    /** Only the blurred world behind the overlay, no dim or tint (owner 2026-12-13: anything darker felt too dark). */
     private fun backdrop(g: GuiGraphicsExtractor) {
         if (!tree.overlayBlur) extractBlurredBackground(g)
-        val s = SoulUi.factor()
-        val pose = g.pose()
-        pose.pushMatrix()
-        pose.scale(s, s)
-        Backdrop.draw(g, (width / s).toInt(), (height / s).toInt(), 0L, 0, 0, worldDim = Backdrop.WORLD_DIM, lights = false)
-        pose.popMatrix()
     }
 
     //? if >=26.4 {
