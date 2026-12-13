@@ -23,12 +23,14 @@ public object Backdrop {
      * ignored); [alpha] 0..1 fades the whole scrim (an opening screen). [worldDim] adds a flat black of that opacity
      * under the radial dim: the mock's dim was tuned over a dark scene, and over a daylight world the sky would
      * otherwise stay brighter than the window ([WORLD_DIM] is SoulKit's value when a world is behind the screen).
+     * [lights] false leaves the two colored lights out (a scrim over the world without a tint).
      */
-    public fun draw(g: GuiGraphicsExtractor, width: Int, height: Int, timeMs: Long, colorA: Int, colorB: Int, alpha: Float = 1f, worldDim: Float = 0f) {
+    public fun draw(g: GuiGraphicsExtractor, width: Int, height: Int, timeMs: Long, colorA: Int, colorB: Int, alpha: Float = 1f, worldDim: Float = 0f, lights: Boolean = true) {
         val a = alpha.coerceIn(0f, 1f)
         if (a <= 0f || width <= 0 || height <= 0) return
         if (worldDim > 0f) g.fill(0, 0, width, height, fade(OPAQUE, worldDim.coerceAtMost(1f) * a))
         g.guiRenderState.addGuiElement(DimRenderState(Matrix3x2f(g.pose()), width.toFloat(), height.toFloat(), fade(DIM_CENTER, a), fade(DIM_EDGE, a)))
+        if (!lights) return
         val w = width.toFloat()
         val h = height.toFloat()
         light(g, w * 0.06f, h * -0.30f, drift(timeMs, 26_000L, false), colorA, a)

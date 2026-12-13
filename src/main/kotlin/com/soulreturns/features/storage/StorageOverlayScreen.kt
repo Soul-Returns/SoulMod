@@ -346,14 +346,14 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     }
     //?}
 
-    /** The dashboard's backdrop (blurred world, radial dim, two slow lights) instead of vanilla's flat dark gradient. */
+    /** The dashboard's backdrop without its colored lights (blurred world, radial dim) instead of vanilla's dark gradient. */
     private fun backdrop(g: GuiGraphicsExtractor) {
         if (!tree.overlayBlur) extractBlurredBackground(g)
         val s = SoulUi.factor()
         val pose = g.pose()
         pose.pushMatrix()
         pose.scale(s, s)
-        Backdrop.draw(g, (width / s).toInt(), (height / s).toInt(), if (Motion.reduced) 0L else Motion.now(), 0xFF3B82F6.toInt(), 0xFF8B5CF6.toInt(), worldDim = Backdrop.WORLD_DIM)
+        Backdrop.draw(g, (width / s).toInt(), (height / s).toInt(), 0L, 0, 0, worldDim = Backdrop.WORLD_DIM, lights = false)
         pose.popMatrix()
     }
 
