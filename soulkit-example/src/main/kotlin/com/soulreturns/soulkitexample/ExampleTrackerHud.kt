@@ -100,9 +100,9 @@ object ExampleTrackerHud : TrackerHud<ExampleTrackerHud.Row>(SoulKitExample.MOD_
     /** What the HUD editor lists: the editor shows the HUD while the feature is on, even with nothing live to show. */
     override fun configuredOn(): Boolean = ExampleSettings.hudOn.peek()
 
-    /** Right edge, vertically centered, 12 px from the edge (a negative offset counts from the right). */
+    /** Left edge, vertically centered, 12 px from the edge. */
     override fun defaultTransform(): HudTransform =
-        HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.CENTER, offsetX = -12f, offsetY = 0f)
+        HudTransform(hAnchor = HudAnchor.START, vAnchor = HudAnchor.CENTER, offsetX = 12f, offsetY = 0f)
 
     /** A switch in the editor's inspector, next to the built-in font and shadow controls. */
     override fun menuToggles(): List<HudMenuToggle> = listOf(
