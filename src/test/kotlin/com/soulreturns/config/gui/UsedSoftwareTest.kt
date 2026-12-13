@@ -25,10 +25,12 @@ class UsedSoftwareTest {
             .mapNotNull { declaration.find(it)?.let { m -> "${m.groupValues[1]}:${m.groupValues[2]}" } }.filter { !it.startsWith("com.mojang:") }.toSet()
     }
 
+    /** Mods the jars depend on, plus SoulKit: nested by the build script without a `depends` entry (rule://soulkit). */
     private val modDepends: Set<String> by lazy {
+        val nested = if (File("build.gradle.kts").readLines().any { it.trim() == "include(soulkit)" }) setOf("soulkit") else emptySet()
         listOf(resources, kitResources).flatMap { root ->
             Json.parseToJsonElement(File(root, "fabric.mod.json").readText()).jsonObject.getValue("depends").jsonObject.keys
-        }.toSet() - setOf("minecraft", "java")
+        }.toSet() - setOf("minecraft", "java") + nested
     }
 
     private fun filesOf(root: File): List<String> =

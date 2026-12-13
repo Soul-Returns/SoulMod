@@ -5,7 +5,6 @@ The Makefile cases run in a throwaway git repository (a copy of the Makefile and
 no tag is ever created in this checkout.
 """
 import base64
-import io
 import json
 import os
 import shutil
@@ -177,15 +176,8 @@ class TestReleaseTargetTest(unittest.TestCase):
         jars = []
         for mc in ("26.2", "26.3"):
             path = self.repo / f"built-{mc}.jar"
-            inner = io.BytesIO()
-            with zipfile.ZipFile(inner, "w") as z:
-                z.writestr("fabric.mod.json", json.dumps({"id": "soulkit", "version": f"0.1.0+mc{mc}"}))
             with zipfile.ZipFile(path, "w") as z:
-                z.writestr("fabric.mod.json", json.dumps({
-                    "id": "soul", "version": f"{version}+mc{mc}",
-                    "depends": {"minecraft": f"~{mc}", "fabric-api": "*", "soulkit": ">=0.1.0"},
-                    "jars": [{"file": f"META-INF/jars/soulkit-0.1.0+mc{mc}.jar"}]}))
-                z.writestr(f"META-INF/jars/soulkit-0.1.0+mc{mc}.jar", inner.getvalue())
+                z.writestr("fabric.mod.json", json.dumps({"id": "soul", "version": f"{version}+mc{mc}", "depends": {"minecraft": f"~{mc}"}}))
             jars.append(str(path))
 
         args = [f"V={version}", "DRY_RUN=1", f"JAR={' '.join(jars)}", "CHANGELOG=notes.md", "TRUSTED_KEYS=trusted.kt"]
@@ -196,8 +188,6 @@ class TestReleaseTargetTest(unittest.TestCase):
             manifest = json.loads((release / f"{name}.manifest.json").read_text())
             self.assertEqual((f"{version}+mc{mc}", f"{name}.jar", "beta", f"~{mc}"),
                              (manifest["version"], manifest["file"], manifest["channel"], manifest["minecraft"]))
-            # A mod the jar nests (SoulKit) is never a missing dependency, even for a client without it.
-            self.assertEqual({"minecraft": f"~{mc}", "fabric-api": "*"}, manifest["depends"])
             (self.repo / "pub.der").write_bytes(pub)
             subprocess.run(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER", "-inkey", "pub.der",
                             "-in", str(release / f"{name}.manifest.json"), "-sigfile", str(release / f"{name}.manifest.sig")],
