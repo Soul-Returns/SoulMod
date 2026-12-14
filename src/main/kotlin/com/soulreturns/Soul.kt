@@ -254,6 +254,7 @@ object Soul : ClientModInitializer {
         ComboDurations.register()
         MobHealthTracker.register()
         com.soulreturns.features.slayer.PackmasterTarget.register()
+        com.soulreturns.features.slayer.VoidgloomLaserTimer.register()
         // After PartyManager (shares gate /pc on party membership) and SkyblockStateReader (area gate).
         com.soulreturns.features.waypoints.MobWaypoints.register()
         com.soulreturns.features.waypoints.PartyWaypoints.register()

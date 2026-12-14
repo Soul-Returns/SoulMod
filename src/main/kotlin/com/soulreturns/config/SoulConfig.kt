@@ -1234,6 +1234,7 @@ data class CombatConfig(
     val dragons: DragonsConfig = DragonsConfig(),
     val mobHealth: MobHealthConfig = MobHealthConfig(),
     val packmaster: PackmasterConfig = PackmasterConfig(),
+    val voidgloom: VoidgloomConfig = VoidgloomConfig(),
 )
 
 /** Tier V Sven: outline the wolf to hit (`features/slayer/PackmasterTarget`). */
@@ -1252,6 +1253,13 @@ data class PackmasterConfig(
     val fadeOpacity: Int = 30,
     /** Tint the marked wolf's whole body in [color]. */
     val tint: Boolean = true,
+)
+
+/** Voidgloom Seraph (`features/slayer/VoidgloomLaserTimer`). */
+@Serializable
+data class VoidgloomConfig(
+    /** The time left in the boss's laser phase, on the boss. */
+    val laserTimer: Boolean = false,
 )
 
 /** Time-limited SkyBlock events (`features/events`); everything defaults off. */

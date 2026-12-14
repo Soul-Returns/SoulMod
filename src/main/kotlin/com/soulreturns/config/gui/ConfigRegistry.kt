@@ -216,6 +216,9 @@ object ConfigRegistry {
     private fun packmaster(block: com.soulreturns.config.PackmasterConfig.() -> com.soulreturns.config.PackmasterConfig) =
         ConfigManager.update { copy(combat = combat.copy(packmaster = combat.packmaster.block())) }
 
+    private fun voidgloom(block: com.soulreturns.config.VoidgloomConfig.() -> com.soulreturns.config.VoidgloomConfig) =
+        ConfigManager.update { copy(combat = combat.copy(voidgloom = combat.voidgloom.block())) }
+
     private fun events(block: com.soulreturns.config.EventsConfig.() -> com.soulreturns.config.EventsConfig) = ConfigManager.update { copy(events = events.block()) }
 
     private fun pangolin(block: com.soulreturns.config.MobWaypointConfig.() -> com.soulreturns.config.MobWaypointConfig) =
@@ -869,6 +872,14 @@ object ConfigRegistry {
                         slider("Line width", null, { c().lineWidth.toDouble() }, { v -> packmaster { copy(lineWidth = v.toFloat()) } }, d.combat.packmaster.lineWidth.toDouble(), 1.0, 10.0, 0.5, visible = { c().line }),
                     ),
                     synonyms = listOf("sven", "wolf slayer", "tier 5", "t5", "possessed", "alpha chief", "packmaster", "highlight"),
+                )
+            },
+            card("voidgloom") {
+                FeatureCard(
+                    "voidgloom", "Voidgloom laser timer", "How long the Voidgloom Seraph keeps spinning its lasers", "combat", "slayers", "target",
+                    "While the boss spins in its laser phase, the seconds until it ends show on the boss. Your own boss first; without one, the nearest other player's (carrying). Only while the boss is in sight. On the server's clock.",
+                    master = toggle("Voidgloom laser timer", null, { cfg.combat.voidgloom.laserTimer }, { v -> voidgloom { copy(laserTimer = v) } }, d.combat.voidgloom.laserTimer),
+                    synonyms = listOf("voidgloom", "seraph", "enderman slayer", "laser", "beam", "spin", "timer", "t4"),
                 )
             },
             // Combat › Diana
