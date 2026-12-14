@@ -4,10 +4,11 @@
   tools/devbridge/install --skyblock | --test | --instance NAME | --game-dir DIR  [--mc VER] [--no-build] [--with-deps]
 
 Builds `./gradlew :<mc>:devbridgeJar` from this checkout (mc = the Prism instance's Minecraft version,
-else 26.2), replaces any soul-devbridge-*.jar in the instance's mods/, and checks the Soul jar there
-speaks the same bridge API. --with-deps also puts in what the bridge needs when missing: this
-checkout's Soul jar for that version, Fabric API and Fabric Language Kotlin. Refuses while that
-game runs. The dev client (runClient) needs no install: the bridge is on its classpath.
+else 26.2) and replaces any soul-devbridge-*.jar in the instance's mods/. The bridge runs on its own;
+with a Soul jar whose bridge API matches it also shows Soul's state (the `soul`, `party` and `map`
+providers, dungeon rooms), which this reports. --with-deps also puts in what the bridge needs when
+missing: Fabric API and Fabric Language Kotlin for that version (from the Gradle cache). Refuses while
+that game runs. The dev client (runClient) needs no install: the bridge is on its classpath.
 """
 import argparse
 import glob
@@ -84,12 +85,6 @@ def prop(mc, key):
 
 
 def add_deps(mods, mc):
-    if not [p for p in mods.glob("soul-*.jar") if not p.name.startswith("soul-devbridge")]:
-        souls = sorted((REPO / "versions" / mc / "build/libs").glob("soul-*+mc%s.jar" % mc), key=lambda p: p.stat().st_mtime)
-        if not souls:
-            sys.exit("no Soul jar for %s: run ./gradlew :%s:build first" % (mc, mc))
-        shutil.copy2(souls[-1], mods / souls[-1].name)
-        print("added %s" % souls[-1].name)
     for group, name, key in (("net.fabricmc.fabric-api", "fabric-api", "fabric_api_version"),
                              ("net.fabricmc", "fabric-language-kotlin", "fabric_kotlin_version")):
         if list(mods.glob("%s-*.jar" % name)):
@@ -143,10 +138,10 @@ def main():
     print("installed %s (bridge API %s) into %s" % (jar.name, bridge_api, mods))
     souls = [p for p in mods.glob("soul-*.jar") if not p.name.startswith("soul-devbridge")]
     if not souls:
-        print("note: no Soul jar in %s; the bridge needs Soul with bridge API %s" % (mods, bridge_api))
+        print("no Soul jar in %s: the bridge runs on its own (no soul/party/map state)" % mods)
     for s in souls:
         api = api_of(s)
-        verdict = "OK" if api == bridge_api else "MISMATCH: the bridge will disable itself (update Soul or rebuild from a matching checkout)"
+        verdict = "Soul link on" if api == bridge_api else "Soul link off: the bridge runs, without Soul's state (rebuild from a checkout matching that Soul to see it)"
         print("Soul jar %s: bridge API %s -> %s" % (s.name, api, verdict))
 
 

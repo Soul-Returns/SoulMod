@@ -20,7 +20,8 @@ import kotlin.math.abs
  * [STALE_NANOS] without a packet it has no value at all.
  *
  * Pure: no Minecraft types, the caller passes `System.nanoTime()`; one writer (the netty thread that sees the
- * packets), any reader.
+ * packets), any reader. The dev bridge (which runs without Soul) carries a copy for its recordings' `tick`
+ * (`src/devbridge/.../ServerClock.kt`): change both together.
  */
 class ServerClock {
     private class Anchor(val gameTime: Long, val atNanos: Long, val nanosPerTick: Long)

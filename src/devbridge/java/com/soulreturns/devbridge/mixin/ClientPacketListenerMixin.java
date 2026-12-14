@@ -3,6 +3,7 @@ package com.soulreturns.devbridge.mixin;
 import com.soulreturns.devbridge.Bridge;
 import com.soulreturns.devbridge.Gate;
 import com.soulreturns.devbridge.MenuEvents;
+import com.soulreturns.devbridge.Ticks;
 import com.soulreturns.devbridge.world.WorldCapture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -20,6 +21,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import org.spongepowered.asm.mixin.Mixin;
@@ -35,6 +37,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ClientPacketListener.class)
 public abstract class ClientPacketListenerMixin {
+    // The clock (Ticks): a set_time anchors at its netty arrival; the client-thread pass only when that never ran.
+    @Inject(method = "handleSetTime", at = @At("HEAD"))
+    private void soulBridge$timeArrived(ClientboundSetTimePacket packet, CallbackInfo ci) {
+        if (Gate.on && !Minecraft.getInstance().isSameThread()) Ticks.onSetTime(packet, packet.gameTime(), true);
+    }
+
+    @Inject(method = "handleSetTime", at = @At("RETURN"))
+    private void soulBridge$time(ClientboundSetTimePacket packet, CallbackInfo ci) {
+        if (Gate.on) Ticks.onSetTime(packet, packet.gameTime(), false);
+    }
+
     @Inject(method = "handleOpenScreen", at = @At("HEAD"))
     private void soulBridge$beforeOpen(ClientboundOpenScreenPacket packet, CallbackInfo ci) {
         if (Gate.listening && Minecraft.getInstance().isSameThread()) Gate.run(MenuEvents::beforeOpenScreen);

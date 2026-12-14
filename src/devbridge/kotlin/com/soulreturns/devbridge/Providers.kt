@@ -1,8 +1,5 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.features.dev.DevBridgeApi
-import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.soulkit.ui.KitScreen
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -50,11 +47,11 @@ object Providers {
         register("self", 10.0, "own position, rotation, velocity, movement flags, health, held item, hotbar, armor, dimension, ping, looked-at block, dungeon room") { self() }
         register("players", 10.0, "every other tracked player entity: name, uuid, real/NPC, position, rotation, held item, flags, distance, tracked since; recent untracks") { players() }
         register("entities", 2.0, "entities around you (ent=radius:R,type:a|b,name:W,max:N), nearest first, bounded") { entities(it.entities) }
-        register("map", null, "dungeon map item markers as the map gives them (no players in the boss room)") { map() }
-        register("party", 5.0, "one merged view per party member: class, dead, best position with source entity|map|none and age") { party() }
-        register("world", null, "location readers, server, sidebar, tab list, action bar, title, boss bars") { world() }
-        register("soul", null, "what Soul's features think (DevState providers; soul=name,… to pick)") { soul(it.soul) }
-        register("screen", null, "open screen: class, title, container, every non-empty slot, carried item") { screen() }
+        register("map", null, "dungeon map item markers as the map gives them (no players in the boss room); needs Soul") { map() }
+        register("party", 5.0, "one merged view per party member: class, dead, best position with source entity|map|none and age; needs Soul") { party() }
+        register("world", null, "location (the bridge's own readers), server, sidebar, tab list, action bar, title, boss bars") { world() }
+        register("soul", null, "what Soul's features think (DevState providers; soul=name,… to pick); null without Soul") { soul(it.soul) }
+        register("screen", null, "open screen: class, title, container, every non-empty slot, carried item; SoulKit screens' nodes") { screen() }
     }
 
     fun names(): List<String> = all.keys.toList()
@@ -120,7 +117,7 @@ object Providers {
         out["dimension"] = mc.level?.dimension()?.identifier()?.toString()
         out["ping"] = p.connection.getPlayerInfo(p.uuid)?.latency
         out["looking_at"] = lookingAt()
-        out["room"] = DevBridgeApi.dungeonRoom(p.x, p.z)
+        out["room"] = SoulLink.dungeonRoom(p.x, p.z)
         return json(out)
     }
 
@@ -215,7 +212,7 @@ object Providers {
     // ---------- map / party ----------
 
     private fun map(): JsonElement {
-        val markers = DevBridgeApi.mapMarkers()
+        val markers = SoulLink.mapMarkers()
         if (markers !is JsonObject) return JsonObject(mapOf("source" to JsonPrimitive("map"), "markers" to JsonNull))
         return JsonObject(
             markers + mapOf(
@@ -228,7 +225,7 @@ object Providers {
     private fun party(): JsonElement {
         val mc = Minecraft.getInstance()
         val level = mc.level ?: return JsonNull
-        val soul = DevBridgeApi.party() as? JsonObject ?: return JsonNull
+        val soul = SoulLink.party() as? JsonObject ?: return JsonNull
         val roster = (soul["dungeon_roster"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         val names = LinkedHashSet<String>()
         roster.forEach { r -> (r["name"] as? JsonPrimitive)?.content?.let(names::add) }
@@ -276,19 +273,19 @@ object Providers {
     private fun world(): JsonElement {
         val mc = Minecraft.getInstance()
         val hud = mc.gui.hud
-        val bars = hud.bossOverlay.events.values.map { linkedMapOf("name" to DevBridgeApi.legacy(it.name), "progress" to it.progress, "color" to it.color.name) }
+        val bars = hud.bossOverlay.events.values.map { linkedMapOf("name" to Text.legacy(it.name), "progress" to it.progress, "color" to it.color.name) }
         val title = titleField?.get(hud) as? Component
         val subtitle = subtitleField?.get(hud) as? Component
         val titleTime = titleTimeField?.get(hud) as? Int ?: 0
         return json(
             linkedMapOf(
-                "location" to DevBridgeApi.location(),
+                "location" to Place.describe(),
                 "server" to mc.currentServer?.ip,
                 "dimension" to mc.level?.dimension()?.identifier()?.toString(),
                 "sidebar" to sidebar(),
                 "tab" to tab(),
-                "action_bar" to hud.overlayMessageString?.takeIf { hud.overlayMessageTime > 0 }?.let(DevBridgeApi::legacy),
-                "title" to if (titleTime > 0) linkedMapOf("title" to title?.let(DevBridgeApi::legacy), "subtitle" to subtitle?.let(DevBridgeApi::legacy)) else null,
+                "action_bar" to hud.overlayMessageString?.takeIf { hud.overlayMessageTime > 0 }?.let(Text::legacy),
+                "title" to if (titleTime > 0) linkedMapOf("title" to title?.let(Text::legacy), "subtitle" to subtitle?.let(Text::legacy)) else null,
                 "boss_bars" to bars,
             ),
         )
@@ -302,9 +299,9 @@ object Providers {
             scoreboard.listPlayerScores(objective).sortedByDescending { it.value() }.map { entry ->
                 val team = scoreboard.getPlayersTeam(entry.owner())
                 val rendered = if (team == null) entry.ownerName() else PlayerTeam.formatNameForTeam(team, entry.ownerName())
-                JsonPrimitive(DevBridgeApi.legacy(rendered))
+                JsonPrimitive(Text.legacy(rendered))
             }
-        return JsonObject(mapOf("title" to JsonPrimitive(DevBridgeApi.legacy(objective.displayName)), "lines" to JsonArray(lines)))
+        return JsonObject(mapOf("title" to JsonPrimitive(Text.legacy(objective.displayName)), "lines" to JsonArray(lines)))
     }
 
     /** Tab list in vanilla's display order, plus header and footer. */
@@ -317,7 +314,7 @@ object Providers {
             mapOf(
                 "header" to component(headerField?.get(overlay)),
                 "footer" to component(footerField?.get(overlay)),
-                "lines" to JsonArray(players.map { JsonPrimitive(DevBridgeApi.legacy(it.tabListDisplayName ?: Component.literal(it.profile.name))) }),
+                "lines" to JsonArray(players.map { JsonPrimitive(Text.legacy(it.tabListDisplayName ?: Component.literal(it.profile.name))) }),
             ),
         )
     }
@@ -325,15 +322,16 @@ object Providers {
     // ---------- soul / screen ----------
 
     private fun soul(only: List<String>): JsonElement {
-        val names = if (only.isEmpty()) DevBridgeApi.stateNames() else only
-        return JsonObject(names.associateWith { DevBridgeApi.state(it) })
+        if (SoulLink.off != null) return JsonNull
+        val names = only.ifEmpty { SoulLink.stateNames() }
+        return JsonObject(names.associateWith { SoulLink.state(it) })
     }
 
     private fun screen(): JsonElement {
         val screen = Minecraft.getInstance().gui.screen() ?: return JsonNull
         val out = LinkedHashMap<String, JsonElement>()
         out["class"] = JsonPrimitive(screen.javaClass.simpleName)
-        out["title"] = JsonPrimitive(DevBridgeApi.legacy(screen.title))
+        out["title"] = JsonPrimitive(Text.legacy(screen.title))
         if (screen is AbstractContainerScreen<*>) {
             val menu = screen.menu
             out["container_id"] = JsonPrimitive(menu.containerId)
@@ -344,31 +342,8 @@ object Providers {
             if (!menu.carried.isEmpty) out["carried"] = MenuEvents.item(menu.carried)
             out["slots"] = JsonArray(menu.slots.withIndex().filter { it.value.hasItem() }.map { (i, s) -> MenuEvents.slot(menu, i, s.item) })
         }
-        if (screen is KitScreen) out["kit"] = kit(screen)
+        KitDump.of(screen)?.let { out["kit"] = it }
         return JsonObject(out)
-    }
-
-    /**
-     * A SoulKit screen's nodes that say something (narration or text) with their boxes in window pixels (what `c click`
-     * takes), the last input event raw and translated, and the screen's own state ([KitScreen.inspectState]).
-     */
-    private fun kit(screen: KitScreen): JsonElement {
-        val px = SoulUi.factor() * Minecraft.getInstance().window.guiScale
-        fun p(v: Int): Int = Math.round(v * px)
-        val nodes = screen.tree.inspect().map { n ->
-            linkedMapOf(
-                "kind" to n.kind, "text" to n.text, "x" to p(n.x), "y" to p(n.y), "w" to p(n.w), "h" to p(n.h),
-                "layer" to n.layer, "visible" to n.visible, "enabled" to n.enabled, "interactive" to n.interactive, "forced" to n.forced,
-                "focused" to n.focused, "hovered" to n.hovered,
-            )
-        }
-        return json(
-            linkedMapOf(
-                "px" to px, "lastInput" to screen.lastInput, "focused" to screen.tree.focused?.narration(),
-                "overlay" to screen.tree.hasOverlay, "tooltip" to screen.tree.shownTooltip(), "clicked" to screen.tree.lastClicked,
-                "state" to screen.inspectState(), "nodes" to nodes,
-            ),
-        )
     }
 
     // ---------- helpers ----------
@@ -378,7 +353,7 @@ object Providers {
         if (stack.isEmpty) return null
         val out = linkedMapOf<String, Any?>("id" to BuiltInRegistries.ITEM.getKey(stack.item).toString())
         stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString("id")?.orElse(null)?.let { out["sb_id"] = it }
-        out["name"] = DevBridgeApi.legacy(stack.hoverName)
+        out["name"] = Text.legacy(stack.hoverName)
         if (stack.count != 1) out["count"] = stack.count
         Items.summary(stack)?.let { out["components"] = it }
         return out
@@ -387,9 +362,9 @@ object Providers {
     fun typeId(e: Entity): String = BuiltInRegistries.ENTITY_TYPE.getKey(e.type).toString()
 
     /** Custom name (armor stand tags carry Hypixel's names) or the plain name, as `§` text. */
-    fun name(e: Entity): String = DevBridgeApi.legacy(e.customName ?: e.name)
+    fun name(e: Entity): String = Text.legacy(e.customName ?: e.name)
 
-    private fun component(value: Any?): JsonElement = if (value is Component) JsonPrimitive(DevBridgeApi.legacy(value)) else JsonNull
+    private fun component(value: Any?): JsonElement = if (value is Component) JsonPrimitive(Text.legacy(value)) else JsonNull
 
     // Private vanilla state; names are stable in unobfuscated 26.2.
     private fun field(owner: Class<*>, name: String): Field? = runCatching { owner.getDeclaredField(name).apply { isAccessible = true } }.getOrNull()

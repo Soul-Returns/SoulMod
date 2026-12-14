@@ -23,7 +23,7 @@ object Routes {
                 val names = req.query["providers"]?.split(',')?.map { it.trim() }?.filter { Providers.get(it) != null }?.ifEmpty { null } ?: Providers.names()
                 ok(out, Bridge.line("snapshot", Providers.snapshot(filter, names)))
             }
-            "/providers" -> ok(out, json(mapOf("providers" to Providers.describe(), "soul" to com.soulreturns.features.dev.DevBridgeApi.stateNames())).toString())
+            "/providers" -> ok(out, json(mapOf("providers" to Providers.describe(), "soul" to onClient { SoulLink.stateNames() })).toString())
             "/record/start" -> recordStart(req, socket, out)
             "/record/stop" -> ok(out, json(Recorder.stop(req.query["reason"] ?: "stopped by agent") ?: mapOf("error" to "not recording")).toString())
             "/record/status" -> ok(out, json(Recorder.describe() ?: mapOf("recording" to false)).toString())

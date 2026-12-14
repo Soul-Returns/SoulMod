@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.soulreturns.devbridge.world.WorldCapture
-import com.soulreturns.features.dev.DevBridgeApi
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
@@ -18,20 +17,23 @@ import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 
 /**
- * The enabled bridge's wiring: client commands (`/soul dev bridge|mark|record`, client-side
- * only, never sent), two unbound key mappings (drop a mark, start/stop a recording), the tick
- * sampler and the always-on cheap hooks (chat, place changes, joins) that feed the backlog.
+ * The bridge's wiring: client commands (`/devbridge [mark|record]`, client-side only, never sent), two unbound key
+ * mappings (drop a mark, start/stop a recording), the clock and place readers, the tick sampler and the always-on
+ * cheap hooks (chat, place changes, joins) that feed the backlog.
  */
 object Live {
     private val category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("soul-devbridge", "dev"))
     private val markKey = KeyMapping("key.soul-devbridge.mark", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.value, category)
     private val recordKey = KeyMapping("key.soul-devbridge.record", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.value, category)
 
+    /** The live part of `/status`. Location readers are plain fields; reading them off the client thread is a racy but harmless snapshot. */
+    fun status(): Map<String, Any?> = Bridge.status() + ("place" to Place.describe()) + ("providers" to Providers.describe())
+
     fun install(server: BridgeServer) {
         port = server.port
         server.routes = Routes::handle
-        // Location readers are plain fields; reading them off the client thread is a racy but harmless snapshot.
-        DevBridge.liveStatus = { Bridge.status() + ("place" to DevBridgeApi.location()) + ("providers" to Providers.describe()) }
+        Ticks.register()
+        Place.init()
         KeyMappingHelper.registerKeyMapping(markKey)
         KeyMappingHelper.registerKeyMapping(recordKey)
         ClientTickEvents.END_CLIENT_TICK.register { Gate.run { tick() } }
@@ -39,37 +41,35 @@ object Live {
         ClientReceiveMessageEvents.GAME_CANCELED.register { message, overlay -> Gate.run { Bridge.onMessage(message, overlay) } }
         ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ -> Gate.run { Bridge.onMessage(message, false) } }
         ClientReceiveMessageEvents.CHAT_CANCELED.register { message, _, _, _, _ -> Gate.run { Bridge.onMessage(message, false) } }
-        DevBridgeApi.onPlaceChanged { Gate.run { Bridge.emit("location") { DevBridgeApi.location() } } }
         ClientPlayConnectionEvents.JOIN.register { _, _, mc ->
             Gate.run {
                 Tracking.clear()
                 Bridge.clearWorld()
+                Place.clear()
                 Bridge.emit("connection") { json(mapOf("op" to "join", "server" to mc.currentServer?.ip)) }
             }
         }
         // DISCONNECT fires on the netty thread; the event build reads nothing from the world.
-        ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
+        ClientPlayConnectionEvents.DISCONNECT.register { _, mc ->
             Gate.run { Bridge.emit("connection") { json(mapOf("op" to "disconnect")) } }
+            mc.execute { Gate.run { Place.clear() } }
         }
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
-            // Brigadier merges this into Soul's `/soul dev` tree; keep the same requirement.
             dispatcher.register(
-                ClientCommands.literal("soul").then(
-                    ClientCommands.literal("dev").requires { DevBridgeApi.devUnlocked() }
-                        .then(ClientCommands.literal("bridge").executes { statusWindow(); 1 })
-                        .then(
-                            ClientCommands.literal("mark")
-                                .executes { Gate.run { Marks.drop(null, "command") }; 1 }
-                                .then(
-                                    ClientCommands.argument("label", StringArgumentType.greedyString()).executes { ctx ->
-                                        val label = StringArgumentType.getString(ctx, "label")
-                                        Gate.run { Marks.drop(label, "command") }
-                                        1
-                                    },
-                                ),
-                        )
-                        .then(recordCommand()),
-                ),
+                ClientCommands.literal("devbridge")
+                    .executes { statusLines(); 1 }
+                    .then(
+                        ClientCommands.literal("mark")
+                            .executes { Gate.run { Marks.drop(null, "command") }; 1 }
+                            .then(
+                                ClientCommands.argument("label", StringArgumentType.greedyString()).executes { ctx ->
+                                    val label = StringArgumentType.getString(ctx, "label")
+                                    Gate.run { Marks.drop(label, "command") }
+                                    1
+                                },
+                            ),
+                    )
+                    .then(recordCommand()),
             )
         }
     }
@@ -97,10 +97,10 @@ object Live {
 
     private fun sample() {
         Bridge.tick()
+        Place.tick()
         if (WorldCapture.active) WorldCapture.tick()
-        val unlocked = DevBridgeApi.devUnlocked()
-        while (markKey.consumeClick()) if (unlocked) Marks.drop(null, "key")
-        while (recordKey.consumeClick()) if (unlocked) { if (Recorder.current == null) startRecording(null) else stopRecording() }
+        while (markKey.consumeClick()) Marks.drop(null, "key")
+        while (recordKey.consumeClick()) if (Recorder.current == null) startRecording(null) else stopRecording()
     }
 
     private fun startRecording(label: String?) {
@@ -118,7 +118,7 @@ object Live {
     }
 
     private fun recordLine(): String {
-        val rec = Recorder.current ?: return "§7Not recording. §f/soul dev record start [label]§7 or the key in Controls → Soul Dev Bridge."
+        val rec = Recorder.current ?: return "§7Not recording. §f/devbridge record start [label]§7 or the key in Controls → Soul Dev Bridge."
         return "§aRecording §f#${rec.id}§a, ${(System.currentTimeMillis() - rec.started) / 1000}s, ${rec.compressedBytes / 1024} KiB: §f${rec.file.fileName}"
     }
 
@@ -127,31 +127,23 @@ object Live {
         Minecraft.getInstance().player?.sendSystemMessage(Component.literal("§d[Soul Dev] §r$text"))
     }
 
-    private fun statusWindow() {
+    /** `/devbridge`: where agents reach the bridge and what it is doing, in the local chat HUD. */
+    private fun statusLines() {
         val lines = ArrayList<String>()
-        lines += "§7Dev bridge: §a127.0.0.1:$port §8(token in ${BridgeInfo.dir.resolve("bridge.json")})"
-        lines += "§7Soul §f${BridgeInfo.soulVersion}§7, bridge §f${BridgeInfo.bridgeVersion}§7, API §f${BridgeInfo.BUILT_API}§7, instance §f${BridgeInfo.instance}"
-        lines += "§7Log: §f${BridgeInfo.logFile}"
-        lines += "§7Agent CLI: §ftools/devbridge/listen status|snapshot|listen|record|replay|marks|log|shot"
-        lines += ""
-        lines += "§bProviders §7(snapshot, stream state=…, recordings)"
-        Providers.describe().forEach { lines += "  §f${it["name"]} §8(${it["default"]}) §7${it["about"]}" }
-        lines += "  §7soul: §f${DevBridgeApi.stateNames().joinToString(", ")}"
-        lines += ""
-        lines += "§bServer ticks §7${Ticks.describe().entries.joinToString(" ") { "${it.key}=${it.value}" }}"
-        lines += "§bBacklog §7${Backlog.describe().entries.joinToString(" ") { "${it.key}=${it.value}" }}"
-        lines += "§bMarks §7this session ${Marks.describe()["this_session"]}, file ${Marks.file}"
-        lines += "§bRecording §7" + (Recorder.current?.let { "#${it.id} ${it.file.fileName}, ${it.compressedBytes / 1024} KiB, owner ${it.options.owner}" } ?: "none")
-        lines += "§bIdle cost §7provider reads total ${Providers.reads.get()}, packet observer ${if (Bridge.status()["packet_observer"] == true) "on" else "off"}"
+        lines += "§7Dev bridge §f${BridgeInfo.bridgeVersion}§7 on §a127.0.0.1:$port§7, instance §f${BridgeInfo.instance}§8 (token in ${BridgeInfo.dir.resolve("bridge.json")})"
+        lines += "§7Soul link: " + (SoulLink.off?.let { "§eoff§7 ($it)" } ?: "§aon§7 (Soul §f${SoulLink.soulVersion}§7, API §f${SoulLink.BUILT_API}§7; soul: §f${SoulLink.stateNames().joinToString(", ")}§7)")
+        lines += "§7Place: §f${Place.describe()}"
+        lines += "§7Server tick §f${Ticks.tick()}§7, pings §f${Ticks.pings}§7; backlog §f${Backlog.describe()["events"]}§7 events; marks §f${Marks.describe()["this_session"]}§7 (${Marks.file})"
+        lines += "§7Recording: " + (Recorder.current?.let { "§f#${it.id} ${it.file.fileName}, ${it.compressedBytes / 1024} KiB, owner ${it.options.owner}" } ?: "§fnone")
         val listeners = Bridge.currentListeners()
-        lines += "§bListeners §f${listeners.size}"
         val now = System.currentTimeMillis()
+        lines += "§7Listeners §f${listeners.size}§7, packet observer §f${if (PacketHook.observing) "on" else "off"}"
         for (l in listeners) {
             lines += "  §f#${l.id} ${l.label} §7for ${(now - l.since) / 1000}s, sent §f${l.sent.get()}§7, queued §f${l.queue.size}§7, dropped " +
                 (if (l.droppedTotal.get() > 0) "§c" else "§f") + l.droppedTotal.get()
-            lines += "    §8" + l.filter.describe().entries.joinToString(" ") { "${it.key}=${it.value}" }
         }
-        DevBridgeApi.output("/soul dev bridge", lines)
+        lines += "§7Agent CLI: §ftools/devbridge/listen status|snapshot|listen|record|replay|marks|log|shot"
+        lines.forEach(::chat)
     }
 
     private var port = 0

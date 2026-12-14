@@ -44,9 +44,6 @@ class DevBridgeReadOnlyTest {
                 File("src/devbridge"),
                 File("src/main/kotlin/com/soulreturns/features/dev/DevBridgeApi.kt"),
                 File("src/main/kotlin/com/soulreturns/features/dev/DevState.kt"),
-                // The outbound tap: sees every packet the client is about to send; must stay an observer.
-                File("src/main/kotlin/com/soulreturns/features/dev/PacketTap.kt"),
-                File("src/main/java/com/soulreturns/mixin/ConnectionMixin.java"),
             )
         return roots.flatMap { r -> r.walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") }.toList() }
     }

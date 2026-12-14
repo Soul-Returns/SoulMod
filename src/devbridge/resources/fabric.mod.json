@@ -3,7 +3,7 @@
   "id": "soul-devbridge",
   "version": "${version}",
   "name": "Soul Dev Bridge",
-  "description": "Development only: read-only client state, events, recordings and marks on a loopback port for agents. Never shipped. Runs with any Soul whose DevBridgeApi.VERSION matches custom.soul-devbridge.api, else disables itself.",
+  "description": "Development only: read-only client state, events, recordings and marks on a loopback port for agents. Never shipped. Runs on its own (Fabric API + Fabric Language Kotlin); with a Soul whose DevBridgeApi.VERSION matches custom.soul-devbridge.api it also shows what Soul's features think.",
   "authors": [
     "Soul-Returns"
   ],
@@ -12,6 +12,7 @@
   "mixins": [
     "soul-devbridge.mixins.json"
   ],
+  "accessWidener": "soul-devbridge.accesswidener",
   "entrypoints": {
     "client": [
       {
@@ -21,7 +22,6 @@
     ]
   },
   "depends": {
-    "soul": "*",
     "fabric-language-kotlin": ">=1.13.12",
     "minecraft": "${minecraft_dependency}",
     "fabric-api": "*"

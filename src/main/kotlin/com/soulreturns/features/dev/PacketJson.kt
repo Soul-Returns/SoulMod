@@ -41,7 +41,7 @@ import java.util.OptionalLong
 import java.util.UUID
 
 /**
- * Packets as JSON for [PacketLogger] and the dev bridge: a reflective dump (records by component,
+ * Packets as JSON for [PacketLogger] (and [DevBridgeApi]'s dumps): a reflective dump (records by component,
  * other classes by field) with readable forms for components (`§` codes kept), items (id, count,
  * name, lore, SkyBlock `custom_data` as SNBT), ids, enums and raw bytes. Unknown custom payloads
  * keep their bytes (base64), which vanilla would discard.

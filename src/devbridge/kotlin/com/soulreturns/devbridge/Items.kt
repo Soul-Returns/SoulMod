@@ -1,6 +1,5 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.features.dev.DevBridgeApi
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -27,11 +26,26 @@ object Items {
     private const val MAX_PATCH = 24
     private val SHOWN_ELSEWHERE = setOf("custom_name", "lore", "custom_data", "tooltip_display")
 
+    private const val MAX_STRING = 4096
+
+    /**
+     * `"empty"`, or `{id, count, name, lore?, custom_data?, sb_id?, components?}`: `§` strings, SkyBlock `custom_data`
+     * as SNBT (capped), its `id` as `sb_id`.
+     */
     fun item(stack: ItemStack): JsonElement {
-        val base = DevBridgeApi.item(stack)
-        if (base !is JsonObject) return base
-        val components = summary(stack) ?: return base
-        return JsonObject(base + ("components" to components))
+        if (stack.isEmpty) return JsonPrimitive("empty")
+        val out = LinkedHashMap<String, JsonElement>()
+        out["id"] = JsonPrimitive(BuiltInRegistries.ITEM.getKey(stack.item).toString())
+        out["count"] = JsonPrimitive(stack.count)
+        out["name"] = JsonPrimitive(Text.legacy(stack.hoverName))
+        stack.get(DataComponents.LORE)?.let { lore -> out["lore"] = JsonArray(lore.lines().map { JsonPrimitive(Text.legacy(it)) }) }
+        stack.get(DataComponents.CUSTOM_DATA)?.let { data ->
+            val tag = data.copyTag()
+            out["custom_data"] = JsonPrimitive(tag.toString().take(MAX_STRING))
+            tag.getString("id").orElse(null)?.let { out["sb_id"] = JsonPrimitive(it) }
+        }
+        summary(stack)?.let { out["components"] = it }
+        return JsonObject(out)
     }
 
     fun summary(stack: ItemStack): JsonObject? {

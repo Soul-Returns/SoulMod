@@ -1,7 +1,6 @@
 package com.soulreturns.devbridge
 
 import com.soulreturns.devbridge.world.WorldCapture
-import com.soulreturns.features.dev.DevBridgeApi
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -62,7 +61,7 @@ object Bridge {
         if (want == packetSinkOn) return
         packetSinkOn = want
         if (want) PacketPipe.start() else PacketPipe.stop()
-        DevBridgeApi.setPacketSink(if (want) ::onPacket else null)
+        PacketHook.observing = want
     }
 
     /** `{t, tick, ping, kind, data}` around an already serialized [data]. */
@@ -186,7 +185,7 @@ object Bridge {
     }
 
     fun onTitle(type: String, component: Component?) {
-        emit("title") { json(mapOf("type" to type, "text" to component?.let(DevBridgeApi::legacy))) }
+        emit("title") { json(mapOf("type" to type, "text" to component?.let(Text::legacy))) }
     }
 
     /** `set_titles_animation`: fade-in, stay and fade-out in ticks. */
@@ -204,13 +203,13 @@ object Bridge {
         packet.dispatch(
             object : ClientboundBossEventPacket.Handler {
                 override fun add(id: UUID, name: Component, progress: Float, color: BossEvent.BossBarColor, overlay: BossEvent.BossBarOverlay, darken: Boolean, music: Boolean, fog: Boolean) {
-                    val legacy = DevBridgeApi.legacy(name)
+                    val legacy = Text.legacy(name)
                     bars[id] = legacy to progress
                     emit("bossbar") { json(mapOf("op" to "add", "id" to id.toString(), "name" to legacy, "progress" to progress)) }
                 }
 
                 override fun updateName(id: UUID, name: Component) {
-                    val legacy = DevBridgeApi.legacy(name)
+                    val legacy = Text.legacy(name)
                     val old = bars[id]
                     bars[id] = legacy to (old?.second ?: Float.NaN)
                     emit("bossbar") { json(mapOf("op" to "name", "id" to id.toString(), "name" to legacy, "progress" to old?.second?.takeUnless { it.isNaN() })) }
@@ -218,7 +217,7 @@ object Bridge {
 
                 override fun updateProgress(id: UUID, progress: Float) {
                     // A bar added before the bridge was listening is not in the map: its name is on the overlay.
-                    val name = bars[id]?.first ?: Minecraft.getInstance().gui.hud.bossOverlay.events[id]?.name?.let(DevBridgeApi::legacy)
+                    val name = bars[id]?.first ?: Minecraft.getInstance().gui.hud.bossOverlay.events[id]?.name?.let(Text::legacy)
                     if (bars[id]?.second == progress) return
                     bars[id] = (name ?: "") to progress
                     emit("bossbar", backlog = false) { json(mapOf("op" to "progress", "id" to id.toString(), "name" to name, "progress" to progress)) }
@@ -232,7 +231,8 @@ object Bridge {
         )
     }
 
-    private fun onPacket(inbound: Boolean, packet: Packet<*>) = PacketPipe.accept(inbound, packet, listeners)
+    /** [PacketHook], while [PacketHook.observing]: netty thread inbound, the sending thread outbound. */
+    fun onPacket(inbound: Boolean, packet: Packet<*>) = PacketPipe.accept(inbound, packet, listeners)
 
     /** Legacy text plus every hover tooltip in it (Hypixel puts detail there, e.g. the `[Sacks]` item list). */
     private fun text(component: Component): JsonElement {
@@ -240,13 +240,13 @@ object Bridge {
         component.visit(
             FormattedText.StyledContentConsumer<Unit> { style, _ ->
                 val hover = style.hoverEvent
-                if (hover is HoverEvent.ShowText) hovers += DevBridgeApi.legacy(hover.value())
+                if (hover is HoverEvent.ShowText) hovers += Text.legacy(hover.value())
                 Optional.empty()
             },
             Style.EMPTY,
         )
         val fields = LinkedHashMap<String, JsonElement>()
-        fields["text"] = JsonPrimitive(DevBridgeApi.legacy(component))
+        fields["text"] = JsonPrimitive(Text.legacy(component))
         if (hovers.isNotEmpty()) fields["hover"] = JsonArray(hovers.map { JsonPrimitive(it) })
         return JsonObject(fields)
     }

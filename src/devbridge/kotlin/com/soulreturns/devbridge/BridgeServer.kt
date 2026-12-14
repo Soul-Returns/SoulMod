@@ -18,9 +18,9 @@ class Request(val method: String, val path: String, val query: Map<String, Strin
 
 /**
  * Minimal HTTP/1.1 server on 127.0.0.1 (raw sockets: the game may run on a JRE without
- * `jdk.httpserver`). Every request needs `Authorization: Bearer <token>`, GET only. References
- * nothing from Soul itself: while the bridge is disabled it serves only [status]; [routes]
- * (set when enabled) handles the rest. No route can make the game do anything.
+ * `jdk.httpserver`). Every request needs `Authorization: Bearer <token>`, GET only. [status] answers
+ * from the start; [routes] (set once the bridge is wired) handles the rest. No route can make the
+ * game do anything.
  */
 class BridgeServer(port: Int, private val token: String, private val status: () -> String) {
     private val logger = LoggerFactory.getLogger("Soul/DevBridge")

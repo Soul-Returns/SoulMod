@@ -1,19 +1,36 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.platform.ServerTime
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.minecraft.client.Minecraft
+import net.minecraft.network.protocol.Packet
+import net.minecraft.network.protocol.common.ClientboundPingPacket
 
 /**
  * The bridge's clocks, read-only.
  *
- * [tick] is **the** fight clock: the mod's [ServerTime] (on Hypixel the last `set_time` value plus the lone pings
- * since; elsewhere `set_time` interpolated between packets and corrected at each one). Every event and frame carries
- * it as `tick`. [ping] is the raw count of `ClientboundPingPacket`s since client start, kept as a diagnostic: it
- * counts bundled pings too (handled one by one on the client thread; about two extra around every attribute update
- * of the player's own entity, so 12-17% above the tick on Hypixel). Only the lone ones, which a
+ * [tick] is **the** fight clock: a [ServerClock] of the current connection (on Hypixel the last `set_time` value plus
+ * the lone pings since; elsewhere `set_time` interpolated between packets and corrected at each one), fed by the
+ * bridge's own hooks exactly as Soul feeds its `ServerTime`: lone pings where `Connection.channelRead0` sees them
+ * ([onInbound]), `set_time` at its netty arrival or, when that pass never ran, on the client thread ([onSetTime]).
+ * Every event and frame carries it as `tick`. [ping] is the raw count of `ClientboundPingPacket`s since client start,
+ * kept as a diagnostic: it counts bundled pings too (handled one by one on the client thread; about two extra around
+ * every attribute update of the player's own entity, so 12-17% above the tick on Hypixel). Only the lone ones, which a
  * `Connection.channelRead0` hook such as Odin's sees, are one per tick; packet lines mark bundle sub-packets (`bundle`).
  */
 object Ticks {
+    private val clock = ServerClock()
+
+    @Volatile
+    private var anchored: Any? = null
+
+    @Volatile
+    var lastSetTime: Long? = null
+        private set
+
+    @Volatile
+    var lastSetTimeAtMs = 0L
+        private set
+
     @Volatile
     var pings = 0L
         private set
@@ -21,6 +38,33 @@ object Ticks {
     @Volatile
     var lastPingAt = 0L
         private set
+
+    /** A new connection: the old server's time says nothing about the next. */
+    fun register() {
+        ClientPlayConnectionEvents.JOIN.register { _, _, _ -> reset() }
+        ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> reset() }
+    }
+
+    private fun reset() {
+        clock.reset()
+        anchored = null
+    }
+
+    /** Netty thread, every inbound packet of the client's connection: a lone ping (id ≠ 0, not in a bundle) began a server tick. */
+    @JvmStatic
+    fun onInbound(packet: Packet<*>) {
+        if (packet is ClientboundPingPacket && packet.id != 0) clock.onPing(System.nanoTime())
+    }
+
+    /** `handleSetTime`: [onNetty] on its netty pass; the client-thread pass of the same packet only anchors when that never ran. */
+    @JvmStatic
+    fun onSetTime(packet: Any, gameTime: Long, onNetty: Boolean) {
+        if (!onNetty && anchored === packet) return
+        anchored = if (onNetty) packet else null
+        clock.onSetTime(gameTime, System.nanoTime())
+        lastSetTime = gameTime
+        lastSetTimeAtMs = System.currentTimeMillis()
+    }
 
     private var lastId = Int.MIN_VALUE
     private val recent = LongArray(RATE_WINDOW)
@@ -53,7 +97,7 @@ object Ticks {
 
     /** The fight clock: server game time, interpolated and corrected at every `set_time`; null before the first one. Any thread. */
     @JvmStatic
-    fun tick(): Long? = ServerTime.tick()
+    fun tick(): Long? = clock.now(System.nanoTime())
 
     /** Raw ping count since client start (diagnostic; null until the first ping). */
     @JvmStatic
@@ -77,9 +121,9 @@ object Ticks {
         linkedMapOf(
             "source" to source(),
             "tick" to tick(),
-            "tick_rate" to ServerTime.rate(),
-            "last_set_time" to ServerTime.lastSetTime,
-            "last_set_time_ms_ago" to if (ServerTime.lastSetTimeAtMs == 0L) null else System.currentTimeMillis() - ServerTime.lastSetTimeAtMs,
+            "tick_rate" to clock.rate(),
+            "last_set_time" to lastSetTime,
+            "last_set_time_ms_ago" to if (lastSetTimeAtMs == 0L) null else System.currentTimeMillis() - lastSetTimeAtMs,
             "client_game_time" to clientGameTime(),
             "pings" to pings,
             "last_ping_ms_ago" to if (lastPingAt == 0L) null else System.currentTimeMillis() - lastPingAt,

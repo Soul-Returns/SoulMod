@@ -8,8 +8,8 @@ import net.minecraft.network.protocol.PacketFlow
 
 /**
  * In-process packet tap: [com.soulreturns.mixin.ConnectionMixin] hands every packet of the client's
- * own connection to the registered sinks ([PacketLogger], the dev bridge). Observe only: sinks must
- * not change, drop or send packets, and must not block (inbound calls run on the netty thread).
+ * own connection to the registered sinks ([PacketLogger], features that watch the player's own packets). Observe
+ * only: sinks must not change, drop or send packets, and must not block (inbound calls run on the netty thread).
  *
  * With no sink registered the hooks cost one volatile read ([active]).
  */

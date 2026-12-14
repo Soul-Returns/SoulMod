@@ -1,0 +1,6 @@
+accessWidener v2 official
+
+# What the bridge reads that vanilla keeps private (the bridge compiles against Soul's widened game, but runs without Soul).
+accessible field net/minecraft/client/gui/Hud overlayMessageString Lnet/minecraft/network/chat/Component;
+accessible field net/minecraft/client/gui/Hud overlayMessageTime I
+accessible field net/minecraft/client/gui/components/BossHealthOverlay events Ljava/util/Map;

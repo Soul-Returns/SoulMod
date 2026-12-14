@@ -276,7 +276,7 @@ object Recorder {
                     "server" to mc.currentServer?.ip,
                     "part" to rec.part,
                     "previous" to previous?.toString(),
-                    "client" to BridgeInfo.describe(0, null),
+                    "client" to BridgeInfo.describe(0),
                     "tick_source" to Ticks.describe(),
                     "providers" to Providers.describe(),
                     "filter" to rec.listener.filter.describe(),

@@ -6,6 +6,8 @@
     "ClientCommonPacketListenerMixin",
     "ClientLevelMixin",
     "ClientPacketListenerMixin",
+    "ConnectionMixin",
+    "DiscardedPayloadMixin",
     "LocalPlayerMixin",
     "MultiPlayerGameModeMixin",
     "ToastManagerMixin"

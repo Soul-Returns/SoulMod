@@ -1,6 +1,5 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.features.dev.DevBridgeApi
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -28,14 +27,14 @@ object MenuEvents {
 
     @JvmStatic
     fun beforeOpenScreen() {
-        previous = openContainer()?.let { (screen, menu) -> menu.containerId to DevBridgeApi.legacy(screen.title) }
+        previous = openContainer()?.let { (screen, menu) -> menu.containerId to Text.legacy(screen.title) }
     }
 
     @JvmStatic
     fun afterOpenScreen(packet: ClientboundOpenScreenPacket) {
         val prev = previous
         previous = null
-        val title = DevBridgeApi.legacy(packet.title)
+        val title = Text.legacy(packet.title)
         if (prev != null) {
             Bridge.emit("page") {
                 JsonObject(
@@ -155,7 +154,7 @@ object MenuEvents {
     }
 
     private fun titleFor(containerId: Int): String? =
-        openContainer()?.takeIf { it.second.containerId == containerId }?.let { DevBridgeApi.legacy(it.first.title) }
+        openContainer()?.takeIf { it.second.containerId == containerId }?.let { Text.legacy(it.first.title) }
 
     fun containerSlots(menu: AbstractContainerMenu): Int = menu.slots.count { it.container !is Inventory }
 

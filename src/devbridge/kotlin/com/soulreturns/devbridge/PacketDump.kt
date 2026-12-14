@@ -1,6 +1,5 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.features.dev.DevBridgeApi
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -14,6 +13,8 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.Tag
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.Packet
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.network.protocol.common.custom.DiscardedPayload
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket
 import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket
 import net.minecraft.network.syncher.EntityDataSerializer
@@ -41,7 +42,7 @@ import java.util.concurrent.ConcurrentHashMap
  * characters, a deadline); a packet that exceeds it becomes a stub with its type and how far it got,
  * so no packet can cost more than the budget on any thread.
  *
- * Soul's own `PacketJson` walks fields without limits: a `block_entity_data` packet reached the
+ * Soul's `PacketJson` (its packet logger) walks fields without limits: a `block_entity_data` packet reached the
  * block entity *type* object (renderers, state tables, mixin fields) and came to 1.2 MB of JSON.
  * Here an object that is an entry of a vanilla registry becomes its id, NBT becomes compact SNBT,
  * the level, entities, block entities, client and server objects become their class name, and
@@ -80,17 +81,19 @@ object PacketDump {
     private const val MAX_ITEMS = 128
     private const val MAX_STRING = 2048
     private const val MAX_RAW_BYTES = 2048
+    private const val MAX_PAYLOAD_BYTES = 8192
     private const val MAX_NBT_BYTES = 65_536
     private const val MAX_NBT_CHARS = 16_384
 
     /** `{t, dir, type, channel?, data}` like Soul's logger; [data] is a stub `{"@":"stub",reason,…}` when the budget ran out. */
     fun packet(dir: String, packet: Packet<*>, t: Long, millis: Long, seq: Long = 0, bundle: Long = 0, stubbed: (String) -> Unit = {}): JsonObject {
         val type = packet.type().id().toString()
-        val channel = DevBridgeApi.packetChannel(packet)
+        val payload = PacketHook.customPayload(packet)
+        val channel = payload?.type()?.id()?.toString()
         val budget = Budget(MAX_NODES, MAX_CHARS, millis)
         val data: JsonElement =
             try {
-                if (channel != null) payload(dir, packet, t, budget) else extras(packet, dump(packet, 0, IdentityHashMap(), budget))
+                if (payload != null) payloadData(payload, budget) else extras(packet, dump(packet, 0, IdentityHashMap(), budget))
             } catch (o: Overflow) {
                 stubbed(o.reason)
                 JsonObject(mapOf("@" to JsonPrimitive("stub"), "reason" to JsonPrimitive(o.reason), "nodes" to JsonPrimitive(budget.nodes), "chars" to JsonPrimitive(budget.chars)))
@@ -161,11 +164,13 @@ object PacketDump {
         )
     }
 
-    /** Custom payloads keep Soul's form (unknown payloads keep their bytes there); they are small records. */
-    private fun payload(dir: String, packet: Packet<*>, t: Long, budget: Budget): JsonElement {
-        val data = DevBridgeApi.packetJson(dir == "in", packet)["data"] ?: JsonNull
-        budget.chars(data.toString().length)
-        return data
+    /** A custom payload: its record dump, or for a channel nobody registered `{unknown: true, bytes?}` (the bytes only while observing). */
+    private fun payloadData(payload: CustomPacketPayload, budget: Budget): JsonElement {
+        if (payload is DiscardedPayload) {
+            val bytes = PacketHook.discarded(payload) ?: return JsonObject(mapOf("unknown" to JsonPrimitive(true)))
+            return JsonObject(mapOf("unknown" to JsonPrimitive(true), "bytes" to raw(bytes, budget, MAX_PAYLOAD_BYTES)))
+        }
+        return dump(payload, 0, IdentityHashMap(), budget)
     }
 
     fun dump(value: Any?, budget: Budget): JsonElement = dump(value, 0, IdentityHashMap(), budget)
@@ -186,7 +191,7 @@ object PacketDump {
             is Char -> return JsonPrimitive(value.toString())
             is Enum<*> -> return JsonPrimitive(value.name)
             is UUID, is Identifier, is ResourceKey<*> -> return str(value.toString(), b)
-            is Component -> return str(DevBridgeApi.legacy(value), b)
+            is Component -> return str(Text.legacy(value), b)
             is ItemStack -> return Items.item(value).also { b.chars(it.toString().length) }
             is BlockState -> return str(state(value), b)
             is ClientboundSectionBlocksUpdatePacket -> return sectionBlocks(value, b)
@@ -326,12 +331,12 @@ object PacketDump {
         return JsonPrimitive(cut)
     }
 
-    private fun raw(bytes: ByteArray, b: Budget): JsonElement {
-        b.chars(minOf(bytes.size, MAX_RAW_BYTES) * 4 / 3)
+    private fun raw(bytes: ByteArray, b: Budget, max: Int = MAX_RAW_BYTES): JsonElement {
+        b.chars(minOf(bytes.size, max) * 4 / 3)
         return JsonObject(
             mapOf(
                 "length" to JsonPrimitive(bytes.size),
-                "base64" to JsonPrimitive(Base64.getEncoder().encodeToString(if (bytes.size > MAX_RAW_BYTES) bytes.copyOf(MAX_RAW_BYTES) else bytes)),
+                "base64" to JsonPrimitive(Base64.getEncoder().encodeToString(if (bytes.size > max) bytes.copyOf(max) else bytes)),
             ),
         )
     }

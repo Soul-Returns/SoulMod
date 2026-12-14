@@ -1,6 +1,5 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.features.dev.DevBridgeApi
 import kotlinx.serialization.json.JsonObject
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
@@ -45,8 +44,8 @@ object Marks {
                     "looking_at" to Providers.lookingAt(),
                     "held" to Providers.brief(p.mainHandItem),
                     "dimension" to mc.level?.dimension()?.identifier()?.toString(),
-                    "location" to DevBridgeApi.location(),
-                    "room" to DevBridgeApi.dungeonRoom(p.x, p.z),
+                    "location" to Place.describe(),
+                    "room" to SoulLink.dungeonRoom(p.x, p.z),
                     "server" to mc.currentServer?.ip,
                 ),
             ) as JsonObject

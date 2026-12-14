@@ -1,6 +1,5 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.features.dev.DevBridgeApi
 import kotlinx.serialization.json.JsonElement
 import net.minecraft.network.protocol.Packet
 import org.slf4j.LoggerFactory
@@ -107,14 +106,14 @@ object PacketPipe {
             shedDropped.incrementAndGet()
             return
         }
-        val channel = DevBridgeApi.packetChannel(packet)
+        val channel = PacketHook.channel(packet)
         val targets = listeners.filter { it.filter.wants("packet") && it.filter.wantsPacket(inbound, path, channel) }
         if (targets.isEmpty()) {
             cost.add(System.nanoTime() - start)
             return
         }
         for (l in targets) l.countPacket(inbound, path)
-        val job = Job(inbound, packet, path, System.currentTimeMillis(), Ticks.tick(), Ticks.ping(), seq.incrementAndGet(), DevBridgeApi.packetBundle(), targets)
+        val job = Job(inbound, packet, path, System.currentTimeMillis(), Ticks.tick(), Ticks.ping(), seq.incrementAndGet(), PacketHook.bundle, targets)
         if (path in SYNC || worker == null) {
             finish(job, PacketDump.SYNC_MILLIS)
         } else if (!queue.offer(job)) {

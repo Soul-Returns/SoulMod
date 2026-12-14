@@ -1,6 +1,5 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.features.dev.DevBridgeApi
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicLong
@@ -64,7 +63,7 @@ class Filter(
     fun wantsPacket(inbound: Boolean, path: String, channel: String?): Boolean {
         if (if (inbound) !this.inbound else !outbound) return false
         if (!inbound && outTypes.isNotEmpty()) return path in outTypes
-        if (types.isEmpty() && channels.isEmpty()) return all || path !in DevBridgeApi.noisyPackets()
+        if (types.isEmpty() && channels.isEmpty()) return all || path !in NOISY
         return types.any { path.contains(it) } || (channel != null && channels.any { channel.contains(it) })
     }
 
@@ -83,6 +82,17 @@ class Filter(
         )
 
     companion object {
+        /** Chatty packet types (ids without namespace) skipped unless asked for: chunks, light, movement, time, keep-alive, attributes, animations, particles. */
+        val NOISY: Set<String> =
+            setOf(
+                "level_chunk_with_light", "light_update", "forget_level_chunk", "chunks_biomes", "chunk_batch_start",
+                "chunk_batch_finished", "chunk_batch_received", "move_entity_pos", "move_entity_pos_rot", "move_entity_rot",
+                "rotate_head", "set_entity_motion", "teleport_entity", "entity_position_sync", "set_time", "keep_alive",
+                "ping", "pong", "bundle_delimiter", "move_player_pos", "move_player_pos_rot", "move_player_rot",
+                "move_player_status_only", "client_tick_end", "player_input", "move_minecart_along_track",
+                "update_attributes", "hurt_animation", "animate", "block_destruction", "swing", "level_particles",
+            )
+
         val DEFAULT_KINDS = setOf("screen_open", "screen_contents", "slot_update", "page", "screen_close", "click", "chat", "mark", "bridge")
         val ALL_KINDS =
             DEFAULT_KINDS +

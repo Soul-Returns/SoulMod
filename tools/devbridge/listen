@@ -578,19 +578,17 @@ def out(lines):
 def client_table(clients):
     rows = ["%-8s %-20s %-10s %-10s %-4s %-30s %-6s %s" % ("PID", "INSTANCE", "SOUL", "BRIDGE", "API", "STATE / AREA", "PORT", "GAME DIR")]
     for c in clients:
-        state = "disabled" if c.get("disabled") else "ok"
-        if state == "ok":
-            try:
-                st = fetch_json(c, "/status", timeout=3)
-                place = st.get("place") or {}
-                state = "ok %s%s" % (place.get("area") or st.get("place", {}).get("server_id") or "-",
-                                     (" / " + place["sub_location"]) if place.get("sub_location") else "")
-                if st.get("failure"):
-                    state = "FAILED"
-            except (OSError, SystemExit, ValueError):
-                state = "unreachable"
+        try:
+            st = fetch_json(c, "/status", timeout=3)
+            place = st.get("place") or {}
+            state = "ok %s%s" % (place.get("area") or place.get("server_id") or "-",
+                                 (" / " + place["sub_location"]) if place.get("sub_location") else "")
+            if st.get("failure"):
+                state = "FAILED"
+        except (OSError, SystemExit, ValueError):
+            state = "unreachable"
         rows.append("%-8s %-20s %-10s %-10s %-4s %-30s %-6s %s" % (c.get("pid"), (c.get("instance") or Path(c["_game"]).parent.name)[:20],
-                                                                    c.get("soul_version") or "?", c.get("bridge_version") or "?",
+                                                                    c.get("soul_version") or "-", c.get("bridge_version") or "?",
                                                                     c.get("bridge_api") or "?", state[:30], c.get("port"), c["_game"]))
     return "\n".join(rows)
 
@@ -614,11 +612,12 @@ def cmd_status(args):
     st = fetch_json(info, "/status")
     if args.json:
         return print(json.dumps(st, indent=2, ensure_ascii=False))
-    print("\nbridge 127.0.0.1:%s pid %s, instance %s, Soul %s, bridge %s (API %s, Soul API %s)" % (
-        st["port"], st["pid"], st.get("instance"), st.get("soul_version"), st.get("bridge_version"), st.get("bridge_api"), st.get("soul_api")))
+    print("\nbridge 127.0.0.1:%s pid %s, instance %s, bridge %s (Soul API %s)" % (
+        st["port"], st["pid"], st.get("instance"), st.get("bridge_version"), st.get("bridge_api")))
+    print("soul     %s" % ("link on: Soul %s" % st.get("soul_version") if st.get("soul_link") == "on" else "link off: %s" % st.get("soul_link")))
     print("game dir %s\nlog      %s" % (st.get("game_dir"), st.get("log")))
-    if st.get("disabled") or st.get("failure"):
-        print("DISABLED: %s" % (st.get("disabled") or st.get("failure")))
+    if st.get("failure"):
+        print("DISABLED: %s" % st["failure"])
         return
     place = st.get("place") or {}
     print("place    skyblock=%s area=%s sub=%s mode=%s server_id=%s" % (place.get("on_skyblock"), place.get("area"), place.get("sub_location"),
@@ -1282,7 +1281,7 @@ def replay_summary(args, path, rng):
     size = disk_size(path)
     raw = sum(kind_bytes.values())
     print("%s (%s on disk, %s raw, format %s v%s)" % (path, mb(size), mb(raw), head.get("format"), head.get("version")))
-    print("player %s on %s, Soul %s, bridge %s, instance %s" % (head.get("player"), head.get("server"), client.get("soul_version"),
+    print("player %s on %s, Soul %s, bridge %s, instance %s" % (head.get("player"), head.get("server"), client.get("soul_version") or "-",
                                                                  client.get("bridge_version"), client.get("instance")))
     print("duration %.1fs (%s → %s), %d lines, %d server joins; server tick %s; ping count %s" % (
         (t_last - t0) / 1000, stamp(t0), stamp(t_last), sum(kinds.values()), len(joins),

@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Shows every received and sent packet to the {@link PacketTap} sinks (packet log, dev bridge) and stamps when the
+ * Shows every received and sent packet to the {@link PacketTap} sinks (packet log, feature sinks) and stamps when the
  * server last sent anything ({@link ServerTraffic}); {@link ServerPings} counts the server's pings here, where a
  * bundle is still one packet, and {@link EntityAdds} gets the entity adds inside bundles, which vanilla unpacks on the
  * client thread only. Observe only; never cancels or changes a packet.
