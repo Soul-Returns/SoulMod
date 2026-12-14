@@ -880,6 +880,9 @@ object ConfigRegistry {
                     "voidgloom", "Voidgloom laser timer", "How long the Voidgloom Seraph keeps spinning its lasers", "slayers", "voidgloom", "target",
                     "While the boss spins in its laser phase, the seconds until it ends show on the boss. Your own boss first; without one, the nearest other player's (carrying). Only while the boss is in sight. On the server's clock.",
                     master = toggle("Voidgloom laser timer", null, { cfg.combat.voidgloom.laserTimer }, { v -> voidgloom { copy(laserTimer = v) } }, d.combat.voidgloom.laserTimer),
+                    simple = listOf(
+                        color("Color", "The timer's text", { cfg.combat.voidgloom.color }, { v -> voidgloom { copy(color = v) } }, d.combat.voidgloom.color),
+                    ),
                     synonyms = listOf("voidgloom", "seraph", "enderman slayer", "laser", "beam", "spin", "timer", "t4"),
                 )
             },

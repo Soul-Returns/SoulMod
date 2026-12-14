@@ -6,26 +6,31 @@ import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.MobSpotter
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+import com.soulreturns.soulkit.hud.HudElement
+import com.soulreturns.soulkit.hud.SoulKitHud
+import com.soulreturns.soulkit.render.WorldProjection
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.text.SoulText
 import net.minecraft.client.Minecraft
-import net.minecraft.gizmos.Gizmos
-import net.minecraft.gizmos.TextGizmo
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityTypes
 import java.util.Locale
+import org.joml.Vector2f
 
 /**
- * The time left in the Voidgloom Seraph's laser phase ([VoidgloomLaser]), drawn on the boss. The boss is the
+ * The time left in the Voidgloom Seraph's laser phase ([VoidgloomLaser]), in SoulKit text on the HUD at the boss's
+ * body center ([WorldProjection]). The boss is the
  * enderman right before its "Voidgloom Seraph" name stand; the "<owner>'s SLAYER BOSS" stand is name + 2 (every
  * fight of the recording). The player's own boss, else the nearest other one within
  * [PackmasterFights.CARRY_RANGE] (carrying). Only while the boss is in line of sight ([MobSpotter]).
  */
 object VoidgloomLaserTimer {
     private const val SCAN_TICKS = 10
-    private const val COLOR = 0xFFE070FF.toInt()
-    private const val MIN_SCALE = 0.8f
-    private const val SCALE_PER_BLOCK = 0.1
+    /** Nominal text size (8 = vanilla at 1x). */
+    private const val SIZE = 14f
+    private val at = Vector2f()
 
     private val laser = VoidgloomLaser()
     private var owner: String? = null
@@ -39,7 +44,7 @@ object VoidgloomLaserTimer {
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register { tick() }
         ClientPlayConnectionEvents.JOIN.register { _, _, _ -> reset() }
-        LevelRenderEvents.BEFORE_GIZMOS.register { render() }
+        SoulKitHud.add(Hud)
     }
 
     private fun reset() {
@@ -95,17 +100,19 @@ object VoidgloomLaserTimer {
         }
     }
 
-    private fun render() {
-        val boss = shown ?: return
-        val now = ServerTime.exact() ?: ServerTime.tick()?.toDouble() ?: return
-        val mc = Minecraft.getInstance()
-        val partial = mc.deltaTracker.getGameTimeDeltaPartialTick(false)
-        val at = boss.getPosition(partial).add(0.0, boss.bbHeight * 0.5, 0.0)
-        val left = (endTick - now).coerceAtLeast(0.0) / 20.0
-        val scale = maxOf(MIN_SCALE, (mc.gameRenderer.mainCamera().position().distanceTo(at) * SCALE_PER_BLOCK).toFloat())
-        mc.levelRenderer.collectPerFrameRenderThreadGizmos().use {
-            Gizmos.billboardText(String.format(Locale.ROOT, "%.1fs", left), at, TextGizmo.Style.forColorAndCentered(COLOR).withScale(scale))
-                .setAlwaysOnTop()
+    private object Hud : HudElement("soul", "voidgloom_laser") {
+        override fun isEnabled() = shown != null
+
+        override fun extract(g: GuiGraphicsExtractor) {
+            val boss = shown ?: return
+            val now = ServerTime.exact() ?: ServerTime.tick()?.toDouble() ?: return
+            val partial = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
+            val p = boss.getPosition(partial)
+            if (!WorldProjection.toHud(p.x, p.y + boss.bbHeight * 0.5, p.z, at)) return
+            val text = String.format(Locale.ROOT, "%.1fs", (endTick - now).coerceAtLeast(0.0) / 20.0)
+            val font = MsdfFonts.semibold
+            val w = SoulText.width(text, SIZE, font)
+            SoulText.draw(g, text, (at.x - w / 2f).toInt(), (at.y - SIZE / 2f).toInt(), SIZE, cfg.combat.voidgloom.color.effective(), font)
         }
     }
 }

@@ -1260,6 +1260,8 @@ data class PackmasterConfig(
 data class VoidgloomConfig(
     /** The time left in the boss's laser phase, on the boss. */
     val laserTimer: Boolean = false,
+    /** The timer's text color. */
+    val color: ChromaColor = ChromaColor(0xFFFFE14D.toInt()),
 )
 
 /** Time-limited SkyBlock events (`features/events`); everything defaults off. */
