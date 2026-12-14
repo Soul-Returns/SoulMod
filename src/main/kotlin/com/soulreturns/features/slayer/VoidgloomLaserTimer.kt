@@ -8,20 +8,17 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import com.soulreturns.soulkit.hud.HudElement
 import com.soulreturns.soulkit.hud.SoulKitHud
-import com.soulreturns.soulkit.render.WorldProjection
-import com.soulreturns.soulkit.text.MsdfFonts
-import com.soulreturns.soulkit.text.SoulText
+import com.soulreturns.soulkit.text.WorldText
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityTypes
 import java.util.Locale
-import org.joml.Vector2f
 
 /**
  * The time left in the Voidgloom Seraph's laser phase ([VoidgloomLaser]), in SoulKit text on the HUD at the boss's
- * body center ([WorldProjection]). The boss is the
+ * body center ([WorldText]). The boss is the
  * enderman right before its "Voidgloom Seraph" name stand; the "<owner>'s SLAYER BOSS" stand is name + 2 (every
  * fight of the recording). The player's own boss, else the nearest other one within
  * [PackmasterFights.CARRY_RANGE] (carrying). Only while the boss is in line of sight ([MobSpotter]).
@@ -30,7 +27,6 @@ object VoidgloomLaserTimer {
     private const val SCAN_TICKS = 10
     /** Nominal text size (8 = vanilla at 1x). */
     private const val SIZE = 14f
-    private val at = Vector2f()
 
     private val laser = VoidgloomLaser()
     private var owner: String? = null
@@ -108,11 +104,8 @@ object VoidgloomLaserTimer {
             val now = ServerTime.exact() ?: ServerTime.tick()?.toDouble() ?: return
             val partial = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
             val p = boss.getPosition(partial)
-            if (!WorldProjection.toHud(p.x, p.y + boss.bbHeight * 0.5, p.z, at)) return
             val text = String.format(Locale.ROOT, "%.1fs", (endTick - now).coerceAtLeast(0.0) / 20.0)
-            val font = MsdfFonts.semibold
-            val w = SoulText.width(text, SIZE, font)
-            SoulText.draw(g, text, (at.x - w / 2f).toInt(), (at.y - SIZE / 2f).toInt(), SIZE, cfg.combat.voidgloom.color.effective(), font)
+            WorldText.draw(g, text, p.x, p.y + boss.bbHeight * 0.5, p.z, SIZE, cfg.combat.voidgloom.color.effective())
         }
     }
 }
