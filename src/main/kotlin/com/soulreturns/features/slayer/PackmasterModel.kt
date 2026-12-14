@@ -34,12 +34,12 @@ class PackmasterModel {
         }
         flight.clear()
         val current = chiefs.firstOrNull { it.id == possessed && !it.stunned }
-        val nearest = chiefs.filter { !it.stunned }.minByOrNull { dist(boss, it) }
+        val nearest = chiefs.filter { !it.stunned }.minByOrNull { distance(boss, it) }
         possessed = when {
             nearest == null -> null
-            current == null -> nearest.id.takeIf { dist(boss, nearest) <= SNAP }
+            current == null -> nearest.id.takeIf { distance(boss, nearest) <= SNAP }
             // The boss left the locked chief and sits on another one: it moved on.
-            dist(boss, current) > LEFT && dist(boss, nearest) <= SNAP -> nearest.id
+            distance(boss, current) > LEFT && distance(boss, nearest) <= SNAP -> nearest.id
             else -> current.id
         }
         return possessed
@@ -70,14 +70,23 @@ class PackmasterModel {
             .minByOrNull { it.second }?.first?.id
     }
 
-    private fun dist(a: Wolf, b: Wolf): Double {
-        val dx = a.x - b.x
-        val dy = a.y - b.y
-        val dz = a.z - b.z
-        return Math.sqrt(dx * dx + dy * dy + dz * dz)
-    }
-
     companion object {
+        /**
+         * Whether the boss has split from the chief it possessed: it sits 0.2-1.3 blocks from it for 0.3-1.3 s after
+         * the possession (recording `2026-12-14_03-17-42_sven-t5-predict`, 14/14), then is hit or walks away.
+         */
+        fun split(boss: Wolf, chief: Wolf): Boolean = distance(boss, chief) > SPLIT
+
+        private fun distance(a: Wolf, b: Wolf): Double {
+            val dx = a.x - b.x
+            val dy = a.y - b.y
+            val dz = a.z - b.z
+            return Math.sqrt(dx * dx + dy * dy + dz * dz)
+        }
+
+        /** Farther apart than this the boss has left its chief (it hovered up to 1.39 before moving off). */
+        const val SPLIT = 2.0
+
         /** Within this the invisible boss is on a chief (measured 0.0-0.4, a hop up to 0.9). */
         const val SNAP = 1.0
         const val LEFT = 2.0

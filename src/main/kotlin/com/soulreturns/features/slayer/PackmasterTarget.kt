@@ -52,6 +52,12 @@ object PackmasterTarget {
     /** The boss while it flies to its next chief (marked next to a predicted [target]), line-of-sight checked. */
     private var flyingBoss: Entity? = null
 
+    /**
+     * The chief the boss possesses, kept after the possession until the two split ([PackmasterModel.split]): the boss
+     * sits on it for up to 1.3 s afterwards, and a faded chief drawn there washed the marked boss out.
+     */
+    private var held: Wolf? = null
+
     private fun marked(entity: Entity) = entity === target || entity === flyingBoss
 
     fun register() {
@@ -73,14 +79,15 @@ object PackmasterTarget {
     const val HIDE_OUTLINE = 1
 
     /**
-     * Whether [entity] is one of the player's own chiefs not to hit while another wolf is marked; records that for
-     * [isFaded] and whether it is the marked wolf to tint for [modelTint].
+     * Whether [entity] is one of the player's own chiefs not to hit while another wolf is marked (never the [held]
+     * one); records that for [isFaded] and whether it is the marked wolf to tint for [modelTint].
      */
     @JvmStatic
     fun fade(entity: Entity, state: LivingEntityRenderState): Boolean {
         val c = cfg.combat.packmaster
         // An invisible chief (hidden while the boss reshuffles them) stays invisible: fading would show it.
-        val faded = target != null && !marked(entity) && !entity.isInvisible && c.fadeOthers && chiefs.any { it === entity }
+        val faded = target != null && !marked(entity) && entity !== held && !entity.isInvisible && c.fadeOthers &&
+            chiefs.any { it === entity }
         if (faded) fadedStates.add(state) else fadedStates.remove(state)
         if (marked(entity) && c.tint) tintedStates.add(state) else tintedStates.remove(state)
         return faded
@@ -104,6 +111,7 @@ object PackmasterTarget {
         model.reset()
         target = null
         flyingBoss = null
+        held = null
     }
 
     private fun tick() {
@@ -116,7 +124,7 @@ object PackmasterTarget {
         boss = bossId?.let { level.getEntity(it) as? Wolf }
         chiefs.clear()
         for (id in chiefIds) (level.getEntity(id) as? Wolf)?.let { chiefs += it }
-        val b = boss ?: run { target = null; flyingBoss = null; return }
+        val b = boss ?: run { target = null; flyingBoss = null; held = null; return }
         val id = model.update(
             b.snapshot(), b.isInvisible, b.isNoGravity,
             chiefs.map { it.snapshot() },
@@ -124,6 +132,11 @@ object PackmasterTarget {
         val chosen = if (id == b.id) b else chiefs.firstOrNull { it.id == id }
         target = chosen?.takeIf(::inSight)
         flyingBoss = b.takeIf { !it.isInvisible && it.isNoGravity && it !== target && inSight(it) }
+        val possessed = model.possessed
+        held = when {
+            possessed != null -> chiefs.firstOrNull { it.id == possessed }
+            else -> held?.takeIf { h -> chiefs.any { it === h } && !PackmasterModel.split(b.snapshot(), h.snapshot()) }
+        }
     }
 
     private fun inSight(e: Entity) = MobSpotter.findAllVisibleIn(e.boundingBox.inflate(0.1), 1) { if (it === e) 0.0 else null }.isNotEmpty()

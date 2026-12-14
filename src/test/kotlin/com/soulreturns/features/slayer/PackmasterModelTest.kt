@@ -3,6 +3,7 @@ package com.soulreturns.features.slayer
 import com.soulreturns.features.slayer.PackmasterModel.Wolf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -107,5 +108,13 @@ class PackmasterModelTest {
         e.stands[266209] = "Dream5's SLAYER BOSS" to 10.0
         assertEquals(266194, PackmasterFights.fight(266209, e)!!.boss)
         assertEquals(266197, PackmasterFights.fight(266200, e)!!.boss)
+    }
+
+    @Test
+    fun theBossSplitsFromItsChiefOnlyOnceTheyAreApart() {
+        // Recorded right after possessions end: the boss sits 0.2-1.39 blocks from the chief it left.
+        assertFalse(PackmasterModel.split(w(1, 0.0), w(2, 0.2)))
+        assertFalse(PackmasterModel.split(w(1, 0.0), w(2, 1.0, z = 1.0)))
+        assertTrue(PackmasterModel.split(w(1, 0.0), w(2, 2.5)))
     }
 }
