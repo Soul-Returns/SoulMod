@@ -28,23 +28,34 @@ public open class Flex(
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         var main = 0
         var cross = 0
+        var flexes = false
         for (i in kids.indices) {
             val c = kids[i]
             if (horizontal) measureChild(c, maxW, maxH, ctx) else measureChild(c, maxW, UNBOUNDED, ctx)
             main += if (horizontal) measuredW(c) else measuredH(c)
             cross = maxOf(cross, if (horizontal) measuredH(c) else measuredW(c))
+            flexes = flexes || c.grow > 0f || c.shrink
         }
         main += gap * (kids.size - 1).coerceAtLeast(0)
+        // A row's height comes from its children at the widths they will really get: a wrapping text that grows or
+        // shrinks into less than the whole row takes more lines than it measured at full width (CSS does the same).
+        if (horizontal && flexes && maxW < UNBOUNDED && kids.isNotEmpty()) {
+            val sizes = resolve(maxW)
+            cross = 0
+            for (i in kids.indices) {
+                val c = kids[i]
+                if (sizes[i] != measuredW(c)) measureChild(c, sizes[i], maxH, ctx)
+                cross = maxOf(cross, measuredH(c))
+            }
+        }
         return if (horizontal) size(main, cross) else size(cross, main)
     }
 
-    override fun layoutContent(ctx: LayoutContext) {
+    /** The children's sizes along the main axis in [mainAvail] px: grow shares the free space, shrink gives it up. */
+    private fun resolve(mainAvail: Int): IntArray {
         val n = kids.size
-        if (n == 0) return
         if (mainSizes.size < n) mainSizes = IntArray(n)
         val sizes = mainSizes
-        val mainAvail = if (horizontal) contentW else contentH
-        val crossAvail = if (horizontal) contentH else contentW
         var sum = 0
         var grow = 0f
         var shrinkBase = 0
@@ -95,6 +106,19 @@ public open class Flex(
             }
             free = 0
         }
+        lastFree = free
+        return sizes
+    }
+
+    private var lastFree = 0
+
+    override fun layoutContent(ctx: LayoutContext) {
+        val n = kids.size
+        if (n == 0) return
+        val mainAvail = if (horizontal) contentW else contentH
+        val crossAvail = if (horizontal) contentH else contentW
+        val sizes = resolve(mainAvail)
+        val free = lastFree
         var pos: Int
         var between = gap
         if (free > 0) {
