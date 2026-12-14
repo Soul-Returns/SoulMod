@@ -152,6 +152,24 @@ public object SoulRenderPipelines {
     /** [MSDF_TEXT] with a soft edge (the glyph's whole distance band), stacked at offsets for glows. */
     public val MSDF_SOFT: GuiRenderPipeline = withChroma { chroma -> msdf("msdf_soft", soft = true, chroma) }
 
+    /**
+     * Sprites ([KitSprites]): vanilla's textured GUI pipeline (POSITION_TEX_COLOR, Sampler0, translucent) under
+     * SoulKit's own shaders, `core/msdf_text` (a copy of vanilla's `position_tex_color` vertex shader) and
+     * `core/kit_sprite` (a copy of its fragment shader). Server resource packs override vanilla's core shaders, and
+     * sprites are often their textures: Hypixel's Ravengard pack re-places every GUI quad drawn with vanilla's
+     * `position_tex_color` whose texture has a marker texel at (0, 0) (its menu buttons and overlays), so such a sprite
+     * drawn through vanilla's pipeline lands where the pack puts it, not in its box. SoulKit's shaders are its own.
+     */
+    public val SPRITE: GuiRenderPipeline = withChroma { chroma ->
+        var b =
+            GuiPipelines.texturedBuilder()
+                .withLocation(loc("kit_sprite", chroma))
+                .withVertexShader(Identifier.fromNamespaceAndPath(SoulKit.MOD_ID, "core/msdf_text"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath(SoulKit.MOD_ID, if (chroma) "core/chroma_textured" else "core/kit_sprite"))
+        if (chroma) b = b.withShaderDefine("CHROMA")
+        GuiPipelines.register(b.build())
+    }
+
     // ---------------------------------------------------------------- chroma variants
 
     init {

@@ -126,7 +126,10 @@ public object TexturedShapes {
     }
 }
 
-/** Textured quads ([TexturedShapes]): four vertices per quad of position, texture coordinate and color. */
+/**
+ * Textured quads ([TexturedShapes], [KitSprites]): four vertices per quad of position, texture coordinate and color,
+ * drawn with [pipe] (sprites take [SoulRenderPipelines.SPRITE]).
+ */
 internal class TexturedPolygonRenderState(
     private val pose: Matrix3x2fc,
     private val xs: FloatArray,
@@ -138,6 +141,7 @@ internal class TexturedPolygonRenderState(
     private val setup: TextureSetup,
     private val bnds: ScreenRectangle,
     private val scissor: ScreenRectangle?,
+    private val pipe: GuiRenderPipeline = GuiPipelines.GUI_TEXTURED,
 ) : GuiElementRenderState {
     private val clipped: ScreenRectangle? = if (scissor == null) bnds else scissor.intersection(bnds)
 
@@ -145,7 +149,7 @@ internal class TexturedPolygonRenderState(
         for (i in 0 until count) vertexConsumer.addVertexWith2DPose(pose, xs[i], ys[i]).setUv(us[i], vs[i]).setColor(colors[i])
     }
 
-    override fun pipeline(): GuiRenderPipeline = GuiPipelines.GUI_TEXTURED
+    override fun pipeline(): GuiRenderPipeline = pipe
 
     override fun textureSetup(): TextureSetup = setup
 

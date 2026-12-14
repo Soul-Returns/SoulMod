@@ -29,7 +29,8 @@ Parts for settings screens, made for SoulMod's settings menu.
 - Pixel art ([Pixel art](docs/pixel-art.md)): `KitSprite` / `KitSprites` draw a region of any texture by its id
   (server resource packs included), nine-sliced (`NineSlice`, edges and centre stretched or tiled) and tinted, sampled
   NEAREST; a missing texture draws nothing and `KitSprites.exists` reports it. `sprite`, `spriteBox` (hover and pressed
-  sprites) and `KitDraw.sprite`.
+  sprites) and `KitDraw.sprite`. Sprites draw with SoulKit's own shaders (`SoulRenderPipelines.SPRITE`), so a server
+  pack that overrides vanilla's core shaders cannot move them.
 - `vanillaText` (`VanillaTextNode`) and `VanillaText`: Minecraft's own font renderer with any resource-pack font,
   `VanillaTextStyle(font, scale, shadow)`, laid out like `text` (ellipsis or Minecraft's word wrap);
   `KitDraw.vanillaText`.

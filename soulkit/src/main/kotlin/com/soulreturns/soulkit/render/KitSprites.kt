@@ -76,6 +76,10 @@ public class TextureSize(
  *
  * Crisp pixel art also needs whole physical pixels per texture pixel: draw under a pixel-snapped pose
  * ([com.soulreturns.soulkit.scale.PixelScale]).
+ *
+ * Every draw, tinted, faded or chroma (flattened to the rainbow's color at the box's center) alike, goes through
+ * [SoulRenderPipelines.SPRITE], SoulKit's own shaders, never vanilla's `position_tex_color`: server packs override that
+ * one (Hypixel's re-places quads whose texture has a marker texel at (0, 0)), and their textures are what sprites draw.
  */
 public object KitSprites {
     private val logger = LoggerFactory.getLogger("SoulKit/Sprites")
@@ -174,7 +178,7 @@ public object KitSprites {
         val by = floor(y0).toInt()
         val bounds = ScreenRectangle(bx, by, ceil(x1).toInt() - bx, ceil(y1).toInt() - by).transformMaxBounds(pose)
         val setup = TextureSetup.singleTexture(SoulTextures.view(sprite.texture), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST))
-        g.guiRenderState.addGuiElement(TexturedPolygonRenderState(pose, xs, ys, us, vs, cs, n, setup, bounds, scissor))
+        g.guiRenderState.addGuiElement(TexturedPolygonRenderState(pose, xs, ys, us, vs, cs, n, setup, bounds, scissor, SoulRenderPipelines.SPRITE))
         return true
     }
 
