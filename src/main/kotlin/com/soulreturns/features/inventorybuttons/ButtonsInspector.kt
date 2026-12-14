@@ -198,17 +198,17 @@ internal class ButtonsInspector(private val s: InventoryButtonsScreen) {
             iconButton(icon("close"), "Close", spin = true) { s.selectSpot(null) }.sized(26, 26)
         }
         note("What should this button open? Icon and name come with it; change them after.")
+        cap("Your own command")
+        val own = state("")
+        val add = { v: String -> v.trim().removePrefix("/").trim().takeIf { it.isNotEmpty() }?.let { s.addAt(spot, it) } }
+        row(gap = 6) {
+            textField(own, "e.g. warp park, visit Soul_Returns").also { it.prefix = "/" }.onSubmit { add(it) }.key("own:$spot").grow()
+            button("Add", variant = ButtonVariant.ACCENT) { add(own.value) }
+        }
         cap("Menus")
         quickGrid(spot, ButtonShortcuts.menus)
         cap("Warps")
         quickGrid(spot, ButtonShortcuts.warps)
-        cap("Your own command")
-        val own = state("")
-        textField(own, "e.g. warp park, visit Soul_Returns").also { it.prefix = "/" }.onSubmit { v ->
-            val c = v.trim().removePrefix("/").trim()
-            if (c.isNotEmpty()) s.addAt(spot, c)
-        }.key("own:$spot")
-        hint("Enter adds it")
     }
 
     private fun KitBuilder.quickGrid(spot: String, list: List<ButtonShortcuts.Shortcut>) {
