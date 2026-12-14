@@ -66,7 +66,7 @@ internal class ButtonsPreview(private val s: InventoryButtonsScreen) : Node() {
         return -1
     }
 
-    private fun shown(spot: InventoryButtonSpots.Spot): Boolean = s.wholeScreen.peek() || spot.ring > 0
+    private fun shown(spot: InventoryButtonSpots.Spot): Boolean = s.showOuter || spot.ring > 0
 
     private fun slotAt(vx: Double, vy: Double): Slot? {
         val rx = vx - s.invX
@@ -85,7 +85,7 @@ internal class ButtonsPreview(private val s: InventoryButtonsScreen) : Node() {
         d.surface(x, y, x + w, y + h, radius, 0x2E000000, 0x0FFFFFFF)
 
         // The region shown: both rings plus a margin, or the whole screen.
-        val whole = s.wholeScreen.peek()
+        val whole = s.showOuter
         val pad = 47
         val rx0 = if (whole) 0 else (s.invX - pad).coerceAtLeast(0)
         val ry0 = if (whole) 0 else (s.invY - pad).coerceAtLeast(0)

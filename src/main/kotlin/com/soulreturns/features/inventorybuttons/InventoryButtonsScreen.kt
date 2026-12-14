@@ -69,8 +69,8 @@ import kotlin.math.min
  * `mocks/inventory-buttons-kit/`, design "Window"; behavior rule://inventory "Inventory buttons".
  *
  * The Settings window family: a rail with the button sets (count, where each is used, a green dot for the set live
- * here, "+ New set") and the "Screen-edge buttons" switch; a page with the set's header (name, Live here, where it
- * shows, the set menu, Inventory / Whole screen, Revert, Add button, Done), the live inventory with every free spot
+ * here, "+ New set"); a page with the set's header (name, Live here, where it shows, the set menu, Inventory / Whole
+ * screen = the screen-edge buttons off / on, Revert, Add button, Done), the live inventory with every free spot
  * ([ButtonsPreview]) and the inspector ([ButtonsInspector]): the selected button, a selected free spot's quick picks,
  * or where the set shows plus its button list.
  *
@@ -132,9 +132,6 @@ class InventoryButtonsScreen(
 
     /** The icon picker's search. */
     internal val iconQuery = state("")
-
-    /** Whole screen (true) or the inventory with both rings (false). */
-    internal val wholeScreen = state(false)
 
     /** A button is being dragged: the key row is the trash then. */
     internal val dragging = state(false)
@@ -226,9 +223,6 @@ class InventoryButtonsScreen(
         iconPick.value = false
         iconQuery.value = ""
         sel.value = if (index in buttons.indices) "b$index" else ""
-        // A button on a spot the current view leaves out switches the view to the whole screen.
-        val b = buttons.getOrNull(index) ?: return
-        if (!wholeScreen.peek() && InventoryButtonSpots.isOuter(b.spot) && spots().at(b.spot) != null) wholeScreen.value = true
     }
 
     internal fun selectSpot(id: String?) {
@@ -516,15 +510,6 @@ class InventoryButtonsScreen(
             }
             railItem("New set", icon("plus")) { newSet() }.key("newset")
             spacer()
-            val off = buttons.count { spots().isSwitchedOff(it.spot) }
-            box(Tokens.Radius.CONTROL, 0x08FFFFFF, gap = 8) {
-                column(gap = 2) {
-                    text("Screen-edge buttons", Tokens.Type.LABEL, Tokens.Text.PRIMARY, wrap = true)
-                    if (off > 0) text("$off button${if (off == 1) "" else "s"} switched off", Tokens.Type.SMALL, Tokens.State.WARN, wrap = true)
-                    else text("Spots along the screen edges", Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true)
-                }.grow().shrinks()
-                toggle(showOuter, "Screen-edge buttons") { setOuter(it) }
-            }.pad(8)
         }.grow()
     }
 
@@ -551,7 +536,9 @@ class InventoryButtonsScreen(
                 setMenuButton = iconButton(icon("more"), "Rename, duplicate, delete") { openSetMenu() }.sized(26, 26).key("setmenu")
             }
             spacer()
-            segmented(listOf("Inventory", "Whole screen"), if (wholeScreen.value) 1 else 0, "View") { wholeScreen.value = it == 1 }
+            // One switch for the screen-edge spots: off shows (and uses) the inventory's rings only, on the whole screen.
+            segmented(listOf("Inventory", "Whole screen"), if (showOuter) 1 else 0, "Screen-edge buttons") { setOuter(it == 1) }
+                .tooltip("Whole screen: buttons may also sit along the screen edges")
             button("Revert", icon("restart"), ButtonVariant.GHOST) { revert() }.enabled(view() != original)
                 .tooltip("Undo every change since opening, in all sets")
             button("Add button", icon("plus"), ButtonVariant.ACCENT) { addButton() }
