@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """(Re)install the dev-only bridge jar into a client instance while its game is closed.
 
-  tools/devbridge/install --skyblock | --test | --instance NAME | --game-dir DIR  [--no-build]
+  tools/devbridge/install --skyblock | --test | --instance NAME | --game-dir DIR  [--mc VER] [--no-build] [--with-deps]
 
-Builds `./gradlew devbridgeJar` from this checkout, replaces any soul-devbridge-*.jar in the
-instance's mods/, and checks the Soul jar there speaks the same bridge API. Refuses while that
+Builds `./gradlew :<mc>:devbridgeJar` from this checkout (mc = the Prism instance's Minecraft version,
+else 26.2), replaces any soul-devbridge-*.jar in the instance's mods/, and checks the Soul jar there
+speaks the same bridge API. --with-deps also puts in what the bridge needs when missing: this
+checkout's Soul jar for that version, Fabric API and Fabric Language Kotlin. Refuses while that
 game runs. The dev client (runClient) needs no install: the bridge is on its classpath.
 """
 import argparse
@@ -57,6 +59,48 @@ def api_of(jar):
     return int(m.group(1)) if m else "?"
 
 
+def instance_mc(game):
+    pack = game.parent / "mmc-pack.json"
+    if not pack.exists():
+        return None
+    for c in json.loads(pack.read_text()).get("components", []):
+        if c.get("uid") == "net.minecraft":
+            return c.get("version")
+    return None
+
+
+def gradle_jar(group, name, version):
+    hits = sorted(Path.home().glob(".gradle/caches/modules-2/files-2.1/%s/%s/%s/*/%s-%s.jar" % (group, name, version, name, version)))
+    return hits[0] if hits else None
+
+
+def prop(mc, key):
+    for f in (REPO / "versions" / mc / "gradle.properties", REPO / "gradle.properties"):
+        if f.exists():
+            m = re.search(r"^%s=(.+)$" % re.escape(key), f.read_text(), re.M)
+            if m:
+                return m.group(1).strip()
+    return None
+
+
+def add_deps(mods, mc):
+    if not [p for p in mods.glob("soul-*.jar") if not p.name.startswith("soul-devbridge")]:
+        souls = sorted((REPO / "versions" / mc / "build/libs").glob("soul-*+mc%s.jar" % mc), key=lambda p: p.stat().st_mtime)
+        if not souls:
+            sys.exit("no Soul jar for %s: run ./gradlew :%s:build first" % (mc, mc))
+        shutil.copy2(souls[-1], mods / souls[-1].name)
+        print("added %s" % souls[-1].name)
+    for group, name, key in (("net.fabricmc.fabric-api", "fabric-api", "fabric_api_version"),
+                             ("net.fabricmc", "fabric-language-kotlin", "fabric_kotlin_version")):
+        if list(mods.glob("%s-*.jar" % name)):
+            continue
+        jar = gradle_jar(group, name, prop(mc, key))
+        if not jar:
+            sys.exit("%s %s not in the Gradle cache" % (name, prop(mc, key)))
+        shutil.copy2(jar, mods / jar.name)
+        print("added %s" % jar.name)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group(required=True)
@@ -64,22 +108,31 @@ def main():
     g.add_argument("--test", action="store_true")
     g.add_argument("--instance")
     g.add_argument("--game-dir")
+    ap.add_argument("--mc", help="Minecraft version to build for (default: the instance's, else 26.2)")
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--with-deps", action="store_true")
     args = ap.parse_args()
     game = Path(args.game_dir) if args.game_dir else PRISM / ("Hypixel Skyblock" if args.skyblock else "soulmod-test" if args.test else args.instance) / "minecraft"
     mods = game / "mods"
+    if args.with_deps:
+        mods.mkdir(parents=True, exist_ok=True)
     if not mods.is_dir():
         sys.exit("no mods dir at %s" % mods)
+    mc = args.mc or instance_mc(game) or "26.2"
+    if not (REPO / "versions" / mc).is_dir():
+        sys.exit("this checkout builds no Minecraft %s (versions/%s missing)" % (mc, mc))
     who = running(game)
     if who:
         sys.exit("refusing: that game is running (%s). Close it first; jars must not change under a running client." % who)
     if not args.no_build:
-        subprocess.run([str(REPO / "gradlew"), "-p", str(REPO), ":26.2:devbridgeJar", "-q"], check=True)
-    out = REPO / "versions/26.2/build/devbridge"
+        subprocess.run([str(REPO / "gradlew"), "-p", str(REPO), ":%s:devbridgeJar" % mc, "-q"], check=True)
+    out = REPO / "versions" / mc / "build/devbridge"
     jars = sorted(out.glob("soul-devbridge-*.jar"), key=lambda p: p.stat().st_mtime)
     if not jars:
         sys.exit("no %s/soul-devbridge-*.jar (run without --no-build)" % out)
     jar = jars[-1]
+    if args.with_deps:
+        add_deps(mods, mc)
     with zipfile.ZipFile(jar) as z:
         meta = json.loads(z.read("fabric.mod.json"))
     bridge_api = meta.get("custom", {}).get("soul-devbridge", {}).get("api")
