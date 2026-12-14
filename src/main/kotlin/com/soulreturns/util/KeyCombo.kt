@@ -128,6 +128,13 @@ class KeyComboCapture {
     /** What is held so far as [KeyCombo.shortName] labels, for an inline key chip. */
     fun previewParts(): List<String> = pressed.map(KeyCombo::shortName)
 
+    /** What letting go now would bind (a lone modifier binds itself), serialized; null while nothing is held. */
+    fun pending(): String? {
+        if (pressed.isEmpty()) return null
+        val main = pressed.lastOrNull { !KeyCombo.isModifier(it) } ?: pressed.last()
+        return KeyCombo(main, pressed.filter { KeyCombo.isModifier(it) && it != main }.toSet()).serialize()
+    }
+
     /** A key went down. Returns `""` to clear the binding, or null to keep capturing. */
     fun keyPressed(event: KeyEvent): String? {
         if (event.key() == InputConstants.KEY_ESCAPE) return ""

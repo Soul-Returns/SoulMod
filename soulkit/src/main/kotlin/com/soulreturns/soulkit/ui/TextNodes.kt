@@ -44,6 +44,13 @@ public class TextNode(
     private var lines: List<String> = emptyList()
     private val lineH = lineHeightOf(style)
 
+    /**
+     * A wrapping text that may break inside any word, so it never asks for more width than it gets (CSS
+     * `word-break: break-all`): codes, URLs, hashes. Off, a word only breaks when it is wider than the whole line, and the
+     * longest word is the text's min-content.
+     */
+    public var breakAnywhere: Boolean = false
+
     init {
         shrink = !wrap
         label = text
@@ -59,6 +66,7 @@ public class TextNode(
 
     override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
         if (!wrap) return if (shrink) 0 else natural
+        if (breakAnywhere) return 0
         // The longest word: wrapping never breaks inside one unless it is wider than the line.
         var m = 0f
         for (w in text.split(' ')) m = maxOf(m, ctx.textWidth(w, style))

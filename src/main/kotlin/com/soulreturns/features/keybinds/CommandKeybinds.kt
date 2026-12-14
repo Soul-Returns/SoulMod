@@ -8,6 +8,7 @@ import com.soulreturns.config.cfg
 import com.soulreturns.features.dungeons.DungeonCommandGuard
 import com.soulreturns.platform.devaccess.DevAccess
 import com.soulreturns.util.KeyCombo
+import com.mojang.blaze3d.platform.InputConstants
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.EditBox
@@ -25,6 +26,8 @@ object CommandKeybinds {
         data class Preset(val id: String) : Ref
 
         data object IslandChests : Ref
+
+        data object ToggleSprint : Ref
     }
 
     /** A binding that can fire: its stored key, the command, and the screen it opens for a Soul screen preset. */
@@ -64,6 +67,7 @@ object CommandKeybinds {
                 copy(commandKeybinds = commandKeybinds.copy(presets = next))
             }
             Ref.IslandChests -> copy(islandChests = islandChests.copy(searchKey = key))
+            Ref.ToggleSprint -> copy(general = general.copy(toggleSprintKey = key))
         }
     }
 
@@ -193,7 +197,7 @@ object CommandKeybinds {
         fun hidden(binding: String, name: String) {
             if (KeyCombo.cached(binding)?.overlaps(candidate) == true) names.add(name)
         }
-        hidden(config.general.toggleSprintKey, "Soul: Toggle sprint")
+        if (self != Ref.ToggleSprint) hidden(config.general.toggleSprintKey, "Soul: Toggle sprint")
         if ((config.islandChests.enabled || config.storageOverlay.enabled || config.sacks.searchSacks) && self != Ref.IslandChests) hidden(config.islandChests.searchKey, "Soul: Search everywhere")
         // Inert without developer access, so they cannot collide with anything then.
         if (developerAccess) {
@@ -207,4 +211,37 @@ object CommandKeybinds {
         }
         return names
     }
+
+    /**
+     * Up to [count] keys near [key] that nothing uses ([used] says whether a stored key collides with anything): the
+     * same key with Left Alt or Left Ctrl, then Mouse 4 and a few free letters. The conflict box offers them.
+     */
+    fun freeKeysNear(key: String, count: Int = 3, used: (String) -> Boolean): List<String> {
+        val base = KeyCombo.cached(key)?.key?.takeIf { it.type == InputConstants.Type.KEYSYM && !KeyCombo.isModifier(it) }
+        val near = if (base == null) emptyList() else listOf("$LEFT_ALT+${base.name}", "$LEFT_CTRL+${base.name}")
+        return (near + FALLBACK_KEYS).filter { it != key && !used(it) }.distinct().take(count)
+    }
+
+    /**
+     * A free key for each unbound preset: a letter of its name with Left Alt or Left Ctrl (first letter first), else
+     * Mouse 4/5 or a free letter, never the same key twice (Stats and Storage both start with S). [used] as in
+     * [freeKeysNear].
+     */
+    fun suggestedKeys(presets: Map<String, PresetBinding>, used: (String) -> Boolean): Map<String, String> {
+        val taken = HashSet<String>()
+        val out = LinkedHashMap<String, String>()
+        for (preset in CommandPresets.all) {
+            if (presets[preset.id]?.key?.isNotBlank() == true) continue
+            val letters = preset.name.lowercase().filter { it in 'a'..'z' }.toList().distinct()
+            val candidates = letters.flatMap { listOf("$LEFT_ALT+key.keyboard.$it", "$LEFT_CTRL+key.keyboard.$it") } + FALLBACK_KEYS
+            val pick = candidates.firstOrNull { it !in taken && !used(it) } ?: continue
+            taken.add(pick)
+            out[preset.id] = pick
+        }
+        return out
+    }
+
+    private const val LEFT_ALT = "key.keyboard.left.alt"
+    private const val LEFT_CTRL = "key.keyboard.left.control"
+    private val FALLBACK_KEYS = listOf("key.mouse.4", "key.mouse.5") + "vbnmghjuyzo".map { "key.keyboard.$it" }
 }

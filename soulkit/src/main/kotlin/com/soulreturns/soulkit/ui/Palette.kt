@@ -5,6 +5,7 @@ import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
+import net.minecraft.world.item.ItemStack
 import java.util.Locale
 import kotlin.math.ceil
 
@@ -34,6 +35,8 @@ public class PaletteItem(
     public val noteTint: Int = 0,
     /** A drawing at the row's right, before the [note] (an example of what the item makes), or null. */
     public val preview: PalettePreview? = null,
+    /** An item drawn before the title instead of [icon] (a menu's item), or null. */
+    public val stack: ItemStack? = null,
     /** What Enter or a click on it does; the palette closes first. */
     public val action: () -> Unit,
 )
@@ -285,7 +288,7 @@ internal class PaletteRow(
     private val tall: Boolean get() = item.detail != null
 
     /** Room before the title: the icon's slot, kept for rows without an icon unless they are tall (detail) rows. */
-    private val lead: Int get() = if (item.icon != null || !tall) ICON + GAP else 0
+    private val lead: Int get() = if (item.stack != null) ITEM + GAP else if (item.icon != null || !tall) ICON + GAP else 0
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         var w = PAD + lead + ceil(ctx.textWidth(item.title, TITLE)).toInt() + PAD
@@ -321,7 +324,12 @@ internal class PaletteRow(
             d.panel(x, y, x + w, y + h, radius, d.color(t.surfaceRowHover, hov))
         }
         val ic = item.icon
-        if (ic != null) d.icon(ic, (x + PAD).toFloat(), y + (h - ICON) / 2f, ICON.toFloat(), if (selected) t.accentLight else t.textDim)
+        val stack = item.stack
+        if (stack != null) {
+            drawItem(d, stack, (x + PAD).toFloat(), y + (h - ITEM) / 2f, ITEM)
+        } else if (ic != null) {
+            d.icon(ic, (x + PAD).toFloat(), y + (h - ICON) / 2f, ICON.toFloat(), if (selected) t.accentLight else t.textDim)
+        }
         var right = x + w - PAD
         if (selected) right = kbd(d, ENTER, right) - GAP
         val sc = item.shortcut
@@ -418,6 +426,7 @@ internal class PaletteRow(
         const val PREVIEW_INSET = 5
         const val PAD = 8
         const val ICON = 14
+        const val ITEM = 16
         const val GAP = 10
         const val MIN_SUB = 40
         const val TAG_GAP = 6

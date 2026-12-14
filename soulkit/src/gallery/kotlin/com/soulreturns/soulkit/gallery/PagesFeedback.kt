@@ -27,6 +27,9 @@ import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.itemGrid
 import com.soulreturns.soulkit.ui.itemSlot
 import com.soulreturns.soulkit.ui.keyHint
+import com.soulreturns.soulkit.ui.KeyCapsLook
+import com.soulreturns.soulkit.ui.itemIcon
+import com.soulreturns.soulkit.ui.keyCaps
 import com.soulreturns.soulkit.ui.mcText
 import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.profileOf
@@ -228,6 +231,18 @@ internal val FEEDBACK_PAGES: List<Page> = listOf(
                 keyHint("Ctrl", "K", action = "search")
             }
         }
+        statesRow(
+            "keyCaps(parts, look, large, dim) { onClick } — a binding as keycaps; the caller owns capture",
+            "bound" to { keyCaps(listOf("LCtrl", "K")) {} },
+            "hover" to { keyCaps(listOf("LCtrl", "K")) {}.force(hover = true) },
+            "off (dim)" to { keyCaps(listOf("Mouse 5"), dim = true) },
+            "unbound" to { keyCaps(emptyList(), KeyCapsLook.UNBOUND) {} },
+            "waiting" to { keyCaps(listOf("…"), KeyCapsLook.WAITING) },
+            "live" to { keyCaps(listOf("LAlt", "P"), KeyCapsLook.LIVE) },
+            "conflict" to { keyCaps(listOf("K"), KeyCapsLook.WARN) },
+            "large" to { keyCaps(listOf("LAlt", "W"), large = true) {} },
+            perRow = 4,
+        )
     },
     Page("face", "Player face", "user", "Minecraft") { _ ->
         val you = profileOf(Minecraft.getInstance().gameProfile)
@@ -286,6 +301,12 @@ internal val FEEDBACK_PAGES: List<Page> = listOf(
                 specimen("itemSlot(stack, 32)", Align.CENTER) { itemSlot(ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 3), 32) }
                 specimen("itemSlot(stack, 40)", Align.CENTER) { itemSlot(damaged(ItemStack(Items.DIAMOND_PICKAXE)), 40) }
                 specimen("itemSlot(book, 48)", Align.CENTER) { itemSlot(ItemStack(Items.ENCHANTED_BOOK), 48) }
+            }
+        }
+        section("Bare items: itemIcon(stack, size), no slot behind (a row's or a heading's icon)") {
+            row(gap = 14, align = Align.CENTER) {
+                specimen("itemIcon(chest)", Align.CENTER) { itemIcon(ItemStack(Items.CHEST)) }
+                specimen("itemIcon(compass, 32)", Align.CENTER) { itemIcon(ItemStack(Items.COMPASS), 32) }
             }
         }
         section("Item grid: arrows walk it, click marks a slot") {
