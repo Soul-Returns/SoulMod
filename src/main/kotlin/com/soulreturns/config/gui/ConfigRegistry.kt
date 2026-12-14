@@ -83,7 +83,8 @@ object ConfigRegistry {
             ),
             Activity("foraging", "Foraging", "leaf", tabs("torrhus" to "Torrhus Canyon")),
             Activity("fishing", "Fishing", "fish", tabs("alerts" to "Alerts", "trackers" to "Trackers")),
-            Activity("combat", "Combat", "sword", tabs("mobs" to "Mobs & weapons", "slayers" to "Slayers", "diana" to "Diana", "bosses" to "Dragons & Kuudra")),
+            Activity("combat", "Combat", "sword", tabs("mobs" to "Mobs & weapons", "diana" to "Diana", "bosses" to "Dragons & Kuudra")),
+            Activity("slayers", "Slayers", "paw", tabs("voidgloom" to "Voidgloom", "sven" to "Sven")),
             Activity("inventory", "Inventory & Items", "chest", tabs("inventory" to "Inventory", "menus" to "Menus", "tooltips" to "Tooltips", "sacks" to "Sacks")),
             Activity("everyday", "Everyday", "sun", tabs("controls" to "Controls", "hud" to "HUD", "view" to "Camera & view", "party" to "Party", "events" to "Events")),
         )
@@ -855,11 +856,11 @@ object ConfigRegistry {
                     synonyms = listOf("pangolin", "armadillo", "waypoint", "hunting", "shard", "lasso", "torrhus", "galatea", "party", "share"),
                 )
             },
-            // Combat › Slayers
+            // Slayers › Sven, Voidgloom
             card("packmaster") {
                 val c = { cfg.combat.packmaster }
                 FeatureCard(
-                    "packmaster", "Packmaster Soul target", "Outlines the wolf to hit in your Tier V Sven fight", "combat", "slayers", "paw",
+                    "packmaster", "Packmaster Soul target", "Outlines the wolf to hit in your Tier V Sven fight", "slayers", "sven", "paw",
                     "While the boss possesses an Alpha Chief, that chief is outlined, in the first phase already while the boss glides towards it; otherwise the boss itself, also while it flies to its next chief. Your own boss first; without one, the nearest other player's (carrying). Only wolves in sight.",
                     master = toggle("Packmaster Soul target", null, { c().enabled }, { v -> packmaster { copy(enabled = v) } }, d.combat.packmaster.enabled),
                     simple = listOf(
@@ -876,7 +877,7 @@ object ConfigRegistry {
             },
             card("voidgloom") {
                 FeatureCard(
-                    "voidgloom", "Voidgloom laser timer", "How long the Voidgloom Seraph keeps spinning its lasers", "combat", "slayers", "target",
+                    "voidgloom", "Voidgloom laser timer", "How long the Voidgloom Seraph keeps spinning its lasers", "slayers", "voidgloom", "target",
                     "While the boss spins in its laser phase, the seconds until it ends show on the boss. Your own boss first; without one, the nearest other player's (carrying). Only while the boss is in sight. On the server's clock.",
                     master = toggle("Voidgloom laser timer", null, { cfg.combat.voidgloom.laserTimer }, { v -> voidgloom { copy(laserTimer = v) } }, d.combat.voidgloom.laserTimer),
                     synonyms = listOf("voidgloom", "seraph", "enderman slayer", "laser", "beam", "spin", "timer", "t4"),
