@@ -47,7 +47,7 @@ public class PalettePreview(
     public val width: Int,
     /** Whether it moves (the row redraws every frame, e.g. for chroma); a still one is recorded with the row. */
     public val animated: Boolean = false,
-    /** Draws it into the box at [x], [y] of [w] by [h] (tree px); it should stay inside. */
+    /** Draws it into the box at `x`, `y` of `w` by `h` (tree px); it should stay inside. */
     public val draw: (d: KitDraw, x: Int, y: Int, w: Int, h: Int) -> Unit,
 )
 

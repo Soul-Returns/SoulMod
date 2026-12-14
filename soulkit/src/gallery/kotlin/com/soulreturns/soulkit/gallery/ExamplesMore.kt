@@ -9,11 +9,12 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
-/** The examples besides the dashboard: settings, HUD parts, friends list, a form in a modal. */
+/** The examples besides the dashboard: settings, HUD parts, friends list, a form in a modal, pixel art. */
 internal val MORE_EXAMPLES: List<Example> = listOf(
     Example("settings", "Settings", "Search, sections, sliders, colors, keys", "sliders", Tokens.Tint.BLUE) { back -> SettingsExample(back) },
     Example("friends", "Friends", "Search, tabs, 60 faces, a menu per row", "users", Tokens.Tint.GREEN) { back -> FriendsExample(back) },
     Example("form", "Form in a dialog", "Validation, Enter saves, and a prompt", "page", Tokens.Tint.AMBER) { back -> FormExample(back) },
+    Example("pixel", "Pixel art", "Sprites and Minecraft's font at a whole-pixel scale", "camera", Tokens.Tint.CYAN) { back -> PixelExample(back) },
     // Opening it toggles the HUD parts and closes the screen so the world shows.
     Example("hud-parts", "HUD parts", "On the HUD; /soulkit hud-off removes it", "monitor", Tokens.Tint.VIOLET) { _ ->
         HudExample.toggle()

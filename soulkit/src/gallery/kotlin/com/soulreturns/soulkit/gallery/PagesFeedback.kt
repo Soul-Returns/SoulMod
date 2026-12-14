@@ -355,6 +355,7 @@ internal val FEEDBACK_PAGES: List<Page> = listOf(
             }
         }
     },
+    PIXEL_ART_PAGE,
 )
 
 private fun glinting(stack: ItemStack): ItemStack = stack.also { it.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true) }

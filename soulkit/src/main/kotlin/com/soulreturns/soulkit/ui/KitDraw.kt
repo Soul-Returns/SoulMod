@@ -4,6 +4,8 @@ import com.soulreturns.soulkit.icon.KitIcon
 import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.render.EdgeFade
+import com.soulreturns.soulkit.render.KitSprite
+import com.soulreturns.soulkit.render.KitSprites
 import com.soulreturns.soulkit.render.Shadows
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.render.Surfaces
@@ -11,9 +13,13 @@ import com.soulreturns.soulkit.theme.KitTheme
 import com.soulreturns.soulkit.theme.ShadowStyle
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
+import com.soulreturns.soulkit.text.VanillaText
+import com.soulreturns.soulkit.text.VanillaTextStyle
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState
+import net.minecraft.network.chat.Component
+import net.minecraft.util.FormattedCharSequence
 
 /**
  * Records the GUI elements submitted while [sink] is set (a mixin on `GuiRenderState.addGuiElement` feeds it), so a node
@@ -307,6 +313,27 @@ public class KitDraw internal constructor(
 
     /** The width of [text] in [style]. */
     public fun textWidth(text: String, style: TypeStyle): Float = KitText.width(text, style)
+
+    /**
+     * [sprite] over ([x0], [y0])-([x1], [y1]), [tint]ed, with the inherited opacity and clip; [scale] is logical px per
+     * texture pixel for nine-slice borders and tiles ([KitSprites.draw]). Returns false, drawing nothing, when the
+     * texture is missing ([KitSprites.exists]), so a caller can draw a fallback.
+     */
+    public fun sprite(sprite: KitSprite, x0: Float, y0: Float, x1: Float, y1: Float, tint: Int = KitSprites.WHITE, scale: Float = 1f): Boolean =
+        KitSprites.draw(g, sprite, x0, y0, x1, y1, color(tint), scale, scissor)
+
+    /**
+     * One line of [text] in Minecraft's own font ([VanillaText]) with its top-left at ([x], [y]), in [color] with the
+     * inherited opacity and clip.
+     */
+    public fun vanillaText(text: Component, x: Float, y: Float, style: VanillaTextStyle, color: Int) {
+        VanillaText.draw(g, text, x, y, style, color(color), scissor)
+    }
+
+    /** A line laid out by [VanillaText.split] or [VanillaText.ellipsize]; see the [Component] form. */
+    public fun vanillaText(line: FormattedCharSequence, x: Float, y: Float, style: VanillaTextStyle, color: Int) {
+        VanillaText.draw(g, line, x, y, style, color(color), scissor)
+    }
 
     private companion object {
         const val DISABLED_ALPHA = 0.45f

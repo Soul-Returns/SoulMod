@@ -26,6 +26,15 @@ Parts for settings screens, made for SoulMod's settings menu.
 - `PaletteItem.tag` and `tagTint` (a chip after the title), the matched part of a title lit, a palette `decor` slot
   and `PaletteState.rowOf`.
 - `KitInput` is public, with `minecraftKey` and `minecraftButton` for mods that store bindings in Minecraft's codes.
+- Pixel art ([Pixel art](docs/pixel-art.md)): `KitSprite` / `KitSprites` draw a region of any texture by its id
+  (server resource packs included), nine-sliced (`NineSlice`, edges and centre stretched or tiled) and tinted, sampled
+  NEAREST; a missing texture draws nothing and `KitSprites.exists` reports it. `sprite`, `spriteBox` (hover and pressed
+  sprites) and `KitDraw.sprite`.
+- `vanillaText` (`VanillaTextNode`) and `VanillaText`: Minecraft's own font renderer with any resource-pack font,
+  `VanillaTextStyle(font, scale, shadow)`, laid out like `text` (ellipsis or Minecraft's word wrap);
+  `KitDraw.vanillaText`.
+- Whole-pixel scale: `KitScreen.pixelScale` / `KitHost.pixelScale` draw a screen at the UI scale rounded to a whole
+  number (`PixelRounding`); `PixelScale.push` does the same for a HUD element or any drawing code.
 
 ### Changed
 

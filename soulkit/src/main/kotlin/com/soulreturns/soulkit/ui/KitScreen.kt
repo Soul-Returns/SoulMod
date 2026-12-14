@@ -2,7 +2,8 @@ package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.Backdrop
-import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.scale.PixelRounding
+import com.soulreturns.soulkit.scale.PixelScale
 import com.soulreturns.soulkit.theme.KitTheme
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.narration.NarratedElementType
@@ -30,6 +31,14 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
 
     /** Whether the backdrop (dim and two slow lights) is drawn behind the content. */
     protected open val backdrop: Boolean = true
+
+    /**
+     * Null (the default): the screen draws at the UI scale. A rounding: at the UI scale snapped to a whole number of
+     * physical px per logical px ([PixelScale]), for pixel-art screens whose sprites and Minecraft-font text must stay
+     * crisp at every UI-scale setting. The tree is laid out in the snapped scale's logical px, so it may be larger or
+     * smaller than the screens around it (UI scale 1.5 with [PixelRounding.NEAREST] draws at 2).
+     */
+    protected open val pixelScale: PixelRounding? get() = null
 
     /** Declares the screen's content (runs again whenever a state it read changes). */
     protected abstract fun KitBuilder.build()
@@ -70,7 +79,8 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     //?}
 
     private fun frame(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
-        val s = SoulUi.factor()
+        host.pixelScale = pixelScale
+        val s = host.factor()
         val w = (width / s).toInt()
         val h = (height / s).toInt()
         val pose = g.pose()

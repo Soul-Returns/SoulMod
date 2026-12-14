@@ -14,6 +14,7 @@
 - [Structure](components-structure.md)
 - [Feedback](components-feedback.md)
 - [Minecraft parts](components-minecraft.md)
+- [Pixel art](pixel-art.md)
 - [Overlays](overlays.md)
 
 ## HUDs and settings

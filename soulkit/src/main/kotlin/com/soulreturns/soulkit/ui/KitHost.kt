@@ -1,6 +1,8 @@
 package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.motion.Motion
+import com.soulreturns.soulkit.scale.PixelRounding
+import com.soulreturns.soulkit.scale.PixelScale
 import com.soulreturns.soulkit.scale.SoulUi
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -15,7 +17,8 @@ import net.minecraft.client.input.MouseButtonEvent
  * (a container screen that keeps vanilla slot handling) hosts a tree for its chrome the same way and decides per event
  * whether the tree or its own handling gets it: each input method returns whether the tree took the event.
  *
- * Coordinates in and out are Minecraft's GUI coordinates; the tree works in logical px (GUI / [SoulUi.factor]).
+ * Coordinates in and out are Minecraft's GUI coordinates; the tree works in logical px (GUI / [factor]: the UI scale,
+ * or its whole-pixel form with [pixelScale]).
  * [owner] is the screen asking Minecraft for text input while a node that takes typed text is focused.
  */
 public class KitHost(
@@ -33,14 +36,27 @@ public class KitHost(
     // Whether this host asked the platform for text input (a focused node takes text).
     private var textInput = false
 
-    private fun logical(v: Double): Float = (v / SoulUi.factor()).toFloat()
+    /**
+     * Null (the default): the tree draws at the UI scale ([SoulUi.scale]). A rounding: at the UI scale snapped to a
+     * whole number of physical px per logical px ([PixelScale]), so sprites and Minecraft's font stay crisp; layout,
+     * drawing and input all follow it. Set it before the frame that should use it.
+     */
+    public var pixelScale: PixelRounding? = null
+
+    /** The pose factor this host draws with: [SoulUi.factor], or [PixelScale.factor] while [pixelScale] is set. */
+    public fun factor(): Float {
+        val r = pixelScale
+        return if (r == null) SoulUi.factor() else PixelScale.factor(r)
+    }
+
+    private fun logical(v: Double): Float = (v / factor()).toFloat()
 
     /**
      * Draws the tree on a screen of [screenWidth] x [screenHeight] GUI px with the pointer at ([mouseX], [mouseY]) GUI
-     * px (negative: no pointer): pushes the UI-scale pose, then [drawScaled].
+     * px (negative: no pointer): pushes the UI-scale pose ([factor]), then [drawScaled].
      */
     public fun frame(g: GuiGraphicsExtractor, screenWidth: Int, screenHeight: Int, mouseX: Int, mouseY: Int) {
-        val s = SoulUi.factor()
+        val s = factor()
         val pose = g.pose()
         pose.pushMatrix()
         pose.scale(s, s)
@@ -50,10 +66,10 @@ public class KitHost(
 
     /**
      * Lays the tree out in [width] x [height] logical px, updates hover from the pointer at ([mouseX], [mouseY]) GUI px
-     * (negative: no pointer) and draws it under the current pose, which the caller already scaled to the UI scale.
+     * (negative: no pointer) and draws it under the current pose, which the caller already scaled by [factor].
      */
     public fun drawScaled(g: GuiGraphicsExtractor, width: Int, height: Int, mouseX: Int, mouseY: Int) {
-        val s = SoulUi.factor()
+        val s = factor()
         val now = Motion.now()
         tree.update(width, height)
         if (mouseX >= 0 && mouseY >= 0) tree.pointerMoved(mouseX / s, mouseY / s) else tree.pointerLeft()
