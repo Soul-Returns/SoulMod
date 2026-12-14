@@ -70,20 +70,21 @@ public object SoulText {
     /** MC font scale so its line matches an MSDF nominal [size] (size 8 = vanilla at 1×). */
     private fun mcScale(size: Float): Float = size / 8f
 
-    /** Advance width of [text] at nominal [size] in whole px, in the MSDF [font] or, for the Minecraft font choice, vanilla's. */
+    /** Advance width of [text] at nominal [size] in whole px, in the MSDF [font] or, for the Minecraft font choice, vanilla's. [tabular] as [MsdfFont.layout]. */
     public fun width(
         text: String,
         size: Float,
         font: MsdfFont = MsdfFonts.regular,
         forceCustom: Boolean = false,
         fontChoice: Int? = null,
+        tabular: Boolean = false,
     ): Int = if (useCustom(forceCustom, fontChoice)) {
-        font.width(text, size)
+        font.width(text, size, tabular)
     } else {
         (Minecraft.getInstance().font.width(text) * mcScale(size)).toInt()
     }
 
-    /** Draw [text] with its top-left at ([x], [y]) at nominal [size], with a drop shadow. */
+    /** Draw [text] with its top-left at ([x], [y]) at nominal [size], with a drop shadow. [tabular]: equal-width digits ([MsdfFont.layout]). */
     public fun draw(
         g: GuiGraphicsExtractor,
         text: String,
@@ -96,6 +97,7 @@ public object SoulText {
         shadow: Boolean = true,
         scissor: ScreenRectangle? = null,
         fontChoice: Int? = null,
+        tabular: Boolean = false,
     ) {
         if (text.isEmpty()) return
         if (!useCustom(forceCustom, fontChoice)) {
@@ -103,7 +105,7 @@ public object SoulText {
             return
         }
         if (!font.loaded) return
-        drawRun(g, text, snapX(g, x.toFloat()), y, size, color, font, shadow, scissor)
+        drawRun(g, text, snapX(g, x.toFloat()), y, size, color, font, shadow, scissor, tabular = tabular)
     }
 
     /** Logical [x] moved onto the nearest whole physical pixel under the current pose and GUI scale. */
@@ -147,7 +149,7 @@ public object SoulText {
 
     /**
      * MSDF [text] at exactly [originX] (no snap: a run inside a line whose origin was snapped once, see
-     * [RunPen]); the baseline snaps like [draw]. With [fade] the glyphs fade out toward its edges.
+     * [RunPen]); the baseline snaps like [draw]. With [fade] the glyphs fade out toward its edges; [tabular] as [draw].
      */
     public fun drawRun(
         g: GuiGraphicsExtractor,
@@ -160,6 +162,7 @@ public object SoulText {
         shadow: Boolean = true,
         scissor: ScreenRectangle? = null,
         fade: EdgeFade? = null,
+        tabular: Boolean = false,
     ) {
         if (text.isEmpty() || !font.loaded) return
         val setup = textureSetup(font) ?: return
@@ -174,7 +177,7 @@ public object SoulText {
         var minY = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE
         var maxY = -Float.MAX_VALUE
-        font.layout(text, size) { glyph, owner, penX, em ->
+        font.layout(text, size, tabular) { glyph, owner, penX, em ->
             val pb = glyph.planeBounds
             val ab = glyph.atlasBounds
             if (pb != null && ab != null) {

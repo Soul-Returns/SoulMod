@@ -14,7 +14,8 @@ public object WorldText {
 
     /**
      * Draws [text] centered on world point ([x], [y], [z]) at nominal [size] in [color] (chroma-encoded colors work);
-     * false when the point is behind the camera (nothing drawn).
+     * false when the point is behind the camera (nothing drawn). Digits are tabular by default, so a changing number
+     * keeps the label still.
      */
     public fun draw(
         g: GuiGraphicsExtractor,
@@ -26,10 +27,11 @@ public object WorldText {
         color: Int,
         font: MsdfFont = MsdfFonts.semibold,
         shadow: Boolean = true,
+        tabular: Boolean = true,
     ): Boolean {
         if (!WorldProjection.toHud(x, y, z, at)) return false
-        val w = SoulText.width(text, size, font)
-        SoulText.draw(g, text, (at.x - w / 2f).toInt(), (at.y - size / 2f).toInt(), size, color, font, shadow = shadow)
+        val w = font.widthF(text, size, tabular)
+        SoulText.drawRun(g, text, SoulText.snapX(g, at.x - w / 2f), (at.y - size / 2f).toInt(), size, color, font, shadow, tabular = tabular)
         return true
     }
 }

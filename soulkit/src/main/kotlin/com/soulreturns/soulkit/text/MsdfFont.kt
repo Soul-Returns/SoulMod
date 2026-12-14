@@ -117,6 +117,9 @@ public class MsdfFont(
     /** Em multiplier that gives this family the vanilla cap height; 1 until loaded. */
     @PublishedApi internal var scale: Float = 1f
 
+    /** The widest digit's advance in em (0 without digits): the cell every digit takes in tabular layout. */
+    @PublishedApi internal var digitAdvance: Float = 0f
+
     /** True once [init] read the JSON. */
     public var loaded: Boolean = false
         private set
@@ -170,6 +173,7 @@ public class MsdfFont(
         glyphs = byCodepoint
         kerning = parsed.kerning.associate { pairKey(it.unicode1, it.unicode2) to it.advance }
         scale = if (capHeight != null && capHeight > 0f) CAP_HEIGHT / capHeight else 1f
+        digitAdvance = ('0'..'9').maxOf { byCodepoint[it.code]?.advance ?: 0f }
         readHash = text.hashCode()
         loaded = true
     }
@@ -190,8 +194,11 @@ public class MsdfFont(
      * it (this one or the [fallback]), its pen x in px from the origin, and its px-per-em. Applies
      * kerning between neighbors of this font. Returns the total advance in px. The one layout every
      * measurement and [SoulText.draw] share, so what is measured is exactly what is drawn.
+     *
+     * [tabular] gives every digit the same cell (the widest digit's advance, the glyph centered in it) and no kerning
+     * next to a digit, so a changing number (a countdown) keeps its width and the text around it stays put.
      */
-    public inline fun layout(text: String, size: Float, visit: (glyph: Glyph, owner: MsdfFont, penX: Float, em: Float) -> Unit): Float {
+    public inline fun layout(text: String, size: Float, tabular: Boolean = false, visit: (glyph: Glyph, owner: MsdfFont, penX: Float, em: Float) -> Unit): Float {
         if (!loaded) return 0f
         val em = scale * size
         val fb = fallback?.takeIf { it.loaded }
@@ -200,6 +207,12 @@ public class MsdfFont(
         for (ch in text) {
             val cp = ch.code
             val own = glyphs[cp]
+            if (own != null && tabular && ch in '0'..'9' && digitAdvance > 0f) {
+                visit(own, this, pen + (digitAdvance - own.advance) * em * 0.5f, em)
+                pen += digitAdvance * em
+                prev = -1
+                continue
+            }
             if (own != null) {
                 if (prev >= 0) pen += (kerning[pairKey(prev, cp)] ?: 0f) * em
                 visit(own, this, pen, em)
@@ -221,7 +234,7 @@ public class MsdfFont(
     }
 
     /** Advance width of [text] at nominal [size], unrounded. */
-    public fun widthF(text: String, size: Float): Float = layout(text, size) { _, _, _, _ -> }
+    public fun widthF(text: String, size: Float, tabular: Boolean = false): Float = layout(text, size, tabular) { _, _, _, _ -> }
 
     /** Advance of one [codepoint] at nominal [size] as [layout] places it, without kerning (a text splitter's width). */
     public fun advancePx(codepoint: Int, size: Float): Float {
@@ -239,7 +252,7 @@ public class MsdfFont(
     }
 
     /** Advance width of [text] at nominal [size], rounded the same way [SoulText.draw] snaps. */
-    public fun width(text: String, size: Float): Int = kotlin.math.round(widthF(text, size)).toInt()
+    public fun width(text: String, size: Float, tabular: Boolean = false): Int = kotlin.math.round(widthF(text, size, tabular)).toInt()
 
     /**
      * Horizontal offset from the text origin (the `x` passed to [SoulText.draw]) to the *ink* center
