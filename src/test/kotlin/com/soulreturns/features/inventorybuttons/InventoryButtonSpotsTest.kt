@@ -156,8 +156,9 @@ class InventoryButtonSpotsTest {
 
     @Test
     fun describesSpots() {
-        assertEquals("Ring 1, top-left corner", InventoryButtonSpots.describe("G:0:0"))
-        assertEquals("Ring 2, right", InventoryButtonSpots.describe("G:11:4"))
+        assertEquals("Top-left corner", InventoryButtonSpots.describe("G:0:0"))
+        assertEquals("Outer ring, right of the inventory", InventoryButtonSpots.describe("G:11:4"))
+        assertEquals("Above the inventory", InventoryButtonSpots.describe("G:5:0"))
         assertEquals("Left screen edge, column 2", InventoryButtonSpots.describe("L:1:3"))
         assertEquals("Bottom screen edge, row 1", InventoryButtonSpots.describe("B:0:7"))
     }

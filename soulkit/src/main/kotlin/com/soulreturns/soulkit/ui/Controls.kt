@@ -272,6 +272,9 @@ public class Chip(
  * A chip that is on or off (the mock's filter and option chips): a pill with its label, accent-washed and ringed while
  * [on], a control fill while off. A click, Enter or Space calls [onChange] with the flipped value; a group of them is a
  * multi-choice (each flips) or a filter (the caller turns the others off).
+ *
+ * Optional: an [icon] before the label (a check, a pin), a dim [note] after it (who else holds a place), and [marked],
+ * an accent ring on an off chip that singles it out (the place you are in).
  */
 public class ChoiceChip(
     /** The label. */
@@ -281,6 +284,15 @@ public class ChoiceChip(
     /** Called with the new value. */
     public val onChange: (Boolean) -> Unit,
 ) : Node() {
+    /** An icon before the label, or null. */
+    public var icon: KitIcon? = null
+
+    /** A small dim text after the label, or null. */
+    public var note: String? = null
+
+    /** Rings the chip in the accent even while off. */
+    public var marked: Boolean = false
+
     init {
         label = text
         onClick = { onChange(!on) }
@@ -288,7 +300,12 @@ public class ChoiceChip(
 
     override val radius: Float get() = SoulPanel.PILL
 
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(ceil(ctx.textWidth(text, STYLE)).toInt() + PAD_X * 2, HEIGHT)
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        var w = ctx.textWidth(text, STYLE)
+        if (icon != null) w += ICON + GAP
+        note?.let { w += GAP + ctx.textWidth(it, NOTE) }
+        return size(ceil(w).toInt() + PAD_X * 2, HEIGHT)
+    }
 
     override fun drawScale(now: Long): Float = if (enabled) 1f - 0.03f * state.press.value(now) else 1f
 
@@ -300,28 +317,39 @@ public class ChoiceChip(
         val color: Int
         if (on) {
             fill = d.color(t.accent, 0.18f + 0.06f * h)
-            ring = d.color(t.accent, 0.5f)
+            ring = d.color(t.accent, if (marked) 1f else 0.5f)
             color = t.accentLight
         } else {
             fill = Lerp.color(t.surfaceControl, t.surfaceControlHover, h)
-            ring = t.borderControl
+            ring = if (marked) t.accent else t.borderControl
             color = Lerp.color(t.textSecondary, t.textStrong, h)
         }
         d.panel(x, y, x + w, y + this.h, SoulPanel.PILL, fill, ring)
-        d.text(text, x + PAD_X.toFloat(), y + (this.h - lineHeightOf(STYLE)) / 2f, STYLE, color)
+        var tx = x + PAD_X.toFloat()
+        icon?.let {
+            d.icon(it, tx, y + (this.h - ICON) / 2f, ICON.toFloat(), color)
+            tx += ICON + GAP
+        }
+        d.text(text, tx, y + (this.h - lineHeightOf(STYLE)) / 2f, STYLE, color)
+        note?.let { d.text(it, tx + d.textWidth(text, STYLE) + GAP, y + (this.h - lineHeightOf(NOTE)) / 2f, NOTE, t.textDim) }
     }
 
-    override fun narration(): String = named(text, "toggle chip") + (if (on) ", on" else ", off") + if (enabled) "" else ", disabled"
+    override fun narration(): String =
+        named(text, "toggle chip") + (note?.let { ", $it" } ?: "") + (if (on) ", on" else ", off") + if (enabled) "" else ", disabled"
 
     private companion object {
         val STYLE = TypeStyle(10.5f, 600, 0f, false, 13f)
+        val NOTE = TypeStyle(9.5f, 400, 0f, false, 12f)
         const val HEIGHT = 22
         const val PAD_X = 10
+        const val ICON = 11
+        const val GAP = 4
     }
 }
 
-/** A [ChoiceChip]: [text], lit while [on]; [onChange] hears the flipped value. */
-public fun KitBuilder.choiceChip(text: String, on: Boolean, onChange: (Boolean) -> Unit): ChoiceChip = add(ChoiceChip(text, on, onChange))
+/** A [ChoiceChip]: [text], lit while [on], with an optional [icon] before it and a dim [note] after it; [onChange] hears the flipped value. */
+public fun KitBuilder.choiceChip(text: String, on: Boolean, icon: KitIcon? = null, note: String? = null, onChange: (Boolean) -> Unit): ChoiceChip =
+    add(ChoiceChip(text, on, onChange).also { it.icon = icon; it.note = note })
 
 /** A pulsing dot (the mock's `.dot`) at ([cx], [cy]) in [tint]. */
 internal fun drawDot(d: KitDraw, cx: Float, cy: Float, tint: Int, pulse: Boolean) {

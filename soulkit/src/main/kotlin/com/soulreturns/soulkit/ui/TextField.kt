@@ -44,6 +44,12 @@ public open class TextField(
     /** An icon before the text, or null. */
     public var icon: KitIcon? = null
 
+    /**
+     * Fixed dim text right before the input that is not part of the value (a command field's `/`), or null. The caret and
+     * the selection never enter it.
+     */
+    public var prefix: String? = null
+
     /** Draws dots instead of the characters; copy and cut are off. */
     public var masked: Boolean = false
 
@@ -264,7 +270,9 @@ public open class TextField(
 
     private val showDots: Boolean get() = masked && !st.revealed
 
-    private fun textLeft(): Int = x + padX + if (icon != null) ICON + ICON_GAP else 0
+    private fun prefixWidth(): Int = prefix?.let { ceil(ctx().textWidth(it, style)).toInt() + PREFIX_GAP } ?: 0
+
+    private fun textLeft(): Int = x + padX + (if (icon != null) ICON + ICON_GAP else 0) + prefixWidth()
 
     private fun textRight(): Int = x + w - padX - trailingWidth() - if (trailingWidth() > 0) 4 else 0
 
@@ -392,7 +400,7 @@ public open class TextField(
         val fw = if (width >= 0) maxW else minOf(maxW, DEFAULT_W)
         var h: Int
         if (multiline) {
-            val view = (fw - padX * 2 - (if (icon != null) ICON + ICON_GAP else 0)).coerceAtLeast(1)
+            val view = (fw - padX * 2 - (if (icon != null) ICON + ICON_GAP else 0) - prefixWidth()).coerceAtLeast(1)
             val text = s.edit.text
             val lines = EditLines.lines(text, view) { a, b -> ctx.textWidth(text.substring(a, b), style) }.size / 2
             s.rows = lines.coerceIn(minRows, maxOf(minRows, maxRows))
@@ -454,6 +462,11 @@ public open class TextField(
         if (ic != null) {
             val iy = if (multiline) y + PAD_Y + (lineH - ICON) / 2f else y + (bh - ICON) / 2f
             d.icon(ic, (x + padX).toFloat(), iy, ICON.toFloat(), Lerp.color(t.textDim, t.accentLight, a))
+        }
+        val pre = prefix
+        if (pre != null) {
+            val py = if (multiline) (y + PAD_Y).toFloat() else textTop().toFloat()
+            d.text(pre, (textLeft() - prefixWidth()).toFloat(), py, style, t.textFaint)
         }
         val left = textLeft()
         val right = textRight()
@@ -717,6 +730,7 @@ public open class TextField(
         internal const val PAD_Y = 7
         internal const val ICON = 14
         internal const val ICON_GAP = 7
+        internal const val PREFIX_GAP = 1
         internal const val ERR_GAP = 4
         internal const val DOT = 5
         internal const val DOT_ADV = 7

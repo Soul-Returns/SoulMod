@@ -69,6 +69,7 @@ import com.soulreturns.soulkit.ui.sized
 import com.soulreturns.soulkit.ui.sortable
 import com.soulreturns.soulkit.ui.state
 import com.soulreturns.soulkit.ui.toastStack
+import com.soulreturns.soulkit.ui.windowRail
 import com.soulreturns.soulkit.ui.tooltip
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -100,8 +101,6 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
         private const val INSPECTOR_W = 300
         private const val ROW_H = 25
         private const val GAP_ROW_H = 13
-        private const val RAIL_FILL = 0x09FFFFFF
-        private const val RAIL_EDGE = 0x0FFFFFFF
         private const val TAB_TINT = 0xFFAAB0BB.toInt()
         private const val AWAY = 0xFF7D818A.toInt()
         private const val HANDLE = 0xFF555963.toInt()
@@ -509,8 +508,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
     // ---------------------------------------------------------------- rail
 
     private fun KitBuilder.rail() {
-        stack {
-            add(RailBackground())
+        windowRail(RAIL_W) {
             scope {
                 rev.value
                 val c = cfg.scoreboard
@@ -567,17 +565,6 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
                     button("Reset to default", variant = ButtonVariant.GHOST) { confirmReset() }.alignSelf(Align.START)
                 }.grow()
             }.pad(10, 14, 10, 10).grow()
-        }.fixedWidth(RAIL_W)
-    }
-
-    /** The rail's own slice of the window: a lighter fill and a hairline at its right edge. */
-    private class RailBackground : Node() {
-        override fun drawSelf(d: KitDraw) {
-            var p = parent
-            while (p != null && p !is SurfaceBox) p = p.parent
-            val win = p ?: return
-            SoulPanel.slice(d.g, win.x, win.y, win.x + win.w, win.y + win.h, Tokens.Radius.WINDOW, x, y, x + w, y + h, d.color(RAIL_FILL), d.scissor)
-            d.panel(x + w - 1, y, x + w, y + h, 0f, RAIL_EDGE)
         }
     }
 

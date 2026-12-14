@@ -41,7 +41,6 @@ import com.soulreturns.platform.updater.UpdatePhase
 import com.soulreturns.platform.updater.UpdateService
 import com.soulreturns.platform.updater.UpdateSnapshot
 import com.soulreturns.soulkit.hud.editor.HudEditor
-import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.scale.AutoUiScale
 import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.settings.SoulKitSettings
@@ -60,7 +59,6 @@ import com.soulreturns.soulkit.ui.KitToasts
 import com.soulreturns.soulkit.ui.LayoutContext
 import com.soulreturns.soulkit.ui.Node
 import com.soulreturns.soulkit.ui.StripItem
-import com.soulreturns.soulkit.ui.SurfaceBox
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.ToastCorner
 import com.soulreturns.soulkit.ui.Track
@@ -86,6 +84,7 @@ import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.passwordField
 import com.soulreturns.soulkit.ui.railGroup
 import com.soulreturns.soulkit.ui.railItem
+import com.soulreturns.soulkit.ui.windowRail
 import com.soulreturns.soulkit.ui.segmentedItems
 import com.soulreturns.soulkit.ui.shrinks
 import com.soulreturns.soulkit.ui.sized
@@ -418,14 +417,13 @@ class SoulConfigScreen(
     // ---------------------------------------------------------------- rail
 
     private fun KitBuilder.rail(narrow: Boolean, railW: Int) {
-        stack {
-            add(RailBackground())
+        windowRail(railW, RAIL_FILL, RAIL_EDGE) {
             scope {
                 rev.value
                 val current = page.value
                 if (narrow) railNarrow(current) else railWide(current)
             }
-        }.fixedWidth(railW)
+        }
     }
 
     private fun activities() = ConfigRegistry.activities.filter { a -> ConfigRegistry.cards.any { it.activity == a.id } }
@@ -503,17 +501,6 @@ class SoulConfigScreen(
     private fun settingsDot(t: SettingsTab): Pair<Int, String>? {
         if (t.id == "about") updateDot(UpdateService.snapshot)?.let { return it }
         return if (MenuState.isNew("s:${t.id}")) Tokens.Accent.BASE to "New" else null
-    }
-
-    /** The rail's own slice of the window: a lighter fill and a hairline at its right edge. */
-    private class RailBackground : Node() {
-        override fun drawSelf(d: KitDraw) {
-            var p = parent
-            while (p != null && p !is SurfaceBox) p = p.parent
-            val win = p ?: return
-            SoulPanel.slice(d.g, win.x, win.y, win.x + win.w, win.y + win.h, Tokens.Radius.WINDOW, x, y, x + w, y + h, d.color(RAIL_FILL), d.scissor)
-            d.panel(x + w - 1, y, x + w, y + h, 0f, RAIL_EDGE)
-        }
     }
 
     // ---------------------------------------------------------------- page

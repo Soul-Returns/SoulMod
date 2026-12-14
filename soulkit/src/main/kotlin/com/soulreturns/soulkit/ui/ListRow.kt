@@ -12,8 +12,8 @@ public enum class RowVariant {
     LIST,
 
     /**
-     * A navigation rail entry (the mock's `.nav`): 26 px, the label nudges right on hover, and the selection marker sits
-     * 10 px outside its left edge (in the rail's padding).
+     * A navigation rail entry (the mock's `.nav`): 26 px (38 px with a sub line), the label nudges right on hover, and
+     * the selection marker sits 10 px outside its left edge (in the rail's padding).
      */
     NAV,
 }
@@ -45,7 +45,7 @@ public open class ListRow(
 
     init {
         padding = Insets.of(PAD_X, 0)
-        minHeight = if (variant == RowVariant.NAV) NAV_H else if (sub != null) TALL_H else LIST_H
+        minHeight = if (variant == RowVariant.NAV) (if (sub != null) NAV_TALL_H else NAV_H) else if (sub != null) TALL_H else LIST_H
         label = title
     }
 
@@ -152,6 +152,7 @@ public open class ListRow(
         const val LIST_H = 28
         const val TALL_H = 40
         const val NAV_H = 26
+        const val NAV_TALL_H = 38
         const val NUDGE = 4f
         const val MARKER_OUT = 10
         const val NAV_TEXT = 0xFFA9ADB6.toInt()
@@ -242,11 +243,16 @@ public fun KitBuilder.listRow(
 /** Px above and below a wrapping row's text. */
 private const val WRAP_PAD_Y = 6
 
-/** A navigation rail entry: a [ListRow] in [RowVariant.NAV] with an [icon], [selected] for the current page. */
+/**
+ * A navigation rail entry: a [ListRow] in [RowVariant.NAV] with an [icon] (or a [leading] slot, a count box say) and an
+ * optional [sub] line under the title (a two-line entry, 38 px), [selected] for the current page.
+ */
 public fun KitBuilder.railItem(
     title: String,
     icon: KitIcon?,
     selected: Boolean = false,
     trailing: (KitBuilder.() -> Unit)? = null,
+    sub: String? = null,
+    leading: (KitBuilder.() -> Unit)? = null,
     onClick: () -> Unit,
-): ListRow = listRow(title, icon = icon, selected = selected, variant = RowVariant.NAV, trailing = trailing, onClick = onClick)
+): ListRow = listRow(title, sub, icon = icon, selected = selected, variant = RowVariant.NAV, leading = leading, trailing = trailing, onClick = onClick)

@@ -28,6 +28,9 @@ import com.soulreturns.soulkit.ui.Run
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.Track
 import com.soulreturns.soulkit.ui.choiceChip
+import com.soulreturns.soulkit.ui.railItem
+import com.soulreturns.soulkit.ui.windowRail
+import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.enter
 import com.soulreturns.soulkit.ui.shrinks
@@ -441,6 +444,24 @@ internal val CORE_PAGES: List<Page> = listOf(
             "focused" to { choiceChip("Labels", true) {}.force(focus = true) },
             "disabled" to { choiceChip("Labels", false) {}.enabled(false) },
         )
+        section("Choice chip extras, prefixed field, window rail") {
+            row(gap = 16) {
+                specimen("choiceChip(\"Dwarven Mines\", true, icon(\"check\"))") { choiceChip("Dwarven Mines", true, icon("check")) {} }
+                specimen("choiceChip(\"Garden\", false, note = \"Farming\")") { choiceChip("Garden", false, note = "Farming") {} }
+                specimen("choiceChip(\"Hub\", false, icon(\"pin\")).also { it.marked = true }") { choiceChip("Hub", false, icon("pin")) {}.also { it.marked = true } }
+            }
+            row(gap = 16) {
+                specimen("textField(\"storage\", \"command\").also { it.prefix = \"/\" }") {
+                    textField("storage", "command") {}.also { it.prefix = "/" }.fixedWidth(220)
+                }
+                specimen("windowRail(220) { railItem(\"Default\", null, true, sub = \"everywhere else\") {} }") {
+                    windowRail(220) {
+                        railItem("Default", null, true, sub = "everywhere else") {}
+                        railItem("Mining", null, sub = "Dwarven Mines") {}
+                    }.fixedHeight(100)
+                }
+            }
+        }
         section("Chips") {
             row(gap = 16) {
                 specimen("chip(\"LIVE\", AMBER, dot = true)") { chip("LIVE", Tokens.Tint.AMBER, dot = true) }

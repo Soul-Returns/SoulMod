@@ -173,6 +173,31 @@ public fun KitBuilder.railGroup(title: String, first: Boolean = false): TextNode
 private const val RAIL_CAPTION = 0xFF666A73.toInt()
 
 /**
+ * A window's own rail (the Settings and setup screens' left column): [content] in a column [width] px wide over the
+ * rail's slice of the enclosing [SurfaceBox] window, a lighter [fill] cut to the window's rounded corners and a
+ * hairline [edge] at its right. Place it first in the window's row. [content] is the rail's own scope; pad it there.
+ */
+public fun KitBuilder.windowRail(width: Int, fill: Int = RAIL_FILL, edge: Int = RAIL_EDGE, content: KitBuilder.() -> Unit): Stack =
+    stack {
+        add(WindowRailBackground(fill, edge))
+        content()
+    }.fixedWidth(width)
+
+private const val RAIL_FILL = 0x09FFFFFF
+private const val RAIL_EDGE = 0x0FFFFFFF
+
+/** A [windowRail]'s background: its slice of the enclosing window, and the hairline at its right edge. */
+internal class WindowRailBackground(private val fill: Int, private val edge: Int) : Node() {
+    override fun drawSelf(d: KitDraw) {
+        var p = parent
+        while (p != null && p !is SurfaceBox) p = p.parent
+        val win = p ?: return
+        SoulPanel.slice(d.g, win.x, win.y, win.x + win.w, win.y + win.h, Tokens.Radius.WINDOW, x, y, x + w, y + h, d.color(fill), d.scissor)
+        d.panel(x + w - 1, y, x + w, y + h, 0f, edge)
+    }
+}
+
+/**
  * A window: the glass surface with a header (an optional [icon], [title], [actions] at the right and a close button
  * when [onClose] is given), [content] in between that scrolls when [scrolls] (the default), and an optional [footer]
  * row at the bottom. Size it with [sized] (or let a parent stretch it).

@@ -43,9 +43,11 @@ internal fun pointerYOn(d: KitDraw, n: Node): Float? {
 
 /**
  * The clip for drawing inside the box ([x], [y], [w], [h]) under the current pose and clip, or null when nothing in it
- * can show (allocates: call while recording only). Skip the drawing on null: see [visibleClip].
+ * can show (allocates: call while recording only, or once per frame in a node drawn every frame). Skip the drawing on
+ * null: see [visibleClip]. A node drawing vanilla content of its own (a picture, items) pushes the result on the
+ * extractor's scissor stack around it.
  */
-internal fun KitDraw.clipBox(x: Int, y: Int, w: Int, h: Int): ScreenRectangle? =
+public fun KitDraw.clipBox(x: Int, y: Int, w: Int, h: Int): ScreenRectangle? =
     visibleClip(scissor, ScreenRectangle(x, y, w, h).transformMaxBounds(Matrix3x2f(g.pose())))
 
 /**

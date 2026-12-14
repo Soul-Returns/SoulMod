@@ -15,7 +15,8 @@ Outputs:
 Run from the repository root: `python3 tools/soulkit/icons.py`; `--check` exits 1 naming each stale file.
 
 Sources (all original work for SoulMod, MIT like SoulKit; no path is taken from an icon library):
-  24-unit icons: mocks/dashboard/mock.js `P` (every key), plus `gear` and `box` from mocks/storage/mock.js `P`
+  24-unit icons: mocks/dashboard/mock.js `P` (every key), plus `gear` and `box` from mocks/storage/mock.js `P` and
+                 `more` from mocks/inventory-buttons-kit/mock.js `P`
   16-unit icons: mocks/config-menu/mock.js `I` and the additions in scripts/config_icons.mjs, generic ones only
                  (no SkyBlock-specific icons, no `ct_*`/`pv_*`, not the colored `flame`); scaled x1.5 to the 24 box
   8-unit `play`: mocks/config-menu/mock.js, scaled x3
@@ -75,6 +76,7 @@ D24 = [
     ("sun", '<circle cx="12" cy="12" r="3.8"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6"/>'),
     ("gear", '<path d="M10.20 5.24L10.44 2.93L13.56 2.93L13.80 5.24L15.51 5.94L17.31 4.49L19.51 6.69L18.06 8.49L18.76 10.20L21.07 10.44L21.07 13.56L18.76 13.80L18.06 15.51L19.51 17.31L17.31 19.51L15.51 18.06L13.80 18.76L13.56 21.07L10.44 21.07L10.20 18.76L8.49 18.06L6.69 19.51L4.49 17.31L5.94 15.51L5.24 13.80L2.93 13.56L2.93 10.44L5.24 10.20L5.94 8.49L4.49 6.69L6.69 4.49L8.49 5.94z"/><circle cx="12" cy="12" r="3"/>'),
     ("box", '<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>'),
+    ("more", '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>'),
 ]
 
 D16 = [

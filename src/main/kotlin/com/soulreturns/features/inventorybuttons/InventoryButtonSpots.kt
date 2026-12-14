@@ -256,8 +256,11 @@ object InventoryButtonSpots {
             val hi = LAST - 1 + r
             val vertical = if (parsed.b == lo) "top" else if (parsed.b == hi) "bottom" else null
             val horizontal = if (parsed.a == lo) "left" else if (parsed.a == hi) "right" else null
-            val where = if (vertical != null && horizontal != null) "$vertical-$horizontal corner" else vertical ?: horizontal ?: "inside"
-            return "Ring $r, $where"
+            val where = if (vertical != null && horizontal != null) "$vertical-$horizontal corner"
+            else if (vertical != null) (if (vertical == "top") "above" else "below") + " the inventory"
+            else if (horizontal != null) "$horizontal of the inventory"
+            else "inside the inventory"
+            return ((if (r == 2) "outer ring, " else "") + where).replaceFirstChar { it.uppercaseChar() }
         }
         val side = when (kind) {
             'L' -> "Left"
