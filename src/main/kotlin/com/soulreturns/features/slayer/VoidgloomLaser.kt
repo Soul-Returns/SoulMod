@@ -1,5 +1,19 @@
 package com.soulreturns.features.slayer
 
+import net.minecraft.world.phys.Vec3
+
+/** Projectiles can take arbitrary ids between the boss's name and the owner line just above it. */
+internal class VoidgloomOwner(val id: Int, val player: String, val position: Vec3) {
+    companion object {
+        fun find(nameId: Int, name: Vec3, owners: List<VoidgloomOwner>): String? {
+            // Allow for interpolation between the two stands. Wait for overlapping stacks to separate.
+            return owners.singleOrNull {
+                it.id > nameId && it.position.distanceToSqr(name.x, name.y + 0.3, name.z) <= 0.5 * 0.5
+            }?.player
+        }
+    }
+}
+
 /**
  * The Voidgloom Seraph's laser ("spinny") phase. Hypixel seats the boss on a fresh armor stand for it and removes
  * that stand 163-164 server ticks after spawning it (6 phases in 2 Tier IV fights, recording

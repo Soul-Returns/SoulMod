@@ -18,10 +18,9 @@ import java.util.Locale
 
 /**
  * The time left in the Voidgloom Seraph's laser phase ([VoidgloomLaser]), in SoulKit text on the HUD at the boss's
- * body center ([WorldText]). The boss is the
- * enderman right before its "Voidgloom Seraph" name stand; the "<owner>'s SLAYER BOSS" stand is name + 2 (every
- * fight of the recording). The player's own boss, else the nearest other one within
- * [PackmasterFights.CARRY_RANGE] (carrying). Only while the boss is in line of sight ([MobSpotter]).
+ * body center ([WorldText]). The enderman immediately precedes its name stand; [VoidgloomOwner] matches the
+ * owner line above it. The player's own boss wins, else the nearest within [PackmasterFights.CARRY_RANGE].
+ * Only while the boss is in line of sight ([MobSpotter]).
  */
 object VoidgloomLaserTimer {
     private const val SCAN_TICKS = 10
@@ -55,7 +54,10 @@ object VoidgloomLaserTimer {
         val self = mc.player
         val level = mc.level
         if (self == null || level == null || !cfg.combat.voidgloom.laserTimer) return reset()
-        if (ticks++ % SCAN_TICKS == 0) scan(self.name.string)
+        if (ticks++ % SCAN_TICKS == 0) {
+            val me = self.name.string
+            if (owner != me) scan(me)
+        }
         shown = null
         val boss = level.getEntity(bossId)?.takeIf { it.type === EntityTypes.ENDERMAN }
         if (boss == null || boss.isRemoved) return reset()
@@ -73,14 +75,24 @@ object VoidgloomLaserTimer {
         val mc = Minecraft.getInstance()
         val level = mc.level ?: return
         val self = mc.player ?: return
-        val bosses = HashMap<String, Int>()
-        val distance = HashMap<String, Double>()
+        val names = ArrayList<ArmorStand>()
+        val owners = ArrayList<VoidgloomOwner>()
         for (e in level.entitiesForRendering()) {
             if (e !is ArmorStand) continue
-            if (e.customName?.string?.contains("Voidgloom Seraph") != true) continue
+            val text = e.customName?.string ?: continue
+            if ("Voidgloom Seraph" in text) {
+                names.add(e)
+            } else if ("SLAYER BOSS" in text) {
+                val who = PackmasterFights.labelOwner(MessageDetector.stripColorCodes(text)) ?: continue
+                owners.add(VoidgloomOwner(e.id, who, e.position()))
+            }
+        }
+        if (names.isEmpty() || owners.isEmpty()) return
+        val bosses = HashMap<String, Int>()
+        val distance = HashMap<String, Double>()
+        for (e in names) {
             val boss = level.getEntity(e.id - 1)?.takeIf { it.type === EntityTypes.ENDERMAN } ?: continue
-            val label = (level.getEntity(e.id + 2) as? ArmorStand)?.customName?.string ?: continue
-            val who = PackmasterFights.labelOwner(MessageDetector.stripColorCodes(label)) ?: continue
+            val who = VoidgloomOwner.find(e.id, e.position(), owners) ?: continue
             val d = self.distanceTo(boss).toDouble()
             if (d < (distance[who] ?: Double.MAX_VALUE)) {
                 distance[who] = d
