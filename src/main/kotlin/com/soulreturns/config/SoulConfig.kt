@@ -941,6 +941,8 @@ data class MiningConfig(
     val metalDetector: MetalDetectorConfig = MetalDetectorConfig(),
     val nucleus: NucleusConfig = NucleusConfig(),
     val commissions: CommissionsConfig = CommissionsConfig(),
+    val wormCooldownHud: Boolean = false,
+    val wormReadyAlert: Boolean = false,
     /** Mute the Crystal Hollows weather's sounds (`HollowsWeather`); visuals stay. */
     val muteHollowsWeather: Boolean = false,
     /** Drop the Crystal Hollows weather's particle packets (`HollowsWeather`); sounds stay. */

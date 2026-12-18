@@ -31,6 +31,7 @@ internal object SoulHudDefaults {
         "nucleus_tracker" to HudTransform(offsetX = 9.5f, offsetY = 11f),
         "nucleus_checklist" to HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.END, offsetX = -9.5f, offsetY = -89.5f),
         "nucleus_bal" to HudTransform(hAnchor = HudAnchor.END, vAnchor = HudAnchor.END, offsetX = -9.5f, offsetY = -41f),
+        "worm_cooldown" to HudTransform(vAnchor = HudAnchor.CENTER, offsetX = 24f, offsetY = -69f),
         "mob_health" to HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetY = 50f),
         "notifications" to HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.START, offsetY = 65f),
         "pet_hud" to HudTransform(

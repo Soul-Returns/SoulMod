@@ -510,6 +510,22 @@ object ConfigRegistry {
                     where = HOLLOWS, synonyms = listOf("chat", "spam", "compact", "loot bundle"),
                 )
             },
+            card("wormcooldown") {
+                FeatureCard(
+                    "wormcooldown", "Worm cooldown", "Count down 30 seconds after a worm approaches", "mining", "hollows", "panel",
+                    "Shows a movable countdown until another Stone Worm or Scatha can spawn.",
+                    master = toggle("Worm cooldown HUD", null, { cfg.mining.wormCooldownHud }, { v -> ConfigManager.update { copy(mining = mining.copy(wormCooldownHud = v)) } }, d.mining.wormCooldownHud),
+                    where = HOLLOWS, hud = true, synonyms = listOf("scatha", "stone worm", "timer"),
+                )
+            },
+            card("wormready") {
+                FeatureCard(
+                    "wormready", "Worm ready alert", "Alert when worms can spawn again", "mining", "hollows", "burst",
+                    "Alerts you 30 seconds after the approach message, even with the countdown HUD off.",
+                    master = toggle("Worm ready alert", null, { cfg.mining.wormReadyAlert }, { v -> ConfigManager.update { copy(mining = mining.copy(wormReadyAlert = v)) } }, d.mining.wormReadyAlert),
+                    where = HOLLOWS, synonyms = listOf("scatha", "stone worm", "cooldown"),
+                )
+            },
             card("weathermute") {
                 FeatureCard(
                     "weathermute", "Mute Hollows weather", "Silence Rockfall creaking and Breeze wind", "mining", "hollows", "mute",

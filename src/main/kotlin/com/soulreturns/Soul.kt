@@ -67,6 +67,7 @@ import com.soulreturns.features.mining.mineshaft.MineshaftTick
 import com.soulreturns.features.mining.metaldetector.MetalDetector
 import com.soulreturns.features.mining.metaldetector.MetalDetectorHud
 import com.soulreturns.features.mining.metaldetector.MetalDetectorLoot
+import com.soulreturns.features.mining.WormCooldownHud
 import com.soulreturns.features.mining.nucleus.BalHud
 import com.soulreturns.features.mining.metaldetector.MetalDetectorToolsHud
 import com.soulreturns.features.mining.nucleus.BalState
@@ -265,6 +266,7 @@ object Soul : ClientModInitializer {
         MetalDetectorLoot.register()
         NucleusRuns.register()
         BalState.register()
+        WormCooldownHud.register()
         // After SkyblockStateReader: the over-check reads the Hub sublocation, the reminder the tab list.
         com.soulreturns.features.events.FlyerBonusReminder.register()
         NucleusChatCompactor.register()
@@ -350,6 +352,7 @@ object Soul : ClientModInitializer {
         HudRegistry.register(NucleusHud)
         HudRegistry.register(CrystalChecklistHud)
         HudRegistry.register(BalHud)
+        HudRegistry.register(WormCooldownHud)
         HudRegistry.register(CommissionsHud)
         HudRegistry.register(MetalDetectorToolsHud)
         HudRegistry.register(AlertHud)
@@ -371,6 +374,7 @@ object Soul : ClientModInitializer {
         SoulKitHud.add(NucleusHud)
         SoulKitHud.add(CrystalChecklistHud)
         SoulKitHud.add(BalHud)
+        SoulKitHud.add(WormCooldownHud)
         SoulKitHud.add(CommissionsHud)
         SoulKitHud.add(MetalDetectorToolsHud)
         SoulKitHud.add(AlertHud)
