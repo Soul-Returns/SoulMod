@@ -93,7 +93,8 @@ class TestReleaseTargetTest(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
 
     def make(self, *args, ok=True, **extra_env) -> subprocess.CompletedProcess:
-        env = {k: v for k, v in os.environ.items() if k not in ("NOTES", "NOTES_FILE", "MAKEFLAGS", "MAKELEVEL", "SIGNING_KEY")}
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("NOTES", "NOTES_FILE", "MAKEFLAGS", "MAKELEVEL", "SIGNING_KEY", "ADMIN_PASSWORD")}
         r = subprocess.run(["make", "--no-print-directory", *args], cwd=self.repo, capture_output=True, text=True, env=env | extra_env)
         if ok:
             self.assertEqual(0, r.returncode, r.stdout + r.stderr)
@@ -148,6 +149,13 @@ class TestReleaseTargetTest(unittest.TestCase):
         r = self.make("sign", "V=0.3.5-beta.5.test.1", "GITHUB=1", ok=False)
         self.assertIn("drop GITHUB=1", r.stderr)
 
+    def test_refuses_credentials_as_make_arguments(self):
+        for name in ("SIGNING_KEY", "ADMIN_PASSWORD"):
+            r = self.make("help", f"{name}=fixture", ok=False)
+            self.assertNotEqual(0, r.returncode)
+            self.assertIn("through the environment", r.stderr)
+            self.assertNotIn("fixture", r.stdout + r.stderr)
+
     def test_a_release_leaves_out_a_minecraft_prerelease(self):
         (self.repo / "settings.gradle.kts").write_text('stonecutter {\n    create(rootProject) {\n        versions("26.3", "26.4")\n    }\n}\n')
         for mc, pin in (("26.3", "26.3"), ("26.4", "26.4-rc-1")):
@@ -194,6 +202,33 @@ class TestReleaseTargetTest(unittest.TestCase):
                            cwd=self.repo, check=True, capture_output=True)
             self.assertIn(f"{name}.manifest.sig", out)
 
+        publish_args = [arg for arg in args if arg != "DRY_RUN=1"]
+        r = self.make("publish", *publish_args, ok=False, SIGNING_KEY=signing_key)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("the owner must supply ADMIN_PASSWORD", r.stderr)
+
+        curl = self.repo / "curl"
+        curl.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "assert not {'SIGNING_KEY', 'ADMIN_PASSWORD'} & os.environ.keys()\n"
+            "with Path('upload.config').open('a') as out:\n"
+            "    out.write(Path(sys.argv[sys.argv.index('-K') + 1]).read_text())\n"
+        )
+        curl.chmod(0o700)
+        password = 'dummy:"\\$with spaces'
+        self.make("publish", *publish_args, "BACKEND=http://127.0.0.1:1",
+                  PATH=f"{self.repo}:{os.environ['PATH']}", SIGNING_KEY=signing_key, ADMIN_PASSWORD=password)
+        expected = base64.b64encode(f"soul:{password}".encode()).decode()
+        self.assertEqual([f'header = "Authorization: Basic {expected}"'] * 2,
+                         (self.repo / "upload.config").read_text().splitlines())
+
+        r = self.make("sign", f"V={version}", f"JAR={jars[0]}", "TRUSTED_KEYS=notes.md", ok=False,
+                      SIGNING_KEY=signing_key)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("installed mods would refuse this release", r.stderr)
+
         # A jar of another version is refused before anything is signed.
         r = self.make("sign", "V=0.3.6-beta.2", f"JAR={jars[0]}", "TRUSTED_KEYS=trusted.kt", ok=False, SIGNING_KEY=signing_key)
         self.assertIn("not 0.3.6-beta.2", r.stderr)
@@ -205,9 +240,9 @@ class TestReleaseTargetTest(unittest.TestCase):
         r = self.make("sign", f"V={version}", f"JAR={rc}", "TRUSTED_KEYS=trusted.kt", ok=False, SIGNING_KEY=signing_key)
         self.assertIn("built against a Minecraft prerelease", r.stderr)
 
-        # Without a key nothing is signed, and the error names the way to get one.
-        r = self.make("sign", f"V={version}", f"JAR={' '.join(jars)}", "TRUSTED_KEYS=trusted.kt", "OP=false", ok=False)
-        self.assertIn("no signing key", r.stderr)
+        r = self.make("sign", f"V={version}", f"JAR={' '.join(jars)}", "TRUSTED_KEYS=trusted.kt", ok=False)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("the owner must supply SIGNING_KEY", r.stderr)
         self.assertEqual([], list(release.glob("*.manifest.sig")))
 
 

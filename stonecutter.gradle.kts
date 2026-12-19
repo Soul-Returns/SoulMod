@@ -51,7 +51,7 @@ val soulBackendUrl: String = run {
         ?.let { f -> Properties().also { p -> f.inputStream().use(p::load) } }
         ?.getProperty("soul.backendUrl")
         ?.takeIf { it.isNotBlank() }
-    (fromEnv ?: fromLocal ?: "http://localhost:29500").trimEnd('/')
+    (fromEnv ?: fromLocal ?: "http://localhost:8080").trimEnd('/')
 }
 extra["soulBackendUrl"] = soulBackendUrl
 

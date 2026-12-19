@@ -14,13 +14,7 @@ Outputs:
 
 Run from the repository root: `python3 tools/soulkit/icons.py`; `--check` exits 1 naming each stale file.
 
-Sources (all original work for SoulMod, MIT like SoulKit; no path is taken from an icon library):
-  24-unit icons: mocks/dashboard/mock.js `P` (every key), plus `gear` and `box` from mocks/storage/mock.js `P` and
-                 `more` from mocks/inventory-buttons-kit/mock.js `P`
-  16-unit icons: mocks/config-menu/mock.js `I` and the additions in scripts/config_icons.mjs, generic ones only
-                 (no SkyBlock-specific icons, no `ct_*`/`pv_*`, not the colored `flame`); scaled x1.5 to the 24 box
-  8-unit `play`: mocks/config-menu/mock.js, scaled x3
-A name in both sets keeps the dashboard's drawing.
+The SVG paths below are original work for SoulMod, licensed under MIT like SoulKit.
 """
 
 import math

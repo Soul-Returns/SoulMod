@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Expected values from the mock kit (`tools/mockkit/data/skyblock.js`, run in node) and research §5. */
+/** See `docs/research/pet-hud-2026-11-09.md` §5 for XP table sources and application. */
 class PetLevelsTest {
     @Test
     fun tableTotals() {

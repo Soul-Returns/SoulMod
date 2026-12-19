@@ -1,11 +1,10 @@
 package com.soulreturns.config.gui.model
 
 /**
- * The config menu's tree (spec `mocks/config-menu/`): activities › tabs › feature cards, plus the
- * Settings screen's tabs › sections. Declared in [com.soulreturns.config.gui.ConfigRegistry].
+ * The config menu's tree: activities › tabs › feature cards, plus the Settings screen's
+ * tabs › sections. Declared in [com.soulreturns.config.gui.ConfigRegistry].
  *
- * Icons are names of `assets/soul/textures/gui/icons/<icon>.png` (generated from the mock by
- * `scripts/config_icons.mjs`).
+ * Icons are names of `assets/soul/textures/gui/icons/<icon>.png`.
  */
 class Activity(
     val id: String,

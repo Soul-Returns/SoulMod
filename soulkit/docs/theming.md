@@ -57,17 +57,10 @@ dim, captions the accent's label color); `text(…)` uses it when you pass no co
 
 ### One source: tokens.json
 
-Every token has one source, `soulkit/tokens.json` in the repository: groups of entries, each with a name, a value, a
-line of documentation and the CSS selector of the mock it came from. A generator writes two files from it:
-
-- `soulkit/src/main/kotlin/com/soulreturns/soulkit/theme/Tokens.kt`, the Kotlin object above (with KDoc);
-- `tools/mockkit/soulkit-tokens.css`, the same values as CSS custom properties for the browser mocks that SoulKit
-  screens are designed in: `--sk-<group>-<name>`, for example `--sk-accent-base`, `--sk-radius-tile`,
-  `--sk-space-s8`, and per type level `--sk-type-body-size`, `-weight`, `-tracking`, `-line` and `-transform`.
-
-To change a token, edit `soulkit/tokens.json` and run `python3 tools/soulkit/tokens.py`. Never edit the two generated
-files by hand. `python3 tools/soulkit/tokens.py --check` writes nothing and exits with status 1, naming each stale file,
-when either does not match the JSON; SoulKit's test `TokensGeneratedTest` runs it, so a forgotten regeneration fails
-the build.
+Every token has one source, `soulkit/tokens.json`: groups of entries, each with a name, value and documentation.
+To change a token, edit that file and run `python3 tools/soulkit/tokens.py` from the repository root. This updates
+`soulkit/src/main/kotlin/com/soulreturns/soulkit/theme/Tokens.kt`; do not edit the generated file by hand.
+`python3 tools/soulkit/tokens.py --check` writes nothing and exits with status 1 if the Kotlin needs regenerating.
+SoulKit's `TokensGeneratedTest` runs that check.
 
 A mod that builds on SoulKit does not run the generator; it uses `Tokens` and its own `KitTheme`.

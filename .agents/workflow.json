@@ -1,4 +1,0 @@
-{
-  "verify": "./gradlew compileKotlin compileJava test --console=plain",
-  "post_create": ["bash tools/lane-setup.sh", "./gradlew compileKotlin --console=plain"]
-}

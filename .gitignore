@@ -31,7 +31,7 @@ docs/
 # Owner-local omp settings and memory scoping
 .omp/
 
-# Per-worktree dev overrides (e.g. soul.backendUrl for a paired backend lane)
+# Local development overrides
 local.properties
 
 # Agent test client (tools/testclient): downloaded mods and screenshots
@@ -41,13 +41,12 @@ tools/devclient/shots/
 __pycache__/
 /logs/
 
-# Agent rules/skills and design mocks: local-only, not for the public repo. workflow.json is Clyde's lane
-# setup (verify, post_create) and must be in every worktree.
-.agents/*
-!.agents/workflow.json
-mocks/
-# In a lane's worktree `mocks` is a symlink to the main checkout's folder (tools/lane-setup.sh);
-# `mocks/` only matches a directory.
+# Local project knowledge, tools and design work
+/.agents/
+/.claude/
+/CLAUDE.local.md
+/.mcp.json
+/.clyde/
 /mocks
 
 # Dev bridge world captures (soul-dev/worlds, tools/testserver/run/plugins/SoulTestKit/worlds) are Hypixel's map

@@ -3,12 +3,10 @@ package com.soulreturns.features.pets
 import com.soulreturns.data.skyblock.SkyblockRarity
 
 /**
- * Pet level math, ported 1:1 from the mock kit (`tools/mockkit/data/skyblock.js`, spec `mocks/pet-hud/`).
- *
  * Table: NEU `constants/pets.json` via SkyHelper-Networth `constants/pets.js` (identical in SkyHanni and
  * Skyblocker). `LEVELS[offset + L - 1]` is the XP from level L to L + 1. Rarity offsets: COMMON 0,
  * UNCOMMON 6, RARE 11, EPIC 16, LEGENDARY/MYTHIC 20; anything else (SPECIAL is 16 in SkyHelper and 20
- * in SkyHanni, unresolved) takes 20 like the mock.
+ * in SkyHanni, unresolved) takes 20.
  *
  * Golden Dragon (Jade / Rose Dragon too) runs to 200: an egg until 100, 100 → 101 is free (the hatch),
  * 101 → 102 costs 5,555, every later level 1,886,700; total at 200 = 210,255,385 (Skyblocker LevelFinder,

@@ -15,7 +15,7 @@ import java.util.zip.GZIPInputStream
  * Low-level HTTP to the Soul backend (`sky.soulreturns.com`). Bearer auth + the realtime
  * subscription both build on this.
  *
- * The base URL can be overridden for local backend dev with `-Dsoul.backendUrl=http://localhost:29500`
+ * The base URL can be overridden for local backend dev with `-Dsoul.backendUrl=http://localhost:8080`
  * (set it in the client run config's VM options).
  *
  * [get] and [post] negotiate **gzip** and decompress transparently — see [stringBody], and note that

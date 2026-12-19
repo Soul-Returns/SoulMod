@@ -328,8 +328,8 @@ abstract class SoulScreenBase(title: Component) : Screen(title) {
 
     /**
      * A menu icon `assets/soul/textures/gui/icons/<name>.png` (64 px, white strokes, linear
-     * filtering; generated from `mocks/config-menu/` by `scripts/config_icons.mjs`) drawn [size]
-     * px square at ([x], [y]), tinted [color]. The `flame` logo keeps its own colors (pass white).
+     * filtering) drawn [size] px square at ([x], [y]), tinted [color].
+     * The `flame` logo keeps its own colors (pass white).
      */
     protected fun drawIcon(g: GuiGraphicsExtractor, name: String, x: Int, y: Int, size: Int, color: Int) {
         val id = iconIds.getOrPut(name) { net.minecraft.resources.Identifier.fromNamespaceAndPath("soul", "textures/gui/icons/$name.png") }

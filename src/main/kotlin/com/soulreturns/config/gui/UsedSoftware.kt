@@ -181,7 +181,6 @@ object UsedSoftware {
         "soul.mixins.json",
         "soulkit.mixins.json",
         "assets/soul/lang",
-        // Icons are drawn as SVG paths in mocks/config-menu/mock.js and rasterized by scripts/config_icons.mjs.
         "assets/soul/textures/gui/icons",
         "assets/soul/textures/gui/combo_wisdom.png",
         // Plain white 16x16 the Ghost Vision models tint per vertex (features/mining/GhostVision.kt).
@@ -195,7 +194,7 @@ object UsedSoftware {
         "assets/soulkit/shaders/include/compat.glsl",
         // SoulKit's design-system parts (render/Surfaces, Shadows, Orb, Backdrop) and its line icons' shader.
         "assets/soulkit/shaders/core/kit_",
-        // SoulKit's line icon atlas: the mocks' SVG paths as distance fields (tools/soulkit/icons.py).
+        // SoulKit's line icon distance atlas (tools/soulkit/icons.py).
         "assets/soulkit/textures/icon",
         // The license and notice texts themselves.
         "assets/soul/licenses",
