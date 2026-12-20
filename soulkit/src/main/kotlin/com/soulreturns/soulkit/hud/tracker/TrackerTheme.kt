@@ -1,15 +1,18 @@
 package com.soulreturns.soulkit.hud.tracker
 
-/** The tracker panel's flat palette (ARGB), the legacy panel colors it was built with. */
+import com.soulreturns.soulkit.theme.Tokens
+
+/** Shared measurements for the live data and the inventory controls laid over it. */
 internal object TrackerTheme {
-    val PANEL: Int = 0xD81A1A1A.toInt()
-    val SECTION: Int = 0xFF1E1E1E.toInt()
-    val PANEL_HOVER: Int = 0xE0242424.toInt()
-    val SEPARATOR: Int = 0xFF2A2A2A.toInt()
-    val CONTROL_HOVER: Int = 0xFF353535.toInt()
-    val ACCENT: Int = 0xFF3B82F6.toInt()
-    val ACCENT_DIM: Int = 0xFF2563EB.toInt()
-    val TEXT: Int = 0xFFEEEEEE.toInt()
-    val TEXT_DIM: Int = 0xFF888888.toInt()
-    val TEXT_FAINT: Int = 0xFF555555.toInt()
+    const val PAD = 11
+    const val GAP = Tokens.Space.S5
+    const val COLUMN_GAP = Tokens.Space.S6
+    const val HEADER = 17
+    const val TABS = 30
+    const val CONTROL = 28
+    const val ROW = 14
+    const val ROW_STEP = ROW + 1
+    const val DETAIL = 13
+    const val SEPARATOR = 1 + GAP * 2
+    const val TINT = Tokens.Tint.CYAN
 }

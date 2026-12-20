@@ -11,6 +11,7 @@ import com.soulreturns.soulkit.ui.KitHud
 import com.soulreturns.soulkit.ui.KitToasts
 import com.soulreturns.soulkit.ui.MenuItem
 import com.soulreturns.soulkit.ui.Placement
+import com.soulreturns.soulkit.ui.Toast
 import com.soulreturns.soulkit.ui.ToastAction
 import com.soulreturns.soulkit.ui.ToastCorner
 import com.soulreturns.soulkit.ui.Track
@@ -38,6 +39,7 @@ import com.soulreturns.soulkit.ui.popover
 import com.soulreturns.soulkit.ui.popoverPanel
 import com.soulreturns.soulkit.ui.sized
 import com.soulreturns.soulkit.ui.state
+import com.soulreturns.soulkit.ui.flow
 import com.soulreturns.soulkit.ui.toastCard
 import com.soulreturns.soulkit.ui.toastStack
 import com.soulreturns.soulkit.ui.tooltip
@@ -53,8 +55,17 @@ private val exportFormat = state("JSON")
 private val exportSecrets = state(false)
 private val dialogResult = state("No dialog answered yet.")
 private val bannerShown = state(true)
+private val bannerDetails = state(false)
+private val backupShown = state(true)
 private val stageToasts = KitToasts(maxVisible = 3)
 private var toastCount = 0
+private val profileRemoved = state(false)
+private var removalNotice: Toast? = null
+private val restoreProfile = ToastAction("Undo") {
+    profileRemoved.value = false
+    removalNotice?.dismiss()
+    removalNotice = null
+}
 
 private val AREAS = listOf(
     DropdownOption("dungeons", "Dungeons", icon("skull")),
@@ -105,7 +116,8 @@ private fun pushStage(kind: Int) {
     } else if (kind == 1) {
         stageToasts.push("Profile saved", "Your loadout #$toastCount is stored.", icon("check"), durationMs = 3500)
     } else if (kind == 2) {
-        stageToasts.push("Lost the connection", "Retrying in 12 s. Friends and messages wait until then.", icon("offline"), Tokens.State.WARN, 8000, ToastAction("Retry") {})
+        profileRemoved.value = true
+        removalNotice = stageToasts.push("Profile removed", "You can still restore the mining profile here.", icon("trash"), Tokens.State.WARN, 8000, restoreProfile)
     } else {
         stageToasts.push("Pinned for good", "This one stays until you close it.", icon("pushpin"), Tokens.Tint.VIOLET, durationMs = 0)
     }
@@ -277,7 +289,7 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
                 }
             }
         }
-        section("Live: Tab cycles inside, Enter runs the primary action, Esc cancels; focus returns to the button") {
+        section("Live: Tab stays inside. Danger starts on Cancel. Esc closes and returns focus to the button.") {
             row(gap = 10) {
                 button("Alert") { g.tree.alert("Saved", "Your layout is stored on this computer.") { dialogResult.value = "Alert: OK." } }
                 button("Confirm", variant = ButtonVariant.ACCENT) {
@@ -332,7 +344,7 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
                 iconButton(icon("copy"), "Copy") {}.tooltip { title("Copy"); keys("Ctrl", "C") }
                 iconButton(icon("trash"), "Delete") {}.tooltip { title("Delete"); line("Cannot be undone.", Tokens.State.DANGER); keys("Del") }
                 iconButton(icon("coins"), "Value") {}.tooltip { title("Bank"); line("Purse 12.4M", Tokens.Tint.AMBER); line("Bank 88.1M", Tokens.Tint.GREEN); line("Updated 2 min ago") }
-                button("Plain") {}.tooltip("A plain tooltip stays one line")
+                button("Plain") {}.tooltip("Plain text wraps inside the window. Press Esc to hide this tip.")
             }
         }
     },
@@ -345,46 +357,61 @@ internal val OVERLAY_PAGES: List<Page> = listOf(
             "sticky, no icon" to { toastCard("Pinned for good", "Stays until closed.", durationMs = 0) },
             perRow = 2,
         )
-        section("Live: a toast stack in this stage (hover pauses every toast; at most 3, the rest wait)") {
-            row(gap = 8) {
+        section("Live notifications") {
+            text("Hover or Tab into a notification to pause the stack. Escape closes it. Try removing a profile, closing the toast, then undoing the removal below.", Tokens.Type.DETAIL, wrap = true)
+            flow(gap = 8) {
                 button("Friend online", icon("users")) { pushStage(0) }
                 button("Saved", icon("check")) { pushStage(1) }
-                button("Warning + action", icon("warn")) { pushStage(2) }
                 button("Sticky", icon("pushpin")) { pushStage(3) }
                 button("On the HUD", icon("monitor"), ButtonVariant.ACCENT) {
                     KitHud.toasts.push("SoulKit HUD", "Toasts on the HUD show over the world, outside any screen.", icon("bell"), durationMs = 6000)
                 }
             }
+            scope {
+                if (profileRemoved.value) {
+                    banner("Mining profile removed", "Restore this profile even after the notification closes.", icon("trash"), Tokens.State.WARN) {
+                        button(restoreProfile.label, variant = ButtonVariant.ACCENT, onClick = restoreProfile.run)
+                    }
+                } else {
+                    banner("Mining profile", "Saved on this device", icon("pick"), Tokens.State.OK) {
+                        button("Remove profile") { pushStage(2) }
+                    }
+                }
+            }
             stack {
                 custom(AUTO, AUTO, Redraw.ON_CHANGE) { d, n ->
                     d.panel(n.x, n.y, n.x + n.w, n.y + n.h, Tokens.Radius.TILE, d.theme.surfaceField, d.theme.borderWindow)
-                    d.text("toastStack(toasts, ToastCorner.TOP_RIGHT) in a stack over the content", n.x + 12f, n.y + n.h - 22f, Tokens.Type.SMALL, d.theme.textFaint)
                 }
                 toastStack(stageToasts, ToastCorner.TOP_RIGHT)
-            }.sized(520, 270)
+            }.sized(AUTO, 270)
             text("\"On the HUD\" pushes to KitHud.toasts: close the gallery to see it over the world.", Tokens.Type.SMALL, wrap = true)
         }
     },
     Page("banner", "Banner", "download", "Feedback") { _ ->
-        section("The update strip (the dashboard's scene \"Update ready\"): gradient, tinted ring, a light sweeping across") {
-            specimen("banner(\"Soul 0.3.6 is ready\", \"…\", icon(\"download\")) { button(\"What's new\") { }; button(\"Update now\", variant = ACCENT) { } }", Align.STRETCH) {
-                banner("Soul 0.3.6 is ready", "Ghost Vision, Dark Mist and 4 fixes · you are on 0.3.5", icon("download")) {
-                    button("What's new") {}
-                    button("Update now", variant = ButtonVariant.ACCENT) {}
+        section("A banner grows with its message") {
+            specimen("banner(title, message, icon(\"download\")) { button(label) { … } }", Align.STRETCH) {
+                val expanded = bannerDetails.value
+                banner("Backup ready", if (expanded) "The backup includes your settings and saved profiles. Your original files are unchanged." else "Your settings and profiles are backed up.", icon("download")) {
+                    button(if (expanded) "Hide details" else "Show details") { bannerDetails.value = !expanded }
+                    button(if (backupShown.value) "Hide backup" else "View backup", variant = ButtonVariant.ACCENT) { backupShown.update { !it } }
                 }
             }
             specimen("banner(…, tint = GREEN, tint2 = CYAN, onDismiss = { … })", Align.STRETCH) {
-                banner("Backup finished", "Settings and stats copied to the cloud folder", icon("cloud"), Tokens.Tint.GREEN, Tokens.Tint.CYAN, onDismiss = {})
+                if (backupShown.value) {
+                    banner("Latest backup", "settings-and-profiles.json", icon("cloud"), Tokens.Tint.GREEN, Tokens.Tint.CYAN, onDismiss = { backupShown.value = false })
+                }
             }
         }
-        section("Live: dismiss it") {
-            if (bannerShown.value) {
-                banner("Soul could not reach its server", "Features and tools work as usual · retrying in 12 s", icon("offline"), Tokens.State.WARN, Tokens.Tint.PINK, onDismiss = { bannerShown.value = false }) {
-                    button("Retry now") {}
+        section("Live: narrow banner") {
+            scope {
+                if (bannerShown.value) {
+                    banner("Connection lost", "Your saved profiles are still available offline.", icon("offline"), Tokens.State.WARN, onDismiss = { bannerShown.value = false }) {
+                        button("Work offline") { bannerShown.value = false }
+                    }
+                } else {
+                    button("Show the banner again") { bannerShown.value = true }
                 }
-            } else {
-                button("Show the banner again") { bannerShown.value = true }
-            }
+            }.also { it.maxWidth = 314; it.alignSelf = Align.START }
         }
     },
 )

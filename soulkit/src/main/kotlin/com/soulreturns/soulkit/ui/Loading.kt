@@ -25,6 +25,8 @@ public class Skeleton(
         label = "Loading"
     }
 
+    private var drewMotion = false
+
     override val radius: Float get() = corner
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long =
@@ -32,13 +34,14 @@ public class Skeleton(
 
     override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
 
-    override fun dynamic(now: Long): Boolean = !Motion.reduced
+    override fun dynamic(now: Long): Boolean = drewMotion || !Motion.reduced
 
     override fun drawSelf(d: KitDraw) {
         val x1 = x + w
         val y1 = y + h
         d.panel(x, y, x1, y1, corner, d.theme.surfaceControl)
-        if (Motion.reduced) return
+        drewMotion = !Motion.reduced
+        if (!drewMotion) return
         val span = (tree?.width ?: w) + BAND * 2
         val center = -BAND + Motion.loop(PERIOD_MS, d.now) * span
         // The band is a stack of thin slices of the block's own shape, brightest in the middle.
@@ -58,14 +61,14 @@ public class Skeleton(
         const val BAND = 140f
         const val SLICES = 10
         const val PEAK = 0.07f
-        const val PERIOD_MS = 1600L
+        const val PERIOD_MS = 1800L
         const val SHINE = 0xFFFFFFFF.toInt()
     }
 }
 
 /**
- * A spinner: [DOTS] dots on a circle in [tint], a bright head running round and the tail fading out behind it. Motion
- * reduced: the dots stand still in the same fade.
+ * A spinner: [DOTS] dots on a circle in [tint], with a fixed brightness gradient that rotates as a group.
+ * When motion is reduced the same dots stay visible without rotating.
  */
 public class Spinner(
     /** Diameter in px. */
@@ -77,12 +80,17 @@ public class Spinner(
         label = "Loading"
     }
 
+    private var drewMotion = false
+
+    override val hoverable: Boolean get() = super.hoverable || (label != null && label != "Loading")
+
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(size, size)
 
-    override fun dynamic(now: Long): Boolean = !Motion.reduced
+    override fun dynamic(now: Long): Boolean = drewMotion || !Motion.reduced
 
     override fun drawSelf(d: KitDraw) {
-        draw(d, x + w / 2f, y + h / 2f, size, tint ?: d.theme.accent)
+        drewMotion = !Motion.reduced
+        draw(d, x + w / 2f, y + h / 2f, size, tint ?: d.theme.accentLight)
     }
 
     /** Shared constants. */
@@ -94,19 +102,21 @@ public class Spinner(
         public fun draw(d: KitDraw, cx: Float, cy: Float, size: Int, color: Int) {
             val dot = maxOf(1.2f, size * 0.09f)
             val r = size / 2f - dot - 0.5f
-            val head = Motion.loop(PERIOD_MS, d.now) * DOTS
+            val turn = Motion.loop(PERIOD_MS, d.now) * 2 * PI
+            val s = r * sin(turn).toFloat()
+            val c = r * cos(turn).toFloat()
             val shapes = Shapes(PixelSnap.feather(d))
             for (i in 0 until DOTS) {
-                // How far behind the head this dot is, in dots (0 = the head).
-                val behind = ((head - i) % DOTS + DOTS) % DOTS
-                val a = 1f - behind / DOTS
-                val angle = 2 * PI * i / DOTS
-                shapes.disc(cx + r * sin(angle).toFloat(), cy - r * cos(angle).toFloat(), dot, d.color(color, 0.15f + 0.85f * a * a))
+                val x = cx + s * TAIL_COS[i] + c * TAIL_SIN[i]
+                val y = cy - c * TAIL_COS[i] + s * TAIL_SIN[i]
+                shapes.disc(x, y, dot, d.color(color, 1f - 0.11f * i))
             }
             shapes.submit(d.g, d.scissor)
         }
 
-        private const val PERIOD_MS = 900L
+        private const val PERIOD_MS = 1100L
+        private val TAIL_SIN = FloatArray(DOTS) { sin(-2 * PI * it / DOTS).toFloat() }
+        private val TAIL_COS = FloatArray(DOTS) { cos(-2 * PI * it / DOTS).toFloat() }
     }
 }
 

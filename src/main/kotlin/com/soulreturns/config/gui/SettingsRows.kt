@@ -107,7 +107,7 @@ private fun KitBuilder.control(opt: ConfigOption, off: Boolean, host: RowHost) {
         textField(opt.get()) { opt.set(it) }.label(opt.label).fixedWidth(TEXT_W).enabled(!off)
     } else if (opt is SliderOption) {
         val value = host.pending.value[opt] ?: opt.get()
-        slider(value, opt.min, opt.max, opt.step, opt.label, applyOnRelease = !opt.applyImmediately, format = { formatSlider(opt, it) }) { v ->
+        slider(value, opt.min, opt.max, opt.step, opt.label, ticks = true, applyOnRelease = !opt.applyImmediately, format = { formatSlider(opt, it) }) { v ->
             if (opt.applyImmediately) opt.set(v)
             else if (abs(v - opt.get()) < 1e-9) host.pending.update { it - opt }
             else host.pending.update { it + (opt to v) }

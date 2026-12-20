@@ -55,17 +55,17 @@ internal object SliderMath {
         return snap(base + delta, min, max, step)
     }
 
-    /** Samples actual stops, including both ends, in work bounded by the track width rather than the number of steps. */
-    internal inline fun ticks(min: Double, max: Double, step: Double, gaps: Int, emit: (Double) -> Unit) {
-        if (step <= 0.0 || max <= min) return
+    /** Samples stops for a track of [span] logical pixels, reserving room for both endpoints. */
+    internal inline fun ticks(min: Double, max: Double, step: Double, span: Int, emit: (Double) -> Unit) {
+        if (!(step > 0.0) || max <= min || span <= 0) return
+        val range = max - min
+        val gaps = (span / TICK_PITCH).coerceIn(1, MAX_TICK_GAPS)
+        val stride = ceil(range / step / gaps - EPS).coerceAtLeast(1.0) * step
         emit(min)
-        if (gaps > 1) {
-            val stride = ceil((max - min) / step / gaps - EPS).coerceAtLeast(1.0)
-            for (i in 1 until gaps) {
-                val value = min + i * stride * step
-                if (value >= max - EPS * step) break
-                emit(clean(value))
-            }
+        for (i in 1 until gaps) {
+            val offset = i * stride
+            if ((range - offset) / range * span < TICK_PITCH) break
+            emit(min + offset)
         }
         emit(max)
     }
@@ -80,4 +80,6 @@ internal object SliderMath {
     private fun clean(v: Double): Double = if (abs(v) < 1e9) Math.rint(v * 1e10) / 1e10 else v
 
     private const val EPS = 1e-9
+    private const val TICK_PITCH = 6
+    private const val MAX_TICK_GAPS = 22
 }

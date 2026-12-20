@@ -91,8 +91,8 @@ internal class HeightIndex {
  * Rows may differ in height: a row not measured yet counts as [estimate] px; once built it is measured, its height cached
  * by key, and the position corrected so the rows on screen do not jump while rows above them get their real heights. The
  * scrollbar is sized from the sum of measured and estimated heights. Scroll with the wheel, the thumb, or the keyboard:
- * Tab and the arrows walk into the rows just outside the view (overscan), Page Up/Down, Home and End in a [ListRow] or
- * table row go through [focusRow] (which builds a row anywhere and scrolls to it).
+ * Tab enters a set of clickable [ListRow]s or table rows once. Up/Down, Page Up/Down, Home and End move focus, building
+ * the destination even without overscan. Enter and Space activate the focused row without selecting as you navigate.
  *
  * Give it a height ([fixedHeight], or [grow] in a column); without one it is at most [NATURAL_MAX] px tall. It stretches
  * to its column's width (in a row, give it a width or [grow]). Keys must be unique among the rows.
@@ -108,8 +108,21 @@ public class VirtualList(
     /** Px between rows. */
     public var gap: Int = 0
 
-    /** Rows built beyond each edge of the view (keyboard focus walks into them; a fast wheel shows no blank). */
+    /** Rows built beyond each edge of the view so a fast wheel shows no blank. */
     public var overscan: Int = 2
+
+    /** Row to enter with Tab, even offscreen; -1 uses the selected or first visible clickable row. */
+    public var focusEntry: Int = -1
+
+    private var tabRow = -1
+    private var restore = false
+    private var restoreVisible = false
+    private var previousIndex = -1
+    private var requested = -1
+
+    internal fun emptySlot(block: (KitBuilder.() -> Unit)?) {
+        if (count == 0 && block != null) KitBuilder(kids).column(align = Align.CENTER, justify = Justify.CENTER, block = block)
+    }
 
     override fun newState(): NodeState = VirtualState()
 
@@ -117,17 +130,18 @@ public class VirtualList(
 
     private val vs: VirtualState get() = state as VirtualState
 
-    /** Rows built and mounted right now (the view, overscan and a focused row). */
-    public val builtRows: Int get() = kids.size
+    /** Rows mounted right now (the view, overscan and any pinned focus targets). */
+    public val builtRows: Int get() = if (count == 0) 0 else kids.size
 
     /** Index of the first row built, or -1. */
-    public val firstBuilt: Int get() = if (kids.isEmpty()) -1 else (kids[0] as VirtualRow).index
+    public val firstBuilt: Int get() = (kids.firstOrNull() as? VirtualRow)?.index ?: -1
 
     /** Index of the last row built, or -1. */
-    public val lastBuilt: Int get() = if (kids.isEmpty()) -1 else (kids[kids.size - 1] as VirtualRow).index
+    public val lastBuilt: Int get() = (kids.lastOrNull() as? VirtualRow)?.index ?: -1
 
     /** The built row node of index [i] (the container holding what [row] declared), or null when it is not built. */
     public fun builtRow(i: Int): Node? {
+        if (i !in 0 until count) return null
         for (k in kids) if ((k as VirtualRow).index == i) return k
         return null
     }
@@ -141,16 +155,27 @@ public class VirtualList(
         val st = vs
         val g = gap
         st.lastPos = Float.NaN
-        st.heights.reset(count) { i -> (st.cache[keyOf(i)] ?: estimate) + g }
-        // The focused row (wherever it is) stays mounted, so focus survives the rebuild.
-        val fk = st.focusKey
+        // A click can rebuild the list before the next sync. Read the actual old focus while it is still mounted.
+        var old = tree.focused
+        while (old != null && (old.parent !is VirtualList || old.parent?.path != path)) old = old.parent
+        restore = old != null
+        restoreVisible = tree.focusVisible
+        val row = old as? VirtualRow
+        previousIndex = row?.index ?: -1
+        val focusKey = row?.key
+        if ((st.heights.size == 0) != (count == 0)) st.jumpTo(0f)
         st.focusIndex = -1
-        if (fk != null) {
-            for (i in 0 until count) if (keyOf(i) == fk) {
-                st.focusIndex = i
-                break
+        if (focusKey == null && st.cache.isEmpty()) {
+            st.heights.reset(count) { estimate + g }
+        } else {
+            st.heights.reset(count) { i ->
+                val key = keyOf(i)
+                if (key == focusKey) st.focusIndex = i
+                (st.cache[key] ?: estimate) + g
             }
-            if (st.focusIndex < 0) st.focusKey = null
+        }
+        if (restore && st.focusIndex < 0 && count > 0) {
+            st.focusIndex = if (focusEntry in 0 until count) focusEntry else previousIndex.coerceIn(0, count - 1)
         }
         if (st.cache.size > count * 2 + 64) {
             pruneCache(st)
@@ -162,10 +187,9 @@ public class VirtualList(
             st.cacheRoom = count
         }
         if (st.anchor >= count) st.anchor = -1
-        val p = st.pos.value()
-        val view = if (st.view > 0) st.view else tree.height
-        st.view = view
-        wanted(st, p, st.pos.target)
+        if (count == 0) return
+        if (st.view <= 0) st.view = tree.height
+        wanted(st, position(st, Motion.now()), st.pos.target)
         for (j in 0 until st.wantSize) kids.add(newRow(tree, st.want[j]))
     }
 
@@ -190,33 +214,50 @@ public class VirtualList(
     // ---------------------------------------------------------------- layout
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        if (count == 0) return super.measureContent(maxW, maxH, ctx)
         val total = maxOf(0, vs.heights.total - gap)
         return size(0, minOf(total, maxH, NATURAL_MAX))
     }
 
     override fun layoutContent(ctx: LayoutContext) {
+        if (count == 0) {
+            val st = vs
+            st.view = contentH
+            val slot = kids.firstOrNull()
+            st.content = if (slot == null) 0 else maxOf(contentH, measuredH(slot))
+            st.clampNow()
+            if (slot != null) placeChild(slot, contentX, contentY, contentW, st.content, ctx)
+            return
+        }
         fill(ctx, Motion.now(), true)
     }
 
     override fun sync(tree: KitTree, ctx: LayoutContext, now: Long) {
         val st = vs
-        trackFocus(tree, st)
-        if (st.cacheWidth < 0) return
+        if (restore) {
+            restore = false
+            val current = tree.focused
+            if (current == null) {
+                val target = if (count == 0) firstFocusable(this) ?: (parent as? Table)?.header?.let(::firstFocusable)
+                else builtRow(st.focusIndex)?.let(::firstFocusable)
+                tree.setFocus(target, restoreVisible)
+            } else if (previousIndex != st.focusIndex && indexOf(current) >= 0) {
+                if (restoreVisible) tree.setFocus(current, true) else reveal(current.y, current.y + current.h)
+            }
+        }
+        if (count == 0 || st.cacheWidth < 0) return
+        st.focusIndex = tree.focused?.let(::indexOf) ?: -1
         if (st.pos.value(now) == st.lastPos && st.pos.target == st.lastTarget && st.focusIndex == st.lastFocus && contentW == st.lastW && contentH == st.view) return
         fill(ctx, now, false)
     }
 
-    private fun trackFocus(tree: KitTree, st: VirtualState) {
-        var p = tree.focused
-        while (p != null && p.parent !== this) p = p.parent
-        if (p is VirtualRow) {
-            st.focusKey = p.key
-            st.focusIndex = p.index
-        } else if (st.focusIndex >= 0) {
-            // Focus moved elsewhere: release the pinned row.
-            st.focusKey = null
-            st.focusIndex = -1
-        }
+    // Clamp before choosing rows: after filtering, the old window can be entirely past the new end.
+    private fun position(st: VirtualState, now: Long): Float {
+        st.content = maxOf(0, st.heights.total - gap)
+        val shown = st.pos.value(now)
+        if (shown >= 0f && shown <= st.max && st.target >= 0f && st.target <= st.max) return shown
+        st.jumpTo(st.target)
+        return st.target
     }
 
     /**
@@ -228,6 +269,10 @@ public class VirtualList(
         val st = vs
         val tree = tree ?: return
         val g = gap
+        // Keep a keyboard jump on its destination as the rows around it get measured. A wheel away releases it.
+        val focus = st.focusIndex
+        val follow = focus >= 0 && tree.focusVisible && st.heights.top(focus) >= st.target &&
+            st.heights.top(focus + 1) - g <= st.target + st.view
         if (contentW != st.cacheWidth) {
             // Another width wraps text differently: every measured height is stale.
             if (st.cacheWidth >= 0) {
@@ -240,13 +285,11 @@ public class VirtualList(
         var remeasure = relayout
         var rounds = 0
         while (true) {
-            val p = st.pos.value(now)
-            wanted(st, p, st.pos.target)
+            val p = position(st, now)
+            val range = wanted(st, p, st.pos.target)
             // The anchor: the row at the top of the view last time, if it is still near the view (a scroll step);
             // after a jump, the row now at the top. Rows measured above it move the position by their correction.
-            val first = if (st.wantSize > 0) st.want[0] else 0
-            val last = if (st.wantSize > 0) st.want[st.wantSize - 1] else 0
-            val anchor = if (st.anchor in first..last) st.anchor else st.heights.indexAt(p.toInt())
+            val anchor = if (st.anchor in rangeFirst(range)..rangeLast(range)) st.anchor else st.heights.indexAt(p.toInt())
             val anchorTop = st.heights.top(anchor)
             var changed = reconcile(tree, st)
             for (k in kids) {
@@ -261,19 +304,40 @@ public class VirtualList(
             remeasure = false
             val d = st.heights.top(anchor) - anchorTop
             if (d != 0) st.shift(d.toFloat(), now)
+            if (follow && (changed || relayout)) {
+                val top = st.heights.top(focus)
+                val bottom = top + st.heights[focus] - g
+                if (top < st.target || bottom > st.target + st.view) {
+                    st.content = maxOf(0, st.heights.total - g)
+                    reveal(contentY + top, contentY + bottom)
+                }
+            }
             rounds++
             if (!changed || rounds >= MAX_ROUNDS) break
         }
-        st.content = maxOf(0, st.heights.total - g)
-        st.clampNow()
-        val p = st.pos.value(now)
+        val p = position(st, now)
         st.anchor = st.heights.indexAt(p.toInt())
-        st.lastPos = p
+        st.lastPos = if (rounds == MAX_ROUNDS) Float.NaN else p
         st.lastTarget = st.pos.target
         st.lastFocus = st.focusIndex
         st.lastW = contentW
+        tabRow = -1
+        var priority = 0
         for (k in kids) {
             val r = k as VirtualRow
+            val action = r.children.singleOrNull()
+            if ((action is ListRow || action is TableRow) && action.focusable && action.forced == null) {
+                val rank = when {
+                    r.index == focusEntry -> 4
+                    action is ListRow && action.selected -> 3
+                    r.index >= st.anchor -> 2
+                    else -> 1
+                }
+                if (rank > priority) {
+                    tabRow = r.index
+                    priority = rank
+                }
+            }
             val y = contentY + st.heights.top(r.index)
             val h = st.heights[r.index] - g
             if (!relayout && r.placed && r.y == y && r.h == h && r.w == contentW) continue
@@ -286,24 +350,27 @@ public class VirtualList(
     }
 
     /** Collects the row indices to build into [VirtualState.want], ascending: the view at [p], at [target], the focus. */
-    private fun wanted(st: VirtualState, p: Float, target: Float) {
+    private fun wanted(st: VirtualState, p: Float, target: Float): Long {
         st.wantSize = 0
-        if (count == 0) return
-        window(st, p)
+        val visible = window(st, p)
         if (kotlin.math.abs(target - p) > 0.5f) window(st, target)
         if (st.focusIndex in 0 until count) addWant(st, st.focusIndex)
-        // Sort and drop repeats (small: two windows and a pinned row).
+        if (focusEntry in 0 until count) addWant(st, focusEntry)
+        if (requested >= 0) addWant(st, requested)
+        // Sort and drop repeats (small: two windows and pinned rows).
         val a = st.want
         val n = st.wantSize
         java.util.Arrays.sort(a, 0, n)
         var m = 0
         for (i in 0 until n) if (m == 0 || a[m - 1] != a[i]) a[m++] = a[i]
         st.wantSize = m
+        return visible
     }
 
-    private fun window(st: VirtualState, p: Float) {
+    private fun window(st: VirtualState, p: Float): Long {
         val range = visibleRange(st.heights, p.toInt(), st.view, overscan)
         for (i in rangeFirst(range)..rangeLast(range)) addWant(st, i)
+        return range
     }
 
     private fun addWant(st: VirtualState, i: Int) {
@@ -366,21 +433,30 @@ public class VirtualList(
         if (count == 0) return false
         val i = index.coerceIn(0, count - 1)
         val st = vs
-        st.focusIndex = i
-        st.focusKey = keyOf(i)
         if (st.cacheWidth < 0) return false
-        fill(t.metrics, Motion.now(), false)
-        val r = builtRow(i) ?: return false
-        val target = firstFocusable(r) ?: return false
+        var r = builtRow(i)
+        if (r == null) {
+            requested = i
+            fill(t.metrics, Motion.now(), false)
+            requested = -1
+            r = builtRow(i)
+        }
+        val target = firstFocusable(r ?: return false) ?: return false
+        st.focusIndex = i
         t.setFocus(target, true)
         return true
     }
 
-    /** Rows one page moves: the view over the average row height. */
-    private fun pageRows(): Int {
-        val st = vs
-        val avg = if (count == 0) estimate else maxOf(1, st.heights.total / count)
-        return maxOf(1, st.view / avg - 1)
+    /** Keep one row of overlap, using the actual heights around the focused row. */
+    private fun page(i: Int, down: Boolean): Int {
+        val heights = vs.heights
+        return if (down) {
+            val edge = heights.top(i) + vs.view + gap
+            if (edge >= heights.total) count - 1 else maxOf(i + 1, heights.indexAt(edge) - 1)
+        } else {
+            val edge = heights.top(i + 1) - vs.view - gap
+            if (edge <= 0) 0 else minOf(i - 1, heights.indexAt(edge - 1) + 1)
+        }
     }
 
     /** The row index holding [n], or -1. */
@@ -390,11 +466,18 @@ public class VirtualList(
         return (p as? VirtualRow)?.index ?: -1
     }
 
-    /** Page Up/Down, Home and End from a node in a row; true when taken. */
-    internal fun navigate(from: Node, key: Int): Boolean {
+    private fun navigate(from: Node, key: Int): Boolean {
         val i = indexOf(from)
         if (i < 0) return false
-        val to = if (key == Keys.PAGE_DOWN) i + pageRows() else if (key == Keys.PAGE_UP) i - pageRows() else if (key == Keys.HOME) 0 else if (key == Keys.END) count - 1 else return false
+        val to = when (key) {
+            Keys.UP -> i - 1
+            Keys.DOWN -> i + 1
+            Keys.PAGE_DOWN -> page(i, true)
+            Keys.PAGE_UP -> page(i, false)
+            Keys.HOME -> 0
+            Keys.END -> count - 1
+            else -> return false
+        }
         return focusRow(to)
     }
 
@@ -404,13 +487,22 @@ public class VirtualList(
         public const val NATURAL_MAX: Int = 400
         private const val MAX_ROUNDS = 4
 
+        /** Simple row actions form one Tab stop; independent controls inside custom rows stay reachable. */
+        internal fun tabStop(candidate: Node, focused: Node?): Boolean {
+            if (candidate !is TableRow && candidate !is ListRow) return true
+            val row = candidate.parent as? VirtualRow ?: return true
+            val list = row.parent as? VirtualList ?: return true
+            if (row.children.size != 1 || candidate.children.any { firstFocusable(it) != null }) return true
+            return focused?.parent?.parent !== list && row.index == list.tabRow
+        }
+
         /**
-         * Page Up/Down, Home and End for a focused node inside a [VirtualList] row (a row component calls it from its
+         * Up/Down, Page Up/Down, Home and End for a focused node inside a [VirtualList] row (a row component calls it from its
          * [Node.key]): focuses the row that far away, building it first. False when [from] is in no list or the key is
          * another.
          */
         public fun handleKey(from: Node, key: Int): Boolean {
-            if (key != Keys.PAGE_DOWN && key != Keys.PAGE_UP && key != Keys.HOME && key != Keys.END) return false
+            if (key != Keys.UP && key != Keys.DOWN && key != Keys.PAGE_DOWN && key != Keys.PAGE_UP && key != Keys.HOME && key != Keys.END) return false
             var p = from.parent
             while (p != null) {
                 if (p is VirtualList) return p.navigate(from, key)
@@ -451,7 +543,6 @@ public class VirtualState : ScrollState() {
     internal var cache = HashMap<Any, Int>()
     internal var cacheRoom = 0
     internal var cacheWidth = -1
-    internal var focusKey: Any? = null
     internal var focusIndex = -1
     internal var anchor = -1
     internal var lastPos = Float.NaN
@@ -471,7 +562,8 @@ public class VirtualState : ScrollState() {
 
 /**
  * A virtualized list of [count] rows (see [VirtualList]): only rows in view are built. [key] gives row `i` its identity
- * (default: the index), [estimate] the height of rows not measured yet.
+ * (default: the index), [estimate] the height of rows not measured yet. [focusEntry] is the index to enter with Tab
+ * (pass your selected index to reach it even offscreen). [empty] replaces the rows with a centered column at zero results.
  */
 public fun KitBuilder.virtualList(
     count: Int,
@@ -479,5 +571,12 @@ public fun KitBuilder.virtualList(
     gap: Int = 0,
     overscan: Int = 2,
     key: (Int) -> Any = { it },
+    focusEntry: Int = -1,
+    empty: (KitBuilder.() -> Unit)? = null,
     row: KitBuilder.(Int) -> Unit,
-): VirtualList = add(VirtualList(count, estimate, key, row).also { it.gap = gap; it.overscan = overscan })
+): VirtualList = add(VirtualList(count, estimate, key, row).also {
+    it.gap = gap
+    it.overscan = overscan
+    it.focusEntry = focusEntry
+    it.emptySlot(empty)
+})

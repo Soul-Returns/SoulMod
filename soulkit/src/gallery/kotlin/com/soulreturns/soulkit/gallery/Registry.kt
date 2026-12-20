@@ -30,7 +30,7 @@ internal fun guideFor(id: String, group: String): String =
         "Components › Feedback (components-feedback.md)"
     } else if (group == "Minecraft") {
         "Components › Minecraft parts (components-minecraft.md)"
-    } else if (id == "hud") {
+    } else if (id == "hud-framework") {
         "HUDs and settings › HUDs (huds.md)"
     } else if (id == "playground") {
         "Start › Getting started (getting-started.md)"

@@ -23,12 +23,19 @@ internal class RankRow(
         height = HEIGHT
         padding = Insets.of(6, 0)
         enter = Enter(durationMs = GROW_MS, delayMs = delayOf(index), fade = false)
-        label = "$rank, $name, ${format(total)}"
         KitBuilder(kids).apply {
-            text(rank.toString(), TEXT, RANK).limits(minW = 9)
+            text(rank.toString(), Tokens.Type.DETAIL, Tokens.Text.SECONDARY).limits(minW = 9).apply { shrink = false }
             if (profile != null) face(profile, 16)
-            text(name, TEXT, if (highlight) Tokens.Text.STRONG else Tokens.Text.SECONDARY).grow().shrinks()
-            countNumber(total, BOLD, VALUE, format = format)
+            if (highlight) {
+                row(gap = 5) {
+                    text(name, TEXT, Tokens.Text.STRONG).limits(minW = 7)
+                    caption("You", tint).apply { shrink = false }
+                }.grow()
+            } else {
+                text(name, TEXT, Tokens.Text.BODY).grow()
+            }
+            val value = countNumber(total, BOLD, Tokens.Text.STRONG, format = format)
+            this@RankRow.label = if (highlight) "$rank, $name, you, ${value.label}" else "$rank, $name, ${value.label}"
         }
     }
 
@@ -48,8 +55,6 @@ internal class RankRow(
         const val DELAY_MS = 520
         const val STEP_MS = 90
         const val BAR_RADIUS = 6f
-        val RANK = 0xFF8A8D95.toInt()
-        val VALUE = 0xFFDDDDDD.toInt()
         val TEXT = TypeStyle(11f, 400, 0f, false, 14f)
         val BOLD = TypeStyle(11f, 600, 0f, false, 14f)
 
@@ -66,8 +71,8 @@ internal class RankRow(
  * A leaderboard row 24 px tall: [rank], [profile]'s face (none when null), [name] (ellipsized) and [total] counting up in
  * [format]. Behind them a bar [fraction] (0..1) of the row's width in [tint] grows in as an entrance, 800 ms after
  * 520 ms + [index] × 90 ms (index = the row's place in its list, for the stagger; it is not shown). [highlight] (the
- * player's own row) draws a brighter bar with a ring and the name in strong text. Not clickable; wrap it for that. Reduce
- * motion shows the bar at full width at once. Narrated as "rank, name, total".
+ * player's own row) adds a "You" label, a brighter bar with a ring and the name in strong text. Not clickable; wrap
+ * it for that. Reduce motion shows the bar at full width at once. Narrated as "rank, name, total" with "you" when highlighted.
  */
 public fun KitBuilder.rankRow(
     index: Int,

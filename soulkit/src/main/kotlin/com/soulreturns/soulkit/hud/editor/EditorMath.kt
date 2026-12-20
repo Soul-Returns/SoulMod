@@ -2,6 +2,7 @@ package com.soulreturns.soulkit.hud.editor
 
 import com.soulreturns.soulkit.hud.HudTransform
 import java.util.Locale
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** The HUD editor's number rules (pure): scale steps, field steps, editor settings, formatting, selection walks. */
@@ -21,6 +22,10 @@ internal object EditorMath {
     /** The scale slider: 20 stops per unit. */
     fun sliderScale(value: Float): Float = (Math.round(value * 20f) / 20f).coerceIn(SCALE_MIN, SCALE_MAX)
 
+    /** Largest five-percent step that fits both axes, subject to the editor's scale limits. */
+    fun fitScale(w: Float, h: Float, screenW: Float, screenH: Float): Float =
+        (floor(minOf(screenW / w, screenH / h) * 20f) / 20f).coerceIn(SCALE_MIN, SCALE_MAX)
+
     /** A typed scale: rounded to 0.01 and kept in range. */
     fun typedScale(value: Float): Float = (Math.round(value * 100f) / 100f).coerceIn(SCALE_MIN, SCALE_MAX)
 
@@ -34,7 +39,7 @@ internal object EditorMath {
     fun fieldStep(isScale: Boolean, shift: Boolean): Float = if (isScale) (if (shift) 0.05f else 0.1f) else if (shift) 10f else 1f
 
     /** A field's text as a number (`,` taken as `.`), or null. */
-    fun parse(text: String): Float? = text.trim().replace(',', '.').toFloatOrNull()
+    fun parse(text: String): Float? = text.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
 
     /** [v] with at most two decimals and no trailing zeros. */
     fun fmt(v: Float): String {

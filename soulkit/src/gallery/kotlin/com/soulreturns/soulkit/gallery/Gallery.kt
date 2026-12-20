@@ -202,6 +202,7 @@ internal class Gallery(startPage: String?) : KitScreen(Component.literal("SoulKi
                         .then(
                             ClientCommands.argument("page", StringArgumentType.word())
                                 .suggests { _, b ->
+                                    b.suggest("hud")
                                     PAGES.forEach { b.suggest(it.id) }
                                     EXAMPLES.forEach { b.suggest(it.id) }
                                     b.buildFuture()

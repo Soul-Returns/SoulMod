@@ -41,15 +41,32 @@ class KitThemeTest {
         }
     }
 
+    private fun luminance(color: Int): Double {
+        fun channel(shift: Int): Double {
+            val v = (color ushr shift and 255) / 255.0
+            return if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
+        }
+        return channel(16) * 0.2126 + channel(8) * 0.7152 + channel(0) * 0.0722
+    }
+
+    @Test
+    fun hintsAndKeyboardFocusStayVisibleOverABrightWorld() {
+        val window = KitTheme.DEFAULT.surfaceWindow
+        val alpha = window ushr 24
+        fun overWhite(shift: Int) = (255 - alpha + ((window ushr shift and 255) * alpha + 127) / 255) shl shift
+        val bg = luminance(overWhite(16) or overWhite(8) or overWhite(0))
+        for (color in Tokens.Tint.ALL + listOf(0x80181820.toInt(), 0xFF000000.toInt())) {
+            val theme = KitTheme.DEFAULT.withAccent(color)
+            for (fg in listOf(theme.textSecondary, theme.textDim)) {
+                assertTrue((luminance(fg) + 0.05) / (bg + 0.05) >= 4.5)
+            }
+            assertEquals(255, theme.focusRing ushr 24)
+            assertTrue((luminance(theme.focusRing) + 0.05) / (bg + 0.05) >= 3)
+        }
+    }
+
     @Test
     fun primaryLabelsStayReadableAcrossAccentThemes() {
-        fun luminance(color: Int): Double {
-            fun channel(shift: Int): Double {
-                val v = (color ushr shift and 255) / 255.0
-                return if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
-            }
-            return channel(16) * 0.2126 + channel(8) * 0.7152 + channel(0) * 0.0722
-        }
         for (color in Tokens.Tint.ALL + listOf(0xFFFFFFFF.toInt(), 0xFF181820.toInt())) {
             val t = KitTheme.DEFAULT.withAccent(color)
             for (fill in listOf(t.buttonAccent, t.buttonAccentHover)) {

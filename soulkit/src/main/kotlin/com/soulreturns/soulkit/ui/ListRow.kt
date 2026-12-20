@@ -11,18 +11,15 @@ public enum class RowVariant {
     /** A list row (the mock's `.fr`): 28 px, 40 px with a sub line; the selection marker sits inside its left edge. */
     LIST,
 
-    /**
-     * A navigation rail entry (the mock's `.nav`): 26 px (38 px with a sub line), the label nudges right on hover, and
-     * the selection marker sits 10 px outside its left edge (in the rail's padding).
-     */
+    /** A navigation rail entry: 26 px (38 px with a sub line), with its selection marker in the rail's left padding. */
     NAV,
 }
 
 /**
  * A list row: an optional [icon] or leading slot (an avatar, a dot), a [title] with an optional [sub] line (both cut with
  * an ellipsis when the row is narrow), and a trailing slot (a chip, a toggle, a chevron, a keycap). The row washes light
- * on hover and deeper while pressed; [selected] gives it the accent wash and a glowing marker at its left edge (the
- * gallery rail's look). With an action it is clickable and focusable (Enter/Space); inside a [VirtualList] Page Up/Down,
+ * on hover and deeper while pressed; [selected] gives it an accent wash and a marker suited to the [variant].
+ * With an action it is clickable and focusable (Enter/Space); inside a [VirtualList] Page Up/Down,
  * Home and End move focus by rows.
  */
 public open class ListRow(
@@ -36,20 +33,20 @@ public open class ListRow(
     public val selected: Boolean,
     /** The look. */
     public val variant: RowVariant,
-) : Flex(true, if (variant == RowVariant.NAV) 9 else 10) {
+) : Flex(true, 10) {
     internal val text = RowText(this)
 
     /** Whether the title and sub line wrap to more lines instead of ending in an ellipsis (a settings row's description). */
     public var wrap: Boolean = false
         internal set
 
+    private val nav: Boolean get() = variant == RowVariant.NAV
+
     init {
         padding = Insets.of(PAD_X, 0)
-        minHeight = if (variant == RowVariant.NAV) (if (sub != null) NAV_TALL_H else NAV_H) else if (sub != null) TALL_H else LIST_H
+        minHeight = if (nav) (if (sub != null) NAV_TALL_H else NAV_H) else if (sub != null) TALL_H else LIST_H
         label = title
     }
-
-    private val nav: Boolean get() = variant == RowVariant.NAV
 
     internal val titleStyle: TypeStyle get() = if (nav) Tokens.Type.LABEL else Tokens.Type.BODY
 
@@ -72,9 +69,6 @@ public open class ListRow(
         return size(used + measuredW(text), maxOf(cross, measuredH(text)))
     }
 
-    /** The nudge of the icon and text to the right while hovered (navigation rows), in px. */
-    internal fun nudge(now: Long): Float = if (nav && !selected) NUDGE * state.hover.value(now) else 0f
-
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
         val st = state
@@ -85,16 +79,17 @@ public open class ListRow(
         if (selected) {
             d.panel(x, y, x1, y1, radius, d.color(t.accent, 0.16f + 0.06f * h + 0.06f * p))
             val mx = if (nav) x - MARKER_OUT else x
-            d.glow(mx, y + 6, mx + 3, y1 - 6, 2f, 10f, d.color(t.accent, 0.8f))
-            d.panel(mx, y + 6, mx + 3, y1 - 6, 2f, t.accent)
+            if (y1 - y > 12) {
+                d.glow(mx, y + 6, mx + 3, y1 - 6, 2f, 10f, d.color(t.accent, 0.8f))
+                d.panel(mx, y + 6, mx + 3, y1 - 6, 2f, t.accent)
+            }
         } else if (h > 0.01f || p > 0.01f) {
             d.panel(x, y, x1, y1, radius, d.color(t.surfaceRowHover, minOf(1f, h * 1.2f + p * 1.3f)))
         }
         val color = textColor(d)
-        val shift = nudge(d.now)
         val ic = icon
-        if (ic != null) d.icon(ic, x + PAD_X + shift, y + (this.h - ICON) / 2f, ICON.toFloat(), iconColor(d, color))
-        val tx = text.x + shift
+        if (ic != null) d.icon(ic, contentX.toFloat(), y + (this.h - ICON) / 2f, ICON.toFloat(), iconColor(d, color))
+        val tx = text.x.toFloat()
         if (wrap) {
             val tl = text.titleLines
             val sl = text.subLines
@@ -124,7 +119,7 @@ public open class ListRow(
 
     private fun textColor(d: KitDraw): Int {
         val t = d.theme
-        if (selected) return t.textStrong
+        if (selected) return if (nav) t.textStrong else t.accentLight
         val h = state.hover.value(d.now)
         return Lerp.color(if (nav) NAV_TEXT else t.textBody, t.textStrong, h)
     }
@@ -153,7 +148,6 @@ public open class ListRow(
         const val TALL_H = 40
         const val NAV_H = 26
         const val NAV_TALL_H = 38
-        const val NUDGE = 4f
         const val MARKER_OUT = 10
         const val NAV_TEXT = 0xFFA9ADB6.toInt()
     }
@@ -165,6 +159,9 @@ internal class RowText(private val row: ListRow) : Node() {
     var subShown: String? = row.sub
     var titleLines: List<String> = emptyList()
     var subLines: List<String> = emptyList()
+    private var wrapWidth = -1
+    private var wrapPass = -1
+    private var wrapSize = 0L
 
     init {
         grow = 1f
@@ -172,38 +169,50 @@ internal class RowText(private val row: ListRow) : Node() {
     }
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        if (row.wrap) return wrapTo(maxW, ctx)
         val sub = row.sub
-        if (row.wrap) {
-            val tl = Wrap.lines(row.title, maxW, row.titleStyle, ctx)
-            val sl = if (sub == null) emptyList() else Wrap.lines(sub, maxW, ListRow.SUB, ctx)
-            var w = 0f
-            for (l in tl) w = maxOf(w, ctx.textWidth(l, row.titleStyle))
-            for (l in sl) w = maxOf(w, ctx.textWidth(l, ListRow.SUB))
-            return size(ceil(w).toInt(), tl.size * lineHeightOf(row.titleStyle) + sl.size * lineHeightOf(ListRow.SUB))
-        }
         var w = ctx.textWidth(row.title, row.titleStyle)
         if (sub != null) w = maxOf(w, ctx.textWidth(sub, ListRow.SUB))
         val h = lineHeightOf(row.titleStyle) + if (sub != null) lineHeightOf(ListRow.SUB) else 0
         return size(ceil(w).toInt(), h)
     }
 
-    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = if (row.wrap) MIN_WRAP.coerceAtMost(natural) else 0
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
 
     override fun layoutContent(ctx: LayoutContext) {
-        val sub = row.sub
         if (row.wrap) {
-            titleLines = Wrap.lines(row.title, contentW, row.titleStyle, ctx)
-            subLines = if (sub == null) emptyList() else Wrap.lines(sub, contentW, ListRow.SUB, ctx)
+            wrapTo(contentW, ctx)
             return
         }
-        titleShown = Wrap.ellipsize(row.title, contentW, row.titleStyle, ctx)
-        subShown = if (sub == null) null else Wrap.ellipsize(sub, contentW, ListRow.SUB, ctx)
+        titleShown = fittedLine(row.title, contentW, row.titleStyle, ctx)
+        subShown = row.sub?.let { fittedLine(it, contentW, ListRow.SUB, ctx) }
     }
 
-    private companion object {
-        /** The narrowest a wrapping row's text gets before its row overflows. */
-        const val MIN_WRAP = 80
+    private fun wrapTo(width: Int, ctx: LayoutContext): Long {
+        val pass = tree?.measurePass
+        if (pass != null && pass == wrapPass && width == wrapWidth) return wrapSize
+        wrapPass = pass ?: -1
+        wrapWidth = width
+        titleLines = wrapLines(row.title, width, row.titleStyle, ctx)
+        subLines = row.sub?.let { wrapLines(it, width, ListRow.SUB, ctx) } ?: emptyList()
+        var widest = 0f
+        for (line in titleLines) widest = maxOf(widest, ctx.textWidth(line, row.titleStyle))
+        for (line in subLines) widest = maxOf(widest, ctx.textWidth(line, ListRow.SUB))
+        wrapSize = size(ceil(widest).toInt(), titleLines.size * lineHeightOf(row.titleStyle) + subLines.size * lineHeightOf(ListRow.SUB))
+        return wrapSize
     }
+
+    private fun wrapLines(text: String, width: Int, style: TypeStyle, ctx: LayoutContext): List<String> {
+        if (width <= 0 || text.isEmpty() || ctx.textWidth("…", style) > width + 0.5f) return emptyList()
+        return Wrap.lines(text, width, style, ctx)
+    }
+}
+
+/** Ellipsizes a slot label without drawing an ellipsis past its allotted width. */
+internal fun fittedLine(text: String, width: Int, style: TypeStyle, ctx: LayoutContext): String {
+    if (width <= 0 || text.isEmpty()) return ""
+    val shown = Wrap.ellipsize(text, width, style, ctx)
+    return if (shown == "…" && ctx.textWidth(shown, style) > width + 0.5f) "" else shown
 }
 
 /** Space a [ListRow] keeps for the icon it draws itself. */

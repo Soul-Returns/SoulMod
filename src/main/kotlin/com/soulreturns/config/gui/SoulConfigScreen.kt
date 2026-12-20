@@ -130,7 +130,6 @@ class SoulConfigScreen(
         /** Below this window width the rail shows icons only. */
         private const val NARROW = 760
         private const val DRAWER_W = 380
-        private const val DOCK_MIN = 440
         private const val TWO_COLUMNS = 440
         private const val PICK_W = 180
         private const val START = "start"
@@ -461,7 +460,7 @@ class SoulConfigScreen(
                             row(gap = 5) {
                                 if (activityNew(a.id)) dot(Tokens.Accent.BASE, pulse = false).tooltip("New features")
                                 if (why.isNotEmpty()) dot(Tokens.Tint.GREEN, pulse = false).tooltip("Matters now: $why")
-                                if (total > 0) text("$on/$total", COUNT, if (on > 0) Tokens.Text.SECONDARY else Tokens.Text.FAINT)
+                                if (total > 0) text("$on/$total", COUNT, Tokens.Text.SECONDARY)
                             }
                         }) { openActivity(a.id) }.label("${a.name}, $on of $total on" + if (why.isNotEmpty()) ", matters now" else "")
                     }
@@ -515,7 +514,7 @@ class SoulConfigScreen(
             val tab = ConfigRegistry.visibleSettingsTabs().firstOrNull { it.id == p.removePrefix(SETTINGS) }
             if (tab != null) settingsPage(tab, cols) else pinnedPage(cols)
         } else if (p != START && ConfigRegistry.activity(p) != null) {
-            activityPage(p, inner, cols)
+            activityPage(p, cols)
         } else {
             pinnedPage(cols)
         }
@@ -557,7 +556,7 @@ class SoulConfigScreen(
 
     // ---------------------------------------------------------------- activity page
 
-    private fun KitBuilder.activityPage(id: String, inner: Int, cols: Int) {
+    private fun KitBuilder.activityPage(id: String, cols: Int) {
         val a = ConfigRegistry.activity(id) ?: return
         val tabList = ConfigRegistry.tabsOf(id)
         val tab = tabs.value[id]?.takeIf { t -> tabList.any { it.id == t } } ?: tabList.firstOrNull()?.id ?: ""
@@ -565,26 +564,25 @@ class SoulConfigScreen(
         val total = all.count { it.master != null }
         val on = all.count { it.master?.get() == true }
         val matter = nowGroups.flatMap { it.cards }.distinct().count { it.activity == id }
-        header(a.name, "$on of $total on" + if (matter > 0) " · $matter matter right now" else "", true)
-        if (tabList.size > 1) {
-            gap(h = 12)
-            val items = tabList.map { t ->
-                val fresh = ConfigRegistry.cardsIn(id, t.id).any { MenuState.isNew("f:${it.id}") }
-                StripItem(t.name, dot = if (here(id, t.id)) Tokens.Tint.GREEN else 0, tag = if (fresh) "NEW" else null)
-            }
-            segmentedItems(items, tabList.indexOfFirst { it.id == tab }.coerceAtLeast(0), "${a.name} tabs") { i ->
-                tabs.update { it + (id to tabList[i].id) }
-                sel.value = null
-            }.alignSelf(Align.START)
-        }
-        gap(h = 14)
         val cards = ConfigRegistry.cardsIn(id, tab)
         val selected = cards.firstOrNull { it.id == sel.value }
         drawerHost(
-            open = selected != null, onClose = { sel.value = null },
-            width = min(DRAWER_W, inner - 20), dockMin = DOCK_MIN,
+            open = selected != null, onClose = { sel.value = null }, width = DRAWER_W,
             drawer = { if (selected != null) drawer(selected) },
         ) {
+            header(a.name, "$on of $total on" + if (matter > 0) " · $matter matter right now" else "", true)
+            if (tabList.size > 1) {
+                gap(h = 12)
+                val items = tabList.map { t ->
+                    val fresh = ConfigRegistry.cardsIn(id, t.id).any { MenuState.isNew("f:${it.id}") }
+                    StripItem(t.name, dot = if (here(id, t.id)) Tokens.Tint.GREEN else 0, tag = if (fresh) "NEW" else null)
+                }
+                segmentedItems(items, tabList.indexOfFirst { it.id == tab }.coerceAtLeast(0), "${a.name} tabs") { i ->
+                    tabs.update { it + (id to tabList[i].id) }
+                    sel.value = null
+                }.alignSelf(Align.START)
+            }
+            gap(h = 14)
             scroll {
                 grid(Track.repeat(cols), gap = 10) {
                     for (c in cards) cardTile(c, c === selected)
@@ -688,7 +686,7 @@ class SoulConfigScreen(
                 if (simple.isNotEmpty()) {
                     rowsBox(simple)
                 } else if (adv.isEmpty()) {
-                    text("Nothing to set: the switch is all there is.", Tokens.Type.SMALL, Tokens.Text.FAINT)
+                    text("Nothing to set: the switch is all there is.", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
                 }
                 advancedFold(c.id, adv)
             }.pad(16, 2, 16, 16)
@@ -879,7 +877,7 @@ class SoulConfigScreen(
                 row(gap = 8) {
                     caption("Pinned")
                     spacer()
-                    if (pins.size > 1) text("drag to reorder", Tokens.Type.SMALL, Tokens.Text.FAINT)
+                    if (pins.size > 1) text("drag to reorder", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
                 }.pad(2, 6, 2, 0)
                 if (pins.isEmpty()) {
                     text("Pin features from their card to keep them here.", Tokens.Type.DETAIL, Tokens.Text.DIM).pad(2, 0, 2, 0)

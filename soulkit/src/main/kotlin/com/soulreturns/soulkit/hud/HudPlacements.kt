@@ -27,7 +27,7 @@ public data class HudEditorSettings(
     public val linkGap: Float = 5f,
     /** Ask before the link badge detaches a HUD. */
     public val confirmDetach: Boolean = true,
-    /** Selecting a HUD opens its settings (off: right click or its "…" does). */
+    /** Selecting a HUD opens its settings (off: right-click it or choose Adjust). */
     public val openOnSelect: Boolean = false,
     /** The editor's top bar stays put instead of sliding away. */
     public val barPinned: Boolean = true,

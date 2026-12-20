@@ -215,8 +215,9 @@ class ComponentGapsTest {
     @Test
     fun `sticky first table column stays fixed and the other columns move`() {
         val spec = TableSpec(List(3) { TableColumn("$it", Track.px(100)) }, stickyFirst = true)
-        TableMath.widths(spec.columns, 180, spec.widths)
-        spec.max = TableMath.maxScroll(TableMath.total(spec.widths), 180)
+        spec.view = 180
+        TableMath.widths(spec.columns, spec.view, spec.widths)
+        spec.max = TableMath.maxScroll(TableMath.total(spec.widths), spec.view)
         spec.scrollX = 80
         assertEquals(20, spec.cellX(20, 0))
         assertEquals(40, spec.cellX(20, 1))

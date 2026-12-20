@@ -3,6 +3,7 @@ package com.soulreturns.soulkit.ui
 import com.soulreturns.soulkit.icon.KitIcon
 import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
@@ -19,7 +20,7 @@ public class Tile(
     /** The one-row form. */
     public val compact: Boolean,
 ) : Flex(false, 0, Align.STRETCH, if (compact) Justify.CENTER else Justify.START) {
-    /** Whether the header's arrow slides in on hover (pushing the chip left). */
+    /** Whether the header reveals a chevron on hover or keyboard focus, without moving the chip or title. */
     public var arrow: Boolean = true
         internal set
 
@@ -38,16 +39,19 @@ public class Tile(
 
     override fun accepts(state: NodeState): Boolean = state is TileState
 
-    override fun lift(now: Long): Float = if (onClick == null) 0f else 2f * state.hover.value(now)
+    override fun lift(now: Long): Float =
+        if (onClick == null || Motion.reduced) 0f else 2f * state.hover.value(now) * (1f - state.press.value(now))
 
-    override fun drawScale(now: Long): Float = 1f - 0.015f * state.press.value(now)
+    override fun drawScale(now: Long): Float = if (Motion.reduced) 1f else 1f - 0.015f * state.press.value(now)
+
+    internal fun hover(now: Long): Float = if (onClick == null) 0f else state.hover.value(now)
 
     override fun dynamic(now: Long): Boolean = state.hovered && forced == null
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
         val st = state as TileState
-        val h = if (onClick == null) 0f else st.hover.value(d.now)
+        val h = hover(d.now)
         val f = forced
         if (f != null) {
             st.lightX = w * f.pointerX
@@ -58,15 +62,18 @@ public class Tile(
         }
         val x1 = x + w
         val y1 = y + this.h
+        val base = Lerp.color(t.surfaceTile, t.surfaceTileHover, h)
+        val fill = if (selected) SoulPanel.over(Lerp.color(t.accent and 0xFFFFFF, t.accent, 0.1f), base) else base
         d.shadow(x, y, x1, y1, radius, Tokens.Shadow.TILE_HOVER, h)
         d.surface(
-            x, y, x1, y1, radius,
-            Lerp.color(t.surfaceTile, t.surfaceTileHover, h),
-            Lerp.color(t.borderTile, t.borderTileHover, h),
+            x, y, x1, y1, radius, fill,
+            if (selected) 0 else Lerp.color(t.borderTile, t.borderTileHover, h),
             tint = tint, light = h, lightX = st.lightX, lightY = st.lightY,
         )
-        if (selected) d.panel(x, y, x1, y1, radius, d.color(t.accent, 0.1f), d.color(t.accent, 0.75f))
+        if (selected) d.panel(x, y, x1, y1, radius, 0, t.accent)
     }
+
+    override fun narration(): String? = if (selected) named(label, "selected") else super.narration()
 }
 
 /** A [Tile]'s retained light position (where the pointer last was, so the light fades out in place). */
@@ -79,8 +86,7 @@ internal class TileState : NodeState() {
 }
 
 /**
- * A tile's header row (`.th`): the icon box, the title over a sub line, a chip at the right (its children) and the arrow
- * that slides in on hover, pushing the chip left. Everything follows the tile's hover without a rebuild.
+ * A tile's header row: icon box, title and sub line, chip slot, and a chevron that fades into its own space.
  */
 public class TileHead(
     private val tile: Tile,
@@ -98,60 +104,85 @@ public class TileHead(
     private val arrow = KitIcons["right"]
     private var shownTitle = title
     private var shownSub = sub ?: ""
-    private var fitWidth = -1
     private var chipW = 0
+    private var arrowSpace = 0
+    private var dotVisible = false
+    private var drawnHover = Float.NaN
+    private var drawnReveal = Float.NaN
+    private var drawnReduced = false
 
     /** The tint of a status dot before the sub line (0: none). */
     public var subDot: Int = 0
+        set(value) {
+            if (field == value) return
+            val resize = (field == 0) != (value == 0)
+            field = value
+            drawVersion++
+            if (resize) tree?.requestLayout()
+        }
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         chipW = 0
+        val textH = lineHeightOf(titleStyle) + if (sub != null) lineHeightOf(subStyle) else 0
+        var h = maxOf(box, textH)
         for (c in kids) {
             measureChild(c, maxW, maxH, ctx)
             chipW = maxOf(chipW, measuredW(c))
+            h = maxOf(h, measuredH(c))
         }
-        val textH = lineHeightOf(titleStyle) + if (sub != null) lineHeightOf(subStyle) else 0
-        return size(maxW, maxOf(box, textH))
+        return size(maxW, h)
     }
 
     /** The icon box and the chips stay whole; title and sub ellipsize. */
     override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = box + if (kids.isEmpty()) 0 else GAP + chipW
 
     override fun layoutContent(ctx: LayoutContext) {
-        fitWidth = -1
-        var cx = contentX + contentW
+        val chip = if (kids.isEmpty()) 0 else chipW + GAP
+        val avail = contentW - box - GAP - chip
+        arrowSpace = if (tile.arrow && tile.onClick != null && avail >= ARROW + GAP + MIN_ARROW_TEXT) ARROW + GAP else 0
+        val right = contentX + contentW - arrowSpace
         for (c in kids) {
-            placeChild(c, cx - measuredW(c), contentY + (contentH - measuredH(c)) / 2, measuredW(c), measuredH(c), ctx)
+            val cw = measuredW(c)
+            placeChild(c, right - cw, contentY + (contentH - measuredH(c)) / 2, cw, measuredH(c), ctx)
         }
-        if (kids.isNotEmpty()) cx -= chipW + GAP
+        shownTitle = fittedLine(title, avail - arrowSpace, titleStyle, ctx)
+        dotVisible = sub != null && subDot != 0 && avail - arrowSpace >= DOT_SPACE
+        val dotSpace = if (dotVisible) DOT_SPACE else 0
+        shownSub = sub?.let { fittedLine(it, avail - arrowSpace - dotSpace, subStyle, ctx) } ?: ""
     }
 
-    /** Ellipsizes title and sub to [avail] px, once per width (the arrow's slide changes it while hovering). */
-    private fun fit(avail: Int, ctx: LayoutContext) {
-        if (avail == fitWidth) return
-        fitWidth = avail
-        shownTitle = Wrap.ellipsize(title, avail, titleStyle, ctx)
-        shownSub = if (sub == null) "" else Wrap.ellipsize(sub, avail, subStyle, ctx)
-    }
+    private fun reveal(now: Long, hover: Float): Float =
+        if (arrowSpace == 0) 0f else maxOf(hover, tile.state.focus.value(now))
 
-    override fun dynamic(now: Long): Boolean =
-        (tile.state.hovered && tile.forced == null) || tile.state.hover.running(now) || (subDot != 0 && !com.soulreturns.soulkit.motion.Motion.reduced)
+    override fun dynamic(now: Long): Boolean {
+        val hover = tile.hover(now)
+        val reduced = Motion.reduced
+        return hover != drawnHover || reveal(now, hover) != drawnReveal ||
+            (hover > 0f && !compact && reduced != drawnReduced) || (dotVisible && (!reduced || reduced != drawnReduced))
+    }
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
-        val h = if (tile.onClick == null) 0f else tile.state.hover.value(d.now)
+        val h = tile.hover(d.now)
+        val reveal = reveal(d.now, h)
+        val reduced = Motion.reduced
+        drawnHover = h
+        drawnReveal = reveal
+        drawnReduced = reduced
         val bx = contentX
         val by = contentY + (contentH - box) / 2
-        // The icon box grows 8 % and turns 5 degrees on hover.
+        val transform = !compact && !reduced && h > 0f
         val pose = d.g.pose()
-        val cx = bx + box / 2f
-        val cy = by + box / 2f
-        pose.pushMatrix()
-        pose.translate(cx, cy)
-        if (!compact) pose.rotate(Math.toRadians(-5.0 * h).toFloat())
-        val s = 1f + 0.08f * if (compact) 0f else h
-        pose.scale(s, s)
-        pose.translate(-cx, -cy)
+        if (transform) {
+            val cx = bx + box / 2f
+            val cy = by + box / 2f
+            pose.pushMatrix()
+            pose.translate(cx, cy)
+            pose.rotate(Math.toRadians(-5.0 * h).toFloat())
+            val s = 1f + 0.08f * h
+            pose.scale(s, s)
+            pose.translate(-cx, -cy)
+        }
         if (compact) {
             d.panel(bx, by, bx + box, by + box, Tokens.Radius.ICON_BOX, t.surfaceIconNeutral)
             d.icon(icon, bx + (box - 17) / 2f, by + (box - 17) / 2f, 17f, Lerp.color(TOOL_ICON, t.accentLight, h))
@@ -159,52 +190,36 @@ public class TileHead(
             d.panel(bx, by, bx + box, by + box, Tokens.Radius.ICON_BOX, d.color(tile.tint, 0.13f + 0.09f * h), d.color(tile.tint, 0.18f))
             d.icon(icon, bx + (box - 18) / 2f, by + (box - 18) / 2f, 18f, tile.tint)
         }
-        pose.popMatrix()
+        if (transform) pose.popMatrix()
 
-        val arrowSpace = if (tile.arrow) ((ARROW + GAP) * h).toInt() else 0
-        val chip = if (kids.isEmpty()) 0 else chipW + GAP
         val tx = bx + box + GAP
-        fit((contentX + contentW - arrowSpace - chip - tx).coerceAtLeast(0), d.tree.metrics)
         val titleH = lineHeightOf(titleStyle)
         val subH = if (sub != null) lineHeightOf(subStyle) else 0
         val ty = contentY + (contentH - titleH - subH) / 2f
         d.text(shownTitle, tx.toFloat(), ty, titleStyle, t.textStrong)
-        if (sub != null) {
+        if (dotVisible || shownSub.isNotEmpty()) {
             var sx = tx.toFloat()
-            if (subDot != 0) {
-                drawDot(d, sx + 3f, ty + titleH + lineHeightOf(subStyle) / 2f, subDot, true)
-                sx += 11f
+            if (dotVisible) {
+                drawDot(d, sx + 3f, ty + titleH + subH / 2f, subDot, true)
+                sx += DOT_SPACE
             }
             d.text(shownSub, sx, ty + titleH, subStyle, t.textDim)
         }
 
-        if (h > 0.01f && tile.arrow) {
+        if (reveal > 0.01f) {
             val right = contentX + contentW
-            val aw = (ARROW * h).toInt().coerceAtLeast(1)
+            val ax = right - ARROW
             val ay = contentY + (contentH - ARROW) / 2
-            d.panel(right - aw, ay, right, ay + ARROW, SoulPanel.PILL, d.color(tile.tint, 0.28f * h))
-            d.icon(arrow, right - aw + (aw - 13) / 2f, ay + (ARROW - 13) / 2f, 13f, d.color(t.textStrong, h))
+            d.panel(ax, ay, right, ay + ARROW, SoulPanel.PILL, Lerp.color(tile.tint and 0xFFFFFF, tile.tint, 0.28f * reveal))
+            d.icon(arrow, ax + (ARROW - 13) / 2f, ay + (ARROW - 13) / 2f, 13f, Lerp.color(t.textStrong and 0xFFFFFF, t.textStrong, reveal))
         }
-    }
-
-    override fun drawChildren(d: KitDraw) {
-        if (kids.isEmpty()) return
-        val h = if (tile.onClick == null || !tile.arrow) 0f else tile.state.hover.value(d.now)
-        val shift = (ARROW + GAP) * h
-        if (shift == 0f) {
-            super.drawChildren(d)
-            return
-        }
-        val pose = d.g.pose()
-        pose.pushMatrix()
-        pose.translate(-shift, 0f)
-        super.drawChildren(d)
-        pose.popMatrix()
     }
 
     private companion object {
         const val GAP = 10
         const val ARROW = 22
+        const val MIN_ARROW_TEXT = 36
+        const val DOT_SPACE = 11
         const val TOOL_ICON = 0xFFAAB0BB.toInt()
     }
 }

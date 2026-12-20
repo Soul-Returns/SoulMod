@@ -141,8 +141,8 @@ internal class TableSpec(val columns: List<TableColumn>, val stickyFirst: Boolea
     /** Whether the columns are wider than the table. */
     val overflow: Boolean get() = max > 0
 
-    /** Whether the first column stays put while the others scroll (only once there is something to scroll). */
-    val sticky: Boolean get() = stickyFirst && max > 0 && columns.isNotEmpty()
+    /** A frozen column must leave a usable strip to read the other columns. */
+    val sticky: Boolean get() = stickyFirst && max > 0 && columns.size > 1 && view - widths[0] >= Table.KEY_STEP
 
     fun left(c: Int): Int {
         var x = 0
@@ -157,14 +157,16 @@ internal class TableSpec(val columns: List<TableColumn>, val stickyFirst: Boolea
 /**
  * A table on a [VirtualList]: a sticky header row over [count] rows, only the rows in view built. Columns have fixed or
  * flexible widths with minimums ([TableColumn]); cells align per column and text in them ends in an ellipsis. Sortable
- * columns show a caret when sorted and sort on a header click (or Enter): the table reports the new [TableSort] through
- * `onSort`, the caller sorts its data and passes it back. Rows wash on hover; with a row action they are clickable and
- * focusable, and `selected` marks one.
+ * columns show paired chevrons, or one pointing in the current direction. Click, Enter or Space reports the new
+ * [TableSort] through `onSort`; the caller sorts its data and passes it back. With a row action, Tab enters at the
+ * selected row and arrows, Page Up/Down, Home and End move focus independently of selection. Click, Enter or Space
+ * activates the row. Filtering away a focused row returns focus to the selection, a nearby row or the empty action.
  *
  * Columns wider than the table in sum (fixed widths, or minimums that do not fit) keep their widths and the table
  * scrolls sideways, header and rows together: Shift+wheel (or a sideways wheel), the thin scrollbar under the rows
  * (thumb drag, click on the track pages), Left/Right on a focused row, and focus moving to a header cell. The position
- * survives rebuilds. With `stickyFirst` the first column stays at the left while the others slide under it.
+ * survives rebuilds. With `stickyFirst` the first column stays at the left while the others slide under it, unless
+ * that would leave less than 64 px for the remaining columns.
  */
 public class Table internal constructor(
     internal val spec: TableSpec,
@@ -176,6 +178,7 @@ public class Table internal constructor(
     internal lateinit var header: TableHeader
 
     private var reserved = 0
+    private var revealed: Node? = null
     private val ts: TableState get() = state as TableState
 
     init {
@@ -196,6 +199,7 @@ public class Table internal constructor(
         val max = TableMath.maxScroll(total, view)
         val s = ts
         s.pos = s.pos.coerceIn(0, max)
+        if (spec.view != view) revealed = null
         spec.view = view
         spec.total = total
         spec.max = max
@@ -259,24 +263,33 @@ public class Table internal constructor(
 
     override fun dynamic(now: Long): Boolean = ts.dragging
 
-    override fun sync(tree: KitTree, ctx: LayoutContext, now: Long): Unit = revealFocusedHeader()
-
-    /** Focus moving to a header cell (Tab, arrows) brings its column into view, once per focus. */
-    private fun revealFocusedHeader() {
-        if (spec.max <= 0) return
-        val t = tree ?: return
-        val f = t.focused as? HeaderCell
-        val s = ts
-        if (f == null || !t.focusVisible) {
-            s.revealed = null
-            return
-        }
-        if (s.revealed == f.path) return
-        val i = header.kids.indexOf(f)
-        if (i < 0) return
-        s.revealed = f.path
+    override fun sync(tree: KitTree, ctx: LayoutContext, now: Long) {
+        if (!spec.overflow) return
+        val focus = if (tree.focusVisible) tree.focused else null
+        if (focus === revealed) return
+        revealed = focus
+        var cell = focus ?: return
+        while (cell.parent !== header && cell.parent !is TableRow) cell = cell.parent ?: return
+        val owner = cell.parent ?: return
+        if (owner !== header && owner.parent?.parent !== list) return
+        val i = owner.children.indexOf(cell)
+        if (i < 0 || spec.sticky && i == 0) return
         val left = spec.left(i)
-        setScroll(TableMath.reveal(s.pos, spec.view, if (spec.sticky) spec.widths[0] else 0, left, left + spec.widths[i], spec.max))
+        val frozen = if (spec.sticky) spec.widths[0] else 0
+        val width = spec.widths[i]
+        val next = if (width <= spec.view - frozen) {
+            TableMath.reveal(scrollX, spec.view, frozen, left, left + width, spec.max)
+        } else if (owner !== header) {
+            val start = focus.x - contentX + scrollX
+            TableMath.reveal(scrollX, spec.view, frozen, start, start + focus.w, spec.max)
+        } else {
+            when (spec.columns[i].align) {
+                Align.END -> left + width - spec.view
+                Align.CENTER -> left + (width - spec.view - frozen) / 2
+                else -> left - frozen
+            }
+        }
+        setScroll(next)
     }
 
     override fun drawOver(d: KitDraw) {
@@ -321,7 +334,6 @@ internal class TableState : NodeState() {
     var pos = 0
     var dragging = false
     var grab = 0f
-    var revealed: String? = null
 
     override fun running(now: Long): Boolean = super.running(now) || dragging
 }
@@ -353,6 +365,13 @@ private fun drawStickyEdge(n: Node, d: KitDraw, spec: TableSpec) {
     d.panel(x1 - 1, n.y, x1, n.y + n.h, 0f, d.theme.borderControl)
 }
 
+// The usual outset ring is clipped off at the viewport edges.
+private fun Node.insetFocus(d: KitDraw, right: Int) {
+    if (!state.focused || right <= x) return
+    val level = state.focus.value(d.now)
+    if (level > 0.01f) SoulPanel.draw(d.g, x, y, right, y + h, radius, 0, d.color(d.theme.accentLight, level), 2f, d.scissor)
+}
+
 /** The header row of a [Table]. */
 internal class TableHeader(private val spec: TableSpec) : Container() {
     init {
@@ -380,11 +399,11 @@ internal class TableHeader(private val spec: TableSpec) : Container() {
     override fun drawOver(d: KitDraw) = drawStickyEdge(this, d, spec)
 
     override fun drawSelf(d: KitDraw) {
-        d.panel(x, y + h - 1, x + w, y + h, 0f, d.theme.borderControl)
+        if (contentW > 0) d.panel(contentX, y, contentX + contentW, y + h, Tokens.Radius.ROW, d.theme.surfacePopup)
     }
 
     companion object {
-        const val HEIGHT = 26
+        const val HEIGHT = 28
     }
 }
 
@@ -403,13 +422,44 @@ internal class HeaderCell(
         label = column.title
     }
 
-    override fun newState(): NodeState = HeaderCellState(sorted == 1)
+    override fun newState(): NodeState = HeaderCellState(sorted)
 
     override fun accepts(state: NodeState): Boolean = state is HeaderCellState
 
-    override val radius: Float get() = Tokens.Radius.KBD
+    override val radius: Float get() = Tokens.Radius.ROW
+
+    override val drawsFocusRing: Boolean get() = false
 
     override val hoverable: Boolean get() = onClick != null
+
+    override fun drawOver(d: KitDraw) = insetFocus(d, x + w)
+
+    override fun key(key: Int, modifiers: Int): Boolean {
+        val header = parent as? TableHeader ?: return false
+        if (key == Keys.DOWN) {
+            val list = (header.parent as Table).list
+            return list.focusRow(list.focusEntry.coerceAtLeast(0))
+        }
+        val step = when (key) {
+            Keys.LEFT, Keys.END -> -1
+            Keys.RIGHT, Keys.HOME -> 1
+            else -> return false
+        }
+        var i = when (key) {
+            Keys.HOME -> 0
+            Keys.END -> header.kids.lastIndex
+            else -> index + step
+        }
+        while (i in header.kids.indices) {
+            val cell = header.kids[i]
+            if (cell.focusable && cell.forced == null) {
+                tree?.setFocus(cell, true)
+                break
+            }
+            i += step
+        }
+        return true
+    }
 
     override fun contains(px: Float, py: Float): Boolean {
         if (!super.contains(px, py)) return false
@@ -420,41 +470,54 @@ internal class HeaderCell(
     }
 
     private var fit = shown
-    private var fitW = 0
+    private var textX = 0
+    private var caretX = 0f
 
     override fun layoutContent(ctx: LayoutContext) {
-        val room = (w - Table.CELL_PAD * 2 - if (column.sortable) CARET_GAP + CARET else 0).coerceAtLeast(0)
-        fit = Wrap.ellipsize(shown, room, STYLE, ctx)
-        fitW = ceil(ctx.textWidth(fit, STYLE)).toInt()
+        val indicator = sorted >= 0 || onClick != null
+        val slot = if (indicator) CARET_GAP + CARET else 0
+        val inner = (w - Table.CELL_PAD * 2).coerceAtLeast(0)
+        fit = fittedLine(shown, inner - slot, STYLE, ctx)
+        val textW = ceil(ctx.textWidth(fit, STYLE)).toInt()
+        val free = (inner - slot - textW).coerceAtLeast(0)
+        textX = x + Table.CELL_PAD + when (column.align) {
+            Align.END -> free
+            Align.CENTER -> free / 2
+            else -> 0
+        }
+        caretX = if (inner < slot) x + w / 2f else textX + textW + CARET_GAP + CARET / 2f
     }
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
         val st = state as HeaderCellState
-        val up = sorted == 1
-        if (sorted >= 0 && st.turn.target != (if (up) 0f else 1f)) st.turn.to(if (up) 0f else 1f, Tokens.Motion.QUICK, now = d.now)
-        val h = st.hover.value(d.now)
-        val color = if (sorted >= 0) t.accentLabel else Lerp.color(t.textDim, t.textSecondary, h)
-        val tw = fitW
-        val caretAlpha = if (sorted >= 0) 1f else 0.6f * h
-        val showCaret = column.sortable && caretAlpha > 0.01f
-        val pad = Table.CELL_PAD
-        val inner = w - pad * 2
-        val total = tw + if (column.sortable) CARET_GAP + CARET else 0
-        val tx = x + pad + if (column.align == Align.END) maxOf(0, inner - total) else if (column.align == Align.CENTER) maxOf(0, (inner - total) / 2) else 0
-        val ty = y + (this.h - lineHeightOf(STYLE)) / 2f
-        d.text(fit, tx.toFloat(), ty, STYLE, color)
-        if (!showCaret) return
-        val cx = tx + tw + CARET_GAP + CARET / 2f
-        val cy = y + this.h / 2f
-        // Up (ascending) is the chevron turned back a quarter, down turned forward; the turn animates on a flip.
-        val angle = -90f + 180f * st.turn.value(d.now)
+        val hover = st.hover.value(d.now)
+        val press = st.press.value(d.now)
+        if (hover > 0f || press > 0f) {
+            val fill = Lerp.color(t.surfaceControl, t.surfaceControlHover, press)
+            SoulPanel.draw(d.g, x, y, x + w, y + h, radius, d.color(fill, maxOf(hover, press)), scissor = d.scissor)
+        }
+        val color = if (sorted >= 0) t.accentLight else t.textSecondary
+        if (fit.isNotEmpty()) d.text(fit, textX.toFloat(), y + (h - lineHeightOf(STYLE)) / 2f, STYLE, color)
+        if (w < CARET) return
+        val cy = y + h / 2f
+        if (sorted >= 0) {
+            val target = if (sorted == 1) 0f else 1f
+            if (st.sorted < 0) st.turn.snap(target) else st.turn.to(target, Tokens.Motion.QUICK, now = d.now)
+            caret(d, cy, -90f + 180f * st.turn.value(d.now), color)
+        } else if (onClick != null) {
+            caret(d, cy - 2.5f, -90f, t.textDim)
+            caret(d, cy + 2.5f, 90f, t.textDim)
+        }
+        st.sorted = sorted
+    }
+
+    private fun caret(d: KitDraw, cy: Float, angle: Float, color: Int) {
         val pose = d.g.pose()
         pose.pushMatrix()
-        pose.translate(cx, cy)
+        pose.translate(caretX, cy)
         pose.rotate(Math.toRadians(angle.toDouble()).toFloat())
-        pose.translate(-cx, -cy)
-        d.icon(caret, cx - CARET / 2f, cy - CARET / 2f, CARET.toFloat(), d.color(color, caretAlpha))
+        d.icon(caret, -CARET / 2f, -CARET / 2f, CARET.toFloat(), color, stroke = 2.5f)
         pose.popMatrix()
     }
 
@@ -466,14 +529,14 @@ internal class HeaderCell(
 
     private companion object {
         val STYLE = Tokens.Type.CAPTION
-        const val CARET = 10
+        const val CARET = 11
         const val CARET_GAP = 4
     }
 }
 
 /** A [HeaderCell]'s caret turn: 0 up (ascending) .. 1 down. */
-internal class HeaderCellState(up: Boolean) : NodeState() {
-    val turn = Tween(if (up) 0f else 1f)
+internal class HeaderCellState(var sorted: Int) : NodeState() {
+    val turn = Tween(if (sorted == 1) 0f else 1f)
 
     override fun running(now: Long): Boolean = super.running(now) || turn.running(now)
 }
@@ -491,6 +554,10 @@ internal class TableRow(
     override val hoverable: Boolean get() = true
 
     override val radius: Float get() = Tokens.Radius.ROW
+
+    override val drawsFocusRing: Boolean get() = false
+
+    override fun contains(px: Float, py: Float): Boolean = px < contentX + contentW && super.contains(px, py)
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         var h = rowHeight
@@ -520,23 +587,31 @@ internal class TableRow(
         if (spec.overflow) drawColumns(this, d, spec, clipA, clipB) else super.drawChildren(d)
     }
 
-    override fun drawOver(d: KitDraw) = drawStickyEdge(this, d, spec)
+    override fun drawOver(d: KitDraw) {
+        drawStickyEdge(this, d, spec)
+        val right = contentX + contentW
+        if (selected && right > x) {
+            SoulPanel.slice(d.g, x, y, right, y + h, radius, x, y, minOf(x + 3, right), y + h, d.color(d.theme.accent), d.scissor)
+        }
+        insetFocus(d, right)
+    }
 
     override fun drawSelf(d: KitDraw) {
+        if (contentW <= 0) return
         val t = d.theme
-        val h = state.hover.value(d.now)
-        val p = state.press.value(d.now)
-        val x1 = x + w - Table.GUTTER
-        if (selected) {
-            d.panel(x, y, x1, y + this.h, radius, d.color(t.accent, 0.16f + 0.06f * h))
-        } else if (h > 0.01f || p > 0.01f) {
-            d.panel(x, y, x1, y + this.h, radius, d.color(t.surfaceRowHover, minOf(1f, h * 1.2f + p * 1.3f)))
+        val hover = state.hover.value(d.now)
+        val press = state.press.value(d.now)
+        val fill = when {
+            selected -> d.color(t.accent, 0.16f + 0.06f * hover + 0.06f * press)
+            hover > 0f || press > 0f -> d.color(Lerp.color(t.surfaceRowHover, t.surfaceControlHover, press), maxOf(hover, press))
+            else -> return
         }
+        SoulPanel.draw(d.g, x, y, contentX + contentW, y + h, radius, fill, scissor = d.scissor)
     }
 
     override fun key(key: Int, modifiers: Int): Boolean {
-        if (spec.overflow && (key == Keys.LEFT || key == Keys.RIGHT)) {
-            spec.scrollBy?.invoke(if (key == Keys.LEFT) -Table.KEY_STEP else Table.KEY_STEP)
+        if (key == Keys.LEFT || key == Keys.RIGHT) {
+            if (spec.overflow) spec.scrollBy?.invoke(if (key == Keys.LEFT) -Table.KEY_STEP else Table.KEY_STEP)
             return true
         }
         return VirtualList.handleKey(this, key)
@@ -562,7 +637,8 @@ internal class TableRow(
  * A table (see [Table]) of [count] rows in [columns]; [cell] declares the cell of a row and column (text in it ends in
  * an ellipsis when narrow). [sort] is the current sort and [onSort] hears a header click with the new one (null:
  * headers do not sort). [selected] marks a row, [onRowClick] makes rows clickable. [stickyFirst] keeps the first column
- * in place while a table wider than its box scrolls sideways. Give the table a height.
+ * in place while a table wider than its box scrolls sideways. [empty] is centered below the headers when there are
+ * no rows. Use a stable [key] to keep focus with the same item on sort or filter. Give the table a height.
  */
 public fun KitBuilder.table(
     columns: List<TableColumn>,
@@ -574,6 +650,7 @@ public fun KitBuilder.table(
     selected: Int = -1,
     onRowClick: ((Int) -> Unit)? = null,
     stickyFirst: Boolean = false,
+    empty: (KitBuilder.() -> Unit)? = null,
     cell: KitBuilder.(row: Int, column: Int) -> Unit,
 ): Table {
     val spec = TableSpec(columns, stickyFirst)
@@ -597,6 +674,8 @@ public fun KitBuilder.table(
         if (onRowClick != null) r.onClick = { onRowClick(i) }
         add(r)
     }
+    if (onRowClick != null) list.focusEntry = selected
+    list.emptySlot(empty)
     list.grow = 1f
     list.key = "rows"
     table.list = list

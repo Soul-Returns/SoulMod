@@ -229,7 +229,7 @@ public class MoreFaces(
     override val radius: Float get() = corner
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long =
-        size(maxOf(size, ceil(ctx.textWidth(text, TYPE)).toInt() + 8), size)
+        size(maxOf(size, ceil(ctx.textWidth(text, TYPE)).toInt() + 12), size)
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
@@ -237,7 +237,7 @@ public class MoreFaces(
         d.panel(x - o, y - o, x + w + o, y + h + o, SoulPanel.outer(corner, o.toFloat()), if (cutColor != 0) cutColor else t.borderRingSeparator)
         d.panel(x, y, x + w, y + h, corner, t.surfaceSwitchOff)
         val tw = d.textWidth(text, TYPE)
-        d.text(text, x + (w - tw) / 2f, y + (h - lineHeightOf(TYPE)) / 2f, TYPE, t.textDim)
+        d.text(text, x + (w - tw) / 2f, y + (h - lineHeightOf(TYPE)) / 2f, TYPE, t.textPrimary)
     }
 
     private companion object {
@@ -316,5 +316,5 @@ public fun KitBuilder.faceStack(
             face(profiles[i], size, shape, presenceOf(i), cut = true, cutColor = cutColor).key("face$i")
         }
         if (extra > 0) add(MoreFaces(extra, size, if (shape == FaceShape.CIRCLE) SoulPanel.PILL else if (shape == FaceShape.SQUARE) 0f else size * 0.22f, cutColor))
-    }.label("${profiles.size} players")
+    }.label(if (profiles.size == 1) "1 player" else "${profiles.size} players")
 }

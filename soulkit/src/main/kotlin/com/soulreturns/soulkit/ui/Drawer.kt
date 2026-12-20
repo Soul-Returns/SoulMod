@@ -1,161 +1,138 @@
 package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.motion.Easings
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.motion.Tween
 import com.soulreturns.soulkit.theme.Tokens
 
-/**
- * A content area with a drawer at its right edge (a settings card's details beside a grid of cards). While [open] the
- * drawer docks beside the content when the content keeps at least [dockMin] px, else it floats over the content's
- * right side, [inset] px inside the edges. It slides in when it opens; Esc closes it (after overlays and the focused
- * node) through [onClose]. A floating drawer takes the pointer over its box: the content under it shows no hover and
- * gets no press or wheel there.
- */
+private class DrawerState : NodeState() {
+    var open = false
+    var opener: String? = null
+    var keyboard = false
+    val slide = Tween(0f)
+    val opacity = Tween(0f)
+
+    override fun running(now: Long): Boolean = super.running(now) || slide.running(now) || opacity.running(now)
+}
+
+/** A drawer is local to the page: the navigation outside the host remains usable. */
 internal class DrawerHost(
     private val open: Boolean,
     private val drawerWidth: Int,
-    private val dockMin: Int,
     private val inset: Int,
     private val onClose: () -> Unit,
-) : Container(), EscapeTarget {
-    /** Whether the drawer sits beside the content (after layout). */
-    var docked: Boolean = false
-        private set
+) : Container(), EscapeTarget, FrameSync {
+    override fun newState(): NodeState = DrawerState()
 
-    private fun dockAt(width: Int): Boolean = open && width - drawerWidth - inset >= dockMin
+    override fun accepts(state: NodeState): Boolean = state is DrawerState
 
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        val content = kids.getOrNull(0) ?: return size(0, 0)
-        val dock = dockAt(maxW)
-        measureChild(content, if (dock) maxW - drawerWidth - inset else maxW, maxH, ctx)
-        val panel = kids.getOrNull(1)
-        if (panel != null) measureChild(panel, drawerWidth, maxH, ctx)
-        val w = measuredW(content) + if (dock) drawerWidth + inset else 0
-        return size(w, measuredH(content))
+    override fun beforeMount(tree: KitTree) {
+        val st = state as DrawerState
+        if (st.open == open) return
+        st.open = open
+        if (open) {
+            st.opener = tree.focused?.path
+            st.keyboard = tree.focusVisible
+            tree.focusAfterLayout(kids[1], null, st.keyboard)
+            val now = Motion.now()
+            st.slide.to(1f, Tokens.Motion.QUICK, Easings.STANDARD, now = now)
+            st.opacity.to(1f, 160, now = now)
+        } else {
+            tree.focusAfterLayout(null, st.opener, st.keyboard)
+            st.opener = null
+            st.slide.snap(0f)
+            st.opacity.snap(0f)
+        }
     }
 
-    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = kids.getOrNull(0)?.minContent ?: 0
+    override fun sync(tree: KitTree, ctx: LayoutContext, now: Long) = Unit
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        val content = kids[0]
+        measureChild(content, maxW, maxH, ctx)
+        return size(measuredW(content), measuredH(content))
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = kids[0].minContent
 
     override fun layoutContent(ctx: LayoutContext) {
-        val content = kids.getOrNull(0) ?: return
-        docked = dockAt(contentW)
-        val cw = if (docked) contentW - drawerWidth - inset else contentW
-        if (measuredW(content) != cw) measureChild(content, cw, contentH, ctx)
-        placeChild(content, contentX, contentY, cw, contentH, ctx)
-        val panel = kids.getOrNull(1) as? DrawerPanel ?: return
-        panel.floating = !docked
-        if (docked) {
-            measureChild(panel, drawerWidth, contentH, ctx)
-            placeChild(panel, contentX + contentW - drawerWidth, contentY, drawerWidth, contentH, ctx)
-        } else {
-            val pw = minOf(drawerWidth, contentW - inset * 2).coerceAtLeast(0)
-            val ph = (contentH - inset * 2).coerceAtLeast(0)
-            measureChild(panel, pw, ph, ctx)
-            placeChild(panel, contentX + contentW - inset - pw, contentY + inset, pw, ph, ctx)
-        }
+        val content = kids[0]
+        if (measuredW(content) != contentW) measureChild(content, contentW, contentH, ctx)
+        placeChild(content, contentX, contentY, contentW, contentH, ctx)
+        if (!open) return
+        val panel = kids[1]
+        val pw = minOf(drawerWidth, contentW - inset * 2).coerceAtLeast(0)
+        val ph = (contentH - inset * 2).coerceAtLeast(0)
+        measureChild(panel, pw, ph, ctx)
+        placeChild(panel, contentX + contentW - inset - pw, contentY + inset, pw, ph, ctx)
     }
 
     override fun drawChildren(d: KitDraw) {
-        val content = kids.getOrNull(0) ?: return
-        d.drawNode(content)
-        val panel = kids.getOrNull(1) as? DrawerPanel ?: return
-        val p = panel.appear(d.now)
-        if (p >= 0.999f) {
-            d.drawNode(panel)
-            return
-        }
+        d.drawNode(kids[0])
+        if (!open) return
+        val st = state as DrawerState
         val outer = d.alpha
-        d.alpha = outer * p
-        val pose = d.g.pose()
-        pose.pushMatrix()
-        pose.translate(SLIDE * (1f - p), 0f)
-        d.drawNode(panel)
-        pose.popMatrix()
+        d.alpha = outer * st.opacity.value(d.now)
+        d.panel(contentX, contentY, contentX + contentW, contentY + contentH, Tokens.Radius.ROW, 0x660B0C11)
+        val offset = 20f * (1f - st.slide.value(d.now))
+        if (offset > 0f) {
+            val pose = d.g.pose()
+            pose.pushMatrix()
+            pose.translate(offset, 0f)
+            d.drawNode(kids[1])
+            pose.popMatrix()
+        } else {
+            d.drawNode(kids[1])
+        }
         d.alpha = outer
     }
 
-    override fun dynamic(now: Long): Boolean = (kids.getOrNull(1) as? DrawerPanel)?.let { it.appear(now) < 0.999f } ?: false
+    override fun wantsPress(px: Float, py: Float): Boolean = open
+
+    override fun pointerDown(px: Float, py: Float, button: Int): Boolean = true
+
+    override fun pointerUp(px: Float, py: Float) {
+        if (open && contains(px, py) && !kids[1].contains(px, py)) onClose()
+    }
+
+    override fun scroll(dx: Float, dy: Float): Boolean = open
 
     override fun escape(): Boolean {
         if (!open) return false
         onClose()
         return true
     }
-
-    companion object {
-        const val SLIDE = 24f
-    }
 }
 
-/** The drawer's surface: an opaque rounded panel holding a column; it slides in once when first shown. */
-internal class DrawerPanel : Flex(false, 0) {
-    /** Over the content rather than beside it. */
-    var floating = false
-
-    init {
-        key = "soulkit-drawer"
-    }
-
-    override val radius: Float get() = RADIUS
-
-    override fun newState(): NodeState = DrawerState()
-
-    override fun accepts(state: NodeState): Boolean = state is DrawerState
-
-    fun appear(now: Long): Float {
-        val st = retained as? DrawerState ?: return 1f
-        if (!st.started) {
-            st.started = true
-            st.appear.to(1f, Tokens.Motion.ICON, Easings.STANDARD, now = now)
-        }
-        return st.appear.value(now)
-    }
+private class DrawerPanel : Flex(false, 0) {
+    override val radius: Float get() = 14f
 
     override fun drawSelf(d: KitDraw) {
-        d.shadow(x, y, x + w, y + h, RADIUS, Tokens.Shadow.POPUP)
-        d.panel(x, y, x + w, y + h, RADIUS, FILL, RING)
+        d.shadow(x, y, x + w, y + h, radius, Tokens.Shadow.POPUP)
+        d.panel(x, y, x + w, y + h, radius, d.theme.surfacePopup, d.theme.borderWindow)
     }
 
-    // The panel's own background takes presses and the wheel, so nothing under a floating drawer reacts.
     override fun wantsPress(px: Float, py: Float): Boolean = true
 
-    override fun scroll(dx: Float, dy: Float): Boolean = floating
-
-    override fun occludes(px: Float, py: Float): Boolean = floating && contains(px, py)
-
-    companion object {
-        const val RADIUS = 14f
-        const val FILL = 0xF718191E.toInt()
-        const val RING = 0x17FFFFFF
-    }
-}
-
-/** A [DrawerPanel]'s slide-in. */
-internal class DrawerState : NodeState() {
-    val appear = Tween(0f)
-    var started = false
-
-    override fun running(now: Long): Boolean = super.running(now) || appear.running(now)
+    override fun scroll(dx: Float, dy: Float): Boolean = true
 }
 
 /**
- * A content area ([content]) with a drawer ([drawer]) at its right edge while [open]: the drawer docks beside the
- * content when the content keeps at least [dockMin] px, else floats over it [inset] px inside the edges, [width] px
- * wide. It slides in when it opens; Esc closes it after overlays and the focused node ([onClose]). The drawer is a
- * column: put a header first and a [scroll] that [grow]s for long content.
+ * Shows [drawer] over the right of [content] without moving or resizing it. The panel is at most [width] px wide,
+ * [inset] px from the edges. Give the panel a header and a growing [scroll] for long content. Esc or a click on
+ * the dimmed content calls [onClose]. Keyboard focus returns to the opener when the drawer closes.
  */
 public fun KitBuilder.drawerHost(
     open: Boolean,
     onClose: () -> Unit,
     width: Int = 380,
-    dockMin: Int = 440,
     inset: Int = 10,
     drawer: KitBuilder.() -> Unit,
     content: KitBuilder.() -> Unit,
 ): Container {
-    val host = DrawerHost(open, width, dockMin, inset, onClose)
+    val host = DrawerHost(open, width, inset, onClose)
     val b = KitBuilder(host.kids)
-    b.column { content() }
-    if (open) b.add(DrawerPanel()).also { KitBuilder(it.kids).drawer() }
+    b.column(block = content).inert = open
+    if (open) b.add(DrawerPanel(), drawer)
     return add(host)
 }

@@ -5,8 +5,12 @@ import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.ButtonVariant
 import com.soulreturns.soulkit.ui.FaceFallback
 import com.soulreturns.soulkit.ui.FaceShape
+import com.soulreturns.soulkit.ui.Flex
+import com.soulreturns.soulkit.ui.FrameSync
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitNumbers
+import com.soulreturns.soulkit.ui.KitTree
+import com.soulreturns.soulkit.ui.LayoutContext
 import com.soulreturns.soulkit.ui.Presence
 import com.soulreturns.soulkit.ui.SlotMark
 import com.soulreturns.soulkit.ui.SurfaceStyle
@@ -23,11 +27,14 @@ import com.soulreturns.soulkit.ui.faceStack
 import com.soulreturns.soulkit.ui.fixedHeight
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.force
+import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.itemGrid
 import com.soulreturns.soulkit.ui.itemSlot
+import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.keyHint
 import com.soulreturns.soulkit.ui.KeyCapsLook
+import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.itemIcon
 import com.soulreturns.soulkit.ui.keyCaps
 import com.soulreturns.soulkit.ui.mcText
@@ -53,8 +60,90 @@ private val progressValue = state(0.4f)
 private val counted = state(212L)
 private val marked = state(setOf(1, 4))
 
-/** Anchors the timers so a rebuild does not restart them. */
-private val T0 = System.currentTimeMillis()
+private val timerStart by lazy { state(System.currentTimeMillis()) }
+
+private const val DEMO_TOTAL = 24
+private const val RETRY_MS = 2500L
+private const val STEP_MS = 900L
+
+private enum class DemoPhase { OFFLINE, RETRYING, CANCELED, RUNNING, PAUSED, COMPLETE }
+
+private data class DemoProgress(val done: Int = 8, val phase: DemoPhase = DemoPhase.OFFLINE, val nextMs: Long = 0L)
+
+private val retryProgress = state(DemoProgress())
+
+private class RetryProgressClock : Flex(horizontal = false), FrameSync {
+    override fun sync(tree: KitTree, ctx: LayoutContext, now: Long) {
+        val demo = retryProgress.peek()
+        if (demo.nextMs == 0L) return
+        val time = System.currentTimeMillis()
+        if (time < demo.nextMs) return
+        retryProgress.value = when (demo.phase) {
+            DemoPhase.RETRYING -> demo.copy(phase = DemoPhase.RUNNING, nextMs = time + STEP_MS)
+            DemoPhase.RUNNING -> {
+                val done = minOf(demo.done + 2, DEMO_TOTAL)
+                if (done == DEMO_TOTAL) DemoProgress(done, DemoPhase.COMPLETE)
+                else demo.copy(done = done, nextMs = time + STEP_MS)
+            }
+            else -> return
+        }
+    }
+}
+
+private fun KitBuilder.retryDemo() {
+    surface(SurfaceStyle.TILE) {
+        add(RetryProgressClock()) {
+            scope(gap = 8) {
+                val demo = retryProgress.value
+                val status = when (demo.phase) {
+                    DemoPhase.OFFLINE -> "Connection lost"
+                    DemoPhase.RETRYING -> "Reconnecting"
+                    DemoPhase.CANCELED -> "Retry canceled"
+                    DemoPhase.RUNNING -> "Preparing items"
+                    DemoPhase.PAUSED -> "Preparation paused"
+                    DemoPhase.COMPLETE -> "Preparation complete"
+                }
+                val action = when (demo.phase) {
+                    DemoPhase.OFFLINE, DemoPhase.CANCELED -> "Retry now"
+                    DemoPhase.RETRYING -> "Cancel retry"
+                    DemoPhase.RUNNING -> "Pause"
+                    DemoPhase.PAUSED -> "Resume"
+                    DemoPhase.COMPLETE -> "Replay demo"
+                }
+                row(gap = 8) {
+                    when (demo.phase) {
+                        DemoPhase.OFFLINE -> icon(icon("offline"), 16, Tokens.State.WARN)
+                        DemoPhase.RETRYING -> spinner(16).label("Reconnecting")
+                        DemoPhase.COMPLETE -> icon(icon("check"), 16, Tokens.State.OK)
+                        else -> Unit
+                    }
+                    text(status, Tokens.Type.TOOL_TITLE, wrap = true).grow()
+                    button(action, variant = if (demo.phase == DemoPhase.RETRYING) ButtonVariant.DEFAULT else ButtonVariant.ACCENT) {
+                        val time = System.currentTimeMillis()
+                        retryProgress.update { current ->
+                            val done = current.done
+                            when (demo.phase) {
+                                DemoPhase.OFFLINE, DemoPhase.CANCELED -> DemoProgress(done, DemoPhase.RETRYING, time + RETRY_MS)
+                                DemoPhase.RETRYING -> DemoProgress(done, DemoPhase.CANCELED)
+                                DemoPhase.RUNNING -> DemoProgress(done, DemoPhase.PAUSED)
+                                DemoPhase.PAUSED -> DemoProgress(done, DemoPhase.RUNNING, time + STEP_MS)
+                                DemoPhase.COMPLETE -> DemoProgress()
+                            }
+                        }
+                    }.key("retry-action").label("$action, $status, ${demo.done} of $DEMO_TOTAL items prepared")
+                }
+                progressBar(demo.done.toFloat() / DEMO_TOTAL, "${demo.done} of $DEMO_TOTAL items prepared")
+                    .key("prepared").label("Prepared items")
+                val detail = when (demo.phase) {
+                    DemoPhase.RUNNING -> "Resumed from the last prepared item."
+                    DemoPhase.COMPLETE -> "All items were prepared."
+                    else -> "Prepared items are kept."
+                }
+                text(detail, Tokens.Type.DETAIL, wrap = true)
+            }
+        }
+    }.pad(12)
+}
 
 /** Two fixed names for faces looked up by name (default skins offline). */
 private val NAMES = listOf("Notch", "jeb_")
@@ -62,6 +151,7 @@ private val NAMES = listOf("Notch", "jeb_")
 /** Gallery pages: progress, skeleton, spinner, empty state, timers, tooltips, kbd, Minecraft parts. */
 internal val FEEDBACK_PAGES: List<Page> = listOf(
     Page("progress", "Progress", "chart", "Feedback") { _ ->
+        section("Retry keeps partial progress") { retryDemo() }
         statesRow(
             "progressBar(0.4f) · progressBar(null) · progressRing(0.4f) · progressRing(null)",
             "bar 0 %" to { progressBar(0f).fixedWidth(110) },
@@ -75,18 +165,17 @@ internal val FEEDBACK_PAGES: List<Page> = listOf(
             perRow = 4,
         )
         section("Live: the fill glides to each new value") {
-            val v = progressValue.value
             row(gap = 8) {
                 button("-10 %") { progressValue.update { (it - 0.1f).coerceAtLeast(0f) } }
                 button("+10 %") { progressValue.update { (it + 0.1f).coerceAtMost(1f) } }
                 button("Random", variant = ButtonVariant.ACCENT) { progressValue.value = (Math.random() * 100).toInt() / 100f }
             }
             grid(listOf(Track.fr(), Track.px(150)), gap = 18) {
-                specimen("progressBar(value, \"Nucleus runs\")") {
-                    progressBar(v, "Nucleus runs · 12 of 50")
+                specimen("progressBar(value, \"Prepared fraction\")") {
+                    progressBar(progressValue.value, "Prepared fraction")
                 }
                 specimen("progressRing(value, 44)", Align.CENTER) {
-                    progressRing(v, 44, 4f)
+                    progressRing(progressValue.value, 44, 4f).label("Prepared fraction")
                 }
             }
         }
@@ -105,6 +194,7 @@ internal val FEEDBACK_PAGES: List<Page> = listOf(
     },
     Page("loading", "Skeleton and spinner", "cloud", "Feedback") { _ ->
         section("Skeleton: one shimmer wave across every block") {
+            text("Loading results…", Tokens.Type.DETAIL)
             grid(Track.repeat(2), gap = 14) {
                 specimen("skeletonCircle(32) · skeleton(h = 11, fraction = .5f) · skeletonLines(2)") {
                     surface(SurfaceStyle.TILE, gap = 0) {
@@ -130,10 +220,10 @@ internal val FEEDBACK_PAGES: List<Page> = listOf(
                 specimen("spinner(14)", Align.CENTER) { spinner(14) }
                 specimen("spinner()", Align.CENTER) { spinner() }
                 specimen("spinner(28, GREEN)", Align.CENTER) { spinner(28, Tokens.Tint.GREEN) }
-                specimen("spinner(18, AMBER) + text", Align.START) {
+                specimen("spinner(14, AMBER) + text", Align.START) {
                     row(gap = 8) {
-                        spinner(14, Tokens.Tint.AMBER)
-                        text("Connecting to Soul…", Tokens.Type.DETAIL)
+                        spinner(14, Tokens.Tint.AMBER).label("Connecting")
+                        text("Connecting…", Tokens.Type.DETAIL)
                     }
                 }
             }
@@ -174,14 +264,15 @@ internal val FEEDBACK_PAGES: List<Page> = listOf(
         }
     },
     Page("timers", "Countdown and count-up", "clock", "Feedback") { _ ->
-        section("Live: redrawn only when the text changes (once a second)") {
+        section("Live: real time, even with reduce motion") {
+            row { button("Restart timers") { timerStart.value = System.currentTimeMillis() } }
             grid(Track.repeat(3), gap = 14) {
-                specimen("countdown(end)") { countdown(T0 + (2 * 3600 + 14 * 60 + 7) * 1000L, style = Tokens.Type.TITLE) }
-                specimen("countdown(end) · under an hour") { countdown(T0 + (5 * 60 + 9) * 1000L, style = Tokens.Type.TITLE) }
-                specimen("countdown(end) · stops at 0s") { countdown(T0 + 15 * 1000L, style = Tokens.Type.TITLE) }
-                specimen("countdown(end, TimeStyle.CLOCK)") { countdown(T0 + 49 * 1000L, TimeStyle.CLOCK, Tokens.Type.TITLE) }
-                specimen("countdown(end, TimeStyle.WORDS)") { countdown(T0 + (2 * 86400 + 4 * 3600) * 1000L, TimeStyle.WORDS, Tokens.Type.TITLE) }
-                specimen("elapsedTime(start) · counting up") { elapsedTime(T0 - 65 * 1000L, style = Tokens.Type.TITLE) }
+                specimen("countdown(end)") { countdown(timerStart.value + (2 * 3600 + 14 * 60 + 7) * 1000L, style = Tokens.Type.TITLE) }
+                specimen("countdown(end) · under an hour") { countdown(timerStart.value + 309_000L, style = Tokens.Type.TITLE) }
+                specimen("countdown(end) · stops at 0s") { countdown(timerStart.value + 15_000L, style = Tokens.Type.TITLE) }
+                specimen("countdown(end, TimeStyle.CLOCK)") { countdown(timerStart.value + 49_000L, TimeStyle.CLOCK, Tokens.Type.TITLE) }
+                specimen("countdown(end, TimeStyle.WORDS)") { countdown(timerStart.value + (2 * 86400 + 4 * 3600) * 1000L, TimeStyle.WORDS, Tokens.Type.TITLE) }
+                specimen("elapsedTime(start) · counting up") { elapsedTime(timerStart.value - 65_000L, style = Tokens.Type.TITLE) }
             }
         }
         section("Formats (TimeFormat.format(seconds, style), Locale.ROOT)") {

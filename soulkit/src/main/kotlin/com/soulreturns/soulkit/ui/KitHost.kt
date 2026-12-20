@@ -35,6 +35,7 @@ public class KitHost(
 
     // Whether this host asked the platform for text input (a focused node takes text).
     private var textInput = false
+    private val activationKeys = ActivationKeys()
 
     /**
      * Null (the default): the tree draws at the UI scale ([SoulUi.scale]). A rounding: at the UI scale snapped to a
@@ -88,6 +89,7 @@ public class KitHost(
 
     /** Releases the text input this host asked for; call it when the screen goes away. */
     public fun removed() {
+        activationKeys.clear()
         if (textInput) {
             textInput = false
             Minecraft.getInstance().onTextInputFocusChange(owner, false)
@@ -125,17 +127,46 @@ public class KitHost(
         val key = KitInput.key(event.key())
         val mods = KitInput.mods(event.modifiers())
         lastInput = "key ${event.key()} -> $key, mods ${event.modifiers()} -> $mods"
+        if (activationKeys.repeated(key)) return true
         val taken = tree.key(key, mods)
         syncTextInput()
         return taken
     }
 
     /** A key release (see [KitTree.keyUp]); true when taken. */
-    public fun keyReleased(event: KeyEvent): Boolean = tree.keyUp(KitInput.key(event.key()))
+    public fun keyReleased(event: KeyEvent): Boolean {
+        val key = KitInput.key(event.key())
+        activationKeys.release(key)
+        return tree.keyUp(key)
+    }
 
     /** A typed character for the focused node (see [KitTree.char]); true when taken. */
     public fun charTyped(event: CharacterEvent): Boolean {
         lastInput = "char ${event.codepoint()}"
         return tree.char(event.codepoint())
+    }
+}
+
+/** One physical press may activate or dismiss only one layer. Text input arrives separately. */
+internal class ActivationKeys {
+    private var held = 0
+
+    fun repeated(key: Int): Boolean {
+        val bit = bit(key)
+        if (bit == 0) return false
+        if (held and bit != 0) return true
+        held = held or bit
+        return false
+    }
+
+    fun release(key: Int) { held = held and bit(key).inv() }
+    fun clear() { held = 0 }
+
+    private fun bit(key: Int): Int = when (key) {
+        Keys.ESCAPE -> 1
+        Keys.ENTER -> 2
+        Keys.KP_ENTER -> 4
+        Keys.SPACE -> 8
+        else -> 0
     }
 }

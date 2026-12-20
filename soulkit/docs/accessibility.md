@@ -23,7 +23,7 @@ For your own content:
 
 ## The focus ring
 
-The tree draws a ring in the accent color around the focused node **after keyboard use**: Tab or an arrow shows it, a
+The tree draws a light accent ring around the focused node **after keyboard use**: Tab or an arrow shows it, a
 click does not. Your nodes get it for free; override `radius` to match their corners, `ringInsetBottom` when something
 below the box (a message under a field) should stay outside it, and `drawsFocusRing = false` only when the node shows
 focus in another way (a menu highlights its active row).
@@ -54,8 +54,8 @@ information in motion: a state that only a pulse shows disappears for these play
 ## Contrast and color
 
 Text colors come in levels on SoulKit's dark surfaces, from `textStrong` (white) through `textBody`, `textSecondary` and
-`textDim` to `textFaint` (`Tokens.Text`). Use the theme's level that matches the role of the text and keep important
-text at body level or above: dim and faint are meant for hints, timestamps and disabled text. When you change colors
+`textDim` to `textFaint` (`Tokens.Text`). Use `textSecondary` for timestamps and key hints, `textDim` for captions
+and `textFaint` only for disabled text or decoration. Check contrast against a bright world, too. When you change colors
 with a theme ([Theming](theming.md)), check text against the surfaces it sits on. Do not carry meaning by color alone:
 pair state colors (`stateOk`, `stateWarn`, `stateDanger`) with text or an icon.
 

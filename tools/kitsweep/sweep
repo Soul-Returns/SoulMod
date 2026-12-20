@@ -42,7 +42,7 @@ PAGES = [
     "textarea", "number", "color", "palette",
 ]
 
-CONTENT_X = 380          # gallery: left edge of the page content (the rail and its resize handle are left of it)
+CONTENT_X = 365          # gallery: exclude the fixed navigation rail
 VIEW_TOP, VIEW_BOTTOM = 150, 880
 WHEEL_AT = (1600, 520)   # gallery: a spot in the page scroll that no control covers
 
@@ -483,9 +483,15 @@ def g_header(page, key, n, v):
 def g_split(page, key, n, v):
     before = n["text"]
     x, y = center(n)
-    c("drag", x, y, x + 90, y)
+    limits = re.search(r"vertical separator, (\d+) px, (\d+) to (\d+) px", before)
+    if limits:
+        current, lo, hi = map(int, limits.groups())
+        if lo == hi:
+            R.add(page, "Data pane resize", "skip", "no room to resize")
+            return
+    c("drag", x, y, x + (-45 if limits and 2 * current > lo + hi else 45), y)
     ok, v2 = poll(same(key, before))
-    check(page, f"SplitHandle drag", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
+    check(page, "Data pane resize", ok, f"{before} -> {(control(v2, key) or {}).get('text')}")
 
 
 def g_tile(page, key, n, v):
@@ -534,7 +540,7 @@ HANDLERS = {
     "Toggle": g_toggle, "Checkbox": g_toggle, "RadioGroup": g_radio, "Slider": g_slider, "OptionStrip": g_strip,
     "Dropdown": g_dropdown, "TextField": g_text, "NumberField": g_number, "KeyCapture": g_keycapture,
     "ColorButton": g_colorbutton, "ColorPanel": g_colorpanel, "CollapsibleHeader": g_collapsible, "TableRow": g_row,
-    "ListRow": g_row, "HeaderCell": g_header, "SplitHandle": g_split, "Button": g_button, "TintButton": g_button,
+    "ListRow": g_row, "HeaderCell": g_header, "DataSeparator": g_split, "Button": g_button, "TintButton": g_button,
     "Ticker": g_button, "Box": g_tooltip, "Tile": g_tile,
 }
 
@@ -752,11 +758,25 @@ def hud_px(v, h, fx=0.5, fy=0.5):
 
 def editor_bar(v):
     """Brings the editor bar in (it slides away while unused); returns the fresh view."""
-    if v.one("Button", r"^Show all", 0) and v.one("Button", r"^Show all", 0)["visible"] and v.one("Button", r"^Show all", 0)["y"] >= 0:
-        return v
-    c("move", 854, 4)
-    ok, v = poll(lambda v: (v.one("Button", r"^Show all", 0) or {}).get("y", -1) >= 0, 2)
+    if not v.state.get("toolbarBounds"):
+        c("move", 854, 4)
+        _, v = poll(lambda v: v.state.get("toolbarBounds"), 2)
     return v
+
+
+def editor_group(v, group):
+    bar = editor_bar(v)
+    selector = bar.one("Dropdown", r"^Mod and group", 0)
+    if not selector or not bar.state.get("toolbarBounds"):
+        return False, bar
+    click(selector)
+    opened, v = poll(lambda v: v.one("MenuList", layer=1))
+    if not opened:
+        return False, v
+    down = 0 if group is None else bar.state["tabs"].index(group) + 1
+    c("key", "Home", *(["Down"] * down), "Return")
+    return poll(lambda v: v.top == 0 and (v.state.get("showAll") if group is None else
+                not v.state.get("showAll") and v.state.get("tab") == group))
 
 
 def sweep_hud():
@@ -774,16 +794,14 @@ def sweep_hud():
         return
     pause(1.0)
     v = snap()
-    # The editor reopens on the last tab used; the steps below start from Soul's first group.
-    if not (v.state.get("tab") or "").startswith("soul/"):
-        mod = editor_bar(v).one("OptionStrip", r"^Mod", 0)
-        if mod:
-            click(mod, 0.05)
-            pause(0.8)
-        v = snap()
+    groups = v.state["tabs"]
+    group = "soulkit/examples" if "soulkit/examples" in groups else next((g for g in groups if g.startswith("soul/")), groups[0])
+    ok, v = editor_group(v, group)
+    if not check(a, "Select a HUD group", ok, str(v.state.get("tab"))):
+        return
     px = v.kit.get("px", 1)
     huds = [h for h in v.state.get("huds", []) if h["w"] * px >= 60 and h["h"] * px >= 30
-            and 40 < h["x"] * px and (h["x"] + h["w"]) * px < 1660 and 120 < h["y"] * px and (h["y"] + h["h"]) * px < 920]
+            and 0 <= h["x"] * px and (h["x"] + h["w"]) * px < 1660 and 120 < h["y"] * px and (h["y"] + h["h"]) * px < 920]
     if not huds:
         R.add(a, "a HUD to drive", "skip", "no HUD fully on screen")
         return
@@ -818,6 +836,11 @@ def sweep_hud():
     moved = hud_box(v, hid) or {}
     at = lambda v, p: abs((hud_box(v, hid) or {}).get("x", -99) - p["x"]) < 1 and abs((hud_box(v, hid) or {}).get("y", -99) - p["y"]) < 1
     v = editor_bar(snap())
+    cog = v.one("Button", r"^Editor settings", 0)
+    if cog:
+        click(cog)
+        ok, v = poll(lambda v: v.state.get("cog") is True)
+        check(a, "Editor settings menu opens", ok)
     reset = v.one("Button", r"^Reset group", 0)
     if reset and moved_ok:
         click(reset)
@@ -837,8 +860,13 @@ def sweep_hud():
     pause(0.4)
     v = snap()
     c("rclick", *hud_px(v, hud_box(v, hid) or h))
-    ok, v = poll(lambda v: v.state.get("inspector") is True)
-    check(a, "Right click opens the inspector", ok, f"inspector={v.state.get('inspector')}")
+    ok, v = poll(lambda v: v.state.get("inspector") and v.state.get("inspectorBounds"))
+    check(a, "Right click opens the inspector", bool(ok), f"inspector={v.state.get('inspector')}")
+    if ok:
+        box = hud_box(v, hid)
+        left, top, right, bottom = v.state["inspectorBounds"]
+        gap = max(left - box["x"] - box["w"], box["x"] - right, top - box["y"] - box["h"], box["y"] - bottom)
+        check(a, "Inspector sits beside selected HUD", 0 <= gap <= 20, f"gap: {gap:.1f} logical px")
     # A number field in the inspector takes typed text.
     field = next((n for n in v.all("EditorField", layer=0) if n["visible"]), None)
     if field:
@@ -855,49 +883,32 @@ def sweep_hud():
         pause(0.3)
     c("key", "Escape")
     pause(0.4)
-    def switch(pattern, name, changed):
-        """Clicks spots along the strip saying [pattern] until the editor's tab changes as [changed] says."""
-        v = editor_bar(snap())
-        strip = v.one("OptionStrip", pattern, 0)
-        if not strip or strip["y"] < 0:
-            R.add(a, name, "skip", "bar not shown")
-            return
-        before = v.state.get("tab") or ""
-        ok = False
-        for fx in (0.08, 0.3, 0.55, 0.8, 0.95):
-            v = editor_bar(snap())
-            click(v.one("OptionStrip", pattern, 0) or strip, fx)
-            ok, v = poll(lambda v: changed(before, v.state.get("tab") or ""), 1.0)
-            if ok:
-                break
-        check(a, name, ok, f"{before} -> {v.state.get('tab')}")
-
-    other_mod = lambda before, now: now.split("/")[0] != before.split("/")[0]
-    switch(r"^Mod", "Mod tabs switch", other_mod)
-    if (snap().state.get("tab") or "").split("/")[0] != "soul":
-        switch(r"^Mod", "Mod tabs switch back", other_mod)
-    switch(r"^Group", "Group tabs switch", lambda before, now: now != before)
     v = editor_bar(snap())
-    show = v.one("Button", r"^Show all", 0)
-    if show:
-        before = v.state.get("showAll")
-        click(show)
-        ok, v = poll(lambda v: v.state.get("showAll") != before)
-        check(a, "Show all", ok, f"{before} -> {v.state.get('showAll')}")
+    snap_control = next(iter(v.all(text=r"^Snap\b", layer=0, live=True)), None)
+    if check(a, "Snap control available", snap_control is not None):
+        before = v.state["snap"]
+        click(snap_control)
+        ok, v = poll(lambda v: v.state.get("snap") != before)
+        check(a, "Snap toggles", ok)
         if ok:
-            v = editor_bar(v)
-            click(v.one("Button", r"^Show all", 0))
-            pause(0.4)
-    v = editor_bar(snap())
-    cog = v.one("BarIcon", r"^Editor settings", 0)
-    if cog:
-        click(cog)
-        ok, v = poll(lambda v: v.state.get("cog") is True)
-        check(a, "Editor settings menu opens", ok)
-        c("key", "Escape")
-    c("key", "Escape")
-    pause(0.4)
-    c("key", "Escape")
+            click(editor_bar(v).all(text=r"^Snap\b", layer=0, live=True)[0])
+            ok, v = poll(lambda v: v.state.get("snap") == before)
+            check(a, "Snap restored", ok)
+    for name, other in [("Mod", lambda g: g.split("/")[0] != group.split("/")[0]),
+                        ("Group", lambda g: g != group and g.startswith(group.split("/")[0] + "/"))]:
+        target = next((g for g in groups if other(g)), None)
+        if target:
+            ok, v = editor_group(v, target)
+            check(a, name + " changes", ok, str(v.state.get("tab")))
+    ok, v = editor_group(v, None)
+    check(a, "All HUDs", ok)
+    ok, v = editor_group(v, group)
+    check(a, "Group restored", ok)
+    done = editor_bar(v).one("Button", r"^Done", 0)
+    if done:
+        click(done)
+        ok, _ = poll(lambda v: v.cls != "HudEditorScreen")
+        check(a, "Done leaves editor", ok)
 
 
 # ---------------------------------------------------------------------------------------------------------- main

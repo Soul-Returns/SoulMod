@@ -145,7 +145,8 @@ Reference: [`checkbox`](api/-soul-kit/com.soulreturns.soulkit.ui/checkbox.html),
 ![Sliders: rest, hover, pressed, focused, disabled, with ticks](images/slider.png)
 
 A value in a range, set by dragging the knob, clicking the track, or the keyboard. The value shows as text at the right,
-written by `format`. With `step` the value snaps (`ticks = true` marks the stops); `step = 0.0` is continuous.
+written by `format`. With `step` the value snaps. `ticks = true` marks steps below the thumb, even while dragging.
+Dense ranges show fewer marks, still aligned to real stops, without changing the step. `step = 0.0` is continuous.
 
 @sample CompInputs.kt#slider
 

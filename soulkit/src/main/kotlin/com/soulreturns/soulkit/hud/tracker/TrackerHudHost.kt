@@ -1,46 +1,26 @@
 package com.soulreturns.soulkit.hud.tracker
 
-import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.soulkit.hud.HudLayouts
-import org.slf4j.LoggerFactory
+import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.ui.ActivationKeys
+import com.soulreturns.soulkit.ui.KitHost
+import com.soulreturns.soulkit.ui.KitInput
+import com.soulreturns.soulkit.ui.KitTree
+import com.soulreturns.soulkit.vanilla.VanillaGui
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
+import org.slf4j.LoggerFactory
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * What makes a tracker panel usable **inside a container screen** — the half of the legacy HUD
- * runtime that a plain Fabric HUD layer cannot do.
- *
- * ### Why a second render pass, and why at `afterBackground`
- * A HUD layer draws as part of the in-game GUI, which the screen then paints over: its dim
- * background lands on top and the panel goes murky and unreadable exactly when you opened the
- * inventory to read it. So every registered tracker is drawn **again** at `afterBackground`: after
- * the dim, blur and inventory frame, in the stratum before the screen's content. Everything the
- * screen draws after that (slots, carried item, tooltips, overlays like REI's item list, which
- * draws inside `AbstractContainerScreen.extractContents`) paints over the panel where they overlap.
- *
- * ### Why only the player inventory
- * Trackers show on the in-game HUD and over [InventoryScreen], nowhere else. Chests, Hypixel's
- * menus and storage overlays from other mods fill the screen, and a panel painted over them only
- * hides what the player opened the menu for. Soul's own screens, the title screen and the options
- * menus are excluded for the same reason.
- *
- * ### Why clicks are hit-tested against the previous frame
- * The panel records its click regions while it draws. A screen renders every frame and the mouse
- * callbacks fire between frames, so the regions a click tests against are at most one frame old —
- * which is what the legacy runtime did as well, and is imperceptible at any frame rate a person
- * would play at.
- *
- * ### Consuming a click
- * A click that lands on a panel returns false from `allowMouseClick`, which cancels Minecraft's own
- * handling — otherwise clicking a dropdown would also throw the inventory slot underneath it. Scroll
- * and release always return true so hotbar scrolling and drag-release keep working everywhere the
- * panel is not.
+ * Shows registered trackers in the player's own inventory. Cards draw after the background but before slots and
+ * other mods' item lists, while a reset confirmation is modal and draws over the whole screen. Only a press that
+ * started in an interactive card owns the drag and release. A popup stays open on pointer travel; Escape or an
+ * outside click closes it, and closing the inventory drops all transient state.
  */
 public object TrackerHudHost {
     private val logger = LoggerFactory.getLogger("SoulKit/Tracker")
@@ -79,6 +59,10 @@ public object TrackerHudHost {
         private set
 
     private var registered = false
+    private var dialog: KitHost? = null
+    private var confirming: TrackerHud<*>? = null
+    private var captured: TrackerHud<*>? = null
+    private var capturedButton = -1
 
     /**
      * Draws [hud] over the player's inventory too (once per key), with its tab strip and footer controls; it is still
@@ -96,59 +80,128 @@ public object TrackerHudHost {
             ScreenEvents.AfterInit { _, screen, _, _ ->
                 if (screen !is InventoryScreen) return@AfterInit
 
-                VanillaGui.afterBackground(screen) { s, g, mouseX, mouseY, _ -> draw(s, g, mouseX, mouseY) }
-                ScreenEvents.remove(screen).register(
-                    ScreenEvents.Remove { _ ->
-                        // The screen is going away: forget the cursor and close any popup, or the
-                        // next inventory opens with a stale hover and a popup nobody left open.
-                        inventoryOpen = false
-                        mouseX = Float.NaN
-                        mouseY = Float.NaN
-                        huds.forEach {
-                            it.closePopups()
-                            it.collapse()
-                        }
-                    },
-                )
-                ScreenMouseEvents.allowMouseClick(screen).register(
-                    ScreenMouseEvents.AllowMouseClick { _, click ->
-                        val x = click.x().toFloat() / SoulUi.factor()
-                        val y = click.y().toFloat() / SoulUi.factor()
-                        // `!consumed`: returning false cancels Minecraft's handling, which is exactly
-                        // what a click on the panel must do — otherwise it also hits the slot behind it.
-                        !dispatch { it.handleClick(x, y) }
-                    },
-                )
-                ScreenMouseEvents.allowMouseScroll(screen).register(
-                    ScreenMouseEvents.AllowMouseScroll { _, mx, my, _, vertical ->
-                        val x = mx.toFloat() / SoulUi.factor()
-                        val y = my.toFloat() / SoulUi.factor()
-                        dispatch { it.handleScroll(x, y, vertical) }
-                        // Always true: the wheel still has to reach Minecraft for hotbar scrolling
-                        // everywhere the panel is not.
+                clear()
+                val host = KitHost(KitTree {}, screen)
+                // A held Escape/Enter must not activate another layer when the first one closes.
+                val activations = ActivationKeys()
+                val claimedKeys = mutableSetOf<Int>()
+                dialog = host
+
+                VanillaGui.afterBackground(screen) { _, g, mx, my, _ -> draw(g, mx, my) }
+                VanillaGui.afterExtract(screen) { s, g, mx, my, _ ->
+                    if (host.tree.hasOverlay || host.tree.closingOverlays.isNotEmpty()) host.frame(g, s.width, s.height, mx, my)
+                    if (!host.tree.hasOverlay) confirming = null
+                }
+                ScreenEvents.remove(screen).register(ScreenEvents.Remove { _ -> if (dialog === host) clear() })
+                ScreenMouseEvents.allowMouseClick(screen).register(ScreenMouseEvents.AllowMouseClick { _, click ->
+                    if (host.tree.hasOverlay) {
+                        host.mouseClicked(click)
+                        return@AllowMouseClick false
+                    }
+                    if (captured != null) return@AllowMouseClick false
+                    val factor = SoulUi.factor()
+                    val x = (click.x() / factor).toFloat()
+                    val y = (click.y() / factor).toFloat()
+                    val button = KitInput.button(click.button())
+                    val mods = KitInput.mods(click.modifiers())
+                    val owner = huds.lastOrNull { it.hasPopup && it.contains(x, y) }
+                    for (hud in huds) if (hud !== owner) hud.dismissPopup()
+                    val target = owner ?: huds.lastOrNull { it.contains(x, y) && it.spec.isVisible() }
+                    for (hud in huds) if (hud !== target) hud.clearFocus()
+                    if (target?.handlePress(x, y, button, mods) != true) return@AllowMouseClick true
+                    captured = target
+                    capturedButton = button
+                    false
+                })
+                ScreenMouseEvents.allowMouseRelease(screen).register(ScreenMouseEvents.AllowMouseRelease { _, click ->
+                    if (host.tree.hasOverlay) {
+                        host.mouseReleased(click)
+                        return@AllowMouseRelease false
+                    }
+                    val hud = captured ?: return@AllowMouseRelease true
+                    val button = KitInput.button(click.button())
+                    if (button == capturedButton) {
+                        captured = null
+                        val factor = SoulUi.factor()
+                        hud.handleRelease((click.x() / factor).toFloat(), (click.y() / factor).toFloat(), button)
+                    }
+                    false
+                })
+                ScreenMouseEvents.allowMouseDrag(screen).register(ScreenMouseEvents.AllowMouseDrag { _, click, _, _ ->
+                    if (host.tree.hasOverlay) {
+                        host.mouseDragged(click)
+                        return@AllowMouseDrag false
+                    }
+                    val hud = captured ?: return@AllowMouseDrag true
+                    val factor = SoulUi.factor()
+                    hud.handleDrag((click.x() / factor).toFloat(), (click.y() / factor).toFloat())
+                    false
+                })
+                ScreenMouseEvents.allowMouseScroll(screen).register(ScreenMouseEvents.AllowMouseScroll { _, mx, my, dx, dy ->
+                    if (host.tree.hasOverlay) {
+                        host.mouseScrolled(mx, my, dx, dy, false)
+                        return@AllowMouseScroll false
+                    }
+                    val factor = SoulUi.factor()
+                    val x = (mx / factor).toFloat()
+                    val y = (my / factor).toFloat()
+                    huds.lastOrNull { it.contains(x, y) && it.spec.isVisible() }?.handleScroll(x, y, dx.toFloat(), dy.toFloat()) != true
+                })
+                ScreenKeyboardEvents.allowKeyPress(screen).register(ScreenKeyboardEvents.AllowKeyPress { _, event ->
+                    val key = KitInput.key(event.key())
+                    if (activations.repeated(key)) return@AllowKeyPress false
+                    val taken = if (host.tree.hasOverlay) {
+                        host.keyPressed(event)
                         true
-                    },
-                )
+                    } else {
+                        val hud = huds.lastOrNull { it.hasPopup } ?: huds.lastOrNull { it.keyboardFocus }
+                            ?: huds.lastOrNull { it.contains(mouseX, mouseY) && it.spec.isVisible() }
+                        hud?.handleKey(key, KitInput.mods(event.modifiers())) == true
+                    }
+                    if (taken) claimedKeys.add(key) else activations.release(key)
+                    !taken
+                })
+                ScreenKeyboardEvents.allowKeyRelease(screen).register(ScreenKeyboardEvents.AllowKeyRelease { _, event ->
+                    val key = KitInput.key(event.key())
+                    activations.release(key)
+                    var taken = claimedKeys.remove(key) || host.tree.hasOverlay
+                    if (host.keyReleased(event)) taken = true
+                    for (hud in huds) if (hud.handleKeyRelease(key)) taken = true
+                    !taken
+                })
             },
         )
     }
 
-    /**
-     * Draw every enabled tracker over the screen's background. [mouseX]/[mouseY] arrive in MC-scaled
-     * screen pixels; the panels lay out in Soul-logical ones, hence the divide by the global factor.
-     */
-    private fun draw(
-        screen: net.minecraft.client.gui.screens.Screen,
-        g: GuiGraphicsExtractor,
-        mx: Int,
-        my: Int,
-    ) {
-        inventoryOpen = screen is InventoryScreen
+    internal fun askReset(hud: TrackerHud<*>) {
+        val tree = dialog?.tree ?: return
+        if (!tree.hasOverlay && hud.spec.isVisible()) {
+            hud.confirmReset(tree)
+            if (tree.hasOverlay) confirming = hud
+        }
+    }
+
+    private fun clear() {
+        inventoryOpen = false
+        mouseX = Float.NaN
+        mouseY = Float.NaN
+        dialog?.removed()
+        dialog = null
+        captured = null
+        confirming = null
+        for (hud in huds) hud.collapse()
+    }
+
+    private fun draw(g: GuiGraphicsExtractor, mx: Int, my: Int) {
+        if (Minecraft.getInstance().player == null) return
+        inventoryOpen = true
         val factor = SoulUi.factor()
         mouseX = mx / factor
         mouseY = my / factor
-        if (Minecraft.getInstance().player == null) return
-
+        // A linked tracker can be measured by another panel before its own turn to draw.
+        val always = !controlsOnHover()
+        val now = System.nanoTime() / 1_000_000L
+        for (hud in huds) hud.updateHover(always, hud.contains(mouseX, mouseY), hud === confirming || hud === captured, now)
         drawingOverlay = true
         g.pose().pushMatrix()
         g.pose().scale(factor, factor)
@@ -157,8 +210,10 @@ public object TrackerHudHost {
                 for (hud in huds) {
                     try {
                         if (hud.isEnabled()) {
-                            if (inventoryOpen) hud.updateHover(mouseX, mouseY)
                             hud.extract(g)
+                        } else {
+                            hud.collapse()
+                            if (hud === confirming) dialog?.tree?.closeTop()
                         }
                     } catch (t: Throwable) {
                         logger.error("Tracker '${hud.key}' threw while drawing over a screen", t)
@@ -169,18 +224,5 @@ public object TrackerHudHost {
             g.pose().popMatrix()
             drawingOverlay = false
         }
-    }
-
-    /** Offer the event to each panel, newest registration last, and stop at the first that takes it. */
-    private fun dispatch(action: (TrackerHud<*>) -> Boolean): Boolean {
-        for (hud in huds.asReversed()) {
-            if (!hud.acceptsInput()) continue
-            try {
-                if (action(hud)) return true
-            } catch (t: Throwable) {
-                logger.warn("Tracker '${hud.key}' threw while handling input", t)
-            }
-        }
-        return false
     }
 }

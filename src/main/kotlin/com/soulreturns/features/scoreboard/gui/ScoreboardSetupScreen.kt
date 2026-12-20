@@ -535,7 +535,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
                         for (id in acts) {
                             val own = id in c.activities
                             railItem(activityName(id), activityIcon(id), selected = current == id, trailing = {
-                                if (own) dot(Tokens.Tint.GREEN, pulse = false).tooltip("Own setup") else text("uses Everywhere", Tokens.Type.SMALL, Tokens.Text.FAINT)
+                                if (own) dot(Tokens.Tint.GREEN, pulse = false).tooltip("Own setup") else text("uses Everywhere", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
                             }) { setTab(id) }.key("act:$id")
                         }
                         val rest = ScoreboardActivities.all.filter { it.id !in acts }
@@ -741,7 +741,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
                 }
                 type.tag?.let { tagChip(it) }
                 val value = if (e.hidden) "hidden" else if (lines == null) (if (pinned) "" else "not here") else if (type === CustomTextLine || pinned) "" else ScoreboardPreview.rowValue(lines)
-                add(EndText(value, Tokens.Type.SMALL, if (lines == null || e.hidden) Tokens.Text.FAINT else 0xFF666A73.toInt())).grow()
+                add(EndText(value, Tokens.Type.SMALL, if (lines == null || e.hidden) Tokens.Text.FAINT else Tokens.Text.SECONDARY)).grow()
                 if (!pinned) {
                     iconButton(icon(if (e.hidden) "eyeoff" else "eye"), if (e.hidden) "Show" else "Hide") {
                         updateEntry(idx) { it.copy(hidden = !it.hidden) }
@@ -765,13 +765,13 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
         row(gap = 5) {
             kbd("Up")
             kbd("Down")
-            text("select", Tokens.Type.SMALL, Tokens.Text.FAINT)
+            text("select", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
             gap(w = 4)
             kbd("Del")
-            text("remove", Tokens.Type.SMALL, Tokens.Text.FAINT)
+            text("remove", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
             gap(w = 4)
             kbd("Esc")
-            text("close · drag a line to reorder · $n lines", Tokens.Type.SMALL, Tokens.Text.FAINT).shrinks()
+            text("close · drag a line to reorder · $n lines", Tokens.Type.SMALL, Tokens.Text.SECONDARY).shrinks()
         }.pad(0, 8, 0, 0)
     }
 

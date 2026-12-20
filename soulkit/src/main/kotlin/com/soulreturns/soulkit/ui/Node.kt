@@ -53,11 +53,11 @@ public abstract class Node {
     /** Grid rows this node spans. */
     public var rowSpan: Int = 1
 
-    /** Text of the tooltip shown while the pointer is over this node. */
+    /** Help shown on pointer dwell or keyboard focus. Plain text wraps to fit the viewport. */
     public var tooltip: String? = null
 
     /**
-     * A rich tooltip (title, lines, shortcut keys) drawn instead of [tooltip]'s single line; [tooltip] then holds its
+     * A rich tooltip (title, lines, shortcut keys) drawn instead of [tooltip]; [tooltip] then holds its
      * plain text (hover detection and narration). Set both with `tooltip { … }`.
      */
     public var richTooltip: KitTooltip? = null
@@ -73,6 +73,23 @@ public abstract class Node {
 
     /** Whether this node reacts to input; a disabled node draws dimmed and takes no focus. */
     public var enabled: Boolean = true
+
+    /** Leave the subtree mounted for layout and drawing, but exclude it from input and focus. */
+    internal var inert: Boolean = false
+        set(value) {
+            if (value == field) return
+            field = value
+            tree?.invalidateFocusOrder()
+        }
+
+    internal fun isInert(): Boolean {
+        var node: Node? = this
+        while (node != null) {
+            if (node.inert) return true
+            node = node.parent
+        }
+        return false
+    }
 
     /** Called on a click, or Enter/Space while focused. A node with a click action is hoverable and focusable. */
     public var onClick: (() -> Unit)? = null

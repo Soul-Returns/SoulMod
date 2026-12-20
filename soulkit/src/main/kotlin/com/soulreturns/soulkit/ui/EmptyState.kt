@@ -67,22 +67,18 @@ public class CenteredText(
     }
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        val ls = Wrap.lines(text, minOf(maxW, maxTextWidth), style, ctx)
-        var w = 0
-        for (l in ls) w = maxOf(w, ceil(ctx.textWidth(l, style)).toInt())
-        return size(w, lineH * ls.size.coerceAtLeast(1))
+        val room = minOf(maxW, maxTextWidth)
+        lines = Wrap.lines(text, room, style, ctx)
+        if (widths.size < lines.size) widths = FloatArray(lines.size)
+        var widest = 0f
+        for (i in lines.indices) {
+            widths[i] = ctx.textWidth(lines[i], style)
+            widest = maxOf(widest, widths[i])
+        }
+        return size(minOf(room, ceil(widest).toInt()), lineH * lines.size)
     }
 
-    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
-        var m = 0f
-        for (word in text.split(' ')) m = maxOf(m, ctx.textWidth(word, style))
-        return ceil(m).toInt()
-    }
-
-    override fun layoutContent(ctx: LayoutContext) {
-        lines = Wrap.lines(text, contentW, style, ctx)
-        widths = FloatArray(lines.size) { ctx.textWidth(lines[it], style) }
-    }
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
 
     override fun drawSelf(d: KitDraw) {
         val c = color ?: d.theme.textColorOf(style)
@@ -90,11 +86,7 @@ public class CenteredText(
     }
 }
 
-/**
- * An empty state (the dashboard's first start: "No contest running."): [icon] floating in a soft glowing box in
- * [tint], a [title], an optional [text] under it and an optional accent button ([actionLabel], [actionIcon], [onAction]).
- * Centered in the space it gets.
- */
+/** Centered icon and wrapping copy, with an accent button when [actionLabel] and [onAction] are set. */
 public fun KitBuilder.emptyState(
     icon: KitIcon,
     title: String,
@@ -103,16 +95,23 @@ public fun KitBuilder.emptyState(
     actionLabel: String? = null,
     actionIcon: KitIcon? = null,
     onAction: (() -> Unit)? = null,
-): Flex = column(gap = 4, align = Align.CENTER, justify = Justify.CENTER) {
-    add(GlowIcon(icon, tint, ICON_BOX, float = true))
-    gap(h = 6)
-    text(title, Tokens.Type.TOOL_TITLE)
-    if (text != null) add(CenteredText(text, Tokens.Type.DETAIL, null, TEXT_MAX))
-    if (actionLabel != null && onAction != null) {
-        gap(h = 6)
-        button(actionLabel, actionIcon, ButtonVariant.ACCENT, onAction)
+): Flex = add(EmptyContent()) {
+    add(StatusMark(icon, tint ?: 0, 44))
+    column(gap = 3, align = Align.CENTER) {
+        add(CenteredText(title, Tokens.Type.TOOL_TITLE, null, TEXT_MAX))
+        if (text != null) add(CenteredText(text, Tokens.Type.DETAIL, Tokens.Text.SECONDARY, TEXT_MAX))
     }
-}.label(title)
+    if (actionLabel != null && onAction != null) {
+        button(actionLabel, actionIcon, ButtonVariant.ACCENT, onAction).wrap = true
+    }
+}.pad(14, 0, 14, 0).label(if (text == null) title else "$title. $text")
 
-private const val ICON_BOX = 44
-private const val TEXT_MAX = 210
+private class EmptyContent : Flex(false, 8, Align.CENTER, Justify.CENTER) {
+    // A fixed-height tile can give up the vertical margins before crowding the action.
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        val content = super.measureContent(maxW, maxH, ctx)
+        return size(Size.w(content), Size.h(content) + 40)
+    }
+}
+
+private const val TEXT_MAX = 250

@@ -402,7 +402,7 @@ class CommandKeybindScreen(private val parent: Screen? = null) : KitScreen(Compo
             railGroup("Show")
             val rows = listOf(Triple(ALL, "All bindings", all.size)) + GROUPS.map { (id, name) -> Triple(id, name, all.count { it.group == id }) }
             for ((id, name, count) in rows) {
-                railItem(name, null, selected = current == id, trailing = { text("$count", Tokens.Type.SMALL, Tokens.Text.FAINT) }) {
+                railItem(name, null, selected = current == id, trailing = { text("$count", Tokens.Type.SMALL, Tokens.Text.SECONDARY) }) {
                     section.value = id
                 }.key("nav:$id").label("$name, $count")
             }
@@ -449,13 +449,13 @@ class CommandKeybindScreen(private val parent: Screen? = null) : KitScreen(Compo
     private fun KitBuilder.keysHint() {
         row(gap = 5) {
             kbd("Click")
-            text("a key cap to rebind", Tokens.Type.SMALL, Tokens.Text.FAINT)
+            text("a key cap to rebind", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
             gap(w = 4)
             kbd("Esc")
-            text("while binding unbinds", Tokens.Type.SMALL, Tokens.Text.FAINT)
+            text("while binding unbinds", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
             gap(w = 4)
             bangMark()
-            text("also used by something else", Tokens.Type.SMALL, Tokens.Text.FAINT).shrinks()
+            text("also used by something else", Tokens.Type.SMALL, Tokens.Text.SECONDARY).shrinks()
         }.fixedHeight(24).pad(0, 8, 0, 0)
     }
 

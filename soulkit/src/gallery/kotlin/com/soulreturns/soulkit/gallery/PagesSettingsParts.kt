@@ -1,7 +1,6 @@
 package com.soulreturns.soulkit.gallery
 
 import com.soulreturns.soulkit.theme.Tokens
-import com.soulreturns.soulkit.ui.ButtonVariant
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitKeyCombo
 import com.soulreturns.soulkit.ui.Keys
@@ -29,7 +28,9 @@ import com.soulreturns.soulkit.ui.sortable
 import com.soulreturns.soulkit.ui.state
 
 /** The drawer demo's selected card (null: closed). */
-private val drawerCard = state<String?>("Nucleus run tracker")
+private val drawerCard = state<String?>(null)
+private val showLabels = state(true)
+private val compactRows = state(false)
 
 /** The sortable demo's order. */
 private val pinOrder = state(listOf("Metal Detector", "Nucleus", "Commissions", "Corpses"))
@@ -48,14 +49,15 @@ private val partKey = state<KitKeyCombo?>(KitKeyCombo.mouse(3, Keys.SHIFT))
 
 private val CARDS = listOf("Nucleus run tracker" to "gem", "Metal Detector solver" to "target", "Commissions HUD" to "checklist", "Corpse locator" to "skull")
 
+private val enabledCards = CARDS.associate { it.first to state(true) }
+
 private fun KitBuilder.card(name: String, iconName: String, selected: Boolean) =
-    tile(Tokens.Tint.BLUE, icon(iconName), name, "Crystal Hollows", arrow = false, selected = selected, chip = { toggle(true, name) { } }) {
-        drawerCard.value = name
-    }
+    tile(Tokens.Tint.BLUE, icon(iconName), name, "Crystal Hollows", arrow = false, selected = selected,
+        chip = { toggle(enabledCards.getValue(name), name) }, onClick = { drawerCard.value = name })
 
 /** Gallery page: the parts a settings screen is made of. */
 internal val SETTINGS_PARTS_PAGES: List<Page> = listOf(
-    Page("settings", "Settings parts", "pushpin_on", "Structure") { _ ->
+    Page("settings-parts", "Settings parts", "pushpin_on", "Structure") { _ ->
         statesRow(
             "tile(…, arrow = false, selected = …) — the header keeps still for a switch in its chip slot",
             "rest" to { card("Nucleus run tracker", "gem", false).fixedWidth(230) },
@@ -63,18 +65,17 @@ internal val SETTINGS_PARTS_PAGES: List<Page> = listOf(
             "selected" to { card("Nucleus run tracker", "gem", true).fixedWidth(230) },
             perRow = 3,
         )
-        section("Drawer: click a card; Esc closes the drawer before the screen. Narrow windows float it over the grid") {
-            specimen("drawerHost(open, onClose, width = 300, dockMin = 360, drawer = { … }) { grid of cards }") {
+        section("Open a card without moving the grid. Esc or a click on the dimmed grid closes the drawer.") {
+            specimen("drawerHost(open, onClose, width = 260, drawer = { … }) { grid of cards }") {
                 val open = drawerCard.value
-                drawerHost(open != null, onClose = { drawerCard.value = null }, width = 260, dockMin = 300, drawer = {
+                drawerHost(open != null, onClose = { drawerCard.value = null }, width = 260, drawer = {
                     column(gap = 8) {
                         row(gap = 8) {
-                            text(open ?: "", Tokens.Type.TITLE).grow()
-                            button("", icon("close"), ButtonVariant.ICON) { drawerCard.value = null }
+                            text(open.orEmpty(), Tokens.Type.TITLE, wrap = true).grow()
+                            iconButton(icon("close"), "Close details") { drawerCard.value = null }
                         }
-                        text("Counts runs, crystals and loot per run. Rows below wrap their descriptions.", Tokens.Type.DETAIL, wrap = true)
-                        listRow("Show loot", "The items each run gave, with their market value.", wrap = true, trailing = { toggle(true, "Show loot") { } })
-                        listRow("Compact", "One line per run.", wrap = true, trailing = { toggle(false, "Compact") { } })
+                        listRow("Show labels", "Name each value on the tracker.", wrap = true, trailing = { toggle(showLabels, "Show labels") })
+                        listRow("Compact", "Keep rows on one line.", wrap = true, trailing = { toggle(compactRows, "Compact") })
                     }.pad(14, 14, 14, 14)
                 }) {
                     grid(Track.repeat(2), gap = 10) {

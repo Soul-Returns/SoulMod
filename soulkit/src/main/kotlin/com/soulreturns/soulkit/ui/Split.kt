@@ -2,165 +2,125 @@ package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.icon.KitIcon
 import com.soulreturns.soulkit.icon.KitIcons
-import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
 
-/**
- * A rail and a content pane side by side (an app shell, the gallery): the rail on the left holds an optional filter
- * slot on top and the rail's items in a scroll below (groups with [railGroup] captions, entries with [railItem]); the
- * content pane takes the rest. Between them a handle: a hairline that, when the rail is resizable, lights up on hover
- * and drags the rail's width between [minRail] and [maxRail] (Left/Right move it by 16 px when focused).
- *
- * The width flows in ([railWidth]) and changes flow out: a drag shows the new width live and reports it to `onResize`
- * when released; store it and pass it back.
- */
+/** Navigation beside a content pane, or above it when a responsive [split] is narrow. */
 public class Split internal constructor(
     private val railWidth: Int,
-    private val onResize: ((Int) -> Unit)?,
-    /** Narrowest rail in px. */
-    public val minRail: Int,
-    /** Widest rail in px. */
-    public val maxRail: Int,
-) : Flex(true, 0, Align.STRETCH) {
-    internal val rail = Flex(false, 0, Align.STRETCH)
-    internal val handle = SplitHandle(this)
+    private val compactBelow: Int,
+    filter: (KitBuilder.() -> Unit)?,
+    entries: KitBuilder.() -> Unit,
+    strip: OptionStrip?,
+    content: KitBuilder.() -> Unit,
+) : Container() {
+    internal val rail: Box
+    private val bar: Box?
+    private val body: Flex
+    private var measuredFor = -1
 
-    /** Whether the rail can be resized. */
-    public val resizable: Boolean get() = onResize != null
-
-    override fun newState(): NodeState = SplitState()
-
-    override fun accepts(state: NodeState): Boolean = state is SplitState
-
-    internal val split: SplitState get() = state as SplitState
-
-    /** The rail width shown now (live while dragging). */
-    public val shownRail: Int get() = clampRail(if (split.live >= 0) split.live else railWidth)
-
-    internal fun clampRail(w: Int): Int = w.coerceIn(minRail, maxOf(minRail, maxRail))
-
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        rail.width = shownRail
-        return super.measureContent(maxW, maxH, ctx)
-    }
-
-    override fun layoutContent(ctx: LayoutContext) {
-        rail.width = shownRail
-        super.layoutContent(ctx)
-    }
-
-    internal fun dragTo(w: Int) {
-        split.live = clampRail(w)
-        tree?.requestLayout()
-    }
-
-    internal fun release() {
-        val w = split.live
-        split.live = -1
-        tree?.requestLayout()
-        if (w >= 0) onResize?.invoke(w)
-    }
-
-    internal fun nudge(by: Int) {
-        onResize?.invoke(clampRail(shownRail + by))
-    }
-}
-
-/** What a [Split] keeps: the rail width while it is being dragged (-1 otherwise). */
-internal class SplitState : NodeState() {
-    /** The live width during a drag, or -1. */
-    public var live: Int = -1
-        internal set
-
-    internal var dragging = false
-}
-
-/** The handle between a [Split]'s rail and content: a hairline, a grip and a drag when resizable. */
-internal class SplitHandle(private val split: Split) : Node() {
-    private var grab = 0f
+    /** Whether navigation is above the content after layout. */
+    public var compact: Boolean = false
+        private set
 
     init {
-        width = WIDTH
-        label = "Resize rail"
+        val b = KitBuilder(kids)
+        rail = b.box(Tokens.Radius.ROW, RAIL_FILL, horizontal = false, gap = 8) {
+            if (filter != null) column { filter() }.pad(RAIL_INSET, 0, 8, 0)
+            scroll {
+                column(gap = 4) { entries() }.pad(RAIL_INSET, 0, 8, 0)
+            }.key("rail").grow()
+        }.pad(0, 10, 0, 10)
+        bar = if (strip == null) null else b.box(Tokens.Radius.ROW, RAIL_FILL, horizontal = false) { add(strip) }.pad(4)
+        body = b.column { content() }
     }
 
-    override val hoverable: Boolean get() = split.resizable
+    private fun compactAt(width: Int): Boolean = bar != null && width < maxOf(compactBelow, railWidth + GAP)
 
-    override val focusable: Boolean get() = split.resizable && enabled
-
-    override val pressable: Boolean get() = split.resizable && enabled
-
-    override val radius: Float get() = 3f
-
-    override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        grab = px - (split.rail.x + split.rail.w)
-        split.split.dragging = true
-        return true
-    }
-
-    override fun pointerDrag(px: Float, py: Float) {
-        split.dragTo((px - grab - split.rail.x).toInt())
-    }
-
-    override fun pointerUp(px: Float, py: Float) {
-        split.split.dragging = false
-        split.release()
-    }
-
-    override fun key(key: Int, modifiers: Int): Boolean {
-        if (key == Keys.LEFT) split.nudge(-STEP) else if (key == Keys.RIGHT) split.nudge(STEP) else return false
-        return true
-    }
-
-    override fun narration(): String = "Resize rail, ${split.shownRail} px"
-
-    override fun dynamic(now: Long): Boolean = split.split.dragging
-
-    override fun drawSelf(d: KitDraw) {
-        val t = d.theme
-        val h = if (split.resizable) maxOf(state.hover.value(d.now), state.press.value(d.now), if (split.split.dragging) 1f else 0f) else 0f
-        val cx = x + w / 2
-        d.panel(cx, y, cx + 1, y + this.h, 0f, Lerp.color(t.borderWindow, d.color(t.accent, 0.7f), h))
-        if (h > 0.01f) {
-            val cy = y + this.h / 2
-            d.panel(cx - 1, cy - GRIP / 2, cx + 2, cy + GRIP / 2, SoulPanel.PILL, d.color(t.accent, h))
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        measuredFor = maxW
+        if (bar != null && compactAt(maxW)) {
+            measureChild(bar, maxW, maxH, ctx)
+            val top = measuredH(bar) + GAP
+            measureChild(body, maxW, (maxH - top).coerceAtLeast(0), ctx)
+            return size(maxOf(measuredW(bar), measuredW(body)), top + measuredH(body))
         }
+        measureChild(rail, railWidth, maxH, ctx)
+        measureChild(body, (maxW - railWidth - GAP).coerceAtLeast(0), maxH, ctx)
+        return size(railWidth + GAP + measuredW(body), maxOf(measuredH(rail), measuredH(body)))
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int =
+        if (bar == null) railWidth + GAP + body.minContent else body.minContent
+
+    override fun layoutContent(ctx: LayoutContext) {
+        if (measuredFor != contentW) measureContent(contentW, contentH, ctx)
+        compact = compactAt(contentW)
+        rail.inert = compact
+        bar?.inert = !compact
+        val top = if (bar != null && compact) {
+            placeChild(bar, contentX, contentY, contentW, measuredH(bar), ctx)
+            bar.h + GAP
+        } else {
+            placeChild(rail, contentX, contentY, railWidth, contentH, ctx)
+            0
+        }
+        val left = if (compact) 0 else railWidth + GAP
+        val bw = (contentW - left).coerceAtLeast(0)
+        val bh = (contentH - top).coerceAtLeast(0)
+        placeChild(body, contentX + left, contentY + top, bw, bh, ctx)
+    }
+
+    override fun drawChildren(d: KitDraw) {
+        d.drawNode(if (bar != null && compact) bar else rail)
+        d.drawNode(body)
     }
 
     private companion object {
-        const val WIDTH = 18
-        const val GRIP = 24
-        const val STEP = 16
+        const val GAP = 12
     }
 }
 
-/**
- * A split (see [Split]): [rail] (use [railGroup] and [railItem]) at [railWidth] px with an optional [filter] slot over
- * it, and [content] in the rest. [onResize] makes the rail resizable between [minRail] and [maxRail].
- */
+/** A custom fixed-width rail with a pinned [filter] and scrolling [railGroup]s and [railItem]s beside [content]. */
 public fun KitBuilder.split(
     railWidth: Int = 184,
-    onResize: ((Int) -> Unit)? = null,
-    minRail: Int = 140,
-    maxRail: Int = 320,
     filter: (KitBuilder.() -> Unit)? = null,
     rail: KitBuilder.() -> Unit,
     content: KitBuilder.() -> Unit,
+): Split = add(Split(railWidth, 0, filter, rail, null, content))
+
+/**
+ * A [railWidth] px navigation rail that becomes a horizontally scrollable row above [content] when the split is
+ * narrower than [compactBelow]. Give every destination in [items] a text label, even with an icon.
+ * [title] labels the group and the compact row.
+ */
+public fun KitBuilder.split(
+    items: List<StripItem>,
+    selected: Int,
+    onChange: (Int) -> Unit,
+    title: String? = null,
+    railWidth: Int = 136,
+    compactBelow: Int = 510,
+    content: KitBuilder.() -> Unit,
 ): Split {
-    val s = Split(railWidth, onResize, minRail, maxRail)
-    val r = s.rail
-    r.gap = 8
-    KitBuilder(r.kids).apply {
-        if (filter != null) column { filter() }.pad(RAIL_INSET, 0, 8, 0)
-        scroll {
-            column(gap = 2) { rail() }.pad(RAIL_INSET, 0, 8, 0)
-        }.key("rail").grow()
+    val strip = OptionStrip(items, selected, StripStyle.NAV, onChange).also { it.label = title ?: "Navigation" }
+    val rail: KitBuilder.() -> Unit = {
+        if (title != null) caption(title, Tokens.Text.SECONDARY).pad(8, 4, 8, 4)
+        for ((i, item) in items.withIndex()) {
+            require(item.text.isNotBlank()) { "Navigation destinations need a text label" }
+            val trailing: (KitBuilder.() -> Unit)? = if (item.count == null && item.tag == null && item.dot == 0) null else {
+                {
+                    if (item.count != null) badge(item.count)
+                    if (item.tag != null) chip(item.tag)
+                    if (item.dot != 0) dot(item.dot, pulse = false)
+                }
+            }
+            railItem(item.text, item.icon, selected == i, trailing) {
+                if (i != selected) onChange(i)
+            }.enabled(item.enabled)
+        }
     }
-    s.kids.add(r)
-    s.kids.add(s.handle)
-    KitBuilder(s.kids).column { content() }.grow()
-    return add(s)
+    return add(Split(railWidth, compactBelow, null, rail, strip, content))
 }
 
 /** Room left of rail entries for the selection marker ([RowVariant.NAV] draws it 10 px outside the entry). */
@@ -197,10 +157,55 @@ internal class WindowRailBackground(private val fill: Int, private val edge: Int
     }
 }
 
+/** Keep Close next to the title when the actions need a line of their own. */
+private class WindowHeader(title: String?, icon: KitIcon?, actions: KitBuilder.() -> Unit, onClose: (() -> Unit)?) : Container() {
+    private val heading: Flex
+    private val controls: FlowRow
+    private val close: Button?
+
+    init {
+        val b = KitBuilder(kids)
+        heading = b.row(gap = GAP) {
+            if (icon != null) icon(icon, 18, Tokens.Text.SECONDARY)
+            if (title != null) text(title, Tokens.Type.TITLE)
+        }
+        controls = b.flow(gap = GAP, rowGap = 6, block = actions)
+        close = if (onClose == null) null else b.iconButton(KitIcons["close"], "Close", spin = true, onClick = onClose)
+    }
+
+    private val closeSpace: Int get() = if (close == null) 0 else close.mw + GAP
+    private val titleSpace: Int get() = if (heading.mw == 0) 0 else heading.mw + GAP
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        for (i in kids.indices) measureChild(kids[i], maxW, maxH, ctx)
+        val total = titleSpace + controls.mw + closeSpace
+        val rowH = maxOf(34, heading.mh, close?.mh ?: 0)
+        if (total <= maxW) return size(total, maxOf(rowH, controls.mh))
+        return size(maxOf(heading.mw + closeSpace, controls.mw), rowH + 6 + controls.mh)
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = heading.minContent + closeSpace
+
+    override fun layoutContent(ctx: LayoutContext) {
+        val stacked = titleSpace + controls.mw + closeSpace > contentW
+        val rowH = if (stacked) maxOf(34, heading.mh, close?.mh ?: 0) else contentH
+        val available = (contentW - closeSpace).coerceAtLeast(0)
+        placeChild(heading, contentX, contentY, minOf(heading.mw, available), rowH, ctx)
+        val ax = if (stacked) contentX else contentX + available - controls.mw
+        val ay = contentY + if (stacked) rowH + 6 else (rowH - controls.mh) / 2
+        placeChild(controls, ax, ay, controls.mw, controls.mh, ctx)
+        if (close != null) placeChild(close, contentX + contentW - close.mw, contentY + (rowH - close.mh) / 2, close.mw, close.mh, ctx)
+    }
+
+    private companion object {
+        const val GAP = 10
+    }
+}
+
 /**
  * A window: the glass surface with a header (an optional [icon], [title], [actions] at the right and a close button
  * when [onClose] is given), [content] in between that scrolls when [scrolls] (the default), and an optional [footer]
- * row at the bottom. Size it with [sized] (or let a parent stretch it).
+ * row at the bottom. [actions] wrap below the title if needed. Size it with [sized] (or let a parent stretch it).
  */
 public fun KitBuilder.window(
     title: String? = null,
@@ -211,12 +216,13 @@ public fun KitBuilder.window(
     scrolls: Boolean = true,
     content: KitBuilder.() -> Unit,
 ): SurfaceBox = surface(SurfaceStyle.WINDOW, gap = 12) {
-    if (title != null || icon != null || actions != null || onClose != null) {
+    if (actions != null) {
+        add(WindowHeader(title, icon, actions, onClose))
+    } else if (title != null || icon != null || onClose != null) {
         row(gap = 10) {
             if (icon != null) icon(icon, 18, Tokens.Text.SECONDARY)
             if (title != null) text(title, Tokens.Type.TITLE)
             spacer()
-            if (actions != null) actions()
             if (onClose != null) iconButton(KitIcons["close"], "Close", spin = true, onClick = onClose)
         }.fixedHeight(34)
     }

@@ -67,6 +67,8 @@ internal class Slot : Container() {
 
     override fun contains(px: Float, py: Float): Boolean = interactive() && super.contains(px, py)
 
+    internal override fun occludes(px: Float, py: Float): Boolean = contains(px, py)
+
     override val clips: Boolean get() = !interactive()
 
     override fun scroll(dx: Float, dy: Float): Boolean = interactive()
@@ -105,7 +107,7 @@ internal class Slot : Container() {
 internal class FieldSpec(
     /** Identity across rebuilds and the merge key part (`bump:<key>:<hud>`). */
     val id: String,
-    /** The cog's fields Tab between, the inspector's among themselves. */
+    /** Belongs to the editor preferences rather than the selection. */
     val cog: Boolean,
     /** Up/down steppers at its right edge. */
     val arrows: Boolean,
@@ -129,7 +131,8 @@ internal class EditorField(val spec: FieldSpec, private val screen: HudEditorScr
         fieldHeight = H
         style = STYLE
         key = "field-" + spec.id
-        label = spec.id
+        label = spec.id.substringBefore(':').replaceFirstChar { it.uppercase() }
+        validator = { if (EditorMath.parse(it) == null) "Enter a number" else null }
     }
 
     /** A focused field keeps what is typed; an idle one follows the value. */
@@ -145,7 +148,7 @@ internal class EditorField(val spec: FieldSpec, private val screen: HudEditorScr
     /** Shows [text] again (after a commit, or Esc). */
     fun resetText(text: String) {
         model.reset(text)
-        drawVersion++
+        refreshProblem()
     }
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
@@ -164,7 +167,7 @@ internal class EditorField(val spec: FieldSpec, private val screen: HudEditorScr
     }
 
     override fun submitted(): Boolean {
-        screen.commitField(this)
+        if (EditorMath.parse(typed) != null) screen.commitField(this)
         return true
     }
 
@@ -176,10 +179,6 @@ internal class EditorField(val spec: FieldSpec, private val screen: HudEditorScr
     override fun key(key: Int, modifiers: Int): Boolean {
         if (key == Keys.ESCAPE) {
             screen.revertField(this)
-            return true
-        }
-        if (key == Keys.TAB) {
-            screen.tabField(this, modifiers and Keys.SHIFT != 0)
             return true
         }
         return super.key(key, modifiers)
@@ -220,7 +219,7 @@ internal class EditorField(val spec: FieldSpec, private val screen: HudEditorScr
     override fun dynamic(now: Long): Boolean = super.dynamic(now) || state.hovered
 
     companion object {
-        const val H = 20
+        const val H = 26
         const val STEPPER = 12
         val STYLE: TypeStyle = Tokens.Type.SMALL
         private val UP: KitIcon by lazy { KitIcons["arrow_up"] }
@@ -318,66 +317,34 @@ internal class EditorSelect(private val text: String, private val options: () ->
     }
 }
 
-/** A square icon button of the bar ([size] px) that can show as [on] (pin, cog). */
-internal class BarIcon(private val icon: KitIcon, private val on: Boolean, private val size: Int, action: () -> Unit) : Node() {
+/** One individually focusable point of the screen anchor grid. */
+internal class AnchorPoint(h: Int, v: Int, private val selected: Boolean, pick: () -> Unit) : Node() {
     init {
-        onClick = action
-        width = size
-        height = size
+        width = 24
+        height = 22
+        val point = nameAt(h, v)
+        label = "Anchor: $point"
+        tooltip = point
+        onClick = pick
     }
-
-    override val radius: Float get() = 7f
-
-    override fun drawSelf(d: KitDraw) {
-        val t = d.theme
-        val h = state.hover.value(d.now)
-        val fill = if (on) d.color(t.accent, 0.22f + 0.1f * h) else Lerp.color(t.surfaceControl, t.surfaceControlHover, h)
-        d.panel(x, y, x + w, y + this.h, radius, fill, if (on) d.color(t.accent, 0.5f) else 0)
-        val s = 14f
-        d.icon(icon, x + (w - s) / 2f, y + (this.h - s) / 2f, s, if (on) t.accentLight else Lerp.color(t.textSecondary, t.textStrong, h))
-    }
-}
-
-/** The screen-anchor grid: 3 x 3 cells of [CELL] px, the current anchor a bigger accent dot; a click picks a cell. */
-internal class AnchorGrid(private val horizontal: Int, private val vertical: Int, private val pick: (Int, Int) -> Unit) : Node() {
-    init {
-        width = CELL * 3
-        height = CELL * 3
-    }
-
-    override val hoverable: Boolean get() = true
-
-    override val pressable: Boolean get() = enabled
 
     override val radius: Float get() = 5f
 
-    override fun dynamic(now: Long): Boolean = state.hovered
-
-    override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        if (button != Keys.MOUSE_LEFT) return false
-        val ch = ((px - x) / CELL).toInt().coerceIn(0, 2)
-        val cv = ((py - y) / CELL).toInt().coerceIn(0, 2)
-        pick(ch, cv)
-        return false
-    }
+    override fun narration(): String = named(label, "button") + if (selected) ", selected" else ""
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
-        d.panel(x, y, x + w, y + this.h, radius, t.surfaceField, t.borderControl)
-        for (cv in 0..2) for (ch in 0..2) {
-            val c0 = x + ch * CELL
-            val r0 = y + cv * CELL
-            val over = state.hovered && d.pointerX >= c0 && d.pointerX < c0 + CELL && d.pointerY >= r0 && d.pointerY < r0 + CELL
-            if (over) d.panel(c0 + 1, r0 + 1, c0 + CELL - 1, r0 + CELL - 1, 3f, 0x33FFFFFF)
-            val on = ch == horizontal && cv == vertical
-            val r = if (on) 3 else 2
-            val cx = c0 + CELL / 2
-            val cy = r0 + CELL / 2
-            d.panel(cx - r, cy - r, cx + r, cy + r, SoulPanel.PILL, if (on) t.accent else t.textDim)
-        }
+        val hover = state.hover.value(d.now)
+        val fill = if (selected) d.color(t.accent, 0.24f + 0.08f * hover) else d.color(t.surfaceControlHover, hover)
+        d.panel(x, y, x + w, y + h, radius, fill)
+        if (selected) d.icon(KitIcons["target"], x + 4.5f, y + 3.5f, 15f, t.accentLight)
+        else d.panel(x + 10, y + 9, x + 14, y + 13, SoulPanel.PILL, t.textSecondary)
     }
 
     companion object {
-        const val CELL = 14
+        private val ROWS = arrayOf("Top", "Middle", "Bottom")
+        private val COLUMNS = arrayOf("left", "center", "right")
+
+        fun nameAt(h: Int, v: Int): String = if (h == 1 && v == 1) "Center" else "${ROWS[v]} ${COLUMNS[h]}"
     }
 }

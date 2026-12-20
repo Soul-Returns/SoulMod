@@ -63,6 +63,7 @@ internal class DrawCache {
     var layoutVersion = -1
     var themeVersion = -1
     var drawVersion = -1
+    var interaction = 0
     var generation = -1
     var valid = false
 }
@@ -180,14 +181,15 @@ public class KitDraw internal constructor(
         val outer = alpha
         alpha = outer * (if (e == null || e.fade) p.coerceAtMost(1f) else 1f) * if (n.enabled) 1f else DISABLED_ALPHA
         if (alpha > 0.002f) {
-            val replay = cacheValid(n, st)
+            val moving = st.running(now) || n.dynamic(now)
+            val replay = !moving && cacheValid(n, st)
             val cache = n.cache ?: DrawCache().also { n.cache = it }
             var live = false
             if (replay) replay(cache.under) else live = record(cache.under) { n.drawSelf(this) }
             n.drawChildren(this)
             if (replay) replay(cache.over) else live = record(cache.over) { n.drawOver(this) } || live
             if (!replay) {
-                if (live) cache.valid = false else remember(n, cache)
+                if (live || moving) cache.valid = false else remember(n, cache)
             }
             if (replay) replayedNodes++ else recordedNodes++
             val ring = st.focus.value(now)
@@ -197,9 +199,12 @@ public class KitDraw internal constructor(
         if (moved) pose.popMatrix()
     }
 
+    private fun interaction(st: NodeState): Int =
+        (if (st.hovered) 1 else 0) or (if (st.pressed) 2 else 0) or (if (st.focused) 4 else 0)
+
     private fun cacheValid(n: Node, st: NodeState): Boolean {
         val c = n.cache ?: return false
-        if (!c.valid || c.generation != KitCapture.generation || st.running(now) || n.dynamic(now)) return false
+        if (!c.valid || c.generation != KitCapture.generation || c.interaction != interaction(st)) return false
         if (c.alpha != alpha || c.scissor !== scissor || c.layoutVersion != tree.layoutVersion) return false
         if (c.themeVersion != tree.themeVersion || c.drawVersion != n.drawVersion) return false
         readPose()
@@ -216,6 +221,7 @@ public class KitDraw internal constructor(
         c.layoutVersion = tree.layoutVersion
         c.themeVersion = tree.themeVersion
         c.drawVersion = n.drawVersion
+        c.interaction = interaction(n.state)
         c.valid = true
         c.generation = KitCapture.generation
     }
@@ -266,7 +272,7 @@ public class KitDraw internal constructor(
         val r = SoulPanel.outer(n.radius, o.toFloat())
         SoulPanel.draw(
             g, n.x - o, n.y - o, n.x + n.w + o, n.y + n.h - n.ringInsetBottom + o, r, 0,
-            color(theme.accent, 0.85f * amount), Tokens.Stroke.HAIRLINE * 2f, scissor,
+            color(theme.focusRing, amount), Tokens.Stroke.HAIRLINE * 2f, scissor,
         )
     }
 

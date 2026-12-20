@@ -2,13 +2,11 @@ package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.icon.KitIcon
 import com.soulreturns.soulkit.motion.Easings
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.motion.Tween
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
-import net.minecraft.client.gui.navigation.ScreenRectangle
-import org.joml.Matrix3x2f
-import java.util.Locale
 import kotlin.math.ceil
 
 /**
@@ -110,15 +108,14 @@ internal class TypeAhead(
         if (now - last > timeoutMs) buffer.setLength(0)
         if (codepoint == ' '.code && buffer.isEmpty()) return -1
         last = now
-        buffer.appendCodePoint(Character.toLowerCase(codepoint))
-        val s = buffer.toString()
-        var repeated = s.length > 1
-        for (c in s) if (c != s[0]) repeated = false
-        val p = if (repeated) s.substring(0, 1) else s
-        val start = if (p.length == 1) current + 1 else maxOf(current, 0)
+        val letter = Character.toLowerCase(codepoint)
+        val single = buffer.isEmpty() || (buffer.length == Character.charCount(letter) && buffer.codePointAt(0) == letter)
+        if (single) buffer.setLength(0)
+        buffer.appendCodePoint(letter)
+        val start = if (single) current + 1 else maxOf(current, 0)
         for (k in 0 until count) {
             val i = Math.floorMod(start + k, count)
-            if (selectable(i) && label(i).lowercase(Locale.ROOT).startsWith(p)) return i
+            if (selectable(i) && label(i).startsWith(buffer, ignoreCase = true)) return i
         }
         return -1
     }
@@ -172,7 +169,7 @@ internal object MenuNav {
 }
 
 /**
- * A menu's list (the mock's palette rows `.pr`): items on an opaque popup surface, a highlight that glides to the active
+ * A menu's list: items on an opaque popup surface, a highlight that glides to the active
  * item (pointer or keyboard), icons, shortcut hints, check marks, separators, danger items. Up/Down (wrapping),
  * Home/End, Page Up/Down, type-ahead, Enter or Space pick, Tab dismisses; taller than its room it scrolls (wheel, the
  * active item kept in view). Used by dropdowns, context menus and [menuPanel].
@@ -191,15 +188,12 @@ public class MenuList(
     /** Logical px scrolled by one vertical wheel notch. */
     public var wheelStep: Int = ROW_H * 2
 
-    /** The overlay key of this list, the key of the menu's first list, and the depth (0 = the menu itself); set by [showMenu]. */
-    internal var menuKey: String? = null
-    internal var rootKey: String? = null
-    internal var level = 0
-    private var lastCtx: LayoutContext = KitText.metrics
-    internal val menuState: MenuState get() = st
+    internal var layer: MenuLayer? = null
+    private val openRow: Int get() = layer?.child?.row ?: -1
 
     private var rowY = IntArray(0)
     private var shown: Array<String> = emptyArray()
+    private var hintWidths = IntArray(0)
     private var contentHeight = 0
     private var hasIcons = false
     private var hasChecks = false
@@ -238,55 +232,67 @@ public class MenuList(
 
     private fun rowH(i: Int): Int = if (items[i].isSeparator) SEP_H else ROW_H
 
-    private fun fixedWidth(item: MenuItem, ctx: LayoutContext): Int {
-        var w = PAD_X * 2
-        if (hasIcons) w += ICON + GAP
-        if (item.shortcut != null) w += HINT_GAP + ceil(ctx.textWidth(item.shortcut, HINT)).toInt()
-        if (hasChecks) w += HINT_GAP + CHECK
-        if (hasSubs) w += HINT_GAP + CHEVRON
-        return w
-    }
+    private val chrome = PAD_X * 2 + (if (hasIcons) ICON + GAP else 0) +
+        (if (hasChecks) GAP + CHECK else 0) + (if (hasSubs) GAP + CHEVRON else 0)
 
-    internal fun naturalWidth(ctx: LayoutContext): Int {
-        var w = MIN_W
-        for (it in items) if (!it.isSeparator) w = maxOf(w, fixedWidth(it, ctx) + ceil(ctx.textWidth(it.label, LABEL)).toInt())
-        return minOf(w, MAX_W)
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        if (rowY.size != items.size) rowY = IntArray(items.size)
+        var width = MIN_W
+        var height = 0
+        for (i in items.indices) {
+            rowY[i] = height
+            height += rowH(i)
+            val item = items[i]
+            if (item.isSeparator) continue
+            val hint = item.shortcut
+            var fixed = chrome
+            if (hint != null) {
+                if (hintWidths.isEmpty()) hintWidths = IntArray(items.size)
+                hintWidths[i] = ceil(ctx.textWidth(hint, HINT)).toInt()
+                fixed += HINT_GAP + hintWidths[i]
+            }
+            width = maxOf(width, fixed + ceil(ctx.textWidth(item.label, LABEL)).toInt())
+        }
+        contentHeight = height
+        return size(minOf(width, MAX_W, maxW), minOf(height + PAD * 2, maxH))
     }
-
-    internal fun naturalHeight(): Int {
-        var h = PAD * 2
-        for (it in items) h += if (it.isSeparator) SEP_H else ROW_H
-        return h
-    }
-
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(minOf(naturalWidth(ctx), maxW), minOf(naturalHeight(), maxH))
 
     override fun layoutContent(ctx: LayoutContext) {
-        lastCtx = ctx
-        if (rowY.size != items.size) rowY = IntArray(items.size)
-        var y = 0
-        for (i in items.indices) {
-            rowY[i] = y
-            y += rowH(i)
-        }
-        contentHeight = y
+        val room = w - chrome
+        val ellipsis = ctx.textWidth("…", LABEL)
         shown = Array(items.size) { i ->
-            val it = items[i]
-            if (it.isSeparator) "" else Wrap.ellipsize(it.label, w - fixedWidth(it, ctx), LABEL, ctx)
+            val item = items[i]
+            if (item.isSeparator) return@Array ""
+            if (room < ellipsis) {
+                if (item.shortcut != null) hintWidths[i] = 0
+                return@Array ""
+            }
+            val available = if (item.shortcut != null && room >= HINT_GAP + hintWidths[i] + ellipsis) {
+                room - HINT_GAP - hintWidths[i]
+            } else {
+                if (item.shortcut != null) hintWidths[i] = 0
+                room
+            }
+            Wrap.ellipsize(item.label, available, LABEL, ctx)
         }
         val s = st
         if (s.entries !== items) {
             s.entries = items
             s.init = false
-            s.openRow = -1
-            s.pendingRow = -1
+            s.pressRow = -1
+            s.typeAhead.reset()
+            parkPointer()
             s.hiShow.snap(0f)
             s.scroll.snap(0f)
         }
         s.max = (contentHeight - viewH).coerceAtLeast(0)
         if (!s.init) {
             s.init = true
-            val a = if (initialActive in items.indices && items[initialActive].selectable) initialActive else -1
+            val a = when {
+                initialActive in items.indices && select(initialActive) -> initialActive
+                initialActive >= 0 -> MenuNav.first(items.size, ::select)
+                else -> -1
+            }
             s.active = a
             if (a >= 0) {
                 s.hiY.snap(rowY[a].toFloat())
@@ -294,14 +300,16 @@ public class MenuList(
                 // The active item (a dropdown's current value) opens centered in view.
                 s.scroll.snap((rowY[a] - (viewH - ROW_H) / 2f).coerceIn(0f, s.max.toFloat()))
             }
-        } else if (s.scroll.target > s.max) {
-            s.scroll.snap(s.max.toFloat())
+        } else if (s.scroll.target > s.max || s.viewHeight != viewH) {
+            s.scroll.snap(minOf(s.scroll.target, s.max.toFloat()))
+            if (s.active >= 0) reveal(s.active, immediate = true)
         }
+        s.viewHeight = viewH
     }
 
     private val viewH: Int get() = (h - PAD * 2).coerceAtLeast(0)
 
-    private val scrollable: Boolean get() = contentHeight > viewH + 1
+    private val scrollable: Boolean get() = contentHeight > viewH
 
     private fun select(i: Int): Boolean = items[i].selectable
 
@@ -309,108 +317,127 @@ public class MenuList(
     private fun rowAt(py: Float): Int {
         val ly = py - (y + PAD) + st.scroll.value()
         if (ly < 0f || py < y + PAD || py >= y + h - PAD) return -1
-        for (i in items.indices) if (ly >= rowY[i] && ly < rowY[i] + rowH(i)) return i
-        return -1
+        return if (ly >= contentHeight) -1 else rowAtOffset(ly.toInt())
     }
 
-    private fun setActive(i: Int, reveal: Boolean, now: Long = com.soulreturns.soulkit.motion.Motion.now()) {
+    private fun rowAtOffset(offset: Int): Int {
+        val i = rowY.binarySearch(offset)
+        return if (i >= 0) i else -i - 2
+    }
+
+    private fun setActive(i: Int, reveal: Boolean, now: Long = Motion.now()) {
+        if (i < 0) return
         val s = st
+        if (openRow != i) layer?.child?.close()
+        if (reveal) reveal(i)
         if (i == s.active) return
         s.active = i
-        s.pendingRow = -1
-        if (i < 0) {
-            s.hiShow.to(0f, Tokens.Motion.PRESS, now = now)
-            return
-        }
         if (s.hiShow.target <= 0f) {
             s.hiY.snap(rowY[i].toFloat())
             s.hiShow.to(1f, Tokens.Motion.PRESS, now = now)
         } else {
             s.hiY.to(rowY[i].toFloat(), Tokens.Motion.QUICK, Easings.OUT_CUBIC, now = now)
         }
-        if (reveal) reveal(i)
         drawVersion++
     }
 
-    private fun reveal(i: Int) {
+    private fun reveal(i: Int, immediate: Boolean = false) {
         val s = st
         val top = rowY[i].toFloat()
         val bottom = top + rowH(i)
         val pos = s.scroll.target
-        val next = if (top < pos) top else if (bottom > pos + viewH) bottom - viewH else return
-        s.scroll.to(next.coerceIn(0f, s.max.toFloat()), Tokens.Motion.QUICK, Easings.OUT_CUBIC)
+        val next = when {
+            top < pos || viewH < ROW_H -> top
+            bottom > pos + viewH -> bottom - viewH
+            else -> pos
+        }.coerceIn(0f, s.max.toFloat())
+        if (immediate) s.scroll.snap(next) else s.scroll.to(next, Tokens.Motion.QUICK, Easings.OUT_CUBIC)
+        drawVersion++
     }
 
     private fun pick(i: Int, keyboard: Boolean) {
         if (i !in items.indices || !select(i)) return
-        if (items[i].hasSubmenu) {
-            if (keyboard || st.openRow != i) openSubmenuAt(i, keyboard)
+        if (!items[i].hasSubmenu) {
+            onPick(i)
             return
         }
-        onPick(i)
+        val parent = layer ?: return
+        reveal(i, immediate = true)
+        if (openRow == i) {
+            parent.child?.list?.let { tree?.setFocus(it, keyboard) }
+        } else {
+            parent.openChild(this, i)
+        }
     }
 
-    private fun openSubmenuAt(i: Int, keyboard: Boolean) {
-        if (i !in items.indices) return
-        tree?.openSubmenu(this, i, keyboard, lastCtx)
+    internal fun placeSubmenu(w: Int, h: Int, sw: Int, sh: Int): Placed? {
+        val i = openRow
+        if (i < 0) return null
+        val rowTop = y + rowY[i] - st.scroll.value().toInt()
+        val height = minOf(h, (sh - 2 * Anchoring.MARGIN).coerceAtLeast(0))
+        val spot = SubmenuPlacement.place(x, this.w, rowTop, w, height, sw, sh)
+        return Placed(spot.x, spot.y, height, false)
     }
 
-    /** Closes the submenu this list has open (and the ones below it). */
-    internal fun closeSubmenu() {
-        val k = menuKey ?: return
+    private fun parkPointer() {
+        val t = tree ?: return
         val s = st
         s.pendingRow = -1
-        if (s.openRow < 0) return
-        s.openRow = -1
-        tree?.closeMenu(subKeyOf(k), false)
+        s.lastPX = if (t.hasPointer) t.pointerX else Float.NaN
+        s.lastPY = if (t.hasPointer) t.pointerY else Float.NaN
     }
 
-    private fun closeSelf() {
-        val k = menuKey ?: return
-        tree?.closeMenu(k, false)
+    private fun keyboardInput() {
+        st.pressRow = -1
+        parkPointer()
+        var parent = layer?.parent
+        while (parent != null) {
+            parent.list?.parkPointer()
+            parent = parent.parent
+        }
     }
 
-    /** Top edge of row [i] as drawn, less the list's padding: where a submenu's own top edge lines up with the row. */
-    internal fun submenuAnchorY(i: Int): Int = y + rowY[i] - st.scroll.value().toInt()
+    private fun hoverRow(i: Int, now: Long) {
+        val s = st
+        s.typeAhead.reset()
+        if (layer != null && tree?.focused !== this) tree?.setFocus(this, false)
+        setActive(i, false, now)
+        s.pendingRow = if (layer != null && items[i].hasSubmenu) i else -1
+        s.pendingAt = now + SUB_DELAY_MS
+    }
 
-    /**
-     * Once per frame: the pointer moving over rows makes them active and starts the submenu delay of a submenu row; the
-     * delay running out opens it; moving to another row (or a key doing so) closes the one open.
-     */
     override fun sync(tree: KitTree, ctx: LayoutContext, now: Long) {
-        lastCtx = ctx
         val s = st
         if (!s.init) return
-        if (tree.hasPointer && s.hovered && forced == null) {
-            val px = tree.pointerX
-            val py = tree.pointerY
-            if (px != s.lastPX || py != s.lastPY) {
-                s.lastPX = px
-                s.lastPY = py
-                val r = rowAt(py)
-                if (r >= 0 && select(r)) {
-                    setActive(r, false, now)
-                    if (items[r].hasSubmenu && s.openRow != r && s.pendingRow != r) {
-                        s.pendingRow = r
-                        s.pendingAt = now
-                    }
+        if (!tree.hasPointer || !s.hovered || s.pressed || !enabled || forced != null) {
+            s.pendingRow = -1
+            if (!tree.hasPointer || s.lastPX != tree.pointerX || s.lastPY != tree.pointerY) s.lastPX = Float.NaN
+            return
+        }
+        val px = tree.pointerX
+        val py = tree.pointerY
+        if (px != s.lastPX || py != s.lastPY) {
+            s.lastPX = px
+            s.lastPY = py
+            val localY = py + tree.scrollAbove(this)
+            val row = rowAt(localY)
+            if (row < 0 || !select(row) || openRow == row || !contains(px, localY) || layer?.child?.list?.contains(px, py) == true) {
+                s.pendingRow = -1
+            } else if (s.pendingRow != row) {
+                if (openRow < 0) {
+                    hoverRow(row, now)
                 } else {
-                    s.pendingRow = -1
+                    // A diagonal move into a submenu can briefly cross the next row of its parent.
+                    s.pendingRow = row
+                    s.pendingAt = now + SWITCH_DELAY_MS
                 }
             }
-        } else {
-            s.pendingRow = -1
-            s.lastPX = Float.NaN
-            s.lastPY = Float.NaN
         }
-        if (s.openRow >= 0) {
-            val k = menuKey
-            if (s.active != s.openRow || (k != null && tree.openOverlays.none { it.key == k })) closeSubmenu()
-        }
-        val p = s.pendingRow
-        if (p >= 0 && p == s.active && s.openRow != p && now - s.pendingAt >= SUB_DELAY_MS) {
+        val pending = s.pendingRow
+        if (pending >= 0 && now >= s.pendingAt) {
             s.pendingRow = -1
-            openSubmenuAt(p, false)
+            if (rowAt(py + tree.scrollAbove(this)) != pending) return
+            if (openRow >= 0) hoverRow(pending, now) else pick(pending, false)
         }
     }
 
@@ -420,14 +447,22 @@ public class MenuList(
     }
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        st.pressRow = rowAt(py)
+        parkPointer()
+        val s = st
+        s.typeAhead.reset()
+        s.pressRow = rowAt(py)
+        setActive(s.pressRow, false)
         return false
     }
 
     override fun activate(): Boolean {
-        val r = st.pressRow
-        st.pressRow = -1
-        if (r < 0) return false
+        val t = tree ?: return false
+        val s = st
+        val r = s.pressRow
+        s.pressRow = -1
+        if (r < 0 || !enabled || r != rowAt(t.pointerY + t.scrollAbove(this))) return false
+        val overlay = parent as? OverlayRoot
+        if (overlay != null && overlay.overlay !in t.openOverlays) return false
         pick(r, false)
         return true
     }
@@ -435,44 +470,51 @@ public class MenuList(
     override fun scroll(dx: Float, dy: Float): Boolean {
         val s = st
         if (!scrollable || dy == 0f) return true
-        s.scroll.to((s.scroll.target - dy * wheelStep).coerceIn(0f, s.max.toFloat()), Tokens.Motion.QUICK, Easings.OUT_CUBIC)
+        val next = (s.scroll.target - dy * wheelStep).coerceIn(0f, s.max.toFloat())
+        if (next == s.scroll.target) return true
+        parkPointer()
+        s.pressRow = -1
+        layer?.child?.close()
+        s.scroll.to(next, Tokens.Motion.QUICK, Easings.OUT_CUBIC)
+        drawVersion++
         return true
     }
 
     override fun key(key: Int, modifiers: Int): Boolean {
         val s = st
         val n = items.size
-        if (key == Keys.DOWN) {
-            setActive(MenuNav.step(n, s.active, 1, ::select), true)
-        } else if (key == Keys.UP) {
-            setActive(MenuNav.step(n, s.active, -1, ::select), true)
-        } else if (key == Keys.HOME) {
-            setActive(MenuNav.first(n, ::select), true)
-        } else if (key == Keys.END) {
-            setActive(MenuNav.last(n, ::select), true)
-        } else if (key == Keys.PAGE_DOWN || key == Keys.PAGE_UP) {
-            setActive(MenuNav.page(n, s.active, if (key == Keys.PAGE_DOWN) 1 else -1, maxOf(1, viewH / ROW_H - 1), ::select), true)
-        } else if (key == Keys.ENTER || key == Keys.KP_ENTER || key == Keys.SPACE) {
-            pick(s.active, true)
-        } else if (key == Keys.TAB && onDismiss != null) {
-            onDismiss?.invoke()
-        } else if (key == Keys.RIGHT) {
-            // Right opens the active item's submenu; elsewhere it stays here (it would move focus out of the menu).
-            if (s.active in items.indices && items[s.active].hasSubmenu) pick(s.active, true)
-        } else if (key == Keys.LEFT) {
-            if (level > 0) closeSelf()
-        } else if (key == Keys.ESCAPE) {
-            // Esc closes the innermost submenu first; a plain menu leaves it to the tree (which closes the menu).
-            if (s.openRow >= 0) closeSubmenu() else if (level > 0) closeSelf() else return false
-        } else {
-            return false
+        when (key) {
+            Keys.DOWN -> setActive(MenuNav.step(n, s.active, 1, ::select), true)
+            Keys.UP -> setActive(MenuNav.step(n, s.active, -1, ::select), true)
+            Keys.HOME -> setActive(MenuNav.first(n, ::select), true)
+            Keys.END -> setActive(MenuNav.last(n, ::select), true)
+            Keys.PAGE_DOWN, Keys.PAGE_UP -> {
+                val dir = if (key == Keys.PAGE_DOWN) 1 else -1
+                setActive(MenuNav.page(n, s.active, dir, maxOf(1, viewH / ROW_H - 1), ::select), true)
+            }
+            Keys.ENTER, Keys.KP_ENTER, Keys.SPACE -> pick(s.active, true)
+            Keys.TAB -> (onDismiss ?: return false).invoke()
+            Keys.RIGHT -> if (s.active >= 0 && items[s.active].hasSubmenu) pick(s.active, true)
+            Keys.LEFT, Keys.ESCAPE -> {
+                val current = layer
+                val child = current?.child
+                when {
+                    child != null -> child.close()
+                    current?.parent != null -> current.close()
+                    key == Keys.ESCAPE -> return false
+                }
+            }
+            else -> return false
         }
+        keyboardInput()
+        s.typeAhead.reset()
         return true
     }
 
     override fun char(codepoint: Int): Boolean {
+        keyboardInput()
         val s = st
-        val i = s.typeAhead.type(codepoint, com.soulreturns.soulkit.motion.Motion.now(), items.size, s.active, { items[it].label }, ::select)
+        val i = s.typeAhead.type(codepoint, Motion.now(), items.size, s.active, { items[it].label }, ::select)
         if (i >= 0) setActive(i, true)
         return true
     }
@@ -486,9 +528,8 @@ public class MenuList(
         return it.label + (if (it.hasSubmenu) ", submenu" else "") + (if (it.checked) ", selected" else "") + (if (it.shortcut != null) ", " + it.shortcut else "")
     }
 
-    override fun dynamic(now: Long): Boolean = st.hovered
-
     override fun drawSelf(d: KitDraw) {
+        if (w <= 0 || h <= 0) return
         val t = d.theme
         val s = st
         val x1 = x + w
@@ -497,20 +538,22 @@ public class MenuList(
         d.surface(x, y, x1, y1, RADIUS, t.surfacePopup, t.borderWindowHighlight)
         val scrollPos = s.scroll.value(d.now)
         val outer = d.scissor
-        if (scrollable) d.scissor = clip(d, outer) ?: return
+        if (viewH == 0 || w <= PAD * 2 || items.isEmpty()) return
+        if (scrollable || w < MIN_W) d.scissor = s.clip.clip(d, x + PAD, y + PAD, w - PAD * 2, viewH, outer) ?: return
         val top = y + PAD - scrollPos
         val hiA = s.hiShow.value(d.now)
         val a = s.active
         if (hiA > 0.01f && a >= 0) {
             val hy = (top + s.hiY.value(d.now)).toInt()
             val c = if (items[a].danger) t.stateDanger else t.accent
-            d.panel(x + PAD, hy, x1 - PAD, hy + ROW_H, Tokens.Radius.ROW, d.color(c, 0.18f * hiA))
+            d.panel(x + PAD, hy, x1 - PAD, hy + ROW_H, Tokens.Radius.ROW, d.color(c, (0.18f + 0.1f * s.press.value(d.now)) * hiA))
         }
-        for (i in items.indices) {
+        for (i in rowAtOffset(scrollPos.toInt()) until items.size) {
             val ry = top + rowY[i]
-            if (ry + rowH(i) < y || ry > y1) continue
+            if (ry >= y1 - PAD) break
             val it = items[i]
             if (it.isSeparator) {
+                if (w <= 2 * (PAD + 6)) continue
                 val ly = (ry + SEP_H / 2f).toInt()
                 d.panel(x + PAD + 6, ly, x1 - PAD - 6, ly + 1, 0f, t.borderWindow)
                 continue
@@ -526,43 +569,25 @@ public class MenuList(
             var rx = (x1 - PAD_X).toFloat()
             if (hasSubs) {
                 if (it.hasSubmenu) d.icon(CHEVRON_ICON, rx - CHEVRON, ry + (ROW_H - CHEVRON) / 2f, CHEVRON.toFloat(), iconColor, 2f)
-                rx -= CHEVRON + HINT_GAP
+                rx -= CHEVRON + GAP
             }
             if (hasChecks) {
                 if (it.checked) d.icon(CHECK_ICON, rx - CHECK, ry + (ROW_H - CHECK) / 2f, CHECK.toFloat(), if (it.enabled) t.accentLight else t.textFaint, 2.2f)
-                rx -= CHECK + HINT_GAP
+                rx -= CHECK + GAP
             }
             val hint = it.shortcut
-            if (hint != null) {
-                val hw = d.textWidth(hint, HINT)
-                d.text(hint, rx - hw, ry + (ROW_H - lineHeightOf(HINT)) / 2f, HINT, if (it.enabled) t.textDim else t.textFaint)
+            if (hint != null && hintWidths[i] > 0) {
+                d.text(hint, rx - hintWidths[i], ry + (ROW_H - lineHeightOf(HINT)) / 2f, HINT, if (it.enabled) t.textDim else t.textFaint)
             }
         }
         d.scissor = outer
-        if (scrollable) {
+        if (scrollable && viewH > 4) {
             val track = viewH - 4
-            val thumb = maxOf(16, (track.toLong() * viewH / maxOf(1, contentHeight)).toInt())
+            val thumb = (track.toLong() * viewH / contentHeight).toInt().coerceIn(minOf(16, track), track)
             val at = ((track - thumb) * scrollPos / maxOf(1, s.max)).toInt()
             val ty = y + PAD + 2 + at
             d.panel(x1 - 4, ty, x1 - 2, ty + thumb, SoulPanel.PILL, t.textFaint)
         }
-    }
-
-    private fun clip(d: KitDraw, outer: ScreenRectangle?): ScreenRectangle? {
-        val s = st
-        val m = d.g.pose()
-        if (s.clipValid && s.clipX == x && s.clipY == y && s.clipW == w && s.clipH == h && s.clipM[0] == m.m00() && s.clipM[1] == m.m11() &&
-            s.clipM[2] == m.m20() && s.clipM[3] == m.m21() && s.clipOuter === outer
-        ) {
-            return s.clip
-        }
-        val next = visibleClip(outer, ScreenRectangle(x, y + PAD, w, viewH).transformMaxBounds(Matrix3x2f(m)))
-        s.clip = next
-        s.clipValid = true
-        s.clipX = x; s.clipY = y; s.clipW = w; s.clipH = h
-        s.clipM[0] = m.m00(); s.clipM[1] = m.m11(); s.clipM[2] = m.m20(); s.clipM[3] = m.m21()
-        s.clipOuter = outer
-        return next
     }
 
     private companion object {
@@ -570,17 +595,18 @@ public class MenuList(
         val CHEVRON_ICON by lazy { icon("right") }
         val HINT = Tokens.Type.SMALL
         val CHECK_ICON by lazy { icon("check") }
-        const val ROW_H = 26
+        const val ROW_H = 28
         const val SEP_H = 9
         const val PAD = 4
         const val PAD_X = 12
         const val ICON = 14
         const val GAP = 9
         const val HINT_GAP = 16
-        const val CHECK = 12
-        const val CHEVRON = 10
+        const val CHECK = 13
+        const val CHEVRON = 11
         const val SUB_DELAY_MS = 250L
-        const val MIN_W = 150
+        const val SWITCH_DELAY_MS = 140L
+        const val MIN_W = 158
         const val MAX_W = 320
         const val RADIUS = 10f
     }
@@ -601,15 +627,8 @@ public class MenuState : NodeState() {
     internal var lastPX = Float.NaN
     internal var lastPY = Float.NaN
     internal val typeAhead = TypeAhead()
-    internal var clip: ScreenRectangle? = null
-    internal var clipValid = false
-    internal var clipOuter: ScreenRectangle? = null
-    internal var clipX = 0
-    internal var clipY = 0
-    internal var clipW = 0
-    internal var clipH = 0
-    internal val clipM = FloatArray(4)
-    internal var openRow = -1
+    internal val clip = ClipCache()
+    internal var viewHeight = 0
     internal var pendingRow = -1
     internal var pendingAt = 0L
     internal var entries: List<MenuItem>? = null
@@ -631,61 +650,73 @@ public fun KitTree.openMenu(x: Int, y: Int, key: String = "menu", items: MenuBui
     showMenu(menuItems(items), key, Placement.POINTER, x, y, null, keyboard = false)
 }
 
-/** Opens [items] as a menu (key [key]) under [anchor] (a "more" button), above it when there is more room there. */
+/** Opens [items] under [anchor] with right edges aligned, flipping above it when there is more room there. */
 public fun KitTree.openMenu(anchor: Node, key: String = "menu", items: MenuBuilder.() -> Unit) {
-    showMenu(menuItems(items), key, Placement.BELOW, 0, 0, anchor, keyboard = focusVisible)
+    showMenu(menuItems(items), key, Placement.BELOW_END, 0, 0, anchor, keyboard = focusVisible)
 }
 
 internal fun KitTree.showMenu(entries: List<MenuItem>, key: String, placement: Placement, x: Int, y: Int, anchor: Node?, keyboard: Boolean) {
-    val first = if (keyboard) MenuNav.first(entries.size) { entries[it].selectable } else -1
-    val tree = this
-    open(
-        KitOverlay(key, placement, anchorX = x, anchorY = y, anchor = anchor, onClose = { closeMenu(subKeyOf(key), false) }) {
-            add(menuListOf(tree, entries, first, key, key, 0))
-        },
-    )
+    val old = openOverlays.firstOrNull { it.key == key }
+    (old?.root?.children?.singleOrNull() as? MenuList)?.layer?.child?.close()
+    MenuLayer(this, key).open(entries, placement, x, y, anchor, keyboard)
 }
 
-/** A menu's list at depth [level] (0 = the menu, 1 = its submenu, …): picking a leaf closes the whole menu, then runs it. */
-private fun menuListOf(tree: KitTree, entries: List<MenuItem>, first: Int, rootKey: String, key: String, level: Int): MenuList {
-    val list = MenuList(entries, first) { i ->
-        tree.closeMenu(rootKey, true)
-        entries[i].action?.invoke()
-    }
-    list.onDismiss = { tree.closeMenu(rootKey, true) }
-    list.menuKey = key
-    list.rootKey = rootKey
-    list.level = level
-    return list
-}
+internal fun KitOverlay.menuParentKey(): String? = (root.children.singleOrNull() as? MenuList)?.layer?.parent?.key
 
-/** The overlay key of the submenu of the list whose overlay is [key]. */
-internal fun subKeyOf(key: String): String = "$key/sub"
+/** A menu level outlives its rebuilt list; sibling overlays and unrelated keys are never part of its dismissal. */
+internal class MenuLayer(
+    private val tree: KitTree,
+    val key: String,
+    val parent: MenuLayer? = null,
+    val row: Int = -1,
+) {
+    private val root: MenuLayer = parent?.root ?: this
+    private lateinit var overlay: KitOverlay
+    val list: MenuList? get() = overlay.root.children.singleOrNull() as? MenuList
+    var child: MenuLayer? = null
+        private set
 
-/** Set while a menu closes its own overlays, so a closing submenu does not take its parent along with it. */
-private var menuClosing = false
-
-/**
- * Closes the menu overlay [key] and every submenu below it (innermost first). [whole]: the menu's first list is going
- * too, so focus returns to where the menu was opened from instead of to a list that is closing.
- */
-internal fun KitTree.closeMenu(key: String, whole: Boolean) {
-    val all = openOverlays
-    val doomed = all.filter { it.key == key || it.key.startsWith("$key/") }
-    if (doomed.isEmpty()) return
-    if (whole) {
-        val first = doomed.firstOrNull { it.key == key }
-        if (first != null) for (o in doomed) {
-            o.returnFocus = first.returnFocus
-            o.returnVisible = first.returnVisible
+    fun open(entries: List<MenuItem>, placement: Placement, x: Int, y: Int, anchor: Node?, keyboard: Boolean) {
+        val checked = entries.indexOfFirst { it.checked && it.selectable }
+        val first = if (checked >= 0 || (!keyboard && parent == null && anchor == null)) checked else entries.indexOfFirst { it.selectable }
+        val title = if (parent == null) null else parent.list?.items?.get(row)?.label
+        overlay = KitOverlay(key, placement, anchorX = x, anchorY = y, anchor = anchor, onClose = {
+            // The host can close an overlay directly, bypassing our innermost-first close().
+            child?.let {
+                it.overlay.returnFocus = overlay.returnFocus
+                it.overlay.returnVisible = overlay.returnVisible
+                it.close()
+            }
+            if (parent != null && parent.child === this) {
+                parent.child = null
+                root.close()
+            }
+        }) {
+            val menu = MenuList(entries, first) { i ->
+                this@MenuLayer.root.close()
+                entries[i].action?.invoke()
+            }
+            menu.layer = this@MenuLayer
+            menu.maxHeight = 260
+            if (title != null) menu.label = title
+            menu.onDismiss = this@MenuLayer.root::close
+            add(menu)
         }
+        tree.open(overlay)
     }
-    val was = menuClosing
-    menuClosing = true
-    try {
-        for (i in doomed.indices.reversed()) close(doomed[i].key)
-    } finally {
-        menuClosing = was
+
+    fun openChild(anchor: MenuList, i: Int) {
+        val entries = anchor.items[i].submenu ?: return
+        child?.close()
+        val next = MenuLayer(tree, "$key/sub", this, i)
+        child = next
+        next.open(entries, Placement.POINTER, 0, 0, anchor, keyboard = true)
+    }
+
+    fun close() {
+        child?.close()
+        if (parent != null) parent.child = null
+        tree.close(key)
     }
 }
 
@@ -728,58 +759,6 @@ internal object SubmenuPlacement {
     }
 }
 
-/** Opens the submenu of [parent]'s row [row] next to it; [keyboard] moves focus into it and activates its first item. */
-internal fun KitTree.openSubmenu(parent: MenuList, row: Int, keyboard: Boolean, ctx: LayoutContext) {
-    val key = parent.menuKey ?: return
-    val root = parent.rootKey ?: return
-    val item = parent.items[row]
-    val entries = item.submenu ?: return
-    if (!item.selectable || entries.isEmpty()) return
-    val state = parent.menuState
-    val subKey = subKeyOf(key)
-    if (state.openRow == row) {
-        val existing = openOverlays.firstOrNull { it.key == subKey }?.root?.children?.firstOrNull() as? MenuList
-        if (existing != null) {
-            if (keyboard) {
-                if (existing.active < 0) existing.key(Keys.DOWN, 0)
-                setFocus(existing, true)
-            }
-            return
-        }
-    } else {
-        parent.closeSubmenu()
-    }
-    state.openRow = row
-    state.pendingRow = -1
-    val probe = MenuList(entries, -1) {}
-    val w = probe.naturalWidth(ctx)
-    val h = probe.naturalHeight()
-    val spot = SubmenuPlacement.place(parent.x, parent.w, parent.submenuAnchorY(row), w, h, width, height)
-    val level = parent.level + 1
-    val first = if (keyboard) MenuNav.first(entries.size) { entries[it].selectable } else -1
-    val tree = this
-    val px0 = parent.x
-    val py0 = parent.y
-    val px1 = parent.x + parent.w
-    val py1 = parent.y + parent.h
-    val overlay = KitOverlay(
-        subKey,
-        Placement.POINTER,
-        anchorX = spot.x,
-        anchorY = spot.y,
-        autoFocus = keyboard,
-        onClose = {
-            state.openRow = -1
-            // Closed by something else (a click outside, which goes no further): a click away from the whole menu ends it.
-            val onParent = hasPointer && pointerX >= px0 && pointerX < px1 && pointerY >= py0 && pointerY < py1
-            if (!menuClosing && !onParent) closeMenu(root, true)
-        },
-    ) {
-        add(menuListOf(tree, entries, first, root, subKey, level).also { it.label = item.label })
-    }
-    open(overlay)
-}
-
 /** Gives the node a context menu: a right click on it (or Shift+F10 while it is focused) opens [items] at the pointer. */
 public fun <T : Node> T.contextMenu(items: MenuBuilder.() -> Unit): T = apply { contextMenu = items }
 
@@ -792,6 +771,7 @@ internal fun KitTree.openContextMenuAt(x: Float, y: Float): Boolean {
 }
 
 private fun contextTarget(n: Node, px: Float, py: Float): Node? {
+    if (n.inert) return null
     val inside = n.contains(px, py)
     if (!inside && n.clips) return null
     val kids = n.children

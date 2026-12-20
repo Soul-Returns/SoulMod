@@ -114,8 +114,9 @@ thousand rows cost what the twenty on screen cost. Rows may differ in height: a 
 
 @sample CompStructure.kt#virtualList
 
-- `virtualList(count, estimate = 28, gap = 0, overscan = 2, key = { it }, row)`. `row` builds row `i`; `key` gives it
-  its identity (the default is the index: pass the data's own key when the list can reorder or filter, as above).
+- `virtualList(count, estimate = 28, gap = 0, overscan = 2, key = { it }, focusEntry = -1, empty = null, row)`.
+  `row` builds row `i`; `key` gives it its identity. Use the data's own key when the list can reorder or filter.
+  Pass the selected index as `focusEntry` to start keyboard navigation on the selected row.
 - Give it a height (`fixedHeight`, or `grow()` in a fixed column).
 - The rows are lazy: build only what the row needs from your data, and keep the data itself outside the build.
 - Keyboard: Tab and the arrows walk into rows just outside the view; Page Up/Down, Home and End jump. Wheel, thumb drag
@@ -142,7 +143,9 @@ place.
 
 @sample CompStructure.kt#tableWide
 
-- `table(columns, count, key = { it }, sort = null, onSort = null, rowHeight = 26, selected = -1, onRowClick = null, stickyFirst = false, cell)`.
+- `table(columns, count, key = { it }, sort = null, onSort = null, rowHeight = 26, selected = -1, onRowClick = null, stickyFirst = false, empty = null, cell)`.
+  `empty` can explain why there are no rows and offer a way to clear a filter. Use stable row keys to keep keyboard
+  focus with an item when its position changes.
 - `TableColumn(title, width = Track.fr(), minWidth = 40, align = Align.START, sortable = false)`; `TableSort(column, ascending)`,
   whose `clicked(column)` gives the next sort for a header click (the table uses it for `onSort`).
 - Sort in the scope that reads the sort, once per change; for large data keep the sorted order cached by sort rather
@@ -154,20 +157,39 @@ Reference: [`table`](api/-soul-kit/com.soulreturns.soulkit.ui/table.html),
 [`TableColumn`](api/-soul-kit/com.soulreturns.soulkit.ui/-table-column/index.html),
 [`TableSort`](api/-soul-kit/com.soulreturns.soulkit.ui/-table-sort/index.html).
 
+## Rearranging data
+
+- `dataSplit(label, firstWidth, minFirst = 140, maxFirst = 320, onResize, first, second)` puts two working panes
+  side by side. Save the new width in `onResize`. Drag the separator or press Left/Right to adjust it, Home/End
+  for the limits, Esc to cancel a drag. Use `split` for navigation, which needs no resize control.
+- `sortableList(items, label, key = { it }, itemLabel = { it.toString() }, onMove = …) { item -> … }` gives each
+  item a numbered row, drag handle and move buttons. The handle supports Up/Down and Home/End. Supply stable keys
+  and update the order with `items.moved(from, to)` so focus stays on the moved item.
+
+## Details drawer
+
+`drawerHost(open, onClose, width = 380, inset = 10, drawer = { … }) { … }` opens a panel over the right side
+of its content. It leaves the page's columns and scroll position alone. The dimmed area is inactive; click it
+or press Esc to close. Keyboard focus moves inside on open and back to the opener on close. Put navigation
+outside the host if it should stay usable.
+
 ## Split and rail
 
-![A split with a resizable rail of grouped entries](images/split.png)
+![A split with a fixed-width rail of grouped entries](images/split.png)
 
-An app shell: a navigation rail on the left and a content pane taking the rest. The rail holds an optional filter slot
-on top and its entries in a scroll below, grouped by `railGroup` captions; `railItem` is a list row in the navigation
-look, with a marker for the current page. With `onResize` the handle between them drags the rail's width.
+For a short list of destinations, supply `StripItem`s. The fixed-width rail moves above the content when the split
+gets narrow. Each destination keeps its label. If the row overflows, scroll with the wheel or drag it sideways;
+selecting a destination brings it into view.
 
 @sample CompStructure.kt#split
 
-- `split(railWidth = 184, onResize = null, minRail = 140, maxRail = 320, filter = null, rail, content)`. The width
-  flows in; a drag shows the new width live and reports it to `onResize` when released: store it and pass it back.
-- `railGroup(title, first = false)` and `railItem(title, icon, selected = false, trailing = null, onClick)`.
-- Keyboard: the handle is focusable when resizable; Left/Right move it by 16 px. Narration: "Resize rail, 180 px".
+- `split(items, selected, onChange, title = null, railWidth = 136, compactBelow = 510, content)`. Widths are in
+  logical pixels. The breakpoint uses the width of the split itself, not the screen.
+- For a larger directory, `split(railWidth = 184, filter = null, rail, content)` keeps a fixed left rail. The
+  optional filter stays above the scrolling groups. Build the entries with `railGroup(title, first = false)` and
+  `railItem(title, icon, selected = false, trailing = null, onClick)`.
+- Keyboard: Enter or Space opens a focused rail entry. The compact row is one Tab stop; Left/Right, Home and End
+  select a destination, skipping disabled entries.
 
 Reference: [`split`](api/-soul-kit/com.soulreturns.soulkit.ui/split.html),
 [`railGroup`](api/-soul-kit/com.soulreturns.soulkit.ui/rail-group.html),

@@ -67,10 +67,10 @@ public object Tokens {
         public const val SECONDARY: Int = 0xFFB9BCC4.toInt()
         /** Greeting heading. */
         public const val HEADING: Int = 0xFFC3C6CE.toInt()
-        /** Hints and captions. */
-        public const val DIM: Int = 0xFF888888.toInt()
-        /** Timestamps and disabled text. */
-        public const val FAINT: Int = 0xFF555555.toInt()
+        /** Hints and captions on translucent surfaces. */
+        public const val DIM: Int = 0xFFB9BCC4.toInt()
+        /** Disabled text and decorative marks. */
+        public const val FAINT: Int = 0xFF888888.toInt()
         /** Text on an accent fill. */
         public const val ON_ACCENT: Int = 0xFFFFFFFF.toInt()
         /** Text on a solid tint badge. */

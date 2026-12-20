@@ -20,6 +20,7 @@ import com.soulreturns.features.profit.dragon.DragonProfitTracker
 import com.soulreturns.features.profit.dragon.DragonType
 import com.soulreturns.features.profit.dragon.DragonsNest
 import com.soulreturns.features.profit.dragon.KillSource
+import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.hud.HudMenuToggle
 import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.soulkit.hud.tracker.TrackerColumn
@@ -131,6 +132,8 @@ object DragonProfitHud : TrackerHud<DragonProfitHud.DropRow>("soul", "dragon_pro
             // them and carries no single dragon to test, so every row it produced is one to show.
             filterPredicate = { _, _ -> true },
             onResetSession = { DragonProfitTracker.resetSession() },
+            hasSessionData = { !DragonProfitTracker.session.isEmpty() },
+            icon = KitIcons["sword"],
             isVisible = ::isHudVisible,
             headerExtra = ::headerLines,
             footerSelects = listOf(

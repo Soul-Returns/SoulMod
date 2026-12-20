@@ -35,14 +35,15 @@ class InputsTest {
     }
 
     @Test
-    fun `an option is found by position, nearest end outside`() {
-        val x = intArrayOf(0, 30, 70)
+    fun `an option only hits inside its own box`() {
+        val x = intArrayOf(0, 34, 78)
         val w = intArrayOf(30, 40, 30)
-        assertEquals(0, StripMath.indexAt(-5f, x, w, 3))
+        assertEquals(-1, StripMath.indexAt(-5f, x, w, 3))
         assertEquals(0, StripMath.indexAt(29f, x, w, 3))
-        assertEquals(1, StripMath.indexAt(30f, x, w, 3))
-        assertEquals(2, StripMath.indexAt(99f, x, w, 3))
-        assertEquals(2, StripMath.indexAt(500f, x, w, 3))
+        assertEquals(-1, StripMath.indexAt(30f, x, w, 3))
+        assertEquals(1, StripMath.indexAt(34f, x, w, 3))
+        assertEquals(2, StripMath.indexAt(107f, x, w, 3))
+        assertEquals(-1, StripMath.indexAt(108f, x, w, 3))
         assertEquals(-1, StripMath.indexAt(5f, x, w, 0))
     }
 

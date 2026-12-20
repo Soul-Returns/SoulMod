@@ -24,7 +24,7 @@ public class DropdownOption<T>(
  * A select: a control showing the current [value]'s label and a chevron, ellipsizing the label when space is limited.
  * A click, Enter, Space, Up or Down opens the options below it (above it when there is no room below), with the same
  * gap on either side. When neither side fits the full list, it uses the roomier side and shrinks to that room, scrolling
- * rather than covering the trigger. It is at least as wide as the control, scrolling past [maxListHeight] with the
+ * rather than covering the trigger. It matches or exceeds the control's width where space permits, scrolling past [maxListHeight] with the
  * current value in view and checked. In the list: hover or arrows move, Home/End, type-ahead
  * (letters typed within 700 ms), Enter picks, Esc closes. Typing letters on the closed control picks the next option
  * starting with them. Picking calls [onChange]; the caller stores the value.
@@ -144,6 +144,7 @@ public class Dropdown<T>(
     public fun openList() {
         val t = tree ?: return
         if (!enabled || options.isEmpty()) return
+        (state as DropdownState).typeAhead.reset()
         val key = overlayKey
         val sel = selected
         val items = ArrayList<MenuItem>(options.size)

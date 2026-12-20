@@ -235,7 +235,7 @@ class OverlaysTest {
     fun `dropdown opens on Down with its value active, type-ahead and Enter pick`() {
         val value = state("Iron")
         val fruits = listOf("Coal", "Iron", "Gold", "Diamond", "Emerald")
-        val t = tree { column { dropdown(value.value, fruits, "Ore") { value.value = it } } }
+        val t = tree { column { dropdown(value.value, fruits, "Ore") { value.value = it } }.pad(12) }
         t.update(400, 300)
         t.key(Keys.TAB, 0)
         val dd = assertIs<Dropdown<*>>(t.focused)
@@ -266,6 +266,8 @@ class OverlaysTest {
         t.key(Keys.DOWN, 0)
         t.update(400, 300)
         val list = assertIs<MenuList>(t.focused)
+        assertEquals(Anchoring.MARGIN, list.x)
+        assertEquals(400 - Anchoring.MARGIN, list.x + list.w, "a full-width trigger still leaves both screen margins")
         assertTrue(list.h <= 260, "max height, was ${list.h}")
         assertTrue(list.y + list.h <= 300)
         assertTrue((list.state as MenuState).active == 29)
@@ -312,6 +314,145 @@ class OverlaysTest {
     }
 
     @Test
+    fun `destructive dialogs focus Cancel and only an explicit activation confirms`() {
+        var deleted = 0
+        var cancelled = 0
+        val t = tree { add(leaf(20, 20, "opener")).onClick {} }
+        t.update(400, 300)
+        t.key(Keys.TAB, 0)
+
+        fun open(): KitDialog = t.dialog(
+            "Delete?",
+            actions = listOf(
+                DialogAction("Cancel", DialogRole.CANCEL) { cancelled++; true },
+                DialogAction("Delete", DialogRole.DANGER) { deleted++; true },
+            ),
+        ) { add(Field().also { it.key = "field"; it.width = 100; it.height = 20 }) }.also { t.update(400, 300) }
+
+        assertTrue(open().isOpen)
+        assertEquals(DIALOG_CANCEL, t.focused?.key)
+        t.key(Keys.ENTER, 0)
+        assertEquals(0 to 1, deleted to cancelled)
+        t.update(400, 300)
+        assertEquals("opener", t.focused?.key)
+
+        val dialog = open()
+        t.key(Keys.TAB, Keys.SHIFT)
+        assertEquals("field", t.focused?.key)
+        t.key(Keys.ENTER, 0)
+        t.key(Keys.KP_ENTER, 0)
+        t.pointerDown(5f, 5f, 0)
+        t.pointerUp(5f, 5f, 0)
+        assertTrue(dialog.isOpen)
+        assertEquals(0 to 1, deleted to cancelled)
+
+        t.key(Keys.TAB, 0)
+        t.key(Keys.TAB, 0)
+        assertEquals(DIALOG_PRIMARY, t.focused?.key)
+        t.key(Keys.KP_ENTER, 0)
+        assertEquals(1 to 1, deleted to cancelled)
+        assertFalse(dialog.isOpen)
+    }
+
+    @Test
+    fun `a danger button is not the autofocus fallback without an enabled Cancel`() {
+        var deleted = 0
+        val t = tree {}
+        t.update(400, 300)
+        val dialog = t.dialog(
+            "Delete?",
+            actions = listOf(
+                DialogAction("Cancel", DialogRole.CANCEL, enabled = { false }),
+                DialogAction("Delete", DialogRole.DANGER) { deleted++; true },
+            ),
+        )
+        t.update(400, 300)
+        assertEquals(null, t.focused)
+        assertTrue(t.key(Keys.ENTER, 0))
+        assertTrue(dialog.isOpen)
+        assertEquals(0, deleted)
+        t.key(Keys.TAB, 0)
+        t.key(Keys.SPACE, 0)
+        assertEquals(1, deleted)
+        assertFalse(dialog.isOpen)
+    }
+
+    @Test
+    fun `Cancel and Escape each notify once even if Cancel closes the overlay itself`() {
+        var cancelled = 0
+        var dismissed = 0
+        val t = tree {}
+        t.update(400, 300)
+
+        fun open(closeInsideAction: Boolean): KitDialog = t.dialog(
+            "Delete?",
+            actions = listOf(
+                DialogAction("Cancel", DialogRole.CANCEL) {
+                    cancelled++
+                    if (closeInsideAction) t.close("dialog")
+                    true
+                },
+                DialogAction("Delete", DialogRole.DANGER),
+            ),
+            onDismiss = { dismissed++ },
+        ).also { t.update(400, 300) }
+
+        assertTrue(open(false).isOpen)
+        t.key(Keys.ENTER, 0)
+        assertEquals(1 to 1, cancelled to dismissed)
+        assertTrue(open(true).isOpen)
+        t.key(Keys.ENTER, 0)
+        assertEquals(2 to 2, cancelled to dismissed)
+        assertTrue(open(true).isOpen)
+        t.key(Keys.ESCAPE, 0)
+        t.key(Keys.ESCAPE, 0)
+        assertEquals(3 to 3, cancelled to dismissed)
+        assertFalse(t.hasOverlay)
+    }
+
+    @Test
+    fun `narrow short dialogs wrap their heading and keep actions accessible while their text scrolls`() {
+        val motion = com.soulreturns.soulkit.motion.Motion
+        var now = 0L
+        motion.clock = { now }
+        try {
+            var cancelled = 0
+            val t = tree {}
+            t.update(158, 154)
+            val title = "DeleteLayoutWithAnExtremelyLongName?"
+            val description = "This layout and its island assignment will be lost. ".repeat(9)
+            t.confirm(title, description, "Delete layout", danger = true, onCancel = { cancelled++ }) {}
+            t.update(158, 154)
+            now += 1_000
+
+            fun inspect(text: String): NodeInfo = t.inspect().single { it.text == text || it.text.startsWith("$text, ") }
+
+            val heading = inspect(title)
+            val before = inspect(description)
+            val cancel = inspect("Cancel")
+            val delete = inspect("Delete layout")
+            assertTrue(heading.h > lineHeightOf(com.soulreturns.soulkit.theme.Tokens.Type.TITLE))
+            assertTrue(before.h > 154)
+            assertTrue(cancel.visible && delete.visible)
+            assertTrue(cancel.y + cancel.h < delete.y, "buttons stack rather than extending beyond the screen")
+            assertTrue(delete.x >= 0 && delete.x + delete.w <= 158)
+
+            t.scroll(heading.x + 1f, heading.y + 1f, 0f, -100f)
+            now += 1_000
+            assertTrue(inspect(description).y < before.y)
+            assertEquals(cancel.y, inspect("Cancel").y, "scrolling the message does not hide Cancel")
+            val x = cancel.x + cancel.w / 2f
+            val y = cancel.y + cancel.h / 2f
+            t.pointerDown(x, y, 0)
+            t.pointerUp(x, y, 0)
+            assertEquals(1, cancelled)
+            assertFalse(t.hasOverlay)
+        } finally {
+            motion.resetClock()
+        }
+    }
+
+    @Test
     fun `a prompt focuses its body and Enter in the field runs the primary action with the body's state`() {
         val name = state("")
         var saved: String? = null
@@ -323,8 +464,13 @@ class OverlaysTest {
             actions = listOf(
                 DialogAction("Cancel", DialogRole.CANCEL),
                 DialogAction("Save", DialogRole.PRIMARY, enabled = { name.value.isNotEmpty() }) {
-                    saved = name.peek()
-                    true
+                    val candidate = name.peek()
+                    if (candidate == "Taken") {
+                        false
+                    } else {
+                        saved = candidate
+                        true
+                    }
                 },
             ),
         ) { add(Field().also { it.key = "field"; it.width = 100; it.height = 20 }) }
@@ -333,6 +479,12 @@ class OverlaysTest {
         t.key(Keys.ENTER, 0)
         assertEquals(null, saved, "disabled while empty")
         assertTrue(t.openOverlays.isNotEmpty())
+        name.value = "Taken"
+        t.update(400, 300)
+        t.key(Keys.ENTER, 0)
+        assertEquals(null, saved, "validation can reject an enabled action")
+        assertTrue(t.openOverlays.isNotEmpty())
+        assertEquals("field", t.focused?.key)
         name.value = "Base"
         t.update(400, 300)
         t.key(Keys.ENTER, 0)
@@ -350,9 +502,10 @@ class OverlaysTest {
         t.update(400, 300)
         assertEquals("popitem", t.focused?.key)
         t.key(Keys.TAB, 0)
-        assertEquals(DIALOG_PRIMARY, t.focused?.key)
-        t.key(Keys.TAB, 0)
         assertEquals("popitem", t.focused?.key)
+        t.key(Keys.ESCAPE, 0)
+        t.update(400, 300)
+        assertEquals(DIALOG_PRIMARY, t.focused?.key)
     }
 
     // ---------------------------------------------------------------- toasts

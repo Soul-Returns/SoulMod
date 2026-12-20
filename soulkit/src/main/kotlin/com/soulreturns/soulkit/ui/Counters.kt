@@ -1,6 +1,7 @@
 package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.motion.Easings
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.motion.Tween
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
@@ -42,14 +43,15 @@ public object TimeFormat {
 
     /** Whole seconds left until [targetMs] at [nowMs] (rounded up: "1s" until it is over), never below 0. */
     public fun remaining(targetMs: Long, nowMs: Long): Long {
-        val left = targetMs - nowMs
-        return if (left <= 0L) 0L else (left + 999L) / 1000L
+        if (targetMs <= nowMs) return 0L
+        val left = (targetMs - nowMs).toULong()
+        return ((left - 1uL) / 1000uL + 1uL).toLong()
     }
 
     /** Whole seconds passed since [startMs] at [nowMs] (rounded down), never below 0. */
     public fun elapsed(startMs: Long, nowMs: Long): Long {
-        val passed = nowMs - startMs
-        return if (passed <= 0L) 0L else passed / 1000L
+        if (nowMs <= startMs) return 0L
+        return ((nowMs - startMs).toULong() / 1000uL).toLong()
     }
 }
 
@@ -80,8 +82,8 @@ public object KitNumbers {
 
 /**
  * Time to or since [targetMs] (epoch millis, [clock]'s time) as text: a countdown, or with [countUp] the time since.
- * It draws anew only when the shown text changes (once a second), never every frame, and lays out again only when the
- * text's shape changes (`10:00` to `9:59`). A countdown stops at zero.
+ * It draws anew when the visible text changes, reserving room for digit changes in the same format. Reducing motion
+ * does not stop the clock. A countdown stops at zero. Use [Node.label] for an optional narration name.
  */
 public class TimerText(
     /** The moment counted to (or from, with [countUp]), epoch millis. */
@@ -96,17 +98,27 @@ public class TimerText(
     public val color: Int?,
     /** The wall clock in epoch millis (tests pass their own). */
     public val clock: () -> Long = System::currentTimeMillis,
-) : Node() {
+) : Node(), FrameSync {
     private var shownSecond = Long.MIN_VALUE
     private var shown = ""
+    private var frameText: String? = null
     private var shape = ""
+    private var reservedWidth = 0
+
+    override val hoverable: Boolean get() = super.hoverable || label != null
 
     /** The seconds shown now. */
     public fun seconds(): Long = if (countUp) TimeFormat.elapsed(targetMs, clock()) else TimeFormat.remaining(targetMs, clock())
 
     /** The text shown now. */
     public fun currentText(): String {
-        val s = seconds()
+        val seconds = seconds()
+        val s = when {
+            timeStyle != TimeStyle.WORDS -> seconds
+            seconds >= 86400L -> seconds / 3600L * 3600L
+            seconds >= 3600L -> seconds / 60L * 60L
+            else -> seconds
+        }
         if (s != shownSecond) {
             shownSecond = s
             shown = TimeFormat.format(s, timeStyle)
@@ -115,55 +127,70 @@ public class TimerText(
     }
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        shape = shapeOf(currentText())
-        // Measured with every digit a zero, so the width holds while the digits change.
-        return size(ceil(ctx.textWidth(shape, style)).toInt() + 1, lineHeightOf(style))
+        val text = frameText ?: currentText()
+        val digit = DIGITS.maxBy { ctx.textWidth(it, style) }[0]
+        shape = CharArray(text.length) { i -> if (text[i] in '0'..'9') digit else text[i] }.concatToString()
+        reservedWidth = ceil(maxOf(ctx.textWidth(shape, style), ctx.textWidth(text, style))).toInt() + 1
+        return size(reservedWidth, lineHeightOf(style))
     }
 
-    override fun dynamic(now: Long): Boolean = seconds() != shownSecond
+    override fun sync(tree: KitTree, ctx: LayoutContext, now: Long) {
+        val text = currentText()
+        if (text == frameText) return
+        frameText = text
+        drawVersion++
+        if (!sameShape(text) || ctx.textWidth(text, style) > reservedWidth) tree.requestLayout()
+    }
 
     override fun drawSelf(d: KitDraw) {
-        val text = currentText()
-        val s = shapeOf(text)
-        if (s != shape) {
-            shape = s
-            tree?.requestLayout()
-        }
-        d.text(text, contentX.toFloat(), contentY.toFloat(), style, color ?: d.theme.textColorOf(style))
+        d.text(frameText ?: currentText(), contentX.toFloat(), contentY.toFloat(), style, color ?: d.theme.textColorOf(style))
     }
 
-    override fun narration(): String = (label?.let { "$it " } ?: "") + currentText()
+    override fun narration(): String = "${named(label, if (countUp) "elapsed time" else "countdown")}, ${currentText()}"
 
-    private fun shapeOf(text: String): String {
-        var same = true
-        for (c in text) if (c in '1'..'9') same = false
-        if (same) return text
-        val chars = text.toCharArray()
-        for (i in chars.indices) if (chars[i] in '1'..'9') chars[i] = '0'
-        return String(chars)
+    private fun sameShape(text: String): Boolean {
+        if (text.length != shape.length) return false
+        for (i in text.indices) {
+            if (text[i] != shape[i] && (text[i] !in '0'..'9' || shape[i] !in '0'..'9')) return false
+        }
+        return true
+    }
+
+    private companion object {
+        val DIGITS = Array(10) { it.toString() }
     }
 }
 
 /** A [CountNumber]'s retained count: where it counts from and to, and how far it got. */
 internal class CountState : NodeState() {
-    /** 0..1 along the current count. */
-    public val progress: Tween = Tween(1f)
+    private val progress = Tween(1f)
 
-    internal var from = 0L
-    internal var to = 0L
-    internal var mounted = false
+    private var from = 0L
+    private var to = 0L
+    private var mounted = false
 
     override fun running(now: Long): Boolean = super.running(now) || progress.running(now)
 
-    /** The number shown at [now]. */
-    public fun shown(now: Long): Long {
+    private fun shown(now: Long): Long {
         val p = progress.value(now)
+        if (p <= 0f) return from
         if (p >= 1f) return to
-        return from + Math.round((to - from).toDouble() * p)
+        val delta = to - from
+        // Opposite signs can put the distance outside Long's range.
+        return if (((to xor from) and (to xor delta)) < 0L) {
+            (from * (1.0 - p) + to.toDouble() * p).roundToLong()
+        } else {
+            from + (delta.toDouble() * p).roundToLong()
+        }
     }
 
-    internal fun follow(value: Long, fromZero: Boolean, now: Long) {
-        if (!mounted) {
+    internal fun follow(value: Long, fromZero: Boolean, now: Long, reduced: Boolean = Motion.reduced): Long {
+        if (reduced) {
+            mounted = true
+            from = value
+            to = value
+            progress.snap(1f)
+        } else if (!mounted) {
             mounted = true
             from = if (fromZero) 0L else value
             to = value
@@ -175,13 +202,14 @@ internal class CountState : NodeState() {
             progress.snap(0f)
             progress.to(1f, Tokens.Motion.COUNT, Easings.OUT_CUBIC, now = now)
         }
+        return shown(now)
     }
 }
 
 /**
  * A number that counts to [value] (the mock's stat counters): from 0 when it first shows ([fromZero]), then from
  * whatever it shows to each new value. Written by [format]; the text is made only when the shown number changes. Laid
- * out at the width of the final value. Motion reduced: the value straight away.
+ * out at the width of the final value. Motion reduced: the value straight away. Use [Node.label] to name the count.
  */
 public class CountNumber(
     /** The number to show. */
@@ -203,6 +231,8 @@ public class CountNumber(
         label = finalText
     }
 
+    override val hoverable: Boolean get() = super.hoverable || (label != null && label != finalText)
+
     override fun newState(): NodeState = CountState()
 
     override fun accepts(state: NodeState): Boolean = state is CountState
@@ -210,10 +240,12 @@ public class CountNumber(
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long =
         size(ceil(ctx.textWidth(finalText, style)).toInt(), lineHeightOf(style))
 
+    override fun dynamic(now: Long): Boolean = cachedValue != value
+
+    override fun narration(): String = named(label?.takeUnless { it == finalText }, finalText)
+
     override fun drawSelf(d: KitDraw) {
-        val st = state as CountState
-        st.follow(value, fromZero, d.now)
-        val n = st.shown(d.now)
+        val n = (state as CountState).follow(value, fromZero, d.now)
         if (n != cachedValue) {
             cachedValue = n
             cachedText = format(n)

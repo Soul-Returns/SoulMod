@@ -5,12 +5,15 @@ import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.ButtonVariant
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.Redraw
+import com.soulreturns.soulkit.ui.StripItem
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.TableColumn
+import com.soulreturns.soulkit.ui.TableHeader
 import com.soulreturns.soulkit.ui.TableSort
 import com.soulreturns.soulkit.ui.Track
 import com.soulreturns.soulkit.ui.VirtualList
 import com.soulreturns.soulkit.ui.VirtualState
+import com.soulreturns.soulkit.ui.checkbox
 import com.soulreturns.soulkit.ui.collapsible
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.fixedHeight
@@ -20,8 +23,8 @@ import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.listRow
+import com.soulreturns.soulkit.ui.onSubmit
 import com.soulreturns.soulkit.ui.pad
-import com.soulreturns.soulkit.ui.padHV
 import com.soulreturns.soulkit.ui.railGroup
 import com.soulreturns.soulkit.ui.railItem
 import com.soulreturns.soulkit.ui.sectionHeader
@@ -30,6 +33,7 @@ import com.soulreturns.soulkit.ui.sized
 import com.soulreturns.soulkit.ui.split
 import com.soulreturns.soulkit.ui.state
 import com.soulreturns.soulkit.ui.table
+import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.virtualList
 import com.soulreturns.soulkit.ui.window
 import java.util.Locale
@@ -56,9 +60,11 @@ private val selectedItem = state(-1)
 private val tableSort = state<TableSort?>(TableSort(3, false))
 private val tableSelected = state(-1)
 
-/** The Split page's rail width and current entry. */
-private val railWidth = state(170)
+/** The Split page's current entry and filter. */
 private val railPage = state(0)
+private val railFilter = state("")
+private val narrowPreview = state(false)
+private val routeGroup = state(0)
 
 /** The Collapsible page's controlled section. */
 private val controlledOpen = state(false)
@@ -127,7 +133,7 @@ private fun KitBuilder.smallTable(sort: TableSort?, selected: Int = -1) {
     table(SMALL_COLUMNS, 3, sort = sort, onSort = { }, selected = selected) { r, c ->
         val i = ordered[r]
         if (c == 0) text(player(i), Tokens.Type.BODY) else text(fmtCoins(coins(i)), Tokens.Type.BODY, Tokens.Text.SECONDARY)
-    }.fixedHeight(26 + 3 * 26).fixedWidth(250)
+    }.fixedHeight(TableHeader.HEIGHT + 3 * 26).fixedWidth(250)
 }
 
 /** Gallery pages: list row, sections, collapsible, virtualized list, table, split, window. */
@@ -273,6 +279,11 @@ internal val STRUCTURE_PAGES: List<Page> = listOf(
         }
     },
     Page("table", "Table", "trophy", "Structure") { _ ->
+        section("Session report") {
+            specimen("dataSplit(…) · table(…, key = { rows[it].name }, empty = { … }) · sortableList(…) · itemGrid(…, selectedIndex = …)") {
+                sessionReport()
+            }
+        }
         statesRow(
             "table(columns, count, sort = TableSort(1, ascending = true), onSort = { … }) { row, col -> text(…) }",
             "sorted ascending" to { smallTable(TableSort(1, true)) },
@@ -312,36 +323,61 @@ internal val STRUCTURE_PAGES: List<Page> = listOf(
         }
     },
     Page("split", "Split and rail", "attach", "Structure") { _ ->
-        section("split(railWidth, onResize) { rail } { content }: drag the handle, Tab to it and use Left/Right") {
+        section("split(railWidth, filter, rail) { content }: grouped navigation with a pinned filter") {
             val pages = listOf("Overview" to "home", "Friends" to "users", "Contests" to "trophy", "Messages" to "chat", "Keybinds" to "keys", "Sounds" to "sound", "Storage" to "chest")
             val friendsBadge: KitBuilder.() -> Unit = { badge(3, Tokens.Tint.GREEN) }
             surface(SurfaceStyle.TILE) {
                 split(
-                    railWidth = railWidth.value, onResize = { railWidth.value = it }, minRail = 130, maxRail = 280,
+                    railWidth = 170,
                     filter = {
-                        box(8f, 0x40000000, ring = 0x12FFFFFF, gap = 8) {
-                            icon(icon("search"), 13)
-                            text("Filter", Tokens.Type.DETAIL)
-                        }.padHV(8, 0).fixedHeight(28)
+                        textField(railFilter, "Filter", icon("search")).onSubmit { value ->
+                            val query = value.trim()
+                            val first = pages.indexOfFirst { it.first.contains(query, ignoreCase = true) }
+                            if (first >= 0) railPage.value = first
+                        }
                     },
                     rail = {
-                        for ((i, p) in pages.withIndex()) {
-                            if (i == 0) railGroup("Social", first = true) else if (i == 4) railGroup("Tools")
-                            railItem(p.first, icon(p.second), selected = railPage.value == i, trailing = if (i == 1) friendsBadge else null) {
-                                railPage.value = i
-                            }.key("nav$i")
+                        scope(gap = 4) {
+                            val query = railFilter.value.trim()
+                            var group = ""
+                            for ((i, p) in pages.withIndex()) {
+                                if (!p.first.contains(query, ignoreCase = true)) continue
+                                val next = if (i < 4) "Social" else "Tools"
+                                if (next != group) {
+                                    railGroup(next, first = group.isEmpty())
+                                    group = next
+                                }
+                                railItem(p.first, icon(p.second), selected = railPage.value == i, trailing = if (i == 1) friendsBadge else null) {
+                                    railPage.value = i
+                                }.key("nav$i")
+                            }
+                            if (group.isEmpty()) text("No matches", Tokens.Type.DETAIL)
                         }
                     },
                 ) {
                     val p = pages[railPage.value]
                     column(gap = 8) {
                         text(p.first, Tokens.Type.PAGE_TITLE)
-                        text("The content pane takes the rest of the width. Rail ${railWidth.value} px.", Tokens.Type.BODY, wrap = true)
+                        text("The content pane takes the space beside the fixed rail.", Tokens.Type.BODY, wrap = true)
                         separator()
                         for (k in 0 until 3) listRow("${p.first} entry ${k + 1}", icon = icon(p.second)) { }
                     }.pad(4, 4, 8, 4)
                 }.grow()
             }.pad(6, 12, 12, 12).sized(560, 300)
+        }
+        section("Responsive navigation") {
+            val groups = listOf(StripItem("Saved", icon("pin")), StripItem("Shared", icon("users")), StripItem("Nearby", icon("pick")))
+            val routes = listOf("Mithril circuit", "Crystal Hollows loop", "Glacite tunnels")
+            checkbox(narrowPreview, "Preview a narrow window")
+            scope(align = Align.START) {
+                val index = routeGroup.value
+                surface(SurfaceStyle.TILE) {
+                    split(groups, index, { routeGroup.value = it }, title = "Routes") {
+                        text(routes[index], Tokens.Type.TITLE)
+                        text("Navigation moves above the routes in a narrow window.", Tokens.Type.BODY, wrap = true)
+                    }.grow()
+                }.pad(10).sized(if (narrowPreview.value) 348 else 560, 178)
+            }
         }
     },
     Page("window", "Window", "monitor", "Structure") { _ ->

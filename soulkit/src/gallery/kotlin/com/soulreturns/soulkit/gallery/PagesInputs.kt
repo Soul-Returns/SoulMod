@@ -38,6 +38,7 @@ private val radioV = state(1)
 private val radioH = state(0)
 private val sliderPlain = state(40.0)
 private val sliderStep = state(3.0)
+private val sliderDense = state(150.0)
 private val sliderPercent = state(0.65)
 private val sliderRelease = state(50.0)
 private val sliderApplied = state(0)
@@ -184,6 +185,9 @@ internal val INPUT_PAGES: List<Page> = listOf(
             }
             specimen("slider(zoom, 0.0, 6.0, step = 1.0, ticks = true, format = { \"x\" + it.toInt() })") {
                 slider(sliderStep, 0.0, 6.0, step = 1.0, label = "Zoom", ticks = true, format = { "x" + it.toInt() }).fixedWidth(300)
+            }
+            specimen("25–400% in steps of 5%, on a 200 px control") {
+                slider(sliderDense, 25.0, 400.0, step = 5.0, label = "Scale", ticks = true, format = { "${it.toInt()}%" }).fixedWidth(200)
             }
             specimen("slider(opacity, 0.0, 1.0, step = 0.05, format = { (it * 100).toInt().toString() + \" %\" })") {
                 slider(sliderPercent, 0.0, 1.0, step = 0.05, label = "Opacity", format = { (it * 100 + 0.5).toInt().toString() + " %" }).fixedWidth(300)

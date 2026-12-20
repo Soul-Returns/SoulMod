@@ -8,6 +8,7 @@ import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.config.gui.Theme
+import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.hud.HudMenuToggle
 import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.soulkit.hud.tracker.TimerInfo
@@ -78,6 +79,8 @@ object MetalDetectorHud : TrackerHud<MetalDetectorHud.LootRow>("soul", "metal_de
             },
             hideList = { MetalDetectorHudSettings.showsNoRows() },
             onResetSession = { MetalDetectorLoot.resetSession() },
+            hasSessionData = { MetalDetectorLoot.handle.read().sessionStarted },
+            icon = KitIcons["target"],
             isVisible = { MetalDetectorLoot.hudVisible() },
             timerLine = {
                 val s = MetalDetectorLoot.handle.read()

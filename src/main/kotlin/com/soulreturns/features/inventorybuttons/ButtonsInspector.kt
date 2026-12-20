@@ -58,7 +58,7 @@ internal class ButtonsInspector(private val s: InventoryButtonsScreen) {
     }
 
     private fun KitBuilder.hint(text: String) {
-        text(text, Tokens.Type.SMALL, Tokens.Text.FAINT, wrap = true).pad(2, 4, 2, 0)
+        text(text, Tokens.Type.SMALL, Tokens.Text.SECONDARY, wrap = true).pad(2, 4, 2, 0)
     }
 
     private fun KitBuilder.note(text: String) {
@@ -145,11 +145,11 @@ internal class ButtonsInspector(private val s: InventoryButtonsScreen) {
                 val hits = found.take(MATCHES)
                 if (query.isNotBlank()) {
                     val n = if (found.size > MATCHES) "$MATCHES+ items" else "${hits.size} item${if (hits.size == 1) "" else "s"}"
-                    text(if (hits.isEmpty()) "No item matches" else "$n match", Tokens.Type.SMALL, Tokens.Text.FAINT).pad(2, 6, 0, 0)
+                    text(if (hits.isEmpty()) "No item matches" else "$n match", Tokens.Type.SMALL, Tokens.Text.SECONDARY).pad(2, 6, 0, 0)
                     iconGrid(hits, b)
                 }
             }
-            caption("POPULAR", Tokens.Text.FAINT).pad(0, 10, 0, 0)
+            caption("POPULAR", Tokens.Text.SECONDARY).pad(0, 10, 0, 0)
             iconGrid(ButtonShortcuts.popular.map { "minecraft:$it" }, b)
             gap(h = 10)
             source(icon("cursor"), "From your inventory", "Click any item there, SkyBlock heads and textures included", null)
@@ -269,7 +269,7 @@ internal class ButtonsInspector(private val s: InventoryButtonsScreen) {
                     b.label.ifBlank { "No name" },
                     leading = { itemSlot(InventoryButtonIcons.stack(b), 20) },
                     trailing = {
-                        text((if (hidden) "hidden · " else if (off) "off · " else "") + if (cmd.isEmpty()) "no command" else "/$cmd", Tokens.Type.SMALL, if (hidden || off) Tokens.State.WARN else Tokens.Text.FAINT).shrinks()
+                        text((if (hidden) "hidden · " else if (off) "off · " else "") + if (cmd.isEmpty()) "no command" else "/$cmd", Tokens.Type.SMALL, if (hidden || off) Tokens.State.WARN else Tokens.Text.SECONDARY).shrinks()
                     },
                 ) { s.select(i) }.key("row$i").label((b.label.ifBlank { "/$cmd" }) + if (hidden) ", hidden" else "")
             }

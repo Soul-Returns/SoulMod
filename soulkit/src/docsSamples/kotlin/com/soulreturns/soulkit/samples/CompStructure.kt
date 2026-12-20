@@ -5,6 +5,7 @@ import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.ButtonVariant
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitNumbers
+import com.soulreturns.soulkit.ui.StripItem
 import com.soulreturns.soulkit.ui.TableColumn
 import com.soulreturns.soulkit.ui.TableSort
 import com.soulreturns.soulkit.ui.Track
@@ -19,8 +20,6 @@ import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.keyHint
 import com.soulreturns.soulkit.ui.listRow
 import com.soulreturns.soulkit.ui.pad
-import com.soulreturns.soulkit.ui.railGroup
-import com.soulreturns.soulkit.ui.railItem
 import com.soulreturns.soulkit.ui.rankRow
 import com.soulreturns.soulkit.ui.sectionHeader
 import com.soulreturns.soulkit.ui.separator
@@ -184,24 +183,19 @@ fun KitBuilder.runsTable(players: List<String>) {
 // endregion
 
 // region split
-private val railWidth = state(180)
 private val page = state(0)
-private val PAGES = listOf("Overview" to "home", "Friends" to "users", "Keybinds" to "keys")
+private val pages = listOf(
+    StripItem("Overview", icon("home")),
+    StripItem("Friends", icon("users")),
+    StripItem("Keybinds", icon("keys")),
+)
 
 fun KitBuilder.appShell() {
     scope {
-        split(
-            railWidth = railWidth.value, onResize = { railWidth.value = it }, minRail = 130, maxRail = 280,
-            rail = {
-                railGroup("Pages", first = true)
-                for ((i, p) in PAGES.withIndex()) {
-                    railItem(p.first, icon(p.second), selected = page.value == i) { page.value = i }.key(p.first)
-                }
-            },
-        ) {
-            text(PAGES[page.value].first, Tokens.Type.PAGE_TITLE)
-            text("The content pane takes the rest of the width.", Tokens.Type.BODY, wrap = true)
-        }.sized(560, 300)
+        split(pages, page.value, onChange = { page.value = it }, title = "Pages") {
+            text(pages[page.value].text, Tokens.Type.PAGE_TITLE)
+            text("Navigation moves above the page in a narrow window.", Tokens.Type.BODY, wrap = true)
+        }.fixedHeight(300)
     }
 }
 // endregion

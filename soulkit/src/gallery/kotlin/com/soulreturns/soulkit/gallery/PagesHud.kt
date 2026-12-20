@@ -22,20 +22,21 @@ import com.soulreturns.soulkit.ui.*
 
 /** Registered HUDs, the shared alert/toast, and the same editor other mods open. */
 internal val HUD_PAGES: List<Page> = listOf(
-    Page("hud", "HUD framework", "hand", "Examples") { gallery ->
+    Page("hud-framework", "HUD framework", "hand", "Examples") { gallery ->
         section("Movable HUDs") {
             text("One editor for every mod's HUDs. Drag, resize, snap, attach and style without changing the game's GUI scale.", Tokens.Type.BODY, wrap = true)
-            row(gap = 8) {
+            flow(gap = 8) {
                 button("Open HUD editor", variant = ButtonVariant.ACCENT, icon = icon("move")) {
                     HudDemo.show()
                     HudEditor.open(gallery)
                 }
                 button("Show demo") { HudDemo.show() }
+                button("Queue three alerts") { HudDemo.queueAlerts() }
                 button("Hide demo") { HudDemo.hide() }
             }
         }
         section("Try it") {
-            text("The demo registers a real tracker with Session / Total tabs and count columns, declares an alert source and posts a toast. The editor previews all three even after the notification finishes.", Tokens.Type.BODY, wrap = true)
+            text("Show demo adds crystals to the tracker. Open your inventory to sort, change columns or reset the session. Total keeps its counts. Queue three alerts to see the highest priority message first.", Tokens.Type.BODY, wrap = true)
             text("Right-click a HUD for its inspector. Scroll to scale. Hold Alt to ignore snapping. Ctrl+Z / Ctrl+Y undo and redo. Done returns here.", Tokens.Type.SMALL, wrap = true)
         }
     },
@@ -45,7 +46,10 @@ private object HudDemo {
     private var registered = false
     private var enabled = false
     private var toast: Toast? = null
-    private val rows = listOf("Amber crystal" to 12L, "Jade crystal" to 8L, "Sapphire crystal" to 5L)
+    private data class Crystal(val name: String, val count: Long, val flawless: Long)
+    private val example = listOf(Crystal("Amber", 12L, 1L), Crystal("Jade", 8L, 3L), Crystal("Sapphire", 5L, 2L))
+    private var session = emptyList<Crystal>()
+    private val totals = listOf(Crystal("Amber", 125L, 11L), Crystal("Jade", 83L, 21L), Crystal("Sapphire", 72L, 20L))
     private val settings = object : TrackerSettings {
         override var tab = TrackerTab.entries.firstOrNull { it.name == option("tab") } ?: TrackerTab.Session
         override var sortId = option("sort") ?: "count"
@@ -65,7 +69,7 @@ private object HudDemo {
     private fun option(name: String): String? = HudPlacements.option("soulkit", "demo-tracker", name)
     private fun put(name: String, value: String) = HudPlacements.setOption("soulkit", "demo-tracker", name, value)
 
-    private val tracker = object : TrackerHud<Pair<String, Long>>("soulkit", "demo-tracker", "Demo tracker", "examples") {
+    private val tracker = object : TrackerHud<Crystal>("soulkit", "demo-tracker", "Demo tracker", "examples") {
         override val settings: TrackerSettings get() = HudDemo.settings
         override fun drawBackground(): Boolean = option("background")?.toBooleanStrictOrNull() ?: true
         override fun backgroundColor(): Int = KitTheme.DEFAULT.surfacePopup
@@ -76,14 +80,26 @@ private object HudDemo {
         override val spec = TrackerSpec(
             id = "demo-tracker",
             title = "Crystal tracker",
-            columns = listOf(TrackerColumn<Pair<String, Long>>(
-                id = "count", chipLabel = "Crystals", toggleLabel = "Count",
-                cellValue = { row, tab -> row.second * if (tab == TrackerTab.Total) 10 else 1 },
-                totalValue = { list, tab -> list.sumOf { it.second } * if (tab == TrackerTab.Total) 10 else 1 },
-            )),
-            sorts = listOf(TrackerSort("count", "Most crystals", compareByDescending<Pair<String, Long>> { it.second })),
-            rowsProvider = { rows },
-            rowLabel = { it.first },
+            icon = icon("gem"),
+            columns = listOf(
+                TrackerColumn<Crystal>(
+                    id = "count", chipLabel = "Crystals", toggleLabel = "Count",
+                    cellValue = { row, _ -> row.count }, totalValue = { list, _ -> list.sumOf { it.count } },
+                ),
+                TrackerColumn<Crystal>(
+                    id = "flawless", chipLabel = "Flawless", toggleLabel = "Flawless",
+                    cellValue = { row, _ -> row.flawless }, totalValue = { list, _ -> list.sumOf { it.flawless } },
+                ),
+            ),
+            sorts = listOf(
+                TrackerSort("count", "Most crystals", compareByDescending<Crystal> { it.count }, "count"),
+                TrackerSort("flawless", "Most flawless", compareByDescending<Crystal> { it.flawless }, "flawless"),
+                TrackerSort("name", "Name", compareBy<Crystal> { it.name }),
+            ),
+            rowsProvider = { if (it == TrackerTab.Total) totals else session },
+            onResetSession = { session = emptyList() },
+            emptyText = { "No crystals this session" },
+            rowLabel = { it.name },
             rowLabelColor = { Tokens.Text.BODY },
             isVisible = { enabled },
         )
@@ -99,14 +115,23 @@ private object HudDemo {
             Alerts.declare { enabled }
         }
         enabled = true
+        session = example
         Alerts.show("soulkit:demo", "Crystal found!", "Shared, movable alert", color = Tokens.Tint.CYAN, durationMs = 8000L)
         toast?.dismiss()
         toast = KitHud.toasts.push("Crystal added", "Your tracker, alert and toast share one HUD editor.", icon = icon("check"), durationMs = 8000)
     }
 
+    fun queueAlerts() {
+        show()
+        Alerts.show("soulkit:rare", "Flawless Jade", "Rare find", color = Tokens.Tint.GREEN, durationMs = 6000L, priority = 1)
+        Alerts.show("soulkit:urgent", "Return to camp", "Storm approaching", color = Tokens.Tint.AMBER, durationMs = 4000L, priority = 2)
+    }
+
     fun hide() {
         enabled = false
         Alerts.dismiss("soulkit:demo")
+        Alerts.dismiss("soulkit:rare")
+        Alerts.dismiss("soulkit:urgent")
         toast?.dismiss()
     }
 }

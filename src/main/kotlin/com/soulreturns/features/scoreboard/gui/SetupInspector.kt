@@ -335,7 +335,7 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
                 tool("Bold") { text("B", Tokens.Type.TOOL_TITLE, Tokens.Text.STRONG) }.onClick { s.editorField?.insert("§l") }
                 tool("Italic") { text("I", Tokens.Type.SMALL, Tokens.Text.BODY) }.onClick { s.editorField?.insert("§o") }
                 tool("Back to plain text") { text("↺", Tokens.Type.SMALL, Tokens.Text.BODY) }.onClick { s.editorField?.insert("§r") }
-                text("at the cursor", Tokens.Type.SMALL, Tokens.Text.FAINT).shrinks()
+                text("at the cursor", Tokens.Type.SMALL, Tokens.Text.SECONDARY).shrinks()
             }
             if (opt.values) valueChips()
         }.pad(8).alignSelf(Align.STRETCH)
@@ -382,7 +382,7 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
                     val list = ScoreboardValues.all().filter { it.group == group }
                     if (list.isEmpty()) continue
                     row(gap = 6, align = Align.START) {
-                        text(group, Tokens.Type.SMALL, Tokens.Text.FAINT).fixedWidth(52)
+                        text(group, Tokens.Type.SMALL, Tokens.Text.SECONDARY).fixedWidth(52)
                         flow(gap = 4, rowGap = 4) { for (v in list) valueChip(v.key) }.grow().shrinks()
                     }
                 }

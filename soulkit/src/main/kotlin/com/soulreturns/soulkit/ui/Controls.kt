@@ -62,6 +62,10 @@ public class Button(
     /** For [ButtonVariant.ICON]: a control fill and hairline ring at rest, for icon buttons that stand alone over the game. */
     public var filled: Boolean = false
 
+    /** Wrap long action labels to the available width instead of overflowing the control. */
+    public var wrap: Boolean = false
+    private var lines: List<String>? = null
+
     init {
         if (text.isNotEmpty()) label = text
     }
@@ -72,8 +76,14 @@ public class Button(
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         if (isIcon) return size(ICON_BOX, ICON_BOX)
-        var w = ceil(ctx.textWidth(text, STYLE)).toInt() + PAD_X * 2
-        if (icon != null) w += ICON + if (text.isEmpty()) 0 else GAP
+        val inset = PAD_X * 2 + if (icon == null) 0 else if (text.isEmpty()) ICON else ICON + GAP
+        val w = ceil(ctx.textWidth(text, STYLE)).toInt() + inset
+        if (wrap && w > maxW) {
+            val wrapped = Wrap.lines(text, (maxW - inset).coerceAtLeast(1), STYLE, ctx)
+            lines = wrapped
+            return size(maxW, HEIGHT + lineHeightOf(STYLE) * (wrapped.size - 1).coerceAtLeast(0))
+        }
+        lines = null
         return size(w, HEIGHT)
     }
 
@@ -129,7 +139,14 @@ public class Button(
             d.icon(ic, cx, y + (this.h - ICON) / 2f, ICON.toFloat(), textColor)
             cx += ICON + GAP
         }
-        d.text(text, cx, y + (this.h - lineHeightOf(STYLE)) / 2f, STYLE, textColor)
+        val lh = lineHeightOf(STYLE)
+        val wrapped = lines
+        if (wrapped == null) {
+            d.text(text, cx, y + (this.h - lh) / 2f, STYLE, textColor)
+        } else {
+            val top = y + (this.h - lh * wrapped.size) / 2f
+            for (i in wrapped.indices) d.text(wrapped[i], cx, top + i * lh, STYLE, textColor)
+        }
     }
 
     override fun narration(): String = named(label ?: tooltip, "button") + if (enabled) "" else ", disabled"
@@ -422,12 +439,11 @@ public class Kbd(
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
         d.panel(x, y, x + w, y + h, Tokens.Radius.KBD, t.surfaceKbd, t.borderControl)
-        d.text(text, x + 5f, y + (h - lineHeightOf(TYPE)) / 2f, TYPE, KBD_TEXT)
+        d.text(text, x + 5f, y + (h - lineHeightOf(TYPE)) / 2f, TYPE, t.textSecondary)
     }
 
     private companion object {
         val TYPE = TypeStyle(9.5f, 600, 0f, false, 12f)
-        const val KBD_TEXT = 0xFF9A9DA6.toInt()
     }
 }
 

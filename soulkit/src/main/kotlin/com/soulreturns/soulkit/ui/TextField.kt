@@ -548,7 +548,7 @@ public open class TextField(
         val pre = prefix
         if (pre != null) {
             val py = if (multiline) (y + PAD_Y).toFloat() else textTop().toFloat()
-            d.text(pre, (textLeft() - prefixWidth()).toFloat(), py, style, t.textFaint)
+            d.text(pre, (textLeft() - prefixWidth()).toFloat(), py, style, t.textSecondary)
         }
         val left = textLeft()
         val right = textRight()

@@ -10,6 +10,7 @@ import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.config.gui.Theme
 import com.soulreturns.data.prices.PriceMode
 import com.soulreturns.features.profit.dragon.DragonProfitAnnouncer
+import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.hud.HudMenuToggle
 import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.soulkit.hud.tracker.TimerInfo
@@ -102,6 +103,8 @@ object NucleusHud : TrackerHud<NucleusHud.Row>("soul", "nucleus_tracker", "Cryst
             filterPredicate = { row, selected -> row.group in selected },
             filterLabel = { sel -> if (sel.isEmpty()) "Groups: all" else "Groups: " + sel.sorted().joinToString(", ") },
             onResetSession = { NucleusRuns.resetSession() },
+            hasSessionData = { NucleusRuns.handle.read().sessionStarted },
+            icon = KitIcons["gem"],
             isVisible = { NucleusRuns.trackerOn() && NucleusRuns.inHollows() },
             timerLine = { TimerInfo(duration(timeMs(settings.tab))) },
             headerExtra = ::headerLines,

@@ -16,7 +16,8 @@ instance. `tree.hasOverlay` and `tree.openOverlays` tell what is open.
 
 What closes an overlay:
 
-- **Esc** closes the topmost overlay; with none open, the tree's `onEscape` runs (a `KitScreen` closes itself).
+- **Esc** hides visible help first, then closes one popup or dialog per press. With no layers or pending edits,
+  the tree's `onEscape` runs (a `KitScreen` closes itself).
 - **A click outside** a non-modal overlay closes it, and the click goes no further: it does not also hit what is under
   it.
 - `tree.close(key)`, or the overlay's own buttons calling it. `onClose` runs whenever it closes, however.
@@ -40,8 +41,7 @@ Reference: [`KitOverlay`](api/-soul-kit/com.soulreturns.soulkit.ui/-kit-overlay/
 
 The anchor is a node (`anchor = node`): its on-screen box is read again on every layout and while its scroll moves, so
 the overlay follows it. Without a node, `anchorX`/`anchorY`/`anchorW`/`anchorH` give a fixed box in SoulKit px. `gap`
-is the distance from the anchor; `matchAnchorWidth = true` makes the content at least as wide as the anchor (a
-dropdown's list).
+is the distance from the anchor; `matchAnchorWidth = true` requests at least the anchor's width within the screen margins.
 
 @sample CompOverlays.kt#overlayAnchored
 
@@ -65,10 +65,9 @@ An overlay's content is a scope of its own: a `KitState` read there rebuilds onl
 
 ## Tooltips
 
-`.tooltip(text)` on any node shows a one-line tooltip after the pointer rests on it for 350 ms; moving straight to the
-next node with a tooltip shows its tooltip at once. `.tooltip { title(…); line(…, color); keys(…) }` or
-`.tooltip(kitTooltip { … })` gives a rich tooltip. Tooltips follow the pointer, take no input and draw above every
-overlay.
+`.tooltip(text)` wraps plain text near its control. Hover for 350 ms; moving straight to the next control with help
+shows it at once. Keyboard focus shows help immediately. Esc hides it until the target changes.
+`.tooltip { title(…); line(…, color); keys(…) }` or `.tooltip(kitTooltip { … })` gives rich help. Tooltips take no input.
 
 @sample CompOverlays.kt#tooltip
 
@@ -111,16 +110,17 @@ Reference: [`contextMenu`](api/-soul-kit/com.soulreturns.soulkit.ui/context-menu
 ## Dropdowns
 
 A dropdown's list is an overlay too ([Inputs](components-inputs.md#dropdown) shows the control). It opens under the
-control, 4 px away, at least as wide as it. When there is more room above, it opens upward with the same gap. When
+control, 4 px away, matching its width where space permits. If it does not fit below, it can open upward with the same gap. When
 neither side fits the full list, it takes the roomier side, shrinks to the room left there and scrolls, with the
 current value in view; it never covers the control.
 
 ## Dialogs
 
 Dialogs are modal overlays with a fixed shape: an optional icon on a tint, a title, an optional text, an optional body
-and a row of action buttons. Focus moves to the first focusable node of the body (a prompt's field) or else to the
-primary action; Tab cycles inside the dialog; Enter runs the primary action (unless the focused node takes Enter
-itself, like a text area); Esc and the cancel action close it; focus returns to where it was.
+and action buttons. Tab cycles inside the dialog. Normally the first field or primary action takes focus, and
+Enter runs the primary action unless the focused control takes Enter. A dialog with a dangerous action focuses
+Cancel first and has no default Enter action. Choose the dangerous button explicitly to proceed. Esc cancels;
+focus returns to the opener.
 
 `alert` and `confirm` cover the common cases:
 
@@ -162,9 +162,10 @@ Ctrl K (see [A dashboard-like bento](recipe-bento.md)).
 
 @sample CompOverlays.kt#palette
 
-**Items.** `PaletteItem(title, group = "", sub = null, icon = null, shortcut = null, keywords = "", action)`: `group` is
-the caption it is listed under, `sub` a dim text at the right (where it lives, its state), `shortcut` a keycap hint,
-`keywords` more words it is found by. The `items` function may return the same list for every query (or use
+**Items.** `PaletteItem` takes a `title` and an `action`. `group` is the caption it is listed under, `sub` describes
+where it lives, `shortcut` is a keycap hint and `keywords` adds other search terms. Use `note` for state and `verb`
+for the Enter action (default `Open`). With `keepOpen`, a switch can update its state and verb without losing the
+current query. The `items` function may return the same list for every query (or use
 `openPalette(items)` for a fixed list), or build items from the query itself (a "look up player <query>" entry).
 
 **Ranking.** By default the title is matched first: an exact match beats a prefix, a prefix beats the start of a word,

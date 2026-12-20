@@ -3,31 +3,60 @@ package com.soulreturns.soulkit.hud.alert
 import com.soulreturns.soulkit.SoulKit
 import com.soulreturns.soulkit.hud.HudAnchor
 import com.soulreturns.soulkit.hud.HudBox
+import com.soulreturns.soulkit.hud.HudFontMode
+import com.soulreturns.soulkit.hud.HudMenuToggle
+import com.soulreturns.soulkit.hud.HudPlacements
 import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.soulkit.hud.MovableHud
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.motion.Motion
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.text.MsdfFont
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.text.SoulText
+import com.soulreturns.soulkit.theme.Tokens
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import kotlin.math.max
 
 /**
- * Draws [Alerts]: a big centered title in the alert's color, the subtitle in a lighter tint below,
- * and a small `+N` after the title when more alerts are waiting. One spot for every feature's alert
- * (`soulkit:alert`, General tab of the editor); default centered a bit above the crosshair. A mod that posts alerts
- * adds it to the HUD with [com.soulreturns.soulkit.hud.SoulKitHud.add] where it wants it in its draw order.
+ * Draws the top [Alerts] entry with a warning icon, optional backdrop and a `+N` badge for other active alerts.
+ * Register with [com.soulreturns.soulkit.hud.SoulKitHud.add] to share one moveable spot (`soulkit:alert`) across features.
  */
 public object AlertHud : MovableHud(SoulKit.MOD_ID, "alert", "Alerts", "general") {
-    private const val TITLE_SIZE = 24f
-    private const val SUBTITLE_SIZE = 14f
-    private const val MORE_SIZE = 12f
-    private const val GAP = 4
-    private const val MORE_GAP = 6
-    private const val MORE_COLOR = 0xFFC0C0C0.toInt()
+    private const val MIN_WIDTH = 226
+    private const val HEIGHT = 58
+    private const val PAD_X = 12
+    private const val GAP = 7
+    private const val LINE_GAP = 2
+    private const val ICON_SIZE = 17
+    private const val BADGE_PAD = 6
+    private const val BADGE_HEIGHT = 18
+    private const val BADGE_RADIUS = 9f
+    private const val BADGE_FILL = 0x1FFFFFFF
+    private const val BACKDROP_OPTION = "backdrop"
     private const val AVOID_CLEARANCE = 8f
 
-    private val sample = Alerts.Alert("sample", "Alert!", "Feature warnings show here", Alerts.RED, 0, 0L, Long.MAX_VALUE)
+    private val titleStyle = Tokens.Type.PAGE_TITLE
+    private val subtitleStyle = Tokens.Type.LABEL
+    private val badgeSize = Tokens.Type.BODY.size
+    private val backdropFill = fade(Tokens.Surface.TOOLTIP, 0.86f)
+    private val warningIcon by lazy { KitIcons["warn"] }
+    private val sample = AlertQueue.View(
+        Alerts.Alert("sample", "Section locked", "2 terminals left", Tokens.State.WARN, 0, 0L, Long.MAX_VALUE),
+        more = 1,
+    )
+    private val sizeWhenEmpty = 0 to 0
+    private var measured: Layout? = null
 
-    override fun isEnabled(): Boolean = Alerts.active().isNotEmpty()
+    private val toggles = listOf(HudMenuToggle("Backdrop", ::backdrop) {
+        HudPlacements.setOption(modId, placementKey(), BACKDROP_OPTION, if (backdrop()) "false" else null)
+    })
+
+    private fun backdrop(): Boolean = HudPlacements.option(modId, placementKey(), BACKDROP_OPTION) != "false"
+
+    override fun menuToggles(): List<HudMenuToggle> = toggles
+
+    override fun isEnabled(): Boolean = Alerts.view().top != null
 
     override fun configuredOn(): Boolean = Alerts.anyConfiguredOn()
 
@@ -44,7 +73,7 @@ public object AlertHud : MovableHud(SoulKit.MOD_ID, "alert", "Alerts", "general"
      * there is no room above. A position the player set in the editor always wins.
      */
     override fun liveBox(box: HudBox, screenH: Float): HudBox {
-        val alert = Alerts.active().firstOrNull() ?: return box
+        val alert = Alerts.view().top ?: return box
         if (!alert.avoid || moved()) return box
         val extent = Alerts.avoid() ?: return box
         val top = extent[0]
@@ -54,55 +83,76 @@ public object AlertHud : MovableHud(SoulKit.MOD_ID, "alert", "Alerts", "general"
         return box.at(box.x0, if (above >= 0f) above else minOf(bottom + AVOID_CLEARANCE, max(0f, screenH - box.h)))
     }
 
-    /** The alert on top and how many more wait behind it. */
-    private fun top(preview: Boolean): Pair<Alerts.Alert, Int>? {
-        if (preview) return sample to 0
-        val active = Alerts.active()
-        return if (active.isEmpty()) null else active[0] to active.size - 1
+    private class Layout(
+        val alert: Alerts.Alert,
+        val more: Int,
+        val choice: Int,
+        val mode: Int,
+        val titleFont: MsdfFont,
+        val subtitleFont: MsdfFont,
+        val badge: String?,
+        val titleWidth: Int,
+        val subtitleWidth: Int,
+        val badgeWidth: Int,
+    ) {
+        val rowWidth = ICON_SIZE + GAP + titleWidth + if (badge == null) 0 else GAP + badgeWidth
+        val size = max(MIN_WIDTH, max(rowWidth, subtitleWidth) + PAD_X * 2) to HEIGHT
     }
 
-    private fun width(text: String, size: Float): Int {
-        val c = fontChoiceIndex()
-        return SoulText.width(text, size, MsdfFonts.semiboldFor(c), fontChoice = c)
+    private fun layout(alert: Alerts.Alert, more: Int): Layout {
+        val choice = fontChoiceIndex()
+        val mode = readTransform().fontMode
+        measured?.let { if (it.alert === alert && it.more == more && it.choice == choice && it.mode == mode) return it }
+        val regular = MsdfFonts.regularFor(choice)
+        val semibold = MsdfFonts.semiboldFor(choice)
+        val titleFont = if (mode == HudFontMode.NORMAL) regular else semibold
+        val subFont = if (mode == HudFontMode.BOLD) semibold else regular
+        val badge = if (more > 0) "+$more" else null
+        return Layout(
+            alert, more, choice, mode, titleFont, subFont, badge,
+            SoulText.width(alert.title, titleStyle.size, titleFont, fontChoice = choice),
+            alert.subtitle?.let { SoulText.width(it, subtitleStyle.size, subFont, fontChoice = choice) } ?: 0,
+            badge?.let { SoulText.width(it, badgeSize, titleFont, fontChoice = choice) + BADGE_PAD * 2 } ?: 0,
+        ).also { measured = it }
     }
-
-    private fun titleLineW(alert: Alerts.Alert, more: Int): Int =
-        width(alert.title, TITLE_SIZE) + if (more > 0) MORE_GAP + width("+$more", MORE_SIZE) else 0
 
     override fun contentSize(preview: Boolean): Pair<Int, Int> {
-        val (alert, more) = top(preview) ?: return 0 to 0
-        val sub = alert.subtitle
-        val w = max(titleLineW(alert, more), if (sub == null) 0 else width(sub, SUBTITLE_SIZE))
-        val h = (TITLE_SIZE * 1.3f).toInt() + if (sub == null) 0 else GAP + (SUBTITLE_SIZE * 1.3f).toInt()
-        return w to h
+        val view = if (preview) sample else Alerts.view()
+        val alert = view.top ?: return sizeWhenEmpty
+        return layout(alert, view.more).size
     }
 
     override fun drawContent(g: GuiGraphicsExtractor, preview: Boolean) {
-        val (alert, more) = top(preview) ?: return
-        val left = if (alert.until == Long.MAX_VALUE) Alerts.FADE_MS else alert.until - System.currentTimeMillis()
-        val alpha = (left.toFloat() / Alerts.FADE_MS).coerceIn(0f, 1f)
+        val now = System.currentTimeMillis()
+        val view = if (preview) sample else Alerts.view(now)
+        val alert = view.top ?: return
+        val alpha = view.opacity(now, Motion.reduced)
         if (alpha < 0.05f) return
-        val c = fontChoiceIndex()
-        val font = MsdfFonts.semiboldFor(c)
-        val shadow = textShadow()
-        val (w, _) = contentSize(preview)
-        val x = (w - titleLineW(alert, more)) / 2
-        SoulText.draw(g, alert.title, x, 0, TITLE_SIZE, fade(alert.color, alpha), font = font, shadow = shadow, fontChoice = c)
-        if (more > 0) {
-            val mx = x + width(alert.title, TITLE_SIZE) + MORE_GAP
-            SoulText.draw(g, "+$more", mx, 0, MORE_SIZE, fade(MORE_COLOR, alpha), font = font, shadow = shadow, fontChoice = c)
-        }
-        val sub = alert.subtitle ?: return
-        val y = (TITLE_SIZE * 1.3f).toInt() + GAP
-        SoulText.draw(g, sub, (w - width(sub, SUBTITLE_SIZE)) / 2, y, SUBTITLE_SIZE, fade(tint(alert.color), alpha), font = font, shadow = shadow, fontChoice = c)
-    }
 
-    /** Halfway to white: the subtitle of a red `FF5555` title is `FFAAAA`. */
-    private fun tint(color: Int): Int {
-        val r = ((color shr 16 and 0xFF) + 0xFF) / 2
-        val gr = ((color shr 8 and 0xFF) + 0xFF) / 2
-        val b = ((color and 0xFF) + 0xFF) / 2
-        return (color and 0xFF000000.toInt()) or (r shl 16) or (gr shl 8) or b
+        val l = layout(alert, view.more)
+        val width = l.size.first
+        val shadow = textShadow()
+        val subtitle = alert.subtitle?.takeIf { it.isNotEmpty() }
+        val titleCy = if (subtitle == null) HEIGHT / 2 else ((HEIGHT - subtitleStyle.lineHeight - LINE_GAP) / 2).toInt()
+        val iconX = (width - l.rowWidth) / 2
+        val titleX = iconX + ICON_SIZE + GAP
+        val tint = fade(alert.color, alpha)
+
+        if (backdrop()) SoulPanel.draw(g, 0, 0, width, HEIGHT, Tokens.Radius.TILE, fade(backdropFill, alpha))
+        KitIcons.draw(g, warningIcon, iconX.toFloat(), titleCy - ICON_SIZE * 0.5f, ICON_SIZE.toFloat(), tint)
+        SoulText.drawVCentered(g, alert.title, titleX, titleCy, titleStyle.size, tint, font = l.titleFont, shadow = shadow, fontChoice = l.choice)
+        l.badge?.let { badge ->
+            val x = titleX + l.titleWidth + GAP
+            val y = titleCy - BADGE_HEIGHT / 2
+            SoulPanel.draw(g, x, y, x + l.badgeWidth, y + BADGE_HEIGHT, BADGE_RADIUS, fade(BADGE_FILL, alpha))
+            SoulText.drawVCentered(g, badge, x + BADGE_PAD, titleCy, badgeSize, fade(Tokens.Text.STRONG, alpha),
+                font = l.titleFont, shadow = shadow, fontChoice = l.choice)
+        }
+        if (subtitle != null) {
+            val cy = ((HEIGHT + titleStyle.lineHeight + LINE_GAP) / 2).toInt()
+            SoulText.drawVCentered(g, subtitle, (width - l.subtitleWidth) / 2, cy, subtitleStyle.size, fade(Tokens.Text.STRONG, alpha),
+                font = l.subtitleFont, shadow = shadow, fontChoice = l.choice)
+        }
     }
 
     private fun fade(color: Int, alpha: Float): Int {

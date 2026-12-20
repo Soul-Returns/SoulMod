@@ -292,9 +292,14 @@ internal val TEXT_PAGES: List<Page> = listOf(
             specimen("openPalette(keepOpen = { it.group == \"Switches\" }) { … }: Enter flips, the palette stays") {
                 row(gap = 10) {
                     button("Open with a switch", icon("sliders")) {
-                        g.tree.openPalette(placeholder = "Search features", keepOpen = { it.group == "Switches" }) { q ->
+                        g.tree.openPalette(placeholder = "Search features", keepOpen = { it.group == "Switches" }) {
                             val on = TextDemo.tracker.peek()
-                            listOf(PaletteItem("Nucleus run tracker", "Switches", if (on) "On · Enter turns it off" else "Off · Enter turns it on", icon("pick")) { TextDemo.tracker.update { !it } }) + paletteItems(q)
+                            val toggle = PaletteItem(
+                                "Show tracker", "Switches", "Crystal Hollows", icon("pick"),
+                                note = if (on) "On" else "Off", noteTint = if (on) Tokens.State.OK else Tokens.Text.SECONDARY,
+                                verb = if (on) "Turn off" else "Turn on",
+                            ) { TextDemo.tracker.update { !it } }
+                            listOf(toggle) + paletteItems("")
                         }
                     }
                     text(if (TextDemo.tracker.value) "Tracker on" else "Tracker off", Tokens.Type.SMALL)

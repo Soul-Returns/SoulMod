@@ -571,13 +571,13 @@ class InventoryButtonsScreen(
         trashNode = null
         row(gap = 5) {
             kbd("Drag")
-            text("move", Tokens.Type.SMALL, Tokens.Text.FAINT)
+            text("move", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
             gap(w = 4)
             kbd("Click")
-            text("a free spot to add", Tokens.Type.SMALL, Tokens.Text.FAINT)
+            text("a free spot to add", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
             gap(w = 4)
             kbd("Del")
-            text("remove · right-click a button in game to edit it here", Tokens.Type.SMALL, Tokens.Text.FAINT).shrinks()
+            text("remove · right-click a button in game to edit it here", Tokens.Type.SMALL, Tokens.Text.SECONDARY).shrinks()
         }.fixedHeight(24).pad(0, 6, 0, 0)
     }
 

@@ -21,8 +21,8 @@ public enum class SlotMark {
  * An inventory slot: [stack] drawn crisp at the slot's size (through SoulKit's [com.soulreturns.soulkit.item.CrispItems]
  * path), its durability bar and cooldown, the count at the bottom right in SoulKit's font, on a dark inset that lights
  * up on hover. Hovering shows Minecraft's own item tooltip (keyboard focus shows it too); [markTint] adds a tinted
- * [mark] in the top-right corner and a ring. Focusable, so a grid of slots is walked with the arrow keys; a click (or
- * Enter/Space) runs [onClick] when set.
+ * [mark] in the top-right corner and a ring. The [selected] outline is independent of the mark and keyboard focus.
+ * A click (or Enter/Space) runs [onClick] when set.
  *
  * The slot surface, count and mark use idle replay; the item and vanilla decorations deliberately extract afresh.
  * In Minecraft 26.2, `GuiGraphicsExtractor.item(LivingEntity, Level, ItemStack, int, int, int)` creates a
@@ -51,6 +51,16 @@ public class ItemSlot(
 ) : Node() {
     private val countText: String? = if (stack.count > 1) stack.count.toString() else null
 
+    /** Outlines this slot as the current selection, independently of its corner mark and keyboard focus. */
+    public var selected: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            drawVersion++
+        }
+
+    internal var gridIndex: Int = -1
+
     override val radius: Float get() = Tokens.Radius.ROW
 
     override val hoverable: Boolean get() = true
@@ -71,6 +81,10 @@ public class ItemSlot(
         val marked = markTint != 0
         val ring = if (marked) d.color(markTint, 0.55f) else Lerp.color(t.borderControl, d.color(t.accent, 0.6f), hv)
         d.panel(x, y, x1, y1, radius, Lerp.color(t.surfaceField, t.surfaceControlHover, hv), ring)
+        if (selected) {
+            val inset = 1
+            d.panel(x + inset, y + inset, x1 - inset, y1 - inset, SoulPanel.inner(radius, inset.toFloat()), 0, t.accentLight, 2f)
+        }
     }
 
     override fun drawChildren(d: KitDraw) {
@@ -92,18 +106,10 @@ public class ItemSlot(
     }
 
     private fun tooltip(d: KitDraw) {
-        val tr = tree ?: return
-        val px: Float
-        val py: Float
-        if (forced == null && state.hovered && d.hasPointer) {
-            px = d.pointerX
-            py = d.pointerY
-        } else if (tr.focused === this && tr.focusVisible) {
-            px = (x + w).toFloat()
-            py = (y + h).toFloat()
-        } else {
-            return
-        }
+        if (tree?.ownsNativeTooltip(this) != true) return
+        val pointer = state.hovered && d.hasPointer
+        val px = if (pointer) d.pointerX else (x + w).toFloat()
+        val py = if (pointer) d.pointerY else (y + h).toFloat()
         // Vanilla draws the tooltip after the screen, in GUI coordinates: carry the point through the current pose.
         val m = d.g.pose()
         val gx = m.m00() * px + m.m10() * py + m.m20()
@@ -136,10 +142,51 @@ public class ItemSlot(
         }
     }
 
+    override fun key(key: Int, modifiers: Int): Boolean {
+        if (gridIndex < 0) return false
+        val grid = parent as? Grid ?: return false
+        val step: Int
+        var next: Int
+        when (key) {
+            Keys.LEFT, Keys.RIGHT, Keys.UP, Keys.DOWN -> {
+                step = when (key) {
+                    Keys.LEFT -> -1
+                    Keys.RIGHT -> 1
+                    Keys.UP -> -grid.columns.size
+                    else -> grid.columns.size
+                }
+                next = gridIndex + step
+            }
+            Keys.HOME -> {
+                step = 1
+                next = 0
+            }
+            Keys.END -> {
+                step = -1
+                next = grid.children.lastIndex
+            }
+            else -> return false
+        }
+        val slots = grid.children
+        while (next in slots.indices) {
+            val target = slots[next]
+            if (target.focusable && target.forced == null) {
+                tree?.setFocus(target, visible = true)
+                break
+            }
+            next += step
+        }
+        return true
+    }
+
     override fun narration(): String {
-        if (stack.isEmpty) return label ?: "Empty slot"
-        val name = stack.hoverName.string
-        return if (countText != null) "$countText $name" else name
+        val name = label ?: if (stack.isEmpty) "Empty slot" else {
+            val item = stack.hoverName.string
+            if (countText != null) "$countText $item" else item
+        }
+        val marked = if (markTint != 0) ", marked" else ""
+        val selection = if (selected) ", selected" else ""
+        return name + marked + selection
     }
 
     private companion object {
@@ -160,10 +207,7 @@ public fun KitBuilder.itemSlot(
     onClick: (() -> Unit)? = null,
 ): ItemSlot = add(ItemSlot(stack, size, markTint, mark).also { it.onClick = onClick })
 
-/**
- * [stacks] as slots in rows of [columns], [gap] px apart; the arrow keys walk the grid. [markOf] gives a slot's mark
- * tint (0: none), [onClick] gets the index of a clicked slot.
- */
+/** An [itemGrid] with no selection outline. */
 public fun KitBuilder.itemGrid(
     stacks: List<ItemStack>,
     columns: Int,
@@ -172,9 +216,27 @@ public fun KitBuilder.itemGrid(
     mark: SlotMark = SlotMark.CHECK,
     markOf: (Int) -> Int = { 0 },
     onClick: ((Int) -> Unit)? = null,
-): Grid = grid(Track.repeat(columns, Track.px(slotSize)), gap = gap) {
+): Grid = itemGrid(stacks, columns, slotSize, gap, mark, markOf, selectedIndex = -1, onClick = onClick)
+
+/**
+ * [stacks] in rows of [columns] slots, [gap] px apart. [selectedIndex] outlines one slot (-1 for none), independently
+ * of the mark tint from [markOf] (0 for none). Left/Right move in slot order, Up/Down in the same column, and Home/End
+ * to the first/last slot. These keys move focus only; clicking or pressing Enter/Space runs [onClick] with the index.
+ */
+public fun KitBuilder.itemGrid(
+    stacks: List<ItemStack>,
+    columns: Int,
+    slotSize: Int = 24,
+    gap: Int = 2,
+    mark: SlotMark = SlotMark.CHECK,
+    markOf: (Int) -> Int = { 0 },
+    selectedIndex: Int,
+    onClick: ((Int) -> Unit)? = null,
+): Grid = grid(Track.repeat(columns.coerceAtLeast(1), Track.px(slotSize)), gap = gap) {
     for (i in stacks.indices) {
-        val slot = itemSlot(stacks[i], slotSize, markOf(i), mark, onClick?.let { action -> { action(i) } })
-        slot.key("slot$i")
+        itemSlot(stacks[i], slotSize, markOf(i), mark, onClick?.let { action -> { action(i) } }).key("slot$i").apply {
+            gridIndex = i
+            selected = i == selectedIndex
+        }
     }
 }

@@ -13,6 +13,7 @@ import com.soulreturns.soulkit.ui.iconSquare
 import com.soulreturns.soulkit.ui.rankRow
 import com.soulreturns.soulkit.ui.state
 import com.soulreturns.soulkit.ui.ticker
+import com.soulreturns.soulkit.ui.tipTicker
 import com.soulreturns.soulkit.ui.tooltip
 import net.minecraft.world.item.component.ResolvableProfile
 
@@ -25,6 +26,11 @@ private val SQUARES = listOf("skull" to "Dungeons", "pick" to "Mining", "leaf" t
 private val ONE = listOf(TickerLine("Ghost Vision", ": see the invisible ghosts in The Mist as a glowing model"))
 private val TWO = ONE + TickerLine("Dark Mist", ": the bright floor of The Mist turns black")
 private val THREE = TWO + TickerLine("4 fixes", ": the scoreboard keeps its lines after a server switch, and more")
+private val GALLERY_TIPS = listOf(
+    "Use Tab to move through controls and Enter to activate the focused control.",
+    "Use the filter in the gallery sidebar to jump to a component.",
+    "Try Reduce motion in the header to stop automatic rotation. You can still browse the tips yourself.",
+)
 
 /** Board names looked up by name (default skins offline). */
 private val BOARD = listOf("Kibo_" to 1_200_000L, "Notch" to 742_300L, "Lumiya" to 610_400L, "jeb_" to 288_000L, "Tarnished" to 96_500L)
@@ -91,17 +97,22 @@ internal val DASH_PARTS_PAGES: List<Page> = listOf(
             "focused" to { ticker(TWO) { }.fixedWidth(240).force(focus = true) },
             perRow = 2,
         )
-        section("Live: three lines, a turn every 2.5 s; click it or Tab to it and press Enter") {
+        section("News link · one action, whichever line is showing") {
             row(gap = 12) {
                 chip("NEW", Tokens.Tint.BLUE, textColor = Tokens.Accent.LIGHT)
                 ticker(THREE, turnMs = 2500) { tickerClicks.update { it + 1 } }.grow()
             }.fixedWidth(460)
             scope { text("Clicked ${tickerClicks.value} times", Tokens.Type.DETAIL) }
             text(
-                "Each line rises in over the first tenth of its turn and out over the last; the bold lead stays whole and the " +
-                    "rest ends in an ellipsis. With reduce motion (header) lines swap in place once per turn and nothing redraws between.",
+                "The next line rises in every 2.5 seconds. Hover, focus or reduced motion keeps the current line still.",
                 Tokens.Type.SMALL, wrap = true,
             ).fixedWidth(460)
+        }
+        section("Manual tips · Previous and Next wrap around") {
+            tipTicker(GALLERY_TIPS).fixedWidth(320)
+        }
+        section("Optional rotation · pause anytime") {
+            tipTicker(GALLERY_TIPS, autoAdvanceMs = 4500).fixedWidth(400)
         }
     },
 )

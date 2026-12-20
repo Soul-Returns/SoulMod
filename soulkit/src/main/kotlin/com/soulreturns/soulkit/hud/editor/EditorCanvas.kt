@@ -3,13 +3,21 @@ package com.soulreturns.soulkit.hud.editor
 import com.soulreturns.soulkit.hud.HudBox
 import com.soulreturns.soulkit.hud.HudTargets
 import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.motion.Motion
+import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.Shapes
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.ui.KitDraw
 import com.soulreturns.soulkit.ui.Keys
 import com.soulreturns.soulkit.ui.LayoutContext
+import com.soulreturns.soulkit.ui.KitText
 import com.soulreturns.soulkit.ui.Node
+import com.soulreturns.soulkit.ui.Wrap
+import net.minecraft.client.gui.render.TextureSetup
+import org.joml.Matrix3x2f
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -18,7 +26,7 @@ import kotlin.math.roundToInt
 
 /** HUD preview and its overlay; chrome is in sibling nodes above it, so it only receives uncovered presses. */
 internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
-    private class Badge(val id: String, val rect: IntArray, val detach: Boolean) {
+    private class Badge(val id: String, val rect: IntArray) {
         fun contains(x: Float, y: Float): Boolean = x >= rect[0] && x <= rect[2] && y >= rect[1] && y <= rect[3]
     }
 
@@ -31,14 +39,12 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
     override fun dynamic(now: Long): Boolean = true
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        if (screen.free(px, py)) {
+        if (button == Keys.MOUSE_LEFT && screen.free(px, py)) {
             for (i in badges.indices.reversed()) {
                 val b = badges[i]
-                if (!b.contains(px, py) || (b.detach && button != Keys.MOUSE_LEFT) || (!b.detach && button !in Keys.MOUSE_LEFT..Keys.MOUSE_RIGHT)) continue
-                if (b.detach) {
-                    screen.select(b.id)
-                    screen.askDetach(b.id)
-                } else screen.toggleInsp(b.id)
+                if (!b.contains(px, py)) continue
+                screen.select(b.id)
+                screen.askDetach(b.id)
                 return false
             }
         }
@@ -69,7 +75,7 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
         }
         if (ids.isEmpty()) {
             val text = "No HUDs enabled in this group. Turn one on in your mod's settings."
-            d.text(text, max(4f, (w - d.textWidth(text, Tokens.Type.SMALL)) / 2f), h / 2f, Tokens.Type.SMALL, d.theme.textDim)
+            caption(d, text, (w - d.textWidth(text, Tokens.Type.SMALL)) / 2f, h / 2f, d.theme.textSecondary)
         }
         overlay(d, ids, selected)
     }
@@ -91,10 +97,10 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
             val target = b?.info?.target
             val link = s.hud(selected)?.readTransform()?.link
             if (b != null && target != null && link != null) {
-                dashed(d, target, 0x8C60A5FA.toInt())
+                dashed(d, target, d.theme.accentLight)
                 cue(d, b, target, d.theme.accent)
                 HudTargets.hudId(link.target)?.takeIf { it !in ids }?.let {
-                    d.text("${s.name(it)} (${s.placeOf(it)}, not shown)", target[0] + 2f, target[1] + 2f, Tokens.Type.SMALL, d.theme.accentLight)
+                    caption(d, "${s.name(it)} (${s.placeOf(it)}, not shown)", target[0], target[1], d.theme.accentLight)
                 }
             }
         }
@@ -103,30 +109,41 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
             val b = s.box(id)
             val target = b?.info?.target
             if (b != null && target != null) edge(b, target)?.let { e ->
-                val alpha = (s.glowUntil - now) / HudEditorScreen.GLOW_MS.toFloat()
-                fill(d, floatArrayOf(e[0] - 2f, e[1] - 2f, e[2] + 2f, e[3] + 2f), d.color(HOVER, 0.44f * alpha))
-                fill(d, e, d.color(HOVER, alpha))
+                val alpha = if (Motion.reduced) 1f else (s.glowUntil - now) / HudEditorScreen.GLOW_MS.toFloat()
+                fill(d, floatArrayOf(e[0] - 2f, e[1] - 2f, e[2] + 2f, e[3] + 2f), d.color(d.theme.accentLight, 0.44f * alpha))
+                fill(d, e, d.color(d.theme.accentLight, alpha))
             }
         }
         if (s.pick != null) {
-            for (v in s.layout.vanilla.values) if (!v.hidden) dashed(d, v.rect, 0x6693C5FD)
+            for (v in s.layout.vanilla.values) if (!v.hidden) dashed(d, v.rect, d.color(d.theme.accentLight, 0.6f))
         }
         for (id in ids) if (id != selected) {
             val b = s.box(id) ?: continue
-            outline(d, b, if (id == hovered) HOVER else 0x40FFFFFF)
-            if (id == hovered) label(d, b, s.hudLabel(id), HOVER)
+            dashed(d, b.x0, b.y0, b.x1, b.y1, if (id == hovered) d.theme.accentLight else 0x65FFFFFF)
+            if (id == hovered) label(d, b, s.hudLabel(id), d.theme.accentLight)
         }
         if (s.pick != null && free) s.pickCandidateAt(fx, fy)?.let { p ->
             val b = HudBox(p.rect[0], p.rect[1], p.rect[2] - p.rect[0], p.rect[3] - p.rect[1])
             if (!p.disabled) fill(d, p.rect, d.color(d.theme.accent, 0.1f))
             outline(d, b, if (p.disabled) d.theme.textDim else d.theme.accent)
-            label(d, b, p.name + if (p.disabled) " · follows this HUD, cannot link" else "", if (p.disabled) d.theme.textDim else d.theme.accentLight)
+            label(d, b, p.name + if (p.disabled) " · follows this HUD, cannot link" else "", if (p.disabled) d.theme.textSecondary else d.theme.accentLight)
         }
         selected?.let { id -> s.box(id)?.let { b ->
-            outline(d, b, d.theme.accent)
-            label(d, b, s.hudLabel(id), d.theme.accentLight)
-            val note = stateNote(b)
-            if (note.isNotEmpty()) d.text(note, max(2f, b.x0), min(h - 12f, max(2f, b.y1 + 3f)), Tokens.Type.SMALL, d.theme.stateWarn)
+            outline(d, b, d.theme.accentLight)
+            if (s.inspOpen && drag == null && s.pick == null) {
+                val t = s.hud(id)?.readTransform()
+                if (t != null && t.link == null && (t.hAnchor != 1 || t.vAnchor != 1)) {
+                    val x = (b.x0 + t.hAnchor * b.w / 2f).roundToInt()
+                    val y = (b.y0 + t.vAnchor * b.h / 2f).roundToInt()
+                    d.panel(x - 6, y - 6, x + 7, y + 7, SoulPanel.PILL, d.theme.accentLight, OUTLINE, 2f)
+                }
+            } else if (drag == null && s.pick == null) {
+                val note = stateNote(b)
+                if (note.isNotEmpty()) {
+                    val y = if (s.labelRect?.get(1)?.let { it >= b.y1 } == true) b.y1 + 42f else b.y1 + 5f
+                    caption(d, note, b.x0, y, d.theme.stateWarn)
+                }
+            }
         } }
         badges.clear()
         if (drag == null && s.pick == null) {
@@ -135,7 +152,7 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
                 if (s.hud(id)?.readTransform()?.link == null || !b.info.linked) continue
                 val x = (b.x1.roundToInt() - 5).coerceIn(1, max(1, w - 12))
                 val y = (floor(b.y0).toInt() - 5).coerceIn(1, max(1, h - 12))
-                val badge = Badge(id, intArrayOf(x, y, x + 11, y + 11), true)
+                val badge = Badge(id, intArrayOf(x, y, x + 11, y + 11))
                 badges += badge
                 val over = free && badge.contains(fx, fy)
                 val alpha = if (over || id == selected || id == hovered) 1f else 0.55f
@@ -143,32 +160,22 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
                 d.panel(x, y, x + 11, y + 11, 5.5f, d.color(d.theme.surfacePopup, alpha))
                 d.icon(KitIcons["attach"], x + 1.5f, y + 1.5f, 8f, d.color(if (over) d.theme.stateDanger else d.theme.accentLight, alpha))
             }
-            if (!s.settings().openOnSelect) for (id in listOfNotNull(selected, hovered).distinct()) {
-                val b = s.box(id) ?: continue
-                val linked = s.hud(id)?.readTransform()?.link != null && b.info.linked
-                val x = (b.x1.roundToInt() - (if (linked) 8 else 2) - 13).coerceIn(1, max(1, w - 14))
-                val y = (floor(b.y0).toInt() + if (b.h >= 14f) 2 else -10).coerceIn(1, max(1, h - 9))
-                val badge = Badge(id, intArrayOf(x, y, x + 13, y + 8), false)
-                badges += badge
-                val over = free && badge.contains(fx, fy)
-                val open = s.inspOpen && selected == id
-                d.panel(x - 1, y - 1, x + 14, y + 9, 4f, if (open) d.theme.accent else d.theme.surfacePopup, if (over) d.theme.textDim else d.theme.borderControl)
-                for (i in -1..1) rect(d, x + 6.5f + i * 3.2f - 0.8f, y + 3.2f, x + 6.5f + i * 3.2f + 0.8f, y + 4.8f, d.theme.textStrong)
-            }
         }
         if (drag != null) {
-            for (gx in drag.guidesX) rect(d, gx - 0.5f, 0f, gx + 0.5f, h.toFloat(), GUIDE)
-            for (gy in drag.guidesY) rect(d, 0f, gy - 0.5f, w.toFloat(), gy + 0.5f, GUIDE)
+            for (gx in drag.guidesX) rect(d, gx - 0.5f, 0f, gx + 0.5f, h.toFloat(), d.theme.accentLight)
+            for (gy in drag.guidesY) rect(d, 0f, gy - 0.5f, w.toFloat(), gy + 0.5f, d.theme.accentLight)
             val lk = drag.link
             val sl = drag.slide
-            if (lk != null || (drag.keep && sl != null)) {
+            val attaching = lk != null || drag.keep
+            val title = if (attaching) {
                 val target = lk?.rect ?: sl!!.target
                 val name = if (lk != null) s.targetName(lk.to) else sl!!.name
                 val glue = if (lk != null) lk.glue else drag.glue
-                dashed(d, target, 0x8C60A5FA.toInt())
+                dashed(d, target, d.theme.accentLight)
                 cue(d, drag.box, target, d.theme.accent)
-                chip(d, drag.box, (if (drag.keep) "Attached to " else "Attach to ") + name + if (glue == null) "" else if (glue == 1) " · centered" else " · corner", d.theme.accentDim, d.theme.textOnAccent)
-            } else if (s.hud(drag.id)?.readTransform()?.link != null) chip(d, drag.box, "Detach", d.theme.surfaceControl, d.theme.textSecondary)
+                (if (drag.keep) "Attached to " else "Attach to ") + name + if (glue == null) "" else if (glue == 1) " · centered" else " · corner"
+            } else if (s.hud(drag.id)?.readTransform()?.link != null) "Detach" else "Move"
+            feedback(d, drag.box, title, attaching)
         }
     }
 
@@ -182,45 +189,58 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
     }
 
     private fun label(d: KitDraw, b: HudBox, text: String, color: Int) {
-        val y = if (b.y0 >= 14f) b.y0 - 14f else b.y1 + 2f
-        d.text(text, max(0f, b.x0 - 1f), y, Tokens.Type.SMALL, color)
+        val y = if (b.y0 >= 26f) b.y0 - 26f else b.y1 + 6f
+        caption(d, text, b.x0, y, color)
     }
 
-    private fun chip(d: KitDraw, b: HudBox, text: String, fill: Int, color: Int) {
-        val cw = min(w - 4, d.textWidth(text, Tokens.Type.SMALL).roundToInt() + 24)
-        val x = b.x0.roundToInt().coerceIn(2, max(2, w - cw - 2))
-        val y = if (b.y1 + 20f < h) b.y1.roundToInt() + 4 else max(2, b.y0.roundToInt() - 20)
-        d.panel(x, y, x + cw, y + 17, 4f, fill)
-        d.icon(KitIcons["attach"], x + 4f, y + 4f, 9f, color)
-        d.text(text, x + 17f, y + 2f, Tokens.Type.SMALL, color)
+    private fun caption(d: KitDraw, title: String, x: Float, y: Float, color: Int) {
+        val style = Tokens.Type.SMALL
+        val text = Wrap.ellipsize(title, max(1, w - 12), style, KitText.metrics)
+        val width = d.textWidth(text, style).roundToInt() + 12
+        val height = style.lineHeight.roundToInt() + 6
+        val left = x.roundToInt().coerceIn(0, max(0, w - width))
+        val top = y.roundToInt().coerceIn(0, max(0, h - height))
+        d.panel(left, top, left + width, top + height, 7f, d.theme.surfacePopup, d.theme.borderControl)
+        d.text(text, left + 6f, top + 3f, style, color)
+    }
+
+    private fun feedback(d: KitDraw, b: HudBox, title: String, linked: Boolean) {
+        val coords = coordinates(b)
+        val detail = Tokens.Type.DETAIL
+        val style = Tokens.Type.TOOL_TITLE
+        val trailing = d.textWidth(coords, detail).roundToInt() + 6
+        val room = (w - trailing - 34).coerceAtLeast(0)
+        val text = if (d.textWidth(title, style) > room) Wrap.ellipsize(title, room, style, KitText.metrics) else title
+        val width = 34 + d.textWidth(text, style).roundToInt() + trailing
+        val x = b.x0.roundToInt().coerceIn(0, max(0, w - width))
+        val y = if (b.y0 >= 42f) b.y0.roundToInt() - 38 else min(b.y1.roundToInt() + 7, max(0, h - 32))
+        d.shadow(x, y, x + width, y + 32, 9f, Tokens.Shadow.POPUP)
+        d.surface(x, y, x + width, y + 32, 9f, d.theme.surfacePopup, d.theme.borderControl)
+        d.icon(KitIcons[if (linked) "attach" else "move"], x + 6f, y + 9f, 14f, d.theme.accentLight)
+        d.text(text, x + 27f, y + 8f, style, d.theme.textStrong)
+        d.text(coords, (x + width - trailing).toFloat(), y + 9.5f, detail, d.theme.textSecondary)
     }
 
     private fun outline(d: KitDraw, b: HudBox, color: Int) {
-        val x0 = floor(b.x0) - 1f
-        val y0 = floor(b.y0) - 1f
-        val x1 = b.x1.roundToInt() + 1f
-        val y1 = b.y1.roundToInt() + 1f
-        rect(d, x0, y0, x1, y0 + 1f, color)
-        rect(d, x0, y1 - 1f, x1, y1, color)
-        rect(d, x0, y0, x0 + 1f, y1, color)
-        rect(d, x1 - 1f, y0, x1, y1, color)
+        val x0 = b.x0.roundToInt()
+        val y0 = b.y0.roundToInt()
+        val x1 = b.x1.roundToInt()
+        val y1 = b.y1.roundToInt()
+        d.panel(x0 - 2, y0 - 2, x1 + 2, y1 + 2, 16f, 0, OUTLINE, 2f)
+        d.panel(x0 - 4, y0 - 4, x1 + 4, y1 + 4, 18f, 0, color, 1.5f)
     }
 
-    private fun dashed(d: KitDraw, r: FloatArray, color: Int) {
-        var x = r[0]
-        while (x < r[2]) {
-            val end = min(x + 3f, r[2])
-            rect(d, x, r[1], end, r[1] + 1f, color)
-            rect(d, x, r[3] - 1f, end, r[3], color)
-            x += 5f
-        }
-        var y = r[1]
-        while (y < r[3]) {
-            val end = min(y + 3f, r[3])
-            rect(d, r[0], y, r[0] + 1f, end, color)
-            rect(d, r[2] - 1f, y, r[2], end, color)
-            y += 5f
-        }
+    private fun dashed(d: KitDraw, r: FloatArray, color: Int) = dashed(d, r[0], r[1], r[2], r[3], color)
+
+    private fun dashed(d: KitDraw, x0: Float, y0: Float, x1: Float, y1: Float, color: Int) {
+        val size = min(x1 - x0, y1 - y0).roundToInt()
+        d.g.guiRenderState.addGuiElement(
+            RoundRectRenderState(
+                SoulRenderPipelines.cellStyle(size).dash, TextureSetup.noTexture(), Matrix3x2f(d.g.pose()),
+                x0.roundToInt() - 1, y0.roundToInt() - 1, x1.roundToInt() + 1, y1.roundToInt() + 1,
+                color, d.scissor,
+            ),
+        )
     }
 
     private fun edge(b: HudBox, t: FloatArray): FloatArray? {
@@ -254,7 +274,6 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
     }
 
     companion object {
-        private const val HOVER = 0xFF60A5FA.toInt()
-        private const val GUIDE = 0xFFEC4899.toInt()
+        private const val OUTLINE = 0xFF121621.toInt()
     }
 }

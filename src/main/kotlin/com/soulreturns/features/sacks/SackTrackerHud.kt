@@ -11,6 +11,7 @@ import com.soulreturns.data.prices.MarketValues
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.features.inventorybuttons.InventoryButtonIcons
 import com.soulreturns.features.prices.PriceTooltip
+import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.hud.HudMenuToggle
 import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.soulkit.hud.tracker.TrackerColumn
@@ -120,6 +121,8 @@ object SackTrackerHud : TrackerHud<SackTrackerHud.SackRow>("soul", "sack_tracker
             rowIcon = { it.icon },
             onRowRemove = { SackMenus.untrack(it.id) },
             onResetSession = { SackState.resetSessions() },
+            hasSessionData = { cfg.sacks.tracked.any { SackState.session(it.id) != null } },
+            icon = KitIcons["box"],
             isVisible = { cfg.sacks.hud && SkyblockState.onSkyblock && cfg.sacks.tracked.isNotEmpty() },
             timerLine = { if (cfg.sacks.hudTimer) TimerInfo(sessionClock()) else null },
             emptyText = { "Middle-click items in a sack to track them" },

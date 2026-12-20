@@ -1,13 +1,17 @@
 package com.soulreturns.soulkit.ui
 
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
 
 /**
  * One child that can be pointed at: when [token] changes to a new non-null value, the nearest scroll area around it
- * scrolls it to the middle of its view and an accent ring flashes around it, fading out over [FLASH_MS] ms (a search
- * result or a link landing on a setting). The same token does not flash again across rebuilds.
+ * scrolls it to the middle of its view and an accent ring shows for [FLASH_MS] ms. The same token does not flash
+ * again across rebuilds.
  */
 internal class FlashBox(private val token: Any?, private val flashRadius: Float) : Container(), FrameSync {
+    private var drawnStrength = 0f
+    private var drewReduced = false
+
     override fun newState(): NodeState = FlashState()
 
     override fun accepts(state: NodeState): Boolean = state is FlashState
@@ -35,20 +39,34 @@ internal class FlashBox(private val token: Any?, private val flashRadius: Float)
         st.start = now
         var p = parent
         while (p != null && p !is Scroll) p = p.parent
-        (p as? Scroll)?.revealCenter(y, y + h)
+        if (p is Scroll) {
+            p.revealCenter(y, y + h)
+            if (Motion.reduced) (p.state as ScrollState).let { it.jumpTo(it.target) }
+        }
     }
 
     override fun dynamic(now: Long): Boolean {
         val st = retained as? FlashState ?: return false
-        return st.start != 0L && now - st.start < FLASH_MS
+        if (st.token == null) return false
+        val elapsed = now - st.start
+        if (elapsed >= FLASH_MS) return drawnStrength > 0f
+        val reduced = Motion.reduced
+        val k = strength(elapsed, reduced)
+        return k != drawnStrength || k > 0f && reduced != drewReduced
     }
 
     override fun drawOver(d: KitDraw) {
         val st = retained as? FlashState ?: return
-        if (st.start == 0L) return
-        val k = strength(d.now - st.start)
+        if (st.token == null) return
+        drewReduced = Motion.reduced
+        val k = strength(d.now - st.start, drewReduced)
+        drawnStrength = k
         if (k <= 0f) return
         val accent = d.theme.accent
+        if (drewReduced) {
+            d.panel(x, y, x + w, y + h, flashRadius, 0, d.color(accent))
+            return
+        }
         val o = 3
         d.panel(x - o, y - o, x + w + o, y + h + o, SoulPanel.outer(flashRadius, o.toFloat()), 0, d.color(accent, 0.3f * k), 3f)
         d.panel(x, y, x + w, y + h, flashRadius, d.color(accent, 0.18f * k), d.color(accent, k))
@@ -58,9 +76,10 @@ internal class FlashBox(private val token: Any?, private val flashRadius: Float)
         /** How long a flash lasts. */
         const val FLASH_MS = 1800L
 
-        /** The ring's strength [elapsed] ms into a flash: full for the first 45 %, then fading to 0. */
-        fun strength(elapsed: Long): Float {
+        /** The ring's strength [elapsed] ms into a flash: hold then fade, or hold without fading in reduced motion. */
+        fun strength(elapsed: Long, reduced: Boolean = false): Float {
             if (elapsed < 0 || elapsed >= FLASH_MS) return 0f
+            if (reduced) return 1f
             val t = elapsed.toFloat() / FLASH_MS
             return if (t < 0.45f) 1f else 1f - (t - 0.45f) / 0.55f
         }
@@ -75,8 +94,8 @@ internal class FlashState : NodeState() {
 
 /**
  * [block]'s one child, flashed when [token] changes to a new non-null value: the nearest [scroll] around it brings it
- * to the middle of the view and an accent ring (corner radius [radius]) fades out around it over 1.8 s. Give the node
- * a search or link lands on a fresh token (a counter) and every other node null.
+ * to the middle of the view and an accent ring (corner radius [radius]) shows for 1.8 s. In reduced motion the scroll
+ * jumps and the ring stays still. Give a search or link destination a fresh token and every other node null.
  */
 public fun KitBuilder.flash(token: Any?, radius: Float = 12f, block: KitBuilder.() -> Unit): Container {
     val f = FlashBox(token, radius)

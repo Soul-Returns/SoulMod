@@ -73,7 +73,7 @@ fun KitBuilder.detailsButton(tree: KitTree) {
 // region tooltip
 fun KitBuilder.tooltips() {
     row(gap = 10) {
-        button("Plain") {}.tooltip("A plain tooltip stays one line")
+        button("Plain") {}.tooltip("Plain text wraps inside the window. Press Esc to hide this tip.")
         iconButton(icon("search"), "Search") {}.tooltip {
             title("Search everything")
             line("Settings, tools and players.")

@@ -34,7 +34,7 @@ public class Slider(
     /** Called with the new (clamped, snapped) value. */
     public val onChange: (Double) -> Unit,
 ) : Node() {
-    /** Marks the stops of a stepped slider. */
+    /** Shows marks below a stepped slider; dense ranges show a subset of stops. */
     public var ticks: Boolean = false
 
     /** Fire [onChange] once on release instead of while dragging. */
@@ -74,8 +74,10 @@ public class Slider(
     override fun minContentWidth(natural: Int, ctx: LayoutContext): Int =
         minOf(natural, MIN_TRACK + if (showValue) labelW + LABEL_GAP else 0)
 
-    private val trackX0: Int get() = x + KNOB_MAX / 2 + 1
-    private val trackX1: Int get() = x + w - (if (showValue) labelW + LABEL_GAP else 0) - KNOB_MAX / 2 - 1
+    private val trackWidth: Int get() = (w - if (showValue) labelW + LABEL_GAP else 0).coerceAtLeast(0)
+    private val trackInset: Int get() = minOf(KNOB_MAX / 2 + 1, trackWidth / 2)
+    private val trackX0: Int get() = x + trackInset
+    private val trackX1: Int get() = x + trackWidth - trackInset
 
     private fun valueOf(px: Float): Double {
         val span = (trackX1 - trackX0).coerceAtLeast(1)
@@ -100,18 +102,18 @@ public class Slider(
 
         val x0 = trackX0
         val x1 = trackX1
-        val cy = y + h / 2
+        val hasTicks = ticks && step > 0.0 && max > min && x1 > x0
+        val cy = y + h / 2 - if (hasTicks) TICK_LIFT else 0
         val kx = x0 + Math.round((x1 - x0) * frac)
         // Track and filled part.
         d.panel(x0 - KNOB_MAX / 2, cy - TRACK_H / 2, x1 + KNOB_MAX / 2, cy + TRACK_H / 2, SoulPanel.PILL, t.surfaceSwitchOff)
         val fillEnd = kx
         if (fillEnd > x0 - KNOB_MAX / 2) d.panel(x0 - KNOB_MAX / 2, cy - TRACK_H / 2, fillEnd, cy + TRACK_H / 2, SoulPanel.PILL, Lerp.color(t.accent, t.accentHover, hv))
-        // Ticks.
-        if (ticks) {
-            SliderMath.ticks(min, max, step, (x1 - x0) / TICK_MIN_GAP) { stop ->
+        if (hasTicks) {
+            val top = cy + KNOB_MAX / 2 + TICK_THUMB_GAP
+            SliderMath.ticks(min, max, step, x1 - x0) { stop ->
                 val tx = x0 + Math.round((x1 - x0) * SliderMath.fraction(stop, min, max))
-                val lit = tx <= kx
-                d.panel(tx, cy + TRACK_H / 2 + 3, tx + 1, cy + TRACK_H / 2 + 7, 0f, if (lit) d.color(t.accent, 0.7f) else t.textFaint)
+                d.panel(tx, top, tx + 1, top + TICK_H, SoulPanel.PILL, if (tx <= kx) t.accent else t.textDim)
             }
         }
         // Knob: grows with hover and press, glows with the accent.
@@ -207,7 +209,10 @@ public class Slider(
         const val TRACK_H = 4
         const val KNOB_MIN = 12
         const val KNOB_MAX = 16
-        const val TICK_MIN_GAP = 6
+        const val TICK_H = 3
+        const val TICK_THUMB_GAP = 2
+        // Keep the marks in the existing row without reducing thumb travel or the hit area.
+        const val TICK_LIFT = KNOB_MAX / 2 + TICK_THUMB_GAP + TICK_H - ROW_H / 2
     }
 }
 

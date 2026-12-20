@@ -27,8 +27,9 @@ private fun mcStyleOf(s: Style): McStyle =
 
 /**
  * Minecraft-formatted text in SoulKit's font: [runs] (from `§` codes or a [Component]) with their colors, bold as the
- * semibold weight, italic slanted, underline and strikethrough as hairlines, obfuscated as a still scramble, wrapping
- * at spaces like [RichTextNode] (newlines break) or one line when not [wrap]. [shadow] adds Minecraft's drop shadow.
+ * semibold weight, italic slanted, underline and strikethrough as hairlines, and obfuscated as a still scramble.
+ * Spaces and newlines are preserved. [wrap] adds breaks between words (or inside a word wider than the line).
+ * [shadow] adds Minecraft's drop shadow.
  */
 public class MinecraftTextNode(
     /** The runs. */
@@ -45,77 +46,153 @@ public class MinecraftTextNode(
     private val bold = TypeStyle(style.px, 600, style.tracking, style.uppercase, style.lineHeight)
     private val lineH = lineHeightOf(style)
 
-    private class Piece(val run: Int, val text: String, val space: Boolean, val newline: Boolean) {
+    private enum class Kind { WORD, SPACE, BREAK }
+
+    private class Piece(val run: Int, val text: String, val kind: Kind) {
         var width = 0f
-        var x = 0f
-        var line = 0
     }
 
+    private class Fragment(val piece: Piece, val text: String, val width: Float, val x: Float, val line: Int)
+
     private val pieces = ArrayList<Piece>()
-    private var lineCount = 1
+    private val fragments = ArrayList<Fragment>()
+    private var measuredAt = -1
+    private var measuredWith: LayoutContext? = null
 
     init {
         label = McFormat.plain(runs)
-        var pending = false
-        var breakNext = false
         for ((i, r) in runs.withIndex()) {
             val text = if (r.style.obfuscated) McFormat.scramble(r.text) else r.text
-            val lines = text.split('\n')
-            for ((li, line) in lines.withIndex()) {
-                if (li > 0) {
-                    breakNext = true
-                    pending = false
-                }
-                var first = true
-                for (w in line.split(' ')) {
-                    if (!first) pending = true
-                    if (w.isNotEmpty()) {
-                        pieces.add(Piece(i, w, pending && pieces.isNotEmpty() && !breakNext, breakNext && pieces.isNotEmpty()))
-                        pending = false
-                        breakNext = false
-                    }
-                    first = false
-                }
+            var start = 0
+            while (start < text.length) {
+                val kind = kindOf(text[start])
+                var end = start + 1
+                if (kind != Kind.BREAK) while (end < text.length && kindOf(text[end]) == kind) end++
+                pieces.add(Piece(i, text.substring(start, end), kind))
+                start = end
             }
         }
+    }
+
+    private fun kindOf(c: Char): Kind = when (c) {
+        '\n' -> Kind.BREAK
+        ' ' -> Kind.SPACE
+        else -> Kind.WORD
     }
 
     private fun styleOf(run: Int): TypeStyle = if (runs[run].style.bold) bold else style
 
-    private fun flow(maxW: Int, ctx: LayoutContext): Int {
-        val space = ctx.textWidth(" ", style)
+    private fun flow(maxW: Int, ctx: LayoutContext): Long {
+        fragments.clear()
+        val shadowInset = if (shadow) 1 else 0
+        val available = (maxW - shadowInset).coerceAtLeast(0)
+        val limit = available + 0.5f
         var x = 0f
         var line = 0
         var widest = 0f
-        for (p in pieces) {
-            p.width = ctx.textWidth(p.text, styleOf(p.run))
-            val gap = if (p.space && x > 0f) space else 0f
-            if (p.newline || (wrap && x > 0f && x + gap + p.width > maxW + 0.5f)) {
-                line++
-                x = 0f
-            } else {
-                x += gap
-            }
-            p.x = x
-            p.line = line
-            x += p.width
-            widest = maxOf(widest, x)
+
+        fun nextLine() {
+            line++
+            x = 0f
         }
-        lineCount = line + 1
-        return ceil(widest).toInt() + if (shadow) 1 else 0
+
+        fun emit(p: Piece, text: String, width: Float) {
+            if (p.kind == Kind.SPACE) {
+                val st = runs[p.run].style
+                if (st.underline || st.strikethrough) {
+                    // In pre-wrapped text the spaces at the right edge hang instead of making a blank line.
+                    val visible = if (wrap) minOf(width, available - x) else width
+                    if (visible > 0f) fragments.add(Fragment(p, text, visible, x, line))
+                }
+            } else {
+                fragments.add(Fragment(p, text, width, x, line))
+            }
+            x += width
+            widest = maxOf(widest, if (wrap && p.kind == Kind.SPACE) minOf(x, available.toFloat()) else x)
+        }
+
+        var i = 0
+        while (i < pieces.size) {
+            val first = pieces[i]
+            if (first.kind == Kind.BREAK) {
+                nextLine()
+                i++
+            } else if (first.kind == Kind.SPACE || !wrap) {
+                emit(first, first.text, ctx.textWidth(first.text, styleOf(first.run)))
+                i++
+            } else {
+                // A formatting change inside a word is not a wrap opportunity.
+                var end = i
+                var width = 0f
+                while (end < pieces.size && pieces[end].kind == Kind.WORD) {
+                    val p = pieces[end++]
+                    p.width = ctx.textWidth(p.text, styleOf(p.run))
+                    width += p.width
+                }
+                if (x > 0f && x + width > limit) nextLine()
+                if (width <= limit) {
+                    while (i < end) {
+                        val p = pieces[i++]
+                        emit(p, p.text, p.width)
+                    }
+                } else {
+                    while (i < end) {
+                        val p = pieces[i++]
+                        val ts = styleOf(p.run)
+                        var start = 0
+                        while (start < p.text.length) {
+                            if (start == 0 && x + p.width <= limit) {
+                                emit(p, p.text, p.width)
+                                break
+                            }
+                            var stop = prefixEnd(p.text, start, limit - x, ts, ctx)
+                            if (stop == start && x > 0f) {
+                                nextLine()
+                                continue
+                            }
+                            if (stop == start) stop = p.text.offsetByCodePoints(start, 1)
+                            val text = p.text.substring(start, stop)
+                            emit(p, text, ctx.textWidth(text, ts))
+                            start = stop
+                            if (start < p.text.length) nextLine()
+                        }
+                    }
+                }
+            }
+        }
+        measuredAt = maxW
+        measuredWith = ctx
+        return size(ceil(widest).toInt() + shadowInset, lineH * (line + 1))
     }
 
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(flow(maxW, ctx), lineH * lineCount)
-
-    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
-        if (!wrap) return natural
-        var m = 0f
-        for (p in pieces) m = maxOf(m, p.width)
-        return ceil(m).toInt()
+    private fun prefixEnd(text: String, start: Int, room: Float, ts: TypeStyle, ctx: LayoutContext): Int {
+        var lo = start
+        var step = 1
+        val length = text.length - start
+        while (true) {
+            var hi = start + step
+            if (hi < text.length && text[hi].isLowSurrogate() && text[hi - 1].isHighSurrogate()) hi++
+            if (ctx.textWidth(text.substring(start, hi), ts) > room) {
+                while (lo + 1 < hi) {
+                    var mid = (lo + hi) ushr 1
+                    if (text[mid].isLowSurrogate() && text[mid - 1].isHighSurrogate()) mid--
+                    if (mid == lo) break
+                    if (ctx.textWidth(text.substring(start, mid), ts) <= room) lo = mid else hi = mid
+                }
+                return lo
+            }
+            if (hi == text.length) return hi
+            lo = hi
+            step += minOf(step, length - step)
+        }
     }
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = flow(maxW, ctx)
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = if (wrap) 0 else natural
 
     override fun layoutContent(ctx: LayoutContext) {
-        flow(contentW, ctx)
+        if (measuredAt != contentW || measuredWith !== ctx) flow(contentW, ctx)
     }
 
     override fun drawSelf(d: KitDraw) {
@@ -125,32 +202,30 @@ public class MinecraftTextNode(
     }
 
     private fun drawPass(d: KitDraw, base: Int, offset: Float) {
-        for (i in pieces.indices) {
-            val p = pieces[i]
-            val st = runs[p.run].style
+        for (p in fragments) {
+            val st = runs[p.piece.run].style
             val rgb = st.color
             var c = if (rgb != null) (0xFF shl 24) or rgb else base
             if (offset != 0f) c = shadowOf(c)
             val px = contentX + p.x + offset
             val top = contentY + p.line * lineH + offset
-            val ts = styleOf(p.run)
-            if (st.italic) {
-                val pose = d.g.pose()
-                val baseline = top + lineH / 2f + style.px * 0.36f
-                pose.pushMatrix()
-                pose.translate(0f, baseline)
-                pose.mul(SHEAR)
-                pose.translate(0f, -baseline)
-                d.text(p.text, px, top, ts, c)
-                pose.popMatrix()
-            } else {
-                d.text(p.text, px, top, ts, c)
+            val ts = styleOf(p.piece.run)
+            if (p.piece.kind != Kind.SPACE) {
+                if (st.italic) {
+                    val pose = d.g.pose()
+                    val baseline = top + lineH / 2f + style.px * 0.36f
+                    pose.pushMatrix()
+                    pose.translate(0f, baseline)
+                    pose.mul(SHEAR)
+                    pose.translate(0f, -baseline)
+                    d.text(p.text, px, top, ts, c)
+                    pose.popMatrix()
+                } else {
+                    d.text(p.text, px, top, ts, c)
+                }
             }
             if (st.underline || st.strikethrough) {
-                // A line continues over the space before a piece of the same run on the same line.
-                val prev = if (i > 0) pieces[i - 1] else null
-                val joined = prev != null && prev.run == p.run && prev.line == p.line && p.space
-                val x0 = (if (joined) contentX + prev!!.x + prev.width + offset else px).toInt()
+                val x0 = px.toInt()
                 val x1 = Math.round(px + p.width)
                 if (st.underline) {
                     val y = Math.round(top + lineH / 2f + style.px * 0.5f)

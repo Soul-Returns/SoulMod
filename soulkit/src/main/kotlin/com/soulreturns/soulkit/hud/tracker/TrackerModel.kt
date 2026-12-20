@@ -1,5 +1,7 @@
 package com.soulreturns.soulkit.hud.tracker
 
+import com.soulreturns.soulkit.icon.KitIcon
+import com.soulreturns.soulkit.theme.Tokens
 import net.minecraft.world.item.ItemStack
 import java.util.Locale
 
@@ -59,7 +61,7 @@ public data class TrackerSort<T>(
  * @property cellValue / [totalValue] read from the tracker's aggregates. Both receive the active tab
  *   so they can pick the right backing map.
  * @property chipPercentageOfColumn id of another column used as the denominator, rendering the chip
- *   as `Label: N (P.P%)`. Null for a plain chip.
+ *   as `N Label (P.P%)`. Null for a plain chip.
  * @property isCaption smaller font for compact unit-suffixed cells; body for the headline metric.
  * @property cellWidth fixed cell width in Soul-logical px. Widen it for columns that format wider
  *   values (a profit column rendering `12.5M coins` needs roughly twice the default).
@@ -67,7 +69,7 @@ public data class TrackerSort<T>(
 public data class TrackerColumn<T>(
     /** The persisted key. */
     public val id: String,
-    /** Prefix in the summary chip: `DH`, `Catches`, `Coins`. */
+    /** Unit in the summary chip: `DH`, `Catches`, `Coins`. */
     public val chipLabel: String,
     /** Label in the Columns dropdown: `Double Hooks`. */
     public val toggleLabel: String,
@@ -92,8 +94,8 @@ public data class TrackerColumn<T>(
     /** Fixed cell width, SoulKit px. */
     public val cellWidth: Float = 32f,
 ) {
-    /** Caption columns read dim, body columns read accent — the legacy convention, kept. */
-    public fun resolvedCellColor(): Int = cellColor ?: if (isCaption) TrackerTheme.TEXT_DIM else TrackerTheme.ACCENT
+    /** Caption columns use secondary text; headline metrics use strong text. */
+    public fun resolvedCellColor(): Int = cellColor ?: if (isCaption) Tokens.Text.SECONDARY else Tokens.Text.STRONG
 }
 
 /**
@@ -139,18 +141,7 @@ public interface TrackerSettings {
     /** The Filter popup is open. */
     public var filterDropdownOpen: Boolean
 
-    /**
-     * Which [TrackerSpec.footerSelects] popup is open, by its [TrackerSelect.id], or null for none.
-     *
-     * An **id rather than a boolean**, because a tracker may declare more than one selector and the
-     * panel has a single overlay slot: two expanded triggers would mean one of them silently never
-     * paints. Holding the id makes "at most one open" the representation rather than an invariant
-     * three booleans have to keep between them.
-     *
-     * Defaulted, because a tracker without any footer selector — which is most of them — should not
-     * have to carry state for a widget it never declares. A tracker that does declare one overrides
-     * this like the three flags above.
-     */
+    /** Open [TrackerSpec.footerSelects] popup by [TrackerSelect.id], or null for none. */
     public var openSelectId: String?
         get() = null
         set(@Suppress("UNUSED_PARAMETER") value) = Unit
@@ -162,26 +153,17 @@ public interface TrackerSettings {
 /**
  * A single-select dropdown row across the top of the footer — a real widget, not a line of text.
  *
- * The dragon tracker's Source picker (All / Summoned / Lootshare) is the reason this exists: it
- * chooses which kill-source partition every number on the panel is read from, which is a control, and
- * [TrackerSpec.footerExtra] can only render text. Its price-mode picker is the second, and is what
- * turned this from one slot into a list. The legacy framework let a tracker hand the panel an
- * arbitrary composable for exactly this; 26.2 has no layout engine, so the shape is declared here
- * instead of being smuggled in.
+ * Several selectors (e.g. Source and Price) stack in declaration order. Only one can be open at a time.
  *
- * A spec may declare several; they stack down the top of the footer in declaration order, and at
- * most one is expanded at a time (see [TrackerSettings.openSelectId]).
- *
- * @property id popup key, and the prefix of this row's hit regions — so **it must be unique within a
- *   spec**, or two selectors would share hit regions and the second would be unclickable.
- * @property labelPrefix the trigger reads `"<labelPrefix>: <selected option>"`.
+ * @property id unique within a spec; identifies the open selector in [TrackerSettings.openSelectId].
+ * @property labelPrefix the label beside the selected option.
  * @property selectedIndex a lambda, because the selection is the tracker's state and not the panel's.
  *   Out-of-range answers are clamped rather than crashing the HUD.
  */
 public data class TrackerSelect(
-    /** Popup key and hit-region prefix (unique within a spec). */
+    /** Popup key (unique within a spec). */
     public val id: String,
-    /** The trigger reads `"<labelPrefix>: <selected option>"`. */
+    /** Label beside the selected option. */
     public val labelPrefix: String,
     /** The options. */
     public val options: List<String>,
@@ -221,7 +203,7 @@ public typealias TrackerSegments = List<Pair<String, Int>>
  * @param T the row type, produced by [rowsProvider].
  */
 public data class TrackerSpec<T : Any>(
-    /** HUD id. Also the prefix for every hit region in the panel. */
+    /** HUD id. */
     public val id: String,
     /** The header title. */
     public val title: String,
@@ -240,8 +222,8 @@ public data class TrackerSpec<T : Any>(
     /** A title that changes while the client runs (the contest HUD's "Name · 2nd"); null = [title]. */
     public val titleText: (() -> String)? = null,
     /**
-     * Rows for the active tab. Called every frame **and once more per frame for measurement**, so it
-     * must be cheap and free of side effects: read pre-aggregated maps, never walk Minecraft state.
+     * Rows for the active tab. May be read during measurement as well as rendering; keep this cheap and
+     * free of side effects. Read pre-aggregated maps, never walk Minecraft state.
      */
     public val rowsProvider: (TrackerTab) -> List<T>,
     /** A row's label. */
@@ -261,13 +243,13 @@ public data class TrackerSpec<T : Any>(
     public val filterPredicate: (T, Set<String>) -> Boolean = { _, _ -> true },
     /** The Filter trigger's label for the selection. */
     public val filterLabel: (Set<String>) -> String = { sel -> if (sel.isEmpty()) "Filter" else "Filter (${sel.size})" },
-    /** Null = no Reset button. */
+    /** Clears only the session, never all-time data. Called after confirmation on [TrackerTab.Session]; null omits the action. */
     public val onResetSession: (() -> Unit)? = null,
-    /** The Reset button's label. */
-    public val resetLabel: String = "Reset Session",
+    /** Label of the reset button and its confirmation action. */
+    public val resetLabel: String = "Reset session",
     /** Whether the panel renders at all: master toggle, area gate, and any tracker prerequisites. */
     public val isVisible: () -> Boolean,
-    /** Header clock, drawn to the left of the tab strip. Return null to omit it. */
+    /** Header clock beside the title. Return null to omit it. */
     public val timerLine: (() -> TimerInfo?)? = null,
     /**
      * Extra header lines under the title — the fishing festival countdown, and the optional rate
@@ -287,7 +269,7 @@ public data class TrackerSpec<T : Any>(
      * change while the client runs — "the catalog has not loaded" and "you have not caught anything"
      * are different answers and the panel should not freeze whichever was true at startup.
      */
-    public val emptyText: () -> String = { "(no data yet)" },
+    public val emptyText: () -> String = { "No data yet" },
     /**
      * When false the row list drops its fixed height and the panel grows with the row count. Wired
      * to config by trackers so the user can flip it live; a lambda, not a `Boolean`, for that reason.
@@ -308,4 +290,11 @@ public data class TrackerSpec<T : Any>(
      * mean "show no rows" (the Metal Detector's Groups: none).
      */
     public val hideList: () -> Boolean = { false },
+    /**
+     * Whether there is session data to reset, independent of filters. Defaults to a nonempty [rowsProvider]
+     * result before [filterPredicate]. Supply this for timer-only data, prefiltered rows or permanent watch lists.
+     */
+    public val hasSessionData: (() -> Boolean)? = null,
+    /** Header and empty-state icon, or null for the chart icon. */
+    public val icon: KitIcon? = null,
 )

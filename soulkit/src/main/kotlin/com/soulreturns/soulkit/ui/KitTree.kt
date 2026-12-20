@@ -79,6 +79,8 @@ public class KitTree(
     internal val closingOverlays = ArrayList<KitOverlay>()
     private var restoreFocus: String? = null
     private var restoreVisible = false
+    private var focusWithin: Node? = null
+    private var keyboardHelp = false
 
     /** Whether [pointerX]/[pointerY] are on the tree (false after the pointer left or for a HUD without one). */
     public var hasPointer: Boolean = false
@@ -107,7 +109,7 @@ public class KitTree(
     public var focusVisible: Boolean = false
         private set
 
-    /** The deepest hovered node with a tooltip, if any. */
+    /** The focused or deepest hovered node supplying help, if any. */
     public var tipNode: Node? = null
         private set
 
@@ -327,17 +329,7 @@ public class KitTree(
         old.clear()
         tipNode = null
         collectFocus()
-        val f = focused
-        if (f != null && f.unmounted) {
-            val p = focusPath
-            focused = focusOrder.firstOrNull { it.path == p }
-            if (focused == null) focusPath = null
-        }
-        val pr = pressed
-        if (pr != null && pr.unmounted) {
-            pressed = findPath(part, pr.path)
-            if (pressed == null) dragging = false
-        }
+        restoreInputs(part)
     }
 
     /** Builds [o]'s content into its root under the overlay's own reader (a build must be running). */
@@ -400,8 +392,25 @@ public class KitTree(
         }
     }
 
+    internal fun invalidateFocusOrder() {
+        focusStale = true
+    }
+
+    /** Move into a newly mounted region, or restore its opener, once layout has settled. */
+    internal fun focusAfterLayout(region: Node?, path: String?, visible: Boolean) {
+        if (hasOverlay) return
+        focusWithin = region
+        restoreFocus = path
+        restoreVisible = visible
+    }
+
     /** Moves focus into an overlay that just opened, or back to where it was when one closed (after layout). */
     private fun settleFocus() {
+        val region = focusWithin
+        if (region != null) {
+            focusWithin = null
+            focusOrder.firstOrNull { isInside(it, region) }?.let { setFocus(it, restoreVisible) }
+        }
         val back = restoreFocus
         if (back != null) {
             restoreFocus = null
@@ -409,11 +418,11 @@ public class KitTree(
         }
         for (i in overlays.indices) {
             val o = overlays[i]
-            if (!o.pendingFocus) continue
+            if (!o.pendingFocus || o.root.retained == null) continue
             o.pendingFocus = false
             if (!o.autoFocus) continue
             val inside = focusOrder.filter { isInside(it, o.root) }
-            val target = o.initialFocus?.invoke(inside) ?: inside.firstOrNull()
+            val target = o.initialFocus?.invoke(inside) ?: if (o.fallbackInitialFocus) inside.firstOrNull() else null
             if (target != null) setFocus(target, o.returnVisible)
         }
     }
@@ -424,17 +433,13 @@ public class KitTree(
         return findPath(r, path) ?: overlays.firstNotNullOfOrNull { findPath(it.root, path) }
     }
 
-    /**
-     * While a modal overlay is open, Tab and the arrows stay inside it and the popups opened above it (a dropdown in a
-     * dialog).
-     */
+    /** An interactive popup owns keyboard navigation, even when opened over a dialog. */
     private fun trapFocus() {
-        val modal = topModal() ?: return
-        val from = overlays.indexOf(modal)
-        focusOrder.retainAll { n ->
-            var inside = false
-            for (i in from until overlays.size) if (isInside(n, overlays[i].root)) inside = true
-            inside
+        for (i in overlays.indices.reversed()) {
+            val o = overlays[i]
+            if (!o.modal && (!o.autoFocus || focusOrder.none { isInside(it, o.root) })) continue
+            focusOrder.retainAll { isInside(it, o.root) }
+            return
         }
     }
 
@@ -482,12 +487,35 @@ public class KitTree(
         trapFocus()
         val stamp = mountStamp
         retained.values.removeIf { it.stamp != stamp }
-        focused = focusPath?.let { p -> focusOrder.firstOrNull { it.path == p } }
-        if (focused == null) focusPath = null
-        pressed = pressed?.path?.let { p -> findPath(rootNode, p) ?: overlays.firstNotNullOfOrNull { findPath(it.root, p) } }
-        if (pressed == null) dragging = false
+        restoreInputs(null)
         tipNode = null
         layoutDirty = true
+    }
+
+    private fun restoreInputs(part: Container?) {
+        val old = focused
+        if (old != null && (part == null || old.unmounted)) {
+            val next = focusOrder.firstOrNull { it.path == focusPath && !it.isInert() }
+            focused = next
+            if (next == null) {
+                old.state.focused = false
+                old.state.focus.snap(0f)
+                focusPath = null
+                focusVisible = false
+                keyboardHelp = false
+            }
+        }
+        val p = pressed ?: return
+        if (part != null && !p.unmounted) return
+        val next = if (part == null) nodeAt(p.path) else findPath(part, p.path)
+        if (next == null || next.isInert() || !next.enabled) cancelPress(p) else pressed = next
+    }
+
+    private fun cancelPress(p: Node) {
+        p.state.pressed = false
+        p.state.press.snap(0f)
+        pressed = null
+        dragging = false
     }
 
     /** Whether nodes mounted for the first time after the first build also play their entrance (default: no). */
@@ -524,6 +552,7 @@ public class KitTree(
                 st.enter.to(1f, e.durationMs, e.easing, e.delayMs + index * Tokens.Motion.STAGGER, mountNow)
             }
         }
+        if (n.inert) focusStale = true
         if (n.focusable && n.forced == null) {
             // A lazily mounted node lands in the middle of the Tab order: the order is collected anew instead.
             if (lazy) focusStale = true else focusOrder.add(n)
@@ -634,6 +663,7 @@ public class KitTree(
             focused = null
             focusPath = null
             focusVisible = false
+            keyboardHelp = false
         }
         if (n === pressed) {
             pressed = null
@@ -651,10 +681,13 @@ public class KitTree(
         root?.let { collectFocusIn(it) }
         for (o in overlays) collectFocusIn(o.root)
         trapFocus()
+        if (focused?.isInert() == true) setFocus(null, false)
+        val p = pressed
+        if (p != null && p.isInert()) cancelPress(p)
     }
 
     private fun collectFocusIn(n: Node) {
-        if (n.retained == null) return
+        if (n.retained == null || n.inert) return
         if (n.focusable && n.forced == null) focusOrder.add(n)
         val kids = n.children
         for (i in kids.indices) collectFocusIn(kids[i])
@@ -688,11 +721,6 @@ public class KitTree(
         return false
     }
 
-    private fun topModal(): KitOverlay? {
-        for (i in overlays.indices.reversed()) if (overlays[i].modal) return overlays[i]
-        return null
-    }
-
     // ---------------------------------------------------------------- hover
 
     /** Updates hover from the current pointer. Hosts call it once per frame after [update]. */
@@ -708,12 +736,19 @@ public class KitTree(
             if (o.modal || (!blocked && o.root.contentContains(pointerX, pointerY))) blocked = true
         }
         hoverPass(r, pointerX, pointerY, blocked, now)
-        tip.follow(tipNode, now)
+        if (keyboardHelp) tipNode = focused?.takeIf { it.tooltip != null }
+        tipNode = tipNode?.takeIf { onHelpLayer(it) }
+        tip.follow(tipNode, now, keyboardHelp)
     }
+
+    private fun onHelpLayer(n: Node): Boolean = overlays.isEmpty() || isInside(n, overlays.last().root)
+
+    internal fun ownsNativeTooltip(n: Node): Boolean =
+        n === (if (keyboardHelp) focused else hoverNode) && onHelpLayer(n)
 
     private fun hoverPass(n: Node, px: Float, py: Float, blocked: Boolean, now: Long) {
         val st = n.retained ?: return
-        val inside = !blocked && n.contains(px, py)
+        val inside = !blocked && !n.inert && n.contains(px, py)
         if (n.forced != null) {
             // Held in its state by [Node.forced]; only its children follow the pointer.
         } else if (n.hoverable) {
@@ -729,13 +764,13 @@ public class KitTree(
         }
         val kids = n.children
         if (kids.isEmpty()) return
-        val childBlocked = blocked || (n.clips && !inside)
+        val childBlocked = blocked || n.inert || (n.clips && !inside)
         val cy = py + n.scrollOffsetY
         // A child that covers the pointer (a floating drawer) hides the siblings drawn before it from the pointer.
         var cover = -1
         if (!childBlocked) {
             for (i in kids.indices.reversed()) {
-                if (kids[i].retained != null && kids[i].occludes(px, cy)) {
+                if (!kids[i].inert && kids[i].retained != null && kids[i].occludes(px, cy)) {
                     cover = i
                     break
                 }
@@ -748,6 +783,7 @@ public class KitTree(
 
     /** The pointer is at ([x], [y]) logical px. */
     public fun pointerMoved(x: Float, y: Float) {
+        if (x != pointerX || y != pointerY) keyboardHelp = false
         hasPointer = true
         pointerX = x
         pointerY = y
@@ -772,6 +808,7 @@ public class KitTree(
     public fun pointerDown(x: Float, y: Float, button: Int, modifiers: Int = 0): Boolean {
         if (pressed != null && button != pressButton) return true
         pointerModifiers = modifiers
+        keyboardHelp = false
         pointerMoved(x, y)
         val now = Motion.now()
         for (i in overlays.indices.reversed()) {
@@ -779,7 +816,8 @@ public class KitTree(
             val target = pressTarget(o.root, x, y)
             if (target != null) return press(target, x, y, button, now)
             if (o.root.contentContains(x, y) || o.modal) return true
-            // A click outside a popup closes it and goes no further.
+            // A submenu and its parents share a pointer region, but never pass clicks to the page underneath.
+            if (i > 0 && o.menuParentKey() == overlays[i - 1].key) continue
             close(o.key)
             return true
         }
@@ -879,7 +917,7 @@ public class KitTree(
     }
 
     private fun scrollIn(n: Node, px: Float, py: Float, dx: Float, dy: Float): Boolean {
-        if (!n.contains(px, py) && n.clips) return false
+        if (n.inert || !n.contains(px, py) && n.clips) return false
         val kids = n.children
         val cy = py + n.scrollOffsetY
         for (i in kids.indices.reversed()) if (scrollIn(kids[i], px, cy, dx, dy)) return true
@@ -888,6 +926,7 @@ public class KitTree(
 
     /** The deepest node under ([px], [py]) that takes presses, topmost first. */
     private fun pressTarget(n: Node, px: Float, py: Float): Node? {
+        if (n.inert) return null
         val inside = n.contains(px, py)
         if (!inside && n.clips) return null
         val kids = n.children
@@ -937,13 +976,13 @@ public class KitTree(
     private fun inspect(n: Node, scroll: Float, layer: Int, clip: IntArray, heldAbove: Boolean, out: ArrayList<NodeInfo>) {
         val st = n.retained ?: return
         val y = Math.round(n.y - scroll)
-        val held = heldAbove || n.forced != null
+        val held = heldAbove || n.forced != null || n.inert
         val text = n.narration()
         if (!text.isNullOrBlank()) {
             val cx = n.x + n.w / 2
             val cy = y + n.h / 2
             val visible = n.w > 0 && n.h > 0 && cx >= clip[0] && cx < clip[2] && cy >= clip[1] && cy < clip[3]
-            val interactive = n.focusable || n.pressable || n.tooltip != null || n.richTooltip != null
+            val interactive = !held && (n.focusable || n.pressable || n.tooltip != null || n.richTooltip != null)
             out.add(NodeInfo(n.javaClass.simpleName, text, n.x, y, n.w, n.h, layer, visible, n.enabled, interactive, held, st.focused, st.hovered))
         }
         val inner = if (n.clips) intArrayOf(maxOf(clip[0], n.x), maxOf(clip[1], y), minOf(clip[2], n.x + n.w), minOf(clip[3], y + n.h)) else clip
@@ -959,10 +998,14 @@ public class KitTree(
         // A node capturing keys (a key-capture button while listening) gets every key first, Esc and Tab included.
         if (f != null && f.capturesKeys && f.key(key, modifiers)) return true
         if (key == Keys.ESCAPE) {
+            if (tip.dismiss(Motion.now())) return true
             if (closeTop()) return true
             if (f != null && f.key(key, modifiers)) return true
             // Then the innermost open panel that closes on Esc (a drawer), before the screen.
-            for (i in escapeNodes.indices.reversed()) if (escapeNodes[i].escape()) return true
+            for (i in escapeNodes.indices.reversed()) {
+                val target = escapeNodes[i]
+                if (!(target as Node).isInert() && target.escape()) return true
+            }
             onEscape?.invoke()
             return onEscape != null
         }
@@ -1000,12 +1043,20 @@ public class KitTree(
         if (focusStale) collectFocus()
         if (focusOrder.isEmpty()) return
         val i = focusOrder.indexOf(focused)
-        val next = if (i < 0) (if (step > 0) 0 else focusOrder.size - 1) else Math.floorMod(i + step, focusOrder.size)
-        setFocus(focusOrder[next], true)
+        var next = if (i < 0) (if (step > 0) 0 else focusOrder.size - 1) else Math.floorMod(i + step, focusOrder.size)
+        repeat(focusOrder.size) {
+            val candidate = focusOrder[next]
+            if (VirtualList.tabStop(candidate, focused)) {
+                setFocus(candidate, true)
+                return
+            }
+            next = Math.floorMod(next + if (step > 0) 1 else -1, focusOrder.size)
+        }
     }
 
     /** Focuses [n] (null clears), with the ring shown when [visible]. */
     public fun setFocus(n: Node?, visible: Boolean) {
+        if (n != null && n.isInert()) return
         val old = focused
         val now = Motion.now()
         if (old !== n && old != null) {
@@ -1017,6 +1068,7 @@ public class KitTree(
         focused = n
         focusPath = n?.path
         focusVisible = n != null && visible
+        keyboardHelp = focusVisible
         if (n != null) {
             val st = n.state
             st.focused = true
@@ -1027,9 +1079,13 @@ public class KitTree(
     }
 
     private fun reveal(n: Node) {
+        var target = n
         var p = n.parent
         while (p != null) {
-            if (p is Scroll) p.reveal(n.y, n.y + n.h)
+            if (p is Scroll) {
+                p.reveal(target.y, target.y + target.h)
+                target = p
+            }
             p = p.parent
         }
     }

@@ -952,8 +952,8 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     }
 
     override fun keyReleased(event: KeyEvent): Boolean {
-        if (tree.hasOverlay || searchFocused()) { host.keyReleased(event); return true }
-        return super.keyReleased(event)
+        val taken = host.keyReleased(event)
+        return taken || tree.hasOverlay || searchFocused() || super.keyReleased(event)
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {

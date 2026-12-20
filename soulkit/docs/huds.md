@@ -161,6 +161,10 @@ prepare the rows when your data changes, not in `rowsProvider`.
 screen the panel hides. `TrackerHudHost.controlsOnHover` decides whether the controls show only while the pointer is
 over the panel (the default) or always.
 
+`TrackerSpec.icon` identifies a tracker even when it is empty. Reset is available only for a nonempty Session,
+never for Total. It asks for confirmation and leaves all-time totals alone. If your tracker prefilters rows,
+has permanent watch entries or tracks time without rows, use `hasSessionData` to report what a reset would clear.
+
 Reference: [`TrackerHud`](api/-soul-kit/com.soulreturns.soulkit.hud.tracker/-tracker-hud/index.html),
 [`TrackerSpec`](api/-soul-kit/com.soulreturns.soulkit.hud.tracker/-tracker-spec/index.html),
 [`TrackerSettings`](api/-soul-kit/com.soulreturns.soulkit.hud.tracker/-tracker-settings/index.html),
@@ -172,7 +176,8 @@ Reference: [`TrackerHud`](api/-soul-kit/com.soulreturns.soulkit.hud.tracker/-tra
 `Alerts` (package `hud.alert`) is one shared on-screen alert: a big centered title in a color, a smaller line under
 it, and `+N` when more are waiting (the highest `priority` shows, newest first among equals). Every feature of every
 mod hands its alert here instead of drawing its own, so alerts never pile up on each other. `AlertHud` draws it; it is a
-movable HUD (`soulkit:alert`) in SoulKit's General tab.
+movable HUD (`soulkit:alert`) in SoulKit's General group. Its **Backdrop** is on by default and can be turned off
+in the editor. Reduced motion keeps the message still.
 
 - **Timed**: `Alerts.show(id, title, subtitle, color, sound, durationMs, priority)` shows it and fades it out over the
   last half second; showing the same id while it is up replaces the text and extends it, without replaying the sound.
@@ -220,10 +225,13 @@ a command or a button of your own.
 @sample CompHuds.kt#editor
 
 In the editor, every movable HUD whose feature is on shows with its live look (or its preview content), at its real
-place. The top bar has a tab per mod and, inside it, a tab per group; **Show all** shows every mod's HUDs at once.
-Players drag a HUD to move it, scroll over it to scale it, drop it next to another HUD to attach it (Alt ignores
-snapping), and right-click it for its inspector (anchor, link, scale, text style and your `menuToggles`). Ctrl+Z and
-Ctrl+Y undo and redo.
+place. Choose a mod and group in the toolbar, or **All HUDs** to see them together. Drag to move a HUD and
+scroll over it to change its scale. With **Snap** on, drop it next to another HUD to attach it; Alt ignores snapping.
+Select **Adjust** or right-click a HUD to open its inspector next to it. It switches sides near an edge, or moves
+above or below when neither side fits. The scale slider moves in 5% steps. Enter a precise value in **Advanced**.
+When the hotbar is available, **Attach above hotbar** keeps the HUD with it as the window changes size.
+F6 switches between HUDs and controls. Ctrl+Tab selects the next HUD even inside the inspector. Ctrl+Z and Ctrl+Y
+undo and redo. Use **Editor settings** to pin the toolbar, review the controls or reset a group.
 
 Performance: `-Dsoulkit.hudFrameLog=true` logs the HUD host's own time and allocation every five seconds
 (`[SoulKit/HudFrame]`). See [Performance rules](performance.md).

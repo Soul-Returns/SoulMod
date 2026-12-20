@@ -19,13 +19,15 @@ import com.soulreturns.soulkit.hud.HudSnap
 import com.soulreturns.soulkit.hud.HudTargets
 import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.soulkit.hud.MovableHud
+import com.soulreturns.soulkit.hud.VanillaIds
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.ui.DialogAction
 import com.soulreturns.soulkit.ui.DialogRole
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.Keys
 import com.soulreturns.soulkit.ui.KitScreen
-import com.soulreturns.soulkit.ui.TextField
+import com.soulreturns.soulkit.ui.Slider
 import com.soulreturns.soulkit.ui.checkbox
 import com.soulreturns.soulkit.ui.confirm
 import com.soulreturns.soulkit.ui.dialog
@@ -48,13 +50,8 @@ import org.lwjgl.glfw.GLFW
 //?}
 
 /**
- * The HUD editor, drawn 1:1 over the running game: the active tab's HUDs (every HUD with Show all) render exactly where
+ * The HUD editor, drawn 1:1 over the running game: all enabled HUDs or just one group's HUDs render exactly where
  * they will be, resolved by the same [HudLayout] as the live HUD, next to the real vanilla HUD under a light dim.
- *
- * Chrome (SoulKit components on floating panels): the top bar (mod and group tabs, Show all, Undo/Redo/Reset/Done, pin,
- * cog with the editor settings) that slides away when unpinned; the inspector, hidden until right-click or the "…" pill,
- * placed beside the selection away from its link target; the Controls reference, which fades out of the way of a HUD
- * moved near it; the pick bar while a link target is picked on screen.
  *
  * Dragging snaps to guides (screen edges at the edge-snap distance, centers, other HUDs, the vanilla HUD, a group's
  * backdrop frame; Alt ignores them) and attaches a HUD dropped next to another element; an attached HUD slides along its
@@ -157,7 +154,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     internal fun hudLabel(id: String): String = if (HudEditor.showAll || pick != null) "${name(id)} · ${placeOf(id)}" else name(id)
 
-    /** The backdrop of what is in view: the active tab's group's, or in Show all / picking the first visible HUD's. */
+    /** The active group's backdrop, or the first available one when showing all HUDs or picking. */
     internal fun backdrop(): HudBackdrop? {
         if (HudEditor.showAll || pick != null) {
             for (id in visibleIds()) hud(id)?.let { group(tabOf(it)).backdrop }?.let { return it }
@@ -179,7 +176,9 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     internal var activeTab: EditorTab? = HudEditor.lastTab
     internal var sel: String? = null
     internal var inspOpen = false
-    internal var inspRight = true
+    private var initialSelection = true
+    private var lastTabs: List<EditorTab> = emptyList()
+    private var hadHotbar = false
     internal var cogOpen = false
 
     /** The HUD whose link target is being picked on screen (crosshair), or null. */
@@ -188,8 +187,8 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     internal var peek = false
     internal var barLeftAt = 0L
     internal var barSlide = 0f
+    internal var barBelow = false
     internal var keysAlpha = 1f
-    internal var keysNear = false
     private var lastFrameAt = System.currentTimeMillis()
     internal var touchId: String? = null
     internal var touchUntil = 0L
@@ -222,17 +221,16 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     // Panel rects of the last layout (SoulKit px, x0 y0 x1 y1), null = not shown or not taking input.
     internal var barRect: IntArray? = null
-    internal var barHome: IntArray = IntArray(4)
+    internal var labelRect: IntArray? = null
     internal var handleRect: IntArray? = null
     internal var inspRect: IntArray? = null
     internal var cogRect: IntArray? = null
-    internal var keysRect: IntArray? = null
     internal var keysHome: IntArray? = null
     internal var pickBarRect: IntArray? = null
     internal var cogButton: IntArray? = null
 
-    /** The number fields of the last build, in order (Tab walks them). */
-    internal val builtFields = ArrayList<EditorField>()
+    internal var scalingRect: IntArray? = null
+        private set
 
     internal fun dirty() = tree.invalidate()
 
@@ -245,7 +243,6 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     }
 
     override fun KitBuilder.build() {
-        builtFields.clear()
         editorChrome(this@HudEditorScreen)
     }
 
@@ -337,16 +334,24 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         relayout()
 
         val tabs = tabs()
-        if (tabs.isNotEmpty() && tabs.none { it == activeTab }) {
-            activeTab = tabs.first()
+        val hasHotbar = layout.vanilla[VanillaIds.HOTBAR]?.hidden == false
+        if (tabs != lastTabs || hasHotbar != hadHotbar) {
+            if (lastTabs.isEmpty()) initialSelection = true
+            lastTabs = tabs
+            hadHotbar = hasHotbar
+            if (activeTab !in tabs) activeTab = tabs.firstOrNull()
             dirty()
         }
         HudEditor.lastTab = activeTab
-        sel?.let { s0 -> if (hud(s0)?.let(::inView) != true) { sel = null; dirty() } }
+        if (initialSelection || sel?.let { hud(it)?.let(::inView) != true } == true) {
+            sel = HudRegistry.all().firstOrNull(::inView)?.key
+            initialSelection = false
+            dirty()
+        }
         if (sel == null && inspOpen) { inspOpen = false; dirty() }
         if (pick != null && (pick != sel || !inspOpen)) { pick = null; dirty() }
         val shift = shiftDown()
-        if (shift != shiftWas) {
+        if (cogOpen && shift != shiftWas) {
             shiftWas = shift
             dirty()
         }
@@ -360,22 +365,24 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         updateBar(dt, mx, my)
         updateKeys(dt)
         if (barSlide != slideBefore) tree.requestLayout()
-        // The inspector follows its HUD and shows its live values while it is dragged or scaled.
-        val box = sel?.let(::box)
-        val sig = floatArrayOf(box?.x0 ?: -1f, box?.y0 ?: -1f, box?.w ?: -1f, box?.h ?: -1f, if (keysNear) 1f else 0f)
-        if (!sig.contentEquals(lastSig)) {
-            lastSig = sig
-            tree.requestLayout()
-            if (inspOpen && drag != null) dirty()
+        if (drag == null) {
+            val b = sel?.let(::box)
+            val old = lastBox
+            if (b != null && (old == null || b.x0 != old.x0 || b.y0 != old.y0 || b.w != old.w || b.h != old.h ||
+                    !b.info.target.contentEquals(old.info.target) || b.info.hiddenTarget != old.info.hiddenTarget ||
+                    b.info.flipped != old.info.flipped || b.info.clampX != old.info.clampX || b.info.clampY != old.info.clampY)) {
+                if (inspOpen) dirty() else tree.requestLayout()
+            }
+            lastBox = b
         }
     }
 
-    private var lastSig = FloatArray(0)
+    private var lastBox: HudBox? = null
 
     /** True when the point is on a visible panel that takes input (clicks and hover belong to it then). */
     internal fun onPanel(x: Float, y: Float): Boolean {
         fun within(r: IntArray?) = r != null && x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]
-        return within(barRect) || within(handleRect) || (pick == null && within(inspRect)) || within(cogRect) || within(keysRect) || within(pickBarRect)
+        return within(barRect) || within(handleRect) || (!inspOpen && within(labelRect)) || within(inspRect) || within(cogRect) || within(pickBarRect)
     }
 
     /** Whether the overlay reacts to the pointer (hover outlines, labels): nothing modal, dragged, pressed or under it. */
@@ -386,12 +393,8 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     internal fun resetAll(): Boolean = shiftDown() || HudEditor.showAll
 
-    /**
-     * Unpinned, the bar slides off the top 1.4 s after the pointer left it (unless the cog is open); the handle brings it
-     * back. Pinned or not, it slides away while a dragged HUD runs under it.
-     */
+    /** An unpinned bar hides after the pointer leaves; a menu or keyboard navigation keeps it available. */
     private fun updateBar(dt: Float, mx: Float, my: Float) {
-        val r = barHome
         val now = System.currentTimeMillis()
         val pinned = settings().barPinned
         if (!pinned) {
@@ -407,14 +410,9 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
                 dirty()
             }
         }
-        var away = !pinned && !peek && !cogOpen
-        val d = drag
-        if (d != null) {
-            val b = d.box
-            if (b.x0 < r[2] + 4 && b.x1 > r[0] - 4 && b.y0 < r[3] + 4 && b.y1 > r[1] - 4) away = true
-        }
+        val away = !pinned && !peek && !cogOpen && !tree.hasOverlay && !tree.focusVisible
         val target = if (away) 1f else 0f
-        val step = dt / SLIDE_MS
+        val step = if (Motion.reduced) 1f else dt / SLIDE_MS
         val before = barSlide
         barSlide = if (barSlide < target) min(target, barSlide + step) else max(target, barSlide - step)
         // The handle shows (and the bar takes input) only at the ends of the slide.
@@ -437,29 +435,22 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         dirty()
     }
 
-    internal fun chooseTab(tab: EditorTab) {
-        HudEditor.showAll = false
-        if (activeTab != tab) {
-            activeTab = tab
-            sel = null
-            closePopups()
-        }
-        dirty()
-    }
-
-    internal fun toggleShowAll() {
-        HudEditor.showAll = !HudEditor.showAll
+    internal fun chooseTab(tab: EditorTab?) {
+        HudEditor.showAll = tab == null
+        if (tab != null) activeTab = tab
+        if (sel?.let(::hud)?.let(::inView) != true) sel = HudRegistry.all().firstOrNull(::inView)?.key
         closePopups()
-        if (!HudEditor.showAll) sel?.let { s -> hud(s)?.let { activeTab = tabOf(it) } }
         dirty()
     }
 
     internal fun confirmReset(all: Boolean) {
+        cogOpen = false
+        dirty()
         dismissTransientEditors()
         if (all) {
             tree.confirm(
                 "Reset all HUDs",
-                "Every HUD in every tab goes back to its default position, size, anchor and font. Ctrl+Z undoes it.",
+                "Every HUD in every group goes back to its default position, size, anchor and font. Ctrl+Z undoes it.",
                 "Reset all",
             ) { edit { resetHuds(HudRegistry.all().map { it.key }) } }
         } else {
@@ -467,7 +458,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
             val title = tabTitle(tab)
             tree.confirm(
                 "Reset $title",
-                "Every $title HUD goes back to its default position, size, anchor and font. Hold Shift to reset all tabs instead. Ctrl+Z undoes it.",
+                "Every $title HUD goes back to its default position, size, anchor and font. Hold Shift to reset all groups instead. Ctrl+Z undoes it.",
                 "Reset",
             ) { edit { resetHuds(HudRegistry.all().filter { tabOf(it) == tab }.map { it.key }) } }
         }
@@ -482,14 +473,10 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         val act = drag?.id ?: press?.id ?: touchId?.takeIf { now < touchUntil }
         val ab = act?.let { a -> drag?.box?.takeIf { drag?.id == a } ?: box(a) }
         val near = r != null && ab != null && ab.x0 < r[2] + KEYS_NEAR && ab.x1 > r[0] - KEYS_NEAR && ab.y0 < r[3] + KEYS_NEAR && ab.y1 > r[1] - KEYS_NEAR
-        keysNear = near
         val target = if (near) 0f else 1f
-        val step = dt / FADE_MS
+        val step = if (Motion.reduced) 1f else dt / FADE_MS
         keysAlpha = if (keysAlpha < target) min(target, keysAlpha + step) else max(target, keysAlpha - step)
-        keysRect = if (near || keysAlpha < 0.5f) null else r
     }
-
-    internal fun keysInteractive(): Boolean = !keysNear && keysAlpha >= 0.5f
 
     internal fun touch(id: String) {
         touchId = id
@@ -498,12 +485,9 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     // ---------------------------------------------------------------- selection and inspector
 
-    /** Right-click or "…": open the inspector on [id], or close it if it is open there. */
+    /** Right-click, Adjust or Enter opens the selection's inspector. */
     internal fun toggleInsp(id: String) {
-        if (id != sel) {
-            inspRight = true
-            commitInspectorFields()
-        }
+        if (id != sel) commitInspectorFields()
         inspOpen = !(inspOpen && id == sel)
         sel = id
         dirty()
@@ -520,10 +504,10 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     internal fun cycleSel(under: List<String>) {
         val next = EditorMath.cycle(visibleIds(), sel) { it in under } ?: return
         select(next)
-        inspRight = true
     }
 
     internal fun closeInspector() {
+        commitInspectorFields()
         inspOpen = false
         dirty()
     }
@@ -580,12 +564,11 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     internal fun isEditing(f: EditorField): Boolean = fieldAtPress?.spec?.id == f.spec.id
 
-
     /** Applies [f]'s typed text (bad text applies nothing) and ends the edit; the field shows the live value again. */
     internal fun commitField(f: EditorField) {
         val text = f.typed
         if (tree.focused === f) tree.setFocus(null, false)
-        EditorMath.parse(text)?.let { f.spec.commit(it) }
+        if (text != f.value) EditorMath.parse(text)?.let { f.spec.commit(it) }
         f.resetText(f.spec.display())
         dirty()
     }
@@ -598,20 +581,6 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     internal fun revertField(f: EditorField) {
         tree.setFocus(null, false)
         f.resetText(f.spec.display())
-    }
-
-    /** Tab in a field: commits it and moves to the next field of its panel (Shift: back), wrapping. */
-    internal fun tabField(f: EditorField, back: Boolean) {
-        val order = builtFields.filter { it.spec.cog == f.spec.cog }
-        val i = order.indexOfFirst { it.spec.id == f.spec.id }
-        commitField(f)
-        if (order.isEmpty() || i < 0) return
-        val nextId = order[(i + if (back) order.size - 1 else 1).mod(order.size)].spec.id
-        // The commit rebuilds the tree; focus the new node of that field once it exists.
-        tree.update(tree.width, tree.height)
-        val next = builtFields.firstOrNull { it.spec.id == nextId } ?: return
-        tree.setFocus(next, true)
-        next.selectAllText()
     }
 
     private fun commitInspectorFields() {
@@ -631,7 +600,6 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     internal fun modalOpen(): Boolean = tree.openOverlays.any { it.modal }
 
-
     // ---------------------------------------------------------------- scale slider
 
     /** A scale from the slider: live while dragging (one step on release), at once from the keyboard. */
@@ -640,12 +608,14 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         val t = hud(id)?.readTransform() ?: return
         if (t.scale == next) return
         if (!mouseDown) {
-            edit(focus = id) { store.set(id, t.copy(scale = next)) }
+            edit("scale:$id", id) { store.set(id, t.copy(scale = next)) }
             return
         }
         if (sliderBefore == null) {
             sliderBefore = snapshot()
             sliderHud = id
+            // Do not move the track under a held pointer as the preview grows or flips.
+            scalingRect = inspRect
         }
         store.set(id, t.copy(scale = next))
         relayout()
@@ -700,7 +670,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         var y0 = (sb.y0 + (py - d.py)).coerceIn(0f, max(0f, screenH - h))
         d.guidesX.clear()
         d.guidesY.clear()
-        val snap = !altDown()
+        val snap = HudEditor.snap && !altDown()
         // Attached: moving along the target's edge keeps it attached (slide); UNLINK_PX off the edge detaches (or
         // attaches elsewhere). Near one of the target's edges on the slide axis it glues.
         val sl = if (snap) d.slide else null
@@ -731,7 +701,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
                     x0 += s ?: (HudSnap.whole(x0) - x0)
                 }
             }
-            d.box = HudBox(x0, y0, w, h)
+            d.box = clampedBox(x0, y0, w, h)
             d.link = null
             d.keep = true
             return
@@ -770,7 +740,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
             val s = if (snap) HudSnap.snapAxis(y0, h, snapTargets(d.id, false), d.guidesY) else null
             y0 += s ?: (HudSnap.whole(y0) - y0)
         }
-        d.box = HudBox(x0, y0, w, h)
+        d.box = clampedBox(x0, y0, w, h)
         if (lk != null) {
             val r = lk.rect
             lk.glue = glue?.get(1)?.toInt()
@@ -780,10 +750,19 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         d.link = lk
     }
 
+    private fun clampedBox(x: Float, y: Float, w: Float, h: Float): HudBox =
+        HudBox(x.coerceIn(0f, max(0f, screenW - w)), y.coerceIn(0f, max(0f, screenH - h)), w, h)
+
+    private fun cancelDrag() {
+        press = null
+        drag = null
+        relayout()
+        dirty()
+    }
+
     internal fun finishDrag() {
         val d = drag ?: return
         drag = null
-        inspRight = true
         relayout()
         val id = d.id
         val b = d.box
@@ -862,7 +841,6 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         val current = sel
         val target = if (current != null && current in under) current else under.first()
         val cycle = target == current && under.size > 1
-        if (target != current) inspRight = true
         if (right) {
             toggleInsp(target)
             return false
@@ -941,10 +919,11 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         if (click.button() == InputConstants.MOUSE_BUTTON_LEFT) mouseDown = false
         val handled = super.mouseReleased(click)
         val before = sliderBefore
-        if (before != null) {
+        if (before != null && !mouseDown) {
             history.push(before, snapshot(), null, sliderHud)
             sliderBefore = null
             sliderHud = null
+            scalingRect = null
             dirty()
         }
         return handled
@@ -960,20 +939,46 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
-        val focusedText = tree.focused is TextField
-        if (modalOpen()) {
-            if (event.key() == InputConstants.KEY_ESCAPE) return super.keyPressed(event)
-            return true
-        }
-        if (focusedText || tree.hasOverlay) return super.keyPressed(event)
         val key = event.key()
         val shift = event.hasShiftDown()
+        if (tree.hasOverlay) return super.keyPressed(event)
+        if (press != null) {
+            if (key == InputConstants.KEY_ESCAPE) cancelDrag()
+            return true
+        }
+        sliderBefore?.let { before ->
+            if (key == InputConstants.KEY_ESCAPE) {
+                tree.pointerUp(tree.pointerX, tree.pointerY, Keys.MOUSE_LEFT)
+                sliderBefore = null
+                sliderHud = null
+                scalingRect = null
+                restore(before)
+            }
+            return true
+        }
+        if (pick != null) {
+            if (key == InputConstants.KEY_ESCAPE) escape()
+            return true
+        }
+        if (key == InputConstants.KEY_F6) {
+            if (focusedField() != null) commitFocusedField()
+            else if (tree.focusVisible) tree.setFocus(null, false)
+            else tree.moveFocus(if (shift) -1 else 1)
+            return true
+        }
+        val field = focusedField()
+        if (field != null) {
+            if (key != InputConstants.KEY_TAB) return super.keyPressed(event)
+            if (field.typed != field.value) EditorMath.parse(field.typed)?.let(field.spec.commit)
+            field.resetText(field.spec.display())
+        }
         if (key == InputConstants.KEY_TAB) {
-            if (press == null) {
-                EditorMath.tabNext(visibleIds(), sel, shift)?.let {
-                    select(it)
-                    inspRight = true
-                }
+            if (!event.hasControlDownWithQuirk() && (inspOpen || cogOpen || tree.focusVisible)) {
+                tree.moveFocus(if (shift) -1 else 1)
+                focusedField()?.selectAllText()
+            } else {
+                tree.setFocus(null, false)
+                EditorMath.tabNext(visibleIds(), sel, shift)?.let(::select)
             }
             return true
         }
@@ -989,8 +994,13 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
                 return true
             }
         }
+        if (tree.focusVisible || tree.focused is Slider) return super.keyPressed(event)
         val id = sel
-        if (id != null && press == null) {
+        if (id != null) {
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_SPACE) {
+                if (!inspOpen) toggleInsp(id) else tree.moveFocus(1)
+                return true
+            }
             val dir = when (key) {
                 InputConstants.KEY_LEFT -> 0
                 InputConstants.KEY_RIGHT -> 1
@@ -1001,7 +1011,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
             if (dir >= 0) {
                 val d = EditorMath.nudge(dir, shift)
                 touch(id)
-                edit("nudge:$id", id) { if (!edits.nudgeLinked(id, d[0], d[1])) edits.moveBy(id, d[0], d[1], false) }
+                edit("nudge:$id", id) { edits.moveBy(id, d[0], d[1], false) }
                 return true
             }
         }
@@ -1040,6 +1050,10 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         "tab" to activeTab?.let { it.modId + "/" + it.groupId },
         "tabs" to tabs().map { it.modId + "/" + it.groupId },
         "showAll" to HudEditor.showAll,
+        "snap" to HudEditor.snap,
+        "toolbarBounds" to barRect?.toList(),
+        "selectionBounds" to labelRect?.toList(),
+        "inspectorBounds" to inspRect?.toList(),
         "pick" to pick,
         "cog" to cogOpen,
         "canUndo" to history.canUndo,
@@ -1063,8 +1077,6 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     }
 
     internal companion object {
-        const val PAD = 6
-        const val GAP = 6
         const val BAR_HIDE_MS = 1400L
         const val SLIDE_MS = 220f
         const val FADE_MS = 180f
@@ -1072,6 +1084,6 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         const val KEYS_LINGER_MS = 600L
         const val GLOW_MS = 900L
         const val DRAG_START = 2.0
-        const val DIM = 0x30000000
+        const val DIM = 0x36080A16
     }
 }

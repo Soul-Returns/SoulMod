@@ -1,11 +1,9 @@
 package com.soulreturns.soulkit.hud
 
-import com.soulreturns.soulkit.hud.HudLayout.Companion.r05
 import com.soulreturns.soulkit.hud.HudLayout.Companion.screenFromBox
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sign
 
 /** A writable [HudSource] the HUD editor edits through (the real HUDs in game, a map in tests). */
 internal interface HudEditStore : HudSource {
@@ -35,44 +33,75 @@ internal class HudEdits(private val store: HudEditStore, private val linkGap: ()
         val t1 = if (ax == HudAxis.X) target[2] else target[3]
         val off =
             if (link.follows(ax)) {
-                r05(a0 - HudPlace.place(if (ax == HudAxis.X) link.h else link.v, t0, t1, len))
+                a0 - HudPlace.place(if (ax == HudAxis.X) link.h else link.v, t0, t1, len)
             } else if (!link.fixed) {
                 // Same-side points: the HUD's point at the target's anchor fraction, measured from the target's anchor point.
                 val k = layout.linkAnchorK(link.target, ax)
-                r05(a0 + k * len / 2f - (t0 + k * (t1 - t0) / 2f))
+                a0 + k * len / 2f - (t0 + k * (t1 - t0) / 2f)
             } else {
                 return link
             }
         return if (ax == HudAxis.X) link.copy(offsetX = off) else link.copy(offsetY = off)
     }
 
-    /** The rect [link]'s target has for [id] now, or null when there is nothing to measure against. */
-    private fun liveTarget(id: String, link: HudLink, layout: HudLayout): FloatArray? {
-        val rect = layout.targetRect(link.target, id) ?: return null
-        if (layout.targetHidden(link.target, id) && link.whenHidden != HudLinkHidden.TAKE_PLACE) return null
-        return rect
+    // Unlike a dropped box, a typed coordinate or a change of anchor must not round to the half-pixel grid.
+    private fun HudLayout.preciseAnchor(t: HudTransform, b: HudBox, reanchor: Boolean): HudTransform {
+        val auto = reanchor && t.autoAnchor
+        val h = if (auto) HudLayout.pickRegion(b.x0, b.x1, screenW) else t.hAnchor
+        val v = if (auto) HudLayout.pickRegion(b.y0, b.y1, screenH) else t.vAnchor
+        return t.copy(
+            hAnchor = h, vAnchor = v,
+            offsetX = b.x0 - HudPlace.place(h, 0f, screenW, b.w),
+            offsetY = b.y0 - HudPlace.place(v, 0f, screenH, b.h),
+        )
     }
 
-    /** Keep [id] at [box]: the link offsets (if it follows something) and the screen anchor follow. */
-    public fun placeAt(id: String, box: HudBox, reanchor: Boolean) {
-        val layout = store.layout()
-        var t = t(id)
-        val link = t.link
-        if (link != null) {
-            val rect = liveTarget(id, link, layout)
-            if (rect != null) {
-                var l = linkOffset(link, box, rect, HudAxis.X, layout)
-                l = linkOffset(l, box, rect, HudAxis.Y, layout)
-                t = t.copy(link = l.sanitized())
-            }
-        }
-        store.set(id, screenFromBox(t, box, layout.screenW, layout.screenH, reanchor))
-    }
-
-    /** Move [id]'s resolved box by ([dx], [dy]) and keep it there (nudge, typed position). */
+    /** Nudge or type a position. A link keeps its side; across that side the visible gap changes, never below zero. */
     public fun moveBy(id: String, dx: Float, dy: Float, reanchor: Boolean) {
-        val b = store.layout().box(id) ?: return
-        placeAt(id, b.moved(dx, dy), reanchor)
+        val layout = store.layout()
+        val b = layout.box(id) ?: return
+        var next = b.at(
+            (b.x0 + dx).coerceIn(0f, (layout.screenW - b.w).coerceAtLeast(0f)),
+            (b.y0 + dy).coerceIn(0f, (layout.screenH - b.h).coerceAtLeast(0f)),
+        )
+        if (next.x0 == b.x0 && next.y0 == b.y0) return
+        val t = t(id)
+        var link = t.link
+        val target = b.info.target
+        if (link != null && target != null && b.info.tookPlaceOf == null) {
+            val axis = link.mainAxis
+            if (axis != HudAxis.NONE) {
+                val horizontal = axis == HudAxis.X
+                if (if (horizontal) dx != 0f else dy != 0f) {
+                    val before = ((if (horizontal) link.h else link.v) == HudPlace.OUT_START) != b.info.flipped
+                    val gap = if (horizontal) {
+                        if (before) target[0] - next.x1 else next.x0 - target[2]
+                    } else {
+                        if (before) target[1] - next.y1 else next.y0 - target[3]
+                    }
+                    link = link.withGap(gap)
+                    if (gap < 0f) {
+                        // The fallback anchor must stop at the target too, not jump through it when the target hides.
+                        val correction = if (before) gap else -gap
+                        next = if (horizontal) next.moved(correction, 0f) else next.moved(0f, correction)
+                    }
+                } else if (link.auto) link = autoGlue(link, next, target)
+            }
+            if (dx != 0f && axis != HudAxis.X) link = linkOffset(link, next, target, HudAxis.X, layout)
+            if (dy != 0f && axis != HudAxis.Y) link = linkOffset(link, next, target, HudAxis.Y, layout)
+        }
+        store.set(id, layout.preciseAnchor(t.copy(link = link), next, reanchor))
+    }
+
+    /** Center above the live hotbar, keeping the editor's default link gap. */
+    internal fun attachAboveHotbar(id: String) {
+        val layout = store.layout()
+        val bar = layout.vanilla[VanillaIds.HOTBAR]?.takeUnless { it.hidden } ?: return
+        val b = layout.box(id) ?: return
+        val gap = linkGap()
+        val link = HudLink(HudTargets.vanilla(bar.id), HudPlace.CENTER, HudPlace.OUT_START, offsetY = -gap, follow = true)
+        val next = b.at(HudPlace.place(HudPlace.CENTER, bar.rect[0], bar.rect[2], b.w), bar.rect[1] - b.h - gap)
+        store.set(id, layout.preciseAnchor(t(id).copy(link = link), next, true))
     }
 
     /**
@@ -114,7 +143,7 @@ internal class HudEdits(private val store: HudEditStore, private val linkGap: ()
         if (t.link == null) return
         val layout = store.layout()
         val b = layout.box(id) ?: return
-        store.set(id, screenFromBox(t.copy(link = null), b, layout.screenW, layout.screenH, true))
+        store.set(id, layout.preciseAnchor(t.copy(link = null), b, true))
     }
 
     /**
@@ -195,32 +224,12 @@ internal class HudEdits(private val store: HudEditStore, private val linkGap: ()
         store.set(id, screenFromBox(t.copy(link = link), box, layout.screenW, layout.screenH, true))
     }
 
-    /** Arrows on an attached HUD: along the edge they shift it, toward / away they change the gap (≥ 0). */
-    public fun nudgeLinked(id: String, dx: Float, dy: Float): Boolean {
-        val layout = store.layout()
-        val b = layout.box(id) ?: return false
-        val link = t(id).link
-        val target = b.info.target
-        val m = if (link != null && b.info.linked) link.mainAxis else HudAxis.NONE
-        if (link == null || target == null || m == HudAxis.NONE) return false
-        val across = if (m == HudAxis.X) dx else dy
-        val along = if (m == HudAxis.X) dy else dx
-        if (across != 0f) {
-            // Measured on screen, so a HUD shown on the opposite side (no room) still moves the way you press.
-            val away =
-                if (m == HudAxis.X) sign(b.x0 + b.x1 - target[0] - target[2]) else sign(b.y0 + b.y1 - target[1] - target[3])
-            store.set(id, t(id).copy(link = link.withGap((link.gap ?: 0f) + across * (if (away == 0f) 1f else away))))
-        }
-        if (along != 0f) placeAlong(id, if (m == HudAxis.X) b.moved(0f, along) else b.moved(along, 0f), target)
-        return true
-    }
-
-    /** Advanced screen-anchor grid: re-anchor keeping the HUD where it is; auto re-picking turns off. */
+    /** Re-anchor keeping the HUD where it is; auto re-picking turns off. */
     public fun setScreenAnchor(id: String, h: Int, v: Int) {
         val layout = store.layout()
         val b = layout.box(id) ?: return
         val t = t(id).copy(hAnchor = h, vAnchor = v, autoAnchor = false)
-        store.set(id, screenFromBox(t, b, layout.screenW, layout.screenH, false))
+        store.set(id, layout.preciseAnchor(t, b, false))
     }
 
     /** Turns automatic re-anchoring on or off; on re-picks the region at once. */
@@ -228,7 +237,7 @@ internal class HudEdits(private val store: HudEditStore, private val linkGap: ()
         val layout = store.layout()
         val t = t(id).let { it.copy(autoAnchor = !it.autoAnchor) }
         val b = layout.box(id)
-        store.set(id, if (t.autoAnchor && b != null) screenFromBox(t, b, layout.screenW, layout.screenH, true) else t)
+        store.set(id, if (t.autoAnchor && b != null) layout.preciseAnchor(t, b, true) else t)
     }
 
     /** Inspector link fields: [GAP], [SHIFT] (the glued axis's offset), [LINK_X]/[LINK_Y] (on top of it). */
@@ -246,7 +255,7 @@ internal class HudEdits(private val store: HudEditStore, private val linkGap: ()
         store.set(id, t.copy(link = link.sanitized()))
         val layout = store.layout()
         val b = layout.box(id) ?: return
-        store.set(id, screenFromBox(t(id), b, layout.screenW, layout.screenH, true))
+        store.set(id, layout.preciseAnchor(t(id), b, true))
     }
 
     /** Every HUD's anchor point per axis, taken before an edit for [rebaseFollowers]. */

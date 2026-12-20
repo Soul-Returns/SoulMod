@@ -526,11 +526,6 @@ public class ColorButton(
     }
 }
 
-/** Whether a palette has played its entrance. */
-internal class PopState : NodeState() {
-    var appeared = false
-}
-
 // ---------------------------------------------------------------- drawing helpers
 
 /** One batch of vertical strips, split at gradient stops and along the arcs of the rounded ends. */

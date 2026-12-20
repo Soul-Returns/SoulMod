@@ -28,8 +28,8 @@ public fun interface HudSound {
 /**
  * The one on-screen alert every feature uses ([AlertHud] draws it). A feature keeps its own toggles
  * and sound setting and only hands the visual part here:
- * - **Timed**: [show] (fades out over the last [FADE_MS]); showing an id again replaces its text and
- *   restarts the clock without replaying the sound.
+ * - **Timed**: [show] (fades out over the last [FADE_MS], unless Reduce motion is on); showing an id
+ *   again replaces its text and restarts the clock without replaying the sound.
  * - **Persistent**: [showWhile], registered once; up while its condition holds, the sound plays on
  *   every rising edge; its text may be live (read every tick while it is up).
  *
@@ -62,7 +62,7 @@ public object Alerts {
         public val title: String,
         /** The smaller line under it, or null. */
         public val subtitle: String?,
-        /** The title's color (ARGB); the subtitle is tinted halfway to white. */
+        /** The warning icon and title's color (ARGB). */
         public val color: Int,
         /** Higher shows first. */
         public val priority: Int,
@@ -87,9 +87,8 @@ public object Alerts {
     )
 
     private val logger = LoggerFactory.getLogger("SoulKit/Alerts")
-    private val timed = LinkedHashMap<String, Alert>()
+    private val queue = AlertQueue()
     private val persistent = ArrayList<Persistent>()
-    private val shown = LinkedHashMap<String, Alert>()
     private val sources = ArrayList<() -> Boolean>()
     private var registered = false
 
@@ -118,11 +117,7 @@ public object Alerts {
         durationMs: Long = DEFAULT_MS,
         priority: Int = 0,
     ) {
-        val now = System.currentTimeMillis()
-        val previous = timed[id]
-        val running = previous != null && previous.until > now
-        timed[id] = Alert(id, title, subtitle, color, priority, if (running) previous!!.startedAt else now, now + durationMs)
-        if (!running) sound?.play()
+        if (queue.showTimed(id, title, subtitle, color, priority, System.currentTimeMillis(), durationMs)) sound?.play()
     }
 
     /**
@@ -162,26 +157,19 @@ public object Alerts {
     }
 
     /** Drops timed alert [id] early. */
-    public fun dismiss(id: String) {
-        timed.remove(id)
-    }
+    public fun dismiss(id: String): Unit = queue.dismissTimed(id)
 
     /** Whether any feature that uses the alert is switched on (the editor lists it then). */
     public fun anyConfiguredOn(): Boolean = sources.any { it() } || persistent.any { it.enabled() }
 
     /** Active alerts, the one to draw first. */
-    public fun active(): List<Alert> {
-        val now = System.currentTimeMillis()
-        val list = ArrayList<Alert>(shown.size + timed.size)
-        list.addAll(shown.values)
-        timed.values.filterTo(list) { it.until > now }
-        list.sortWith(compareByDescending<Alert> { it.priority }.thenByDescending { it.startedAt })
-        return list
-    }
+    public fun active(): List<Alert> = queue.active(System.currentTimeMillis())
+
+    internal fun view(now: Long = System.currentTimeMillis()): AlertQueue.View = queue.view(now)
 
     private fun tick() {
         val now = System.currentTimeMillis()
-        timed.values.removeAll { it.until <= now }
+        queue.expire(now)
         for (p in persistent) {
             val on = try {
                 p.enabled() && p.condition()
@@ -190,18 +178,10 @@ public object Alerts {
                 false
             }
             if (!on) {
-                shown.remove(p.id)
+                queue.dismissPersistent(p.id)
                 continue
             }
-            val was = shown[p.id]
-            val title = p.title()
-            val subtitle = p.subtitle()
-            if (was == null) {
-                shown[p.id] = Alert(p.id, title, subtitle, p.color, p.priority, now, Long.MAX_VALUE, p.avoid)
-                p.sound()?.play()
-            } else if (was.title != title || was.subtitle != subtitle) {
-                shown[p.id] = Alert(p.id, title, subtitle, p.color, p.priority, was.startedAt, Long.MAX_VALUE, p.avoid)
-            }
+            if (queue.showPersistent(p.id, p.title(), p.subtitle(), p.color, p.priority, now, p.avoid)) p.sound()?.play()
         }
     }
 }

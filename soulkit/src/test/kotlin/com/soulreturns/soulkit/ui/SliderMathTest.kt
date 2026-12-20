@@ -30,20 +30,33 @@ class SliderMathTest {
         assertEquals(9.0, SliderMath.snap(9.4, 0.0, 10.0, 3.0))
         assertEquals(10.0, SliderMath.snap(9.6, 0.0, 10.0, 3.0))
         assertEquals(10.0, SliderMath.snap(10.0, 0.0, 10.0, 3.0))
-        assertEquals(listOf(0.0, 3.0, 6.0, 9.0, 10.0), ticks(10.0, 3.0, 4))
-        assertEquals(listOf(0.0, 0.5, 1.0), ticks(1.0, 0.5, 20))
-        assertTrue(ticks(1.0, 0.0, 20).isEmpty())
+        assertEquals(listOf(0.0, 3.0, 6.0, 9.0, 10.0), ticks(10.0, 3.0, 100))
+        assertEquals(listOf(0.0, 3.0, 6.0, 10.0), ticks(10.0, 3.0, 50), "short final gap leaves room for the endpoint")
+        assertEquals(listOf(0.0, 0.5, 1.0), ticks(1.0, 0.5, 100))
+        assertTrue(ticks(1.0, 0.0, 100).isEmpty())
     }
 
-    private fun ticks(max: Double, step: Double, gaps: Int): List<Double> = buildList {
-        SliderMath.ticks(0.0, max, step, gaps) { add(it) }
+    private fun ticks(max: Double, step: Double, span: Int, min: Double = 0.0): List<Double> = buildList {
+        SliderMath.ticks(min, max, step, span) { add(it) }
     }
 
     @Test
     fun `dense ticks stay on stops and include both ends on a narrow track`() {
-        assertEquals(listOf(0.0, 6.0, 10.0), ticks(10.0, 3.0, 2))
-        assertEquals(listOf(0.0, 0.25, 0.5, 0.75, 1.0), ticks(1.0, 0.0000000001, 4))
+        assertEquals(listOf(0.0, 10.0), ticks(10.0, 3.0, 5))
+        assertTrue(ticks(10.0, 3.0, 0).isEmpty())
+        assertEquals(listOf(0.0, 0.25, 0.5, 0.75, 1.0), ticks(1.0, 0.0000000001, 24))
         assertEquals(0.0000000003, SliderMath.snap(0.00000000031, 0.0, 1.0, 0.0000000001))
+    }
+
+    @Test
+    fun `dense percentage range retains real stops across a 200 pixel control`() {
+        val span = 150 // Knob insets and the value label leave about this much travel.
+        val stops = ticks(400.0, 5.0, span, min = 25.0)
+        assertEquals(25.0, stops.first())
+        assertEquals(400.0, stops.last())
+        assertTrue(stops.any { it in 175.0..225.0 })
+        assertTrue(stops.all { (it - 25.0) % 5.0 == 0.0 })
+        assertTrue(stops.zipWithNext().all { (a, b) -> (b - a) * span / 375.0 >= 6.0 })
     }
 
     @Test

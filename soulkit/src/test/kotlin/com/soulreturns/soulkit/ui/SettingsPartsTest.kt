@@ -40,54 +40,75 @@ class SettingsPartsTest {
     }
 
     @Test
-    fun `the drawer docks beside wide content, floats over narrow content and Esc closes it before the screen`() {
-        val open = state(true)
+    fun `opening and closing a drawer never moves the grid and Esc restores the keyboard opener`() {
+        val open = state(false)
         var screenClosed = false
         lateinit var host: Container
-        lateinit var content: Node
+        lateinit var opener: Node
         val t = tree {
-            host = drawerHost(open.value, onClose = { open.value = false }, width = 300, dockMin = 400, inset = 10, drawer = { add(leaf(10, 10)) }) {
-                content = add(leaf(10, 10)).grow()
-            }.grow()
+            host = drawerHost(open.value, onClose = { open.value = false }, width = 300, drawer = {
+                button("Close") { open.value = false }
+            }) {
+                opener = button("Details") { open.value = true }
+            }
         }
         t.onEscape = { screenClosed = true }
-        t.update(800, 400)
-        assertTrue((host as DrawerHost).docked)
-        assertEquals(800 - 300 - 10, content.parent!!.w, "the content keeps the rest")
-        t.update(600, 400)
-        assertFalse((host as DrawerHost).docked, "600 - 310 < 400: floats")
-        assertEquals(600, content.parent!!.w)
-        val panel = host.children[1]
-        assertEquals(600 - 10 - 300, panel.x)
-        assertEquals(10, panel.y)
-        assertTrue(t.key(Keys.ESCAPE, 0))
-        assertFalse(open.peek())
-        assertFalse(screenClosed, "the drawer took the first Esc")
-        t.update(600, 400)
-        assertEquals(1, host.children.size, "closed: no drawer")
+        for (width in listOf(800, 600, 245)) {
+            t.update(width, 400)
+            t.setFocus(opener, true)
+            val before = listOf(opener.x, opener.y, opener.w, opener.h)
+            t.key(Keys.ENTER, 0)
+            t.update(width, 400)
+            assertEquals(before, listOf(opener.x, opener.y, opener.w, opener.h))
+            val panel = host.children[1]
+            assertEquals(minOf(300, width - 20), panel.w)
+            assertEquals(width - 10, panel.x + panel.w)
+            assertEquals("Close", t.focused?.label)
+            assertTrue(t.key(Keys.ESCAPE, 0))
+            t.update(width, 400)
+            assertFalse(open.peek())
+            assertFalse(screenClosed)
+            assertEquals(opener, t.focused)
+            assertTrue(t.focusVisible)
+        }
         t.key(Keys.ESCAPE, 0)
         assertTrue(screenClosed)
     }
 
     @Test
-    fun `a floating drawer hides the content under it from hover and takes its clicks`() {
-        var clicked = 0
+    fun `the scrim blocks controls but the rail stays usable and blank panel space never dismisses`() {
+        var clicks = 0
+        var closes = 0
         lateinit var under: Node
+        lateinit var rail: Node
         val t = tree {
-            drawerHost(true, onClose = { }, width = 300, dockMin = 400, drawer = { add(leaf(10, 10)) }) {
-                under = add(leaf(600, 400)).also { it.onClick = { clicked++ } }
-            }.grow()
+            row(align = Align.STRETCH) {
+                rail = button("Rail") { clicks++ }.fixedWidth(70)
+                drawerHost(true, onClose = { closes++ }, width = 300, drawer = { button("Details") {} }) {
+                    under = add(leaf(530, 400)).also { it.onClick = { clicks++ } }
+                        .contextMenu { item("Hidden") { clicks++ } }
+                }.grow()
+            }
         }
         t.update(600, 400)
-        t.pointerMoved(500f, 200f)
-        t.updateHover()
-        assertFalse(under.state.hovered)
-        t.pointerDown(500f, 200f, Keys.MOUSE_LEFT)
-        t.pointerUp(500f, 200f, Keys.MOUSE_LEFT)
-        assertEquals(0, clicked)
-        t.pointerMoved(100f, 200f)
-        t.updateHover()
-        assertTrue(under.state.hovered)
+        t.key(Keys.TAB, 0)
+        assertEquals(rail, t.focused)
+        for (x in listOf(500f, 100f)) {
+            t.pointerMoved(x, 200f)
+            t.updateHover()
+            assertFalse(under.state.hovered)
+            assertTrue(t.scroll(x, 200f, 0f, -1f))
+            t.pointerDown(x, 200f, Keys.MOUSE_RIGHT)
+            t.pointerUp(x, 200f, Keys.MOUSE_RIGHT)
+            assertFalse(t.hasOverlay)
+            t.pointerDown(x, 200f, 0)
+            t.pointerUp(500f, 200f, 0)
+            assertEquals(0, closes)
+        }
+        t.pointerDown(100f, 200f, 0)
+        t.pointerUp(100f, 200f, 0)
+        assertEquals(1, closes)
+        assertEquals(0, clicks)
     }
 
     @Test

@@ -3,13 +3,14 @@ package com.soulreturns.soulkit.ui
 import com.soulreturns.soulkit.icon.KitIcon
 import com.soulreturns.soulkit.motion.Easings
 import com.soulreturns.soulkit.motion.Lerp
-import com.soulreturns.soulkit.motion.Spring
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.motion.Tween
 import com.soulreturns.soulkit.render.EdgeFade
 import com.soulreturns.soulkit.render.SoulPanel
-import com.soulreturns.soulkit.theme.ShadowStyle
+import com.soulreturns.soulkit.render.fade
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
+import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
@@ -25,10 +26,12 @@ public class StripItem(
     public val count: Int? = null,
     /** Whether this option can be chosen; a disabled one is dimmed and skipped by the arrow keys. */
     public val enabled: Boolean = true,
-    /** The tint of a 5 px dot at the option's top right, or 0 for none. */
+    /** The tint of a small dot at the option's top right, or 0 for none. */
     public val dot: Int = 0,
-    /** A short word in small caps on an accent wash after the label (NEW), or null. */
+    /** A short word on an accent wash after the label, or null. */
     public val tag: String? = null,
+    /** What the dot means in narration, for example "New activity". */
+    public val dotLabel: String? = null,
 )
 
 /** How an [OptionStrip] looks. */
@@ -38,6 +41,9 @@ public enum class StripStyle {
 
     /** Labels on a hairline baseline, an accent underline marks the chosen one (it slides and resizes). */
     TABS,
+
+    /** Compact horizontal navigation: an accent wash and underline mark the chosen option. */
+    NAV,
 }
 
 /**
@@ -65,23 +71,23 @@ internal object StripMath {
         return total + extra
     }
 
-    /** The option at [x] (content coordinates); outside the options the nearest end, -1 when there are none. */
+    /** The option under [x] (content coordinates), or -1 in a gap or outside the options. */
     fun indexAt(x: Float, itemX: IntArray, itemW: IntArray, n: Int): Int {
-        if (n <= 0) return -1
-        if (x < itemX[0]) return 0
-        for (i in 0 until n) if (x < itemX[i] + itemW[i] + (if (i + 1 < n) (itemX[i + 1] - itemX[i] - itemW[i]) / 2 else Int.MAX_VALUE / 2)) return i
-        return n - 1
+        for (i in 0 until n) {
+            if (x < itemX[i]) return -1
+            if (x < itemX[i] + itemW[i]) return i
+        }
+        return -1
     }
 
     /** The next enabled option from [selected] in [direction] (+1/-1), or [selected] when there is none. */
     fun step(selected: Int, direction: Int, enabled: BooleanArray): Int {
-        var i = selected + direction
-        if (selected < 0) i = if (direction > 0) 0 else enabled.size - 1
+        var i = if (selected in enabled.indices) selected + direction else if (direction > 0) 0 else enabled.lastIndex
         while (i in enabled.indices) {
             if (enabled[i]) return i
             i += direction
         }
-        return selected
+        return if (selected in enabled.indices) selected else -1
     }
 
     /** The first ([last] false) or last enabled option, or -1. */
@@ -98,18 +104,20 @@ internal object StripMath {
     fun reveal(scroll: Float, itemX: Int, itemW: Int, view: Int, content: Int, pad: Int): Float {
         val max = (content - view).coerceAtLeast(0).toFloat()
         if (max <= 0f) return 0f
-        val left = (itemX - pad).toFloat()
-        val right = (itemX + itemW + pad).toFloat()
-        val s = if (left < scroll) left else if (right > scroll + view) right - view else scroll
-        return s.coerceIn(0f, max)
+        if (view <= 0) return scroll.coerceIn(0f, max)
+        if (itemW >= view) return itemX.toFloat().coerceIn(0f, max)
+        val inset = minOf(pad, (view - itemW) / 2)
+        val left = (itemX - inset).toFloat()
+        val right = (itemX + itemW + inset).toFloat()
+        return scroll.coerceIn(right - view, left).coerceIn(0f, max)
     }
 }
 
 /**
  * Options in a row, one chosen: the segmented control ([StripStyle.SEGMENTED]) and the tab row ([StripStyle.TABS]) are
- * this one node. The chosen option's marker slides (a spring) and, for tabs, resizes to the new option; arrow keys move
- * the choice while focused; a click or tap chooses. When the options need more width than the node has, the row
- * scrolls: the wheel and a drag move it and the chosen option is kept in view.
+ * this one node. The marker slides and resizes, and the arrow, Home and End keys choose among enabled options.
+ * When the options need more width than the node has, the wheel or a drag pans the strip. A new selection or resize
+ * reveals the chosen option.
  *
  * Values flow in: the [selected] index and [items] of this build; [onChange] gets the index the player chose. Put it in a
  * row with [shrinks] (the DSL does) or give it a width for it to scroll when narrow.
@@ -125,18 +133,37 @@ public class OptionStrip(
     public val onChange: (Int) -> Unit,
 ) : Node() {
     private val tabs = style == StripStyle.TABS
+    private val nav = style == StripStyle.NAV
+    private val segmented = style == StripStyle.SEGMENTED
     private val n = items.size
     private val natural = IntArray(n)
     private val itemX = IntArray(n)
     private val itemW = IntArray(n)
+    private val textW = IntArray(n)
+    private val countW = IntArray(n)
+    private val tagW = IntArray(n)
+    private val counts = Array(n) { items[it].count?.toString() }
     private val enabledMask = BooleanArray(n) { items[it].enabled }
+    private val firstEnabled = StripMath.edge(enabledMask, false)
+    private val lastEnabled = StripMath.edge(enabledMask, true)
+    private val focusItem = if (selected in enabledMask.indices && enabledMask[selected]) selected else firstEnabled
     private var contentLen = 0
+    private var clipCache: ClipCache? = null
+    private var drawnHover = -1
+    private var drawnFocus = false
+    private var animatingWhenDrawn = false
+    private var downIndex = -1
+    private var downX = 0f
+    private var downY = 0f
+    private var downScroll = 0f
+    private var moved = false
+    private var panning = false
 
     init {
         shrink = true
     }
 
-    override val radius: Float get() = if (tabs) Tokens.Radius.CONTROL else SoulPanel.PILL
+    override val radius: Float get() = if (segmented) SoulPanel.PILL else Tokens.Radius.ROW
 
     override fun newState(): NodeState = StripState()
 
@@ -144,25 +171,32 @@ public class OptionStrip(
 
     override val hoverable: Boolean get() = true
 
-    override val focusable: Boolean get() = enabled && enabledMask.any { it }
+    override val focusable: Boolean get() = enabled && firstEnabled >= 0
 
-    override val pressable: Boolean get() = enabled
+    override val pressable: Boolean
+        get() = enabled && (firstEnabled >= 0 || ((retained as? StripState)?.maxScroll ?: 0) > 0)
 
-    private val pad: Int get() = if (tabs) 0 else TRACK_PAD
-    private val gap: Int get() = if (tabs) TAB_GAP else 0
-    private val rowH: Int get() = if (tabs) TAB_H else SEG_H
-    private val itemPadX: Int get() = if (tabs) TAB_PAD_X else SEG_PAD_X
+    override val drawsFocusRing: Boolean get() = false
+
+    private val gap: Int get() = if (segmented) 0 else TAB_GAP
+    private val rowH: Int get() = if (nav) NAV_H else if (tabs) TAB_H else SEG_H
+    private val itemPadX: Int get() = if (nav) NAV_PAD_X else if (tabs) TAB_PAD_X else SEG_PAD_X
+    private val itemGap: Int get() = if (nav) NAV_ITEM_GAP else ITEM_GAP
 
     private fun itemNatural(i: Int, ctx: LayoutContext): Int {
-        val it = items[i]
-        var w = itemPadX * 2 + ceil(ctx.textWidth(it.text, TEXT)).toInt()
-        if (it.icon != null) w += ICON + if (it.text.isEmpty()) 0 else ICON_GAP
-        val c = it.count
-        if (c != null) w += COUNT_GAP + ceil(ctx.textWidth(c.toString(), COUNT)).toInt() + COUNT_PAD * 2
-        val tag = it.tag
-        if (tag != null) w += COUNT_GAP + ceil(ctx.textWidth(tag, COUNT)).toInt() + COUNT_PAD * 2
-        return w
+        val item = items[i]
+        textW[i] = ceil(ctx.textWidth(item.text, TEXT)).toInt()
+        countW[i] = pillWidth(counts[i], ctx)
+        tagW[i] = pillWidth(item.tag, ctx)
+        var width = textW[i]
+        if (item.icon != null) width += ICON + if (width > 0) itemGap else 0
+        if (countW[i] > 0) width += countW[i] + if (width > 0) itemGap else 0
+        if (tagW[i] > 0) width += tagW[i] + if (width > 0) itemGap else 0
+        return itemPadX * 2 + width
     }
+
+    private fun pillWidth(text: String?, ctx: LayoutContext): Int =
+        if (text.isNullOrEmpty()) 0 else ceil(ctx.textWidth(text, COUNT)).toInt() + COUNT_PAD * 2
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         var sum = 0
@@ -170,263 +204,366 @@ public class OptionStrip(
             natural[i] = itemNatural(i, ctx)
             sum += natural[i]
         }
-        val total = pad * 2 + sum + gap * (n - 1).coerceAtLeast(0)
-        return size(minOf(total, maxW), rowH)
+        val total = sum + gap * (n - 1).coerceAtLeast(0)
+        return size(minOf(total, maxW), minOf(rowH, maxH))
     }
 
     /** A strip can always give up width and scroll. */
-    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = minOf(natural, MIN_VIEW)
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
 
     override fun layoutContent(ctx: LayoutContext) {
         val view = contentW
-        contentLen = StripMath.layout(natural, n, view, pad, gap, !tabs, itemX, itemW)
+        contentLen = StripMath.layout(natural, n, view, 0, gap, !tabs, itemX, itemW)
         val st = state as StripState
+        val now = Motion.now()
+        val oldView = st.view
+        st.view = view
         st.maxScroll = (contentLen - view).coerceAtLeast(0)
-        if (!st.placed) {
-            val sel = selected
-            st.scroll.snap(if (sel in 0 until n) StripMath.reveal(0f, itemX[sel], itemW[sel], view, contentLen, REVEAL_PAD) else 0f)
-        } else if (st.scroll.target > st.maxScroll) {
-            st.scroll.snap(st.maxScroll.toFloat())
+        val current = st.scroll.value(now)
+        val clamped = current.coerceIn(0f, st.maxScroll.toFloat())
+        if (current != clamped || st.scroll.target > st.maxScroll) st.scroll.snap(clamped)
+        st.itemHover.ensure(n, -1)
+        st.sel.ensure(n, selected)
+        val first = oldView < 0
+        val changed = selected != st.lastSel
+        val has = selected in itemX.indices
+        if (has) {
+            val inset = when {
+                segmented -> MARK_INSET
+                nav -> minOf(TAB_PAD_X, (itemW[selected] - DOT).coerceAtLeast(0) / 2)
+                else -> TAB_PAD_X
+            }
+            val mx = (itemX[selected] + inset).toFloat()
+            val mw = (itemW[selected] - inset * 2).toFloat()
+            val geometryChanged = mx != st.markX.target || mw != st.markW.target
+            if (first || oldView != view || changed || geometryChanged) {
+                reveal(st, selected, now, snap = first)
+            }
+            if (first || st.markA.target == 0f) {
+                st.markX.snap(mx)
+                st.markW.snap(mw)
+            } else {
+                st.markX.to(mx, MARK_MS, now = now)
+                st.markW.to(mw, MARK_MS, now = now)
+            }
         }
+        if (first) st.markA.snap(if (has) 1f else 0f)
+        else st.markA.to(if (has) 1f else 0f, Tokens.Motion.QUICK, now = now)
+        for (i in 0 until n) st.sel[i].to(if (i == selected) 1f else 0f, Tokens.Motion.QUICK, now = now)
+        st.lastSel = selected
+    }
+
+    private fun reveal(st: StripState, index: Int, now: Long, snap: Boolean = false) {
+        val target = StripMath.reveal(st.scroll.target, itemX[index], itemW[index], contentW, contentLen, REVEAL_PAD)
+        if (snap) st.scroll.snap(target) else st.scroll.to(target, SCROLL_MS, Easings.OUT_CUBIC, now = now)
     }
 
     // ---------------------------------------------------------------- drawing
 
-    private fun markerX(i: Int): Float = (if (tabs) itemX[i] + itemPadX else itemX[i] + MARK_INSET).toFloat()
-
-    private fun markerW(i: Int): Float = (if (tabs) itemW[i] - itemPadX * 2 else itemW[i] - MARK_INSET * 2).toFloat()
-
-    private fun sync(st: StripState, now: Long) {
-        val first = !st.placed
-        st.itemHover.ensure(n, -1)
-        st.sel.ensure(n, selected)
-        val has = selected in 0 until n
-        if (has) {
-            if (first) {
-                st.markX.snap(markerX(selected))
-                st.markW.snap(markerW(selected))
-                st.markA.snap(1f)
-            } else {
-                st.markX.to(markerX(selected), now)
-                st.markW.to(markerW(selected), now)
-                st.markA.to(1f, Tokens.Motion.QUICK, now = now)
-            }
-        } else {
-            st.markA.to(0f, Tokens.Motion.QUICK, now = now)
-        }
-        for (i in 0 until n) st.sel[i].to(if (i == selected) 1f else 0f, Tokens.Motion.QUICK, now = now)
-        if (st.lastSel != selected) {
-            st.lastSel = selected
-            if (!first && has && st.maxScroll > 0) {
-                st.scroll.to(StripMath.reveal(st.scroll.target, itemX[selected], itemW[selected], contentW, contentLen, REVEAL_PAD), SCROLL_MS, Easings.OUT_CUBIC, now = now)
-            }
-        }
-        st.placed = true
-    }
-
     override fun drawSelf(d: KitDraw) {
         val st = state as StripState
         val now = d.now
-        sync(st, now)
-        val t = d.theme
+        val keyboardFocus = keyboardFocus()
+        if (keyboardFocus && !st.hadKeyboardFocus && focusItem >= 0) reveal(st, focusItem, now)
+        st.hadKeyboardFocus = keyboardFocus
+        drawnFocus = keyboardFocus
+        if (Motion.reduced && st.running(now)) st.finishMotion(n)
         val off = Math.round(st.scroll.value(now))
+        val hi = hoveredIndex(off)
+        drawnHover = hi
+        for (i in 0 until n) st.itemHover[i].to(if (i == hi) 1f else 0f, Tokens.Motion.HOVER, now = now)
+        animatingWhenDrawn = st.running(now)
+        val t = d.theme
+        val x = contentX
+        val y = contentY
+        val w = contentW
+        val h = contentH
+        if (w == 0 || h == 0) return
         val overflow = st.maxScroll > 0
         val outerClip = d.scissor
-        if (!tabs) d.panel(x, y, x + w, y + h, SoulPanel.PILL, t.surfaceField, t.borderControl)
-        else d.panel(x, y + h - 1, x + w, y + h, 0f, t.borderControl)
-        if (overflow) {
-            d.scissor = d.clipBox(x, y, w, h) ?: return
-            // Labels past the edges fade out instead of ending mid-letter; each side only while there is more beyond it.
-            // Clear FADE_END in from the clip: text alpha is per glyph corner, so a glyph across the edge still ends at 0.
-            d.fade = EdgeFade(
-                x + FADE_END, x + w - FADE_END, FADE,
-                (off / FADE).coerceIn(0f, 1f), ((st.maxScroll - off) / FADE).coerceIn(0f, 1f),
-            )
+        val outerFade = d.fade
+        if (overflow || h < rowH) {
+            val clip = clipCache ?: ClipCache().also { clipCache = it }
+            d.scissor = clip.clip(d, x, y, w, h, outerClip) ?: return
         }
-        val fade = d.fade
-
-        val px = pointerXOn(d, this)
-        val hi = if (px == null || !enabled) -1 else StripMath.indexAt(px - x + off, itemX, itemW, n)
-        for (i in 0 until n) st.itemHover[i].to(if (i == hi && enabledMask[i]) 1f else 0f, Tokens.Motion.HOVER, now = now)
+        if (segmented) d.panel(x, y, x + w, y + h, SoulPanel.PILL, t.surfaceField, t.borderControl)
+        else if (tabs) d.panel(x, y + h - 1, x + w, y + h, 0f, t.borderControl)
+        val edge = if (overflow) EdgeFade(
+            x.toFloat(), (x + w).toFloat(), minOf(FADE, w / 2f),
+            if (off > 0) 1f else 0f, if (off < st.maxScroll) 1f else 0f,
+        ) else null
+        if (edge != null) d.fade = edge
         val press = st.press.value(now)
 
-        // Marker: under the labels.
         val ma = st.markA.value(now)
-        if (ma > 0.01f) {
-            val mx = x + Math.round(st.markX.value(now)) - off
-            val mw = Math.round(st.markW.value(now))
-            val fa = ma * (fade?.alpha(mx + mw / 2f) ?: 1f)
-            if (tabs) {
-                val y1 = y + h
-                d.glow(mx, y1 - 2, mx + mw, y1, SoulPanel.PILL, 7f, d.color(t.accent, 0.35f * fa))
-                d.panel(mx, y1 - 2, mx + mw, y1, SoulPanel.PILL, d.color(t.accent, fa))
-            } else {
-                val y0 = y + MARK_INSET
-                val y1 = y + h - MARK_INSET
-                d.shadow(mx, y0, mx + mw, y1, SoulPanel.PILL, MARK_SHADOW, fa)
-                d.panel(mx, y0, mx + mw, y1, SoulPanel.PILL, d.color(t.surfaceControlHover, fa), d.color(t.borderWindowHighlight, fa))
+        val mx = x + Math.round(st.markX.value(now)) - off
+        val mw = Math.round(st.markW.value(now))
+        if (ma > 0.01f && mw > 0 && mx + mw > x && mx < x + w) {
+            val a = ma * edgeAlpha(edge, x, w, mx, mw)
+            if (!segmented) {
+                val y1 = y + h - if (nav) 1 else 0
+                d.glow(mx, y1 - 2, mx + mw, y1, SoulPanel.PILL, 7f, fade(t.accent, 0.4f * a))
+                d.panel(mx, y1 - 2, mx + mw, y1, SoulPanel.PILL, fade(t.accent, a))
+            } else if (h > MARK_INSET * 2) {
+                d.panel(mx, y + MARK_INSET, mx + mw, y + h - MARK_INSET, SoulPanel.PILL,
+                    fade(t.surfaceControlHover, a), fade(t.borderWindowHighlight, a))
             }
         }
 
         for (i in 0 until n) {
             val ix = x + itemX[i] - off
             val iw = itemW[i]
-            if (ix + iw < x || ix > x + w) continue
-            val it = items[i]
+            if (ix + iw <= x || ix >= x + w) continue
+            val item = items[i]
             val hv = st.itemHover[i].value(now)
             val sv = st.sel[i].value(now)
-            if (hv > 0.01f) {
-                val fa = fade?.alpha(ix + iw / 2f) ?: 1f
-                val lit = d.color(t.surfaceRowHover, hv * (1f - sv) * fa)
-                val pressed = d.color(PRESS_WASH, hv * press * fa)
-                if (tabs) {
-                    d.panel(ix, y + 3, ix + iw, y + h - 6, Tokens.Radius.ROW, lit)
-                    d.panel(ix, y + 3, ix + iw, y + h - 6, Tokens.Radius.ROW, pressed)
-                } else {
-                    // Inset like the marker on every side, so the pill keeps clear of the track's ends.
-                    d.panel(ix + MARK_INSET, y + MARK_INSET, ix + iw - MARK_INSET, y + h - MARK_INSET, SoulPanel.PILL, lit)
-                    d.panel(ix + MARK_INSET, y + MARK_INSET, ix + iw - MARK_INSET, y + h - MARK_INSET, SoulPanel.PILL, pressed)
-                }
+            val pressed = hv * press
+            if (pressed > 0.01f || (nav && sv > 0.01f)) {
+                val opacity = edgeAlpha(edge, x, w, ix, iw)
+                val wash = if (pressed > 0.01f) fade(t.surfaceRowHover, pressed * opacity) else fade(t.accent, 0.16f * sv * opacity)
+                d.panel(ix, y, ix + iw, y + h, radius, wash)
             }
-            val color = if (!enabledMask[i]) t.textFaint else Lerp.color(Lerp.color(t.textDim, t.textBody, hv), t.textStrong, sv)
-            var cx = ix + itemPadX.toFloat() + (iw - natural[i]) / 2f
-            val ty = y + ((if (tabs) h - 2 else h) - lineHeightOf(TEXT)) / 2f
-            val ic = it.icon
+            val color = if (!enabledMask[i]) t.textFaint else Lerp.color(Lerp.color(t.textDim, t.textBody, hv), t.textStrong, maxOf(sv, pressed))
+            val start = ix + itemPadX + (iw - natural[i]) / 2f
+            var cx = start
+            val ic = item.icon
             if (ic != null) {
-                d.icon(ic, cx, y + ((if (tabs) h - 2 else h) - ICON) / 2f, ICON.toFloat(), color)
-                cx += ICON + if (it.text.isEmpty()) 0 else ICON_GAP
+                d.icon(ic, cx, y + (h - ICON) / 2f, ICON.toFloat(), color)
+                cx += ICON + if (textW[i] > 0) itemGap else 0
             }
-            d.text(it.text, cx, ty, TEXT, color)
-            var bx = (cx + ceil(d.textWidth(it.text, TEXT)).toInt() + COUNT_GAP).toInt()
-            val by = y + ((if (tabs) h - 2 else h) - COUNT_H) / 2
-            val c = it.count
-            if (c != null) {
-                val label = c.toString()
-                val bw = ceil(d.textWidth(label, COUNT)).toInt() + COUNT_PAD * 2
-                val bc = Lerp.color(COUNT_WASH, d.color(t.accent, 0.25f), sv)
-                d.panel(bx, by, bx + bw, by + COUNT_H, SoulPanel.PILL, if (fade == null) bc else fade.apply(bc, bx + bw / 2f))
-                d.text(label, bx + COUNT_PAD.toFloat(), by + (COUNT_H - lineHeightOf(COUNT)) / 2f, COUNT, Lerp.color(t.textDim, t.accentLight, sv))
-                bx += bw + COUNT_GAP
+            if (textW[i] > 0) {
+                d.text(item.text, cx, y + (h - lineHeightOf(TEXT)) / 2f, TEXT, color)
+                cx += textW[i]
             }
-            val tag = it.tag
-            if (tag != null) {
-                val bw = ceil(d.textWidth(tag, COUNT)).toInt() + COUNT_PAD * 2
-                val bc = d.color(t.accent, 0.2f)
-                d.panel(bx, by, bx + bw, by + COUNT_H, SoulPanel.PILL, if (fade == null) bc else fade.apply(bc, bx + bw / 2f))
-                d.text(tag, bx + COUNT_PAD.toFloat(), by + (COUNT_H - lineHeightOf(COUNT)) / 2f, COUNT, t.accentLight)
+            val by = y + (h - COUNT_H) / 2
+            val count = counts[i]
+            if (count != null) {
+                if (cx > start) cx += itemGap
+                val tint = if (enabledMask[i]) Lerp.color(t.textDim, t.accentLight, sv) else t.textFaint
+                drawPill(d, count, cx, by, countW[i], tint, 0.16f)
+                cx += countW[i]
             }
-            if (it.dot != 0) {
+            val tag = item.tag
+            if (!tag.isNullOrEmpty()) {
+                if (cx > start) cx += itemGap
+                val tint = if (enabledMask[i]) t.accent else t.textFaint
+                drawPill(d, tag, cx, by, tagW[i], tint, 0.15f)
+            }
+            if (item.dot != 0) {
                 val dx = ix + iw - DOT_INSET - DOT
-                val dy = y + (if (tabs) 4 else MARK_INSET + 2)
-                val dc = d.color(it.dot, fade?.alpha(dx.toFloat()) ?: 1f)
-                d.panel(dx, dy, dx + DOT, dy + DOT, SoulPanel.PILL, dc)
+                val dy = y + DOT_TOP
+                d.panel(dx, dy, dx + DOT, dy + DOT, SoulPanel.PILL, edge?.apply(item.dot, dx + DOT / 2f) ?: item.dot)
+            }
+        }
+        if (keyboardFocus && focusItem >= 0) {
+            val ix = x + itemX[focusItem] - off
+            val left = maxOf(x, ix) + FOCUS_INSET
+            val right = minOf(x + w, ix + itemW[focusItem]) - FOCUS_INSET
+            if (w > FOCUS_INSET * 2 && h > FOCUS_INSET * 2) {
+                val ring = fade(t.accent, 0.85f * st.focus.value(now))
+                d.panel(if (right > left) left else x + FOCUS_INSET, y + FOCUS_INSET,
+                    if (right > left) right else x + w - FOCUS_INSET, y + h - FOCUS_INSET,
+                    SoulPanel.inner(radius, FOCUS_INSET.toFloat()), 0, ring)
             }
         }
         d.scissor = outerClip
-        d.fade = null
+        d.fade = outerFade
     }
 
-    override fun dynamic(now: Long): Boolean = state.hovered && forced == null
+    private fun drawPill(d: KitDraw, text: String, x: Float, y: Int, w: Int, tint: Int, wash: Float) {
+        val left = Math.round(x)
+        val fill = fade(tint, wash * (d.fade?.alpha(left + w / 2f) ?: 1f))
+        d.panel(left, y, left + w, y + COUNT_H, SoulPanel.PILL, fill)
+        d.text(text, left + COUNT_PAD.toFloat(), y + (COUNT_H - lineHeightOf(COUNT)) / 2f, COUNT, tint)
+    }
 
-    override fun narration(): String {
-        val sel = if (selected in 0 until n) ", ${items[selected].text}, ${selected + 1} of $n" else ""
-        return (label ?: "") + (if (tabs) ", tabs" else ", options") + sel
+    private fun edgeAlpha(edge: EdgeFade?, x: Int, w: Int, left: Int, width: Int): Float =
+        edge?.alpha((maxOf(x, left) + minOf(x + w, left + width)) / 2f) ?: 1f
+
+    private fun keyboardFocus(): Boolean =
+        forced?.focus ?: (tree?.let { it.focused === this && it.focusVisible } == true)
+
+    private fun hoveredIndex(off: Int): Int {
+        val f = forced
+        val tree = tree
+        val i = when {
+            !enabled || moved -> -1
+            f != null && (f.hover || f.press) -> indexAt(x + f.pointerX * w, y + f.pointerY * h, off)
+            f == null && state.hovered && tree != null ->
+                indexAt(tree.pointerX, tree.pointerY + tree.scrollAbove(this), off)
+            else -> -1
+        }
+        return if (i >= 0 && enabledMask[i]) i else -1
+    }
+
+    override fun dynamic(now: Long): Boolean = animatingWhenDrawn || drawnFocus != keyboardFocus() ||
+        drawnHover != hoveredIndex(Math.round((state as StripState).scroll.value(now)))
+
+    override fun narration(): String = buildString {
+        label?.takeIf { it.isNotBlank() }?.let { append(it).append(", ") }
+        append(if (segmented) "options" else "tabs")
+        if (selected in items.indices) {
+            val item = items[selected]
+            if (item.text.isNotBlank()) append(", ").append(item.text)
+            item.count?.let { append(", count ").append(it) }
+            item.tag?.takeIf { it.isNotBlank() }?.let { append(", ").append(it) }
+            if (item.dot != 0) append(", ").append(item.dotLabel?.takeIf { it.isNotBlank() } ?: "marked")
+            append(", ").append(selected + 1).append(" of ").append(n)
+            if (!item.enabled) append(", unavailable")
+        }
     }
 
     // ---------------------------------------------------------------- input
 
     override fun key(key: Int, modifiers: Int): Boolean {
-        val next = if (key == Keys.LEFT) StripMath.step(selected, -1, enabledMask)
-        else if (key == Keys.RIGHT) StripMath.step(selected, 1, enabledMask)
-        else if (key == Keys.HOME) StripMath.edge(enabledMask, false)
-        else if (key == Keys.END) StripMath.edge(enabledMask, true)
-        else return false
-        if (next < 0 || next == selected) return false
-        onChange(next)
+        if (!focusable) return false
+        val next = when (key) {
+            Keys.LEFT -> StripMath.step(selected, -1, enabledMask)
+            Keys.RIGHT -> StripMath.step(selected, 1, enabledMask)
+            Keys.HOME -> firstEnabled
+            Keys.END -> lastEnabled
+            else -> return false
+        }
+        if (next < 0 || (next == selected && (key == Keys.LEFT || key == Keys.RIGHT))) return false
+        showKeyboardFocus()
+        if (next != selected) onChange(next)
+        else {
+            reveal(state as StripState, next, Motion.now())
+            drawVersion++
+        }
         return true
+    }
+
+    override fun activate(): Boolean {
+        if (super.activate()) return true
+        if (!focusable || focusItem == selected) return false
+        showKeyboardFocus()
+        onChange(focusItem)
+        return true
+    }
+
+    private fun showKeyboardFocus() {
+        val owner = tree
+        if (owner != null && owner.focused === this && !owner.focusVisible) owner.setFocus(this, true)
     }
 
     override fun scroll(dx: Float, dy: Float): Boolean {
         val st = state as StripState
         if (st.maxScroll <= 0) return false
-        val target = (st.scroll.target + (dx - dy) * WHEEL).coerceIn(0f, st.maxScroll.toFloat())
-        if (target == st.scroll.target) return false
+        val delta = if (dx != 0f) dx else -dy
+        val before = st.scroll.target
+        val target = (before + delta * WHEEL).coerceIn(0f, st.maxScroll.toFloat())
+        if (target == before) return false
         st.scroll.to(target, SCROLL_MS, Easings.OUT_CUBIC)
+        drawVersion++
         return true
     }
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
         if (button != Keys.MOUSE_LEFT) return false
-        val st = state as StripState
-        st.downX = px
-        st.downScroll = st.scroll.value()
-        st.moved = false
+        val off = Math.round((state as StripState).scroll.value())
+        downX = px
+        downY = py
+        downScroll = off.toFloat()
+        downIndex = indexAt(px, py, off)
+        moved = false
+        panning = false
         return true
     }
 
     override fun pointerDrag(px: Float, py: Float) {
+        val dx = px - downX
+        val dy = py - downY
         val st = state as StripState
-        if (st.maxScroll <= 0) return
-        if (!st.moved && kotlin.math.abs(px - st.downX) < DRAG_SLOP) return
-        st.moved = true
-        st.scroll.snap((st.downScroll - (px - st.downX)).coerceIn(0f, st.maxScroll.toFloat()))
-        drawVersion++
+        if (!moved && beyondClickSlop(dx, dy)) {
+            moved = true
+            panning = st.maxScroll > 0 && abs(dx) >= abs(dy)
+        }
+        if (panning) {
+            st.scroll.snap((downScroll - dx).coerceIn(0f, st.maxScroll.toFloat()))
+            drawVersion++
+        }
     }
 
     override fun pointerUp(px: Float, py: Float) {
-        val st = state as StripState
-        if (st.moved) {
-            st.moved = false
-            return
+        val pressed = downIndex
+        downIndex = -1
+        val dragged = moved || beyondClickSlop(px - downX, py - downY)
+        moved = false
+        panning = false
+        if (dragged || !enabled || pressed < 0 || pressed == selected || !enabledMask[pressed]) return
+        val off = Math.round((state as StripState).scroll.value())
+        if (indexAt(px, py, off) != pressed) return
+        var localY = py
+        var ancestor = parent
+        while (ancestor != null) {
+            localY -= ancestor.scrollOffsetY
+            if (ancestor.clips && !ancestor.contains(px, localY)) return
+            ancestor = ancestor.parent
         }
-        val i = StripMath.indexAt(px - x + st.scroll.value(), itemX, itemW, n)
-        if (i >= 0 && i != selected && enabledMask[i]) onChange(i)
+        onChange(pressed)
     }
+
+    private fun indexAt(px: Float, py: Float, off: Int): Int =
+        if (px >= contentX && px < contentX + contentW && py >= contentY && py < contentY + contentH)
+            StripMath.indexAt(px - contentX + off, itemX, itemW, n) else -1
+
+    private fun beyondClickSlop(dx: Float, dy: Float): Boolean = dx * dx + dy * dy >= DRAG_SLOP * DRAG_SLOP
 
     private companion object {
         val TEXT = TypeStyle(11.5f, 600, 0f, false, 14f)
-        val COUNT = TypeStyle(9.5f, 600, 0f, false, 12f)
-        val MARK_SHADOW = ShadowStyle(1f, 6f, 0x66000000)
-        const val PRESS_WASH = 0x1AFFFFFF
-        const val COUNT_WASH = 0x14FFFFFF
+        val COUNT = TypeStyle(9f, 600, 0f, false, 12f)
         const val SEG_H = 28
         const val TAB_H = 30
-        const val TRACK_PAD = 0
+        const val NAV_H = 32
+        const val NAV_PAD_X = 6
+        const val NAV_ITEM_GAP = 5
         const val MARK_INSET = 3
         const val SEG_PAD_X = 13
         const val TAB_PAD_X = 10
         const val TAB_GAP = 4
         const val ICON = 12
-        const val ICON_GAP = 6
-        const val COUNT_GAP = 6
+        const val ITEM_GAP = 6
         const val COUNT_PAD = 5
         const val COUNT_H = 14
-        const val DOT = 5
-        const val DOT_INSET = 6
-        const val MIN_VIEW = 56
+        const val DOT = 4
+        const val DOT_TOP = 3
+        const val DOT_INSET = 4
+        const val FOCUS_INSET = 2
         const val REVEAL_PAD = 12
+        const val MARK_MS = 180
         const val SCROLL_MS = 220
         const val WHEEL = 36f
-        const val DRAG_SLOP = 3f
-        const val FADE = 36f
-        const val FADE_END = 6f
+        const val DRAG_SLOP = 4f
+        const val FADE = 16f
     }
 }
 
-/** What an [OptionStrip] keeps across rebuilds: the marker's springs, the scroll position, per-option hover and selection fades. */
+/** What an [OptionStrip] keeps across rebuilds: the marker, scroll position, and per-option hover and selection fades. */
 internal class StripState : NodeState() {
     internal val scroll = Tween(0f)
-    internal val markX = Spring(0f)
-    internal val markW = Spring(0f)
+    internal val markX = Tween(0f)
+    internal val markW = Tween(0f)
     internal val markA = Tween(0f)
     internal val itemHover = ItemTweens()
     internal val sel = ItemTweens()
-    internal var placed = false
+    internal var view = -1
     internal var lastSel = -2
     internal var maxScroll = 0
-    internal var downX = 0f
-    internal var downScroll = 0f
-    internal var moved = false
+    internal var hadKeyboardFocus = false
+
+    internal fun finishMotion(n: Int) {
+        scroll.snap(scroll.target)
+        markX.snap(markX.target)
+        markW.snap(markW.target)
+        markA.snap(markA.target)
+        focus.snap(focus.target)
+        press.snap(press.target)
+        for (i in 0 until n) {
+            itemHover[i].snap(itemHover[i].target)
+            sel[i].snap(sel[i].target)
+        }
+    }
 
     override fun running(now: Long): Boolean =
         super.running(now) || scroll.running(now) || markX.running(now) || markW.running(now) || markA.running(now) || itemHover.running(now) || sel.running(now)

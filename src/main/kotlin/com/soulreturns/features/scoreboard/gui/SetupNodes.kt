@@ -220,7 +220,7 @@ internal class PreviewNode(private val host: Host) : Node() {
         val z = String.format(Locale.ROOT, "%d%%", (zoom * 100).roundToInt())
         d.text(z, x + w - 12f - d.textWidth(z, LABEL), top, LABEL, Tokens.Text.DIM)
         val hint = host.hint
-        d.text(hint, x + (w - d.textWidth(hint, LABEL)) / 2f, y + h - 22f, LABEL, Tokens.Text.FAINT)
+        d.text(hint, x + (w - d.textWidth(hint, LABEL)) / 2f, y + h - 22f, LABEL, Tokens.Text.SECONDARY)
     }
 
     private companion object {

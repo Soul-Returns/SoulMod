@@ -41,7 +41,7 @@ public class FlowRow(
             var lineW = 0
             var lineH = 0
             while (end < n) {
-                val cw = minOf(measuredW(kids[end]), maxW)
+                val cw = lineWidth(kids[end], maxW)
                 val next = if (end == i) cw else lineW + gap + cw
                 if (end > i && next > maxW) break
                 lineW = next
@@ -52,7 +52,7 @@ public class FlowRow(
                 var x = contentX
                 for (k in i until end) {
                     val c = kids[k]
-                    val cw = minOf(measuredW(c), maxW)
+                    val cw = lineWidth(c, maxW)
                     val ch = if (align == Align.STRETCH) lineH else measuredH(c)
                     val dy = if (align == Align.CENTER) (lineH - ch) / 2 else if (align == Align.END) lineH - ch else 0
                     placeChild(c, x, contentY + top + dy, cw, ch, ctx)
@@ -66,6 +66,8 @@ public class FlowRow(
         }
         return size(widest, top)
     }
+
+    private fun lineWidth(child: Node, maxW: Int): Int = minOf(measuredW(child), maxW).coerceAtLeast(child.minContent)
 }
 
 /** A row of children that wraps to more lines when it runs out of width (chips, checkboxes). */

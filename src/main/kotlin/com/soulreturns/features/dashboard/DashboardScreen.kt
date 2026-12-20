@@ -510,7 +510,7 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
                         text(m.name, P11B, Tokens.Text.STRONG).shrinks()
                         text(m.preview, TINY, if (m.unread > 0) UNREAD else Tokens.Text.DIM).shrinks()
                     }.grow().shrinks()
-                    if (m.ago.isNotEmpty()) text(m.ago, TINY, Tokens.Text.FAINT)
+                    if (m.ago.isNotEmpty()) text(m.ago, TINY, Tokens.Text.SECONDARY)
                 }.fixedHeight(34).pad(0, 8, 0, 0)
             } else if (m.state == MessagesView.OFF) {
                 note("The Messages window is off. Turn it on to read Soul and Hypixel messages here.")

@@ -2,12 +2,10 @@ package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.icon.KitIcon
 import com.soulreturns.soulkit.motion.Easings
-import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.settings.SoulKitSettings
 import com.soulreturns.soulkit.theme.Tokens
-import com.soulreturns.soulkit.theme.TypeStyle
-import kotlin.math.ceil
 
 /** The screen corner a [ToastStack] grows from. */
 public enum class ToastCorner {
@@ -24,7 +22,7 @@ public enum class ToastCorner {
     BOTTOM_LEFT,
 }
 
-/** A toast's button: [label] runs [run], then the toast closes. */
+/** A toast's button: [label] invokes [run] once and closes the notification. */
 public class ToastAction(
     /** The button text. */
     public val label: String,
@@ -34,7 +32,7 @@ public class ToastAction(
 
 /**
  * One notification of a [KitToasts]: [title], optional [text], [icon] and [tint] (0: the accent), shown for
- * [durationMs] of visible, unhovered time (0: until dismissed), with an optional [action].
+ * [durationMs] of visible, unpaused time (0: until dismissed), with an optional [action].
  */
 public class Toast internal constructor(
     /** The title. */
@@ -43,9 +41,9 @@ public class Toast internal constructor(
     public val text: String?,
     /** The icon, or null. */
     public val icon: KitIcon?,
-    /** The tint of the icon, action and progress line; 0 for the theme's accent. */
+    /** The tint of the icon and progress line; 0 for the theme's accent. */
     public val tint: Int,
-    /** How long it stays, in ms of shown, unhovered time; 0 keeps it until dismissed. */
+    /** How long it stays, in ms of shown, unpaused time; 0 keeps it until dismissed. */
     public val durationMs: Int,
     /** A button, or null. */
     public val action: ToastAction?,
@@ -58,32 +56,22 @@ public class Toast internal constructor(
     @Volatile
     internal var dismissed = false
 
-    // Measured once, at its first draw.
-    internal var lines: List<String>? = null
-    internal var shownTitle = ""
     internal var cardH = 0
-    internal var actionW = 0
-
-    // Where it was drawn last (input hits it there).
-    internal var rx = 0
-    internal var ry = 0
-    internal var rw = 0
-    internal var rh = 0
-    internal var hit = false
+    internal var measuredFont = -1
 
     /** Whether it is on screen (it waits in a queue while [KitToasts.maxVisible] others are shown). */
     public val isShown: Boolean get() = shownAt >= 0 && leavingAt < 0
 
-    /** Whether it is leaving (timed out or dismissed, sliding out). */
+    /** Whether it is leaving (timed out or dismissed, fading out). */
     public val isLeaving: Boolean get() = leavingAt >= 0
 
-    /** Ms of its time that ran by [now]: shown and not paused by hover. */
+    /** Ms of its time that ran by [now]: shown and not paused by hover or focus. */
     public fun elapsed(now: Long): Long = elapsedMs + if (runningSince >= 0) now - runningSince else 0
 
     /** The share of its time left at [now] (1 when it has no time limit), the progress line's length. */
     public fun remaining(now: Long): Float = if (durationMs <= 0) 1f else (1f - elapsed(now).toFloat() / durationMs).coerceIn(0f, 1f)
 
-    /** Closes it (it slides out on the next frame). */
+    /** Closes it without running its action. */
     public fun dismiss() {
         dismissed = true
     }
@@ -91,9 +79,8 @@ public class Toast internal constructor(
 
 /**
  * A stack of toasts: [push] from any thread; a [ToastStack] shows at most [maxVisible] at once (the rest wait in
- * order), newest nearest its corner. Each toast's time runs only while it is shown and the pointer is not over the
- * stack (hovering pauses all); then it slides out and the others move up to close the gap. [KitHud.toasts] is one
- * shown on the HUD; a screen shows its own with [toastStack].
+ * order), newest nearest its corner. Hover or keyboard focus pauses every card. Use [toastStack] for a screen or
+ * [KitHud.toasts] for the non-interactive HUD. Keep important actions available elsewhere after dismissal.
  */
 public class KitToasts(
     /** Toasts shown at once. */
@@ -140,11 +127,22 @@ public class KitToasts(
         }
     }
 
+    /** A resize hid this card. Keep its remaining time and give it priority over new arrivals. */
+    internal fun defer(t: Toast, now: Long) {
+        synchronized(lock) {
+            t.elapsedMs = t.elapsed(now)
+            t.runningSince = -1
+            t.shownAt = -1
+            shown.remove(t)
+            queue.addFirst(t)
+        }
+    }
+
     /**
      * Advances to [now] (render thread, once per frame): [hovered] pauses every shown toast's time; timed-out and
      * dismissed toasts start leaving, fully left ones are dropped, waiting ones fill free places.
      */
-    internal fun update(now: Long, hovered: Boolean) {
+    internal fun update(now: Long, hovered: Boolean, stack: ToastStack? = null) {
         synchronized(lock) {
             if (hovered != paused) {
                 paused = hovered
@@ -165,14 +163,19 @@ public class KitToasts(
             var i = shown.size - 1
             while (i >= 0) {
                 val t = shown[i]
-                if (t.leavingAt >= 0 && now - t.leavingAt >= LEAVE_MS) shown.removeAt(i)
+                if (t.leavingAt >= 0 && (now - t.leavingAt >= LEAVE_MS || stack != null && Motion.reduced)) shown.removeAt(i)
                 i--
             }
             var active = 0
             for (t in shown) if (t.leavingAt < 0) active++
             while (active < maxVisible && queue.isNotEmpty()) {
-                val t = queue.removeFirst()
-                if (t.dismissed) continue
+                val t = queue.first()
+                if (t.dismissed) {
+                    queue.removeFirst()
+                    continue
+                }
+                if (stack != null && !stack.admit(t)) break
+                queue.removeFirst()
                 t.shownAt = now
                 t.runningSince = if (paused) -1 else now
                 shown.add(0, t)
@@ -189,10 +192,10 @@ public class KitToasts(
     }
 
     internal companion object {
-        /** Slide in. */
-        const val ENTER_MS = 320
+        /** Rise and fade in. */
+        const val ENTER_MS = 190
 
-        /** Slide out. */
+        /** Fade out. */
         const val EXIT_MS = 200
 
         /** The gap closing after it left. */
@@ -202,236 +205,310 @@ public class KitToasts(
     }
 }
 
-/** Measures and draws toast cards (the stack's and the static specimen's). */
+/** The movable HUD measures its content before it knows the stack's bounds. */
 internal object ToastCards {
-    val TITLE = TypeStyle(12f, 600, 0f, false, 15f)
-    val TEXT = Tokens.Type.DETAIL
-    val ACTION = TypeStyle(11f, 600, 0f, false, 14f)
     const val W = 260
-    const val PAD = 12
-    const val ICON_BOX = 28
-    const val CLOSE = 18
-    const val ACTION_H = 20
-
-    const val PART_NONE = 0
-    const val PART_CARD = 1
-    const val PART_CLOSE = 2
-    const val PART_ACTION = 3
-
-    fun textX(t: Toast): Int = PAD + if (t.icon != null) ICON_BOX + 10 else 2
 
     fun measure(t: Toast, ctx: LayoutContext) {
-        if (t.lines != null) return
-        val tx = textX(t)
-        val room = W - tx - PAD - CLOSE
-        t.shownTitle = Wrap.ellipsize(t.title, room, TITLE, ctx)
-        t.lines = if (t.text != null) Wrap.lines(t.text, W - tx - PAD, TEXT, ctx, 3) else emptyList()
-        t.actionW = if (t.action != null) ceil(ctx.textWidth(t.action.label, ACTION)).toInt() + 14 else 0
-        var h = lineHeightOf(TITLE) + t.lines!!.size * lineHeightOf(TEXT)
-        if (t.action != null) h += 6 + ACTION_H
-        t.cardH = PAD * 2 + maxOf(h, if (t.icon != null) ICON_BOX else 0) - 2
+        val font = SoulKitSettings.current.menuFont.ordinal
+        if (t.measuredFont == font) return
+        val card = ToastCard(t, 1f, false)
+        card.forHud()
+        card.measure(W, UNBOUNDED, ctx)
+        t.cardH = card.mh
+        t.measuredFont = font
     }
-
-    private fun actionY(t: Toast): Int = PAD - 1 + lineHeightOf(TITLE) + (t.lines?.size ?: 0) * lineHeightOf(TEXT) + 6
-
-    /** The part of [t] (drawn at its last rect) at ([px], [py]). */
-    fun partAt(t: Toast, px: Float, py: Float): Int {
-        if (!t.hit || px < t.rx || py < t.ry || px >= t.rx + t.rw || py >= t.ry + t.rh) return PART_NONE
-        val lx = px - t.rx
-        val ly = py - t.ry
-        if (lx >= t.rw - PAD - CLOSE + 2 && lx < t.rw - 4 && ly >= 4 && ly < PAD + CLOSE - 2) return PART_CLOSE
-        if (t.action != null) {
-            val ax = textX(t) - 7
-            val ay = actionY(t)
-            if (lx >= ax && lx < ax + t.actionW && ly >= ay && ly < ay + ACTION_H) return PART_ACTION
-        }
-        return PART_CARD
-    }
-
-    /** Draws [t] at ([x], [y]), [remaining] of its time left, [hoverPart] under the pointer. */
-    fun draw(d: KitDraw, t: Toast, x: Int, y: Int, remaining: Float, cardHover: Boolean, hoverPart: Int) {
-        val th = d.theme
-        val c = if (t.tint == 0) th.accent else t.tint
-        val x1 = x + W
-        val y1 = y + t.cardH
-        val r = Tokens.Radius.TILE
-        d.shadow(x, y, x1, y1, r, Tokens.Shadow.TILE_HOVER)
-        d.surface(x, y, x1, y1, r, th.surfacePopup, th.borderWindowHighlight)
-        val ic = t.icon
-        if (ic != null) {
-            val bx = x + PAD
-            val by = y + PAD
-            d.panel(bx, by, bx + ICON_BOX, by + ICON_BOX, Tokens.Radius.CONTROL, d.color(c, 0.14f), d.color(c, 0.26f))
-            d.icon(ic, bx + 6.5f, by + 6.5f, 15f, c)
-        }
-        val tx = x + textX(t)
-        var ty = y + PAD - 1
-        d.text(t.shownTitle, tx.toFloat(), ty.toFloat(), TITLE, th.textStrong)
-        ty += lineHeightOf(TITLE)
-        val lines = t.lines ?: emptyList()
-        for (l in lines) {
-            d.text(l, tx.toFloat(), ty.toFloat(), TEXT, th.textSecondary)
-            ty += lineHeightOf(TEXT)
-        }
-        val a = t.action
-        if (a != null) {
-            val ax = tx - 7
-            val ay = y + actionY(t)
-            val hover = hoverPart == PART_ACTION
-            d.panel(ax, ay, ax + t.actionW, ay + ACTION_H, Tokens.Radius.CONTROL, d.color(c, if (hover) 0.24f else 0.12f))
-            d.text(a.label, ax + 7f, ay + (ACTION_H - lineHeightOf(ACTION)) / 2f, ACTION, Lerp.color(c, th.textStrong, if (hover) 0.5f else 0.15f))
-        }
-        if (cardHover) {
-            val cx = x1 - PAD - CLOSE + 4
-            val cy = y + PAD - 4
-            val hover = hoverPart == PART_CLOSE
-            if (hover) d.panel(cx - 2, cy - 2, cx + 16, cy + 16, Tokens.Radius.CONTROL, th.surfaceIconNeutralHover)
-            d.icon(CLOSE_ICON, cx + 2f, cy + 2f, 10f, if (hover) th.textStrong else th.textDim, 2f)
-        }
-        if (t.durationMs > 0) {
-            val px = x + Math.round(W * remaining)
-            SoulPanel.slice(d.g, x, y, x1, y1, r, x, y1 - 2, px, y1, d.color(c, 0.75f), d.scissor)
-        }
-    }
-
-    val CLOSE_ICON by lazy { icon("close") }
 }
 
 /**
- * Shows a [KitToasts] in a [corner] of its box: put it last in a `stack { … }` over the screen's content (it fills
- * the stack; input passes through except over a card). Each card shows its icon, title, text, an action button, a
- * close button while hovered and a progress line of its time left; hovering pauses every toast. Cards slide in from the
- * side, slide out, and the others move to close the gap.
+ * Put last in a stack over screen content. Cards grow from [corner]; space outside them passes input through.
+ * Hover or focus pauses all timers. Tab reaches each action and close button; Escape dismisses the focused card.
  */
 public class ToastStack(
     /** The toasts shown. */
     public val toasts: KitToasts,
     /** The corner they grow from. */
     public val corner: ToastCorner = ToastCorner.TOP_RIGHT,
-) : Node() {
+) : Container(), FrameSync, EscapeTarget {
     /** Px between the cards and from the box's edges. */
     public var margin: Int = 12
 
-    private var pressToast: Toast? = null
-    private var pressPart = ToastCards.PART_NONE
+    private val hud = toasts === KitHud.toasts
+    private var waiting: ToastCard? = null
+    private var returnPath: String? = null
+    private var free = 0
+    private val insetX: Int get() = minOf(margin, ((w - 120) / 2).coerceAtLeast(0))
+    private val insetY: Int get() = if (hud) margin else minOf(margin, ((h - 100) / 2).coerceAtLeast(0))
+    private val cardWidth: Int get() = (w - 2 * insetX).coerceIn(0, ToastCards.W)
+    private val cardHeight: Int get() = if (hud) UNBOUNDED else (h - 2 * insetY).coerceAtLeast(0)
+
+    override fun beforeMount(tree: KitTree) {
+        kids.clear()
+        for (t in toasts.shown) kids.add(card(t))
+    }
+
+    private fun card(t: Toast): ToastCard = ToastCard(t, 1f, false).also {
+        it.key = t
+        if (hud) it.forHud() else if (!t.isLeaving) it.enableControls()
+    }
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(0, 0)
 
-    override val hoverable: Boolean get() = true
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
 
-    override val pressable: Boolean get() = true
-
-    override val radius: Float get() = Tokens.Radius.TILE
-
-    override fun contains(px: Float, py: Float): Boolean = toastAt(px, py) != null
-
-    private fun toastAt(px: Float, py: Float): Toast? {
-        val list = toasts.shown
-        for (i in list.indices) {
-            val t = list[i]
-            if (t.leavingAt < 0 && ToastCards.partAt(t, px, py) != ToastCards.PART_NONE) return t
-        }
-        return null
-    }
-
-    override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        val t = toastAt(px, py)
-        pressToast = t
-        pressPart = if (t != null) ToastCards.partAt(t, px, py) else ToastCards.PART_NONE
-        return false
-    }
-
-    override fun activate(): Boolean {
-        val t = pressToast ?: return false
-        pressToast = null
-        if (pressPart == ToastCards.PART_CLOSE) {
-            t.dismiss()
-        } else if (pressPart == ToastCards.PART_ACTION) {
-            t.action?.run?.invoke()
-            t.dismiss()
-        }
+    override fun escape(): Boolean {
+        val card = tree?.focused?.parent as? ToastCard ?: return false
+        if (card.parent !== this) return false
+        card.toast.dismiss()
         return true
     }
 
-    override fun narration(): String? {
-        val list = toasts.shown
-        for (t in list) if (t.leavingAt < 0) return t.title + (t.text?.let { ". $it" } ?: "")
-        return null
+    /** Reserve a whole slot before the queue starts a card's timer. */
+    internal fun admit(t: Toast): Boolean {
+        if (cardWidth == 0 || free <= 0) return false
+        val c = waiting?.takeIf { it.toast === t } ?: card(t)
+        c.fit(cardWidth, cardHeight, tree!!.metrics)
+        if (free < c.mh) {
+            waiting = c
+            return false
+        }
+        free -= c.mh + margin
+        waiting = null
+        kids.add(0, c)
+        return true
     }
 
-    override fun dynamic(now: Long): Boolean = !toasts.isEmpty
-
-    override fun drawSelf(d: KitDraw) {
-        val now = d.now
-        val px = d.pointerX
-        val py = d.pointerY
-        val over = d.hasPointer && toastAt(px, py) != null
-        toasts.update(now, over)
-        val list = toasts.shown
-        if (list.isEmpty()) return
+    override fun sync(tree: KitTree, ctx: LayoutContext, now: Long) {
+        if (toasts.isEmpty && kids.isEmpty()) return
+        val shown = toasts.shown
+        // The HUD runs the queue first to size its movable box.
+        if (hud) for (i in shown.indices) {
+            val t = shown[i]
+            if ((kids.getOrNull(i) as? ToastCard)?.toast !== t && kids.none { (it as ToastCard).toast === t }) {
+                kids.add(i, card(t))
+            }
+        }
+        val focused = tree.focused?.parent as? ToastCard
+        if (focused == null && tree.focused != null) returnPath = tree.focused?.path
+        var pause = focused?.parent === this && (tree.focusVisible || tree.focused?.state?.pressed == true)
+        val py = tree.pointerY + tree.scrollAbove(this)
+        free = cardHeight
+        for (i in kids.indices) {
+            val c = kids[i] as ToastCard
+            c.fit(cardWidth, cardHeight, ctx)
+            if (c.interactive && tree.hasPointer && c.contains(tree.pointerX, py)) pause = true
+        }
+        // Keep keyboard focus in view if fewer cards fit after a resize.
+        if (focused != null && focused.parent === this) free -= focused.mh + margin
+        for (i in kids.indices) {
+            val c = kids[i] as ToastCard
+            if (c === focused) continue
+            if (c.toast.isLeaving && (Motion.reduced || now - c.toast.leavingAt >= KitToasts.LEAVE_MS)) continue
+            if (!hud && c.toast.isShown && (free < c.mh || cardWidth == 0)) {
+                toasts.defer(c.toast, now)
+            } else {
+                free -= c.mh + margin
+            }
+        }
+        toasts.update(now, pause, this)
+        if (waiting?.toast?.dismissed == true) waiting = null
+        for (i in kids.indices.reversed()) {
+            val c = kids[i] as ToastCard
+            if (c.retained == null) tree.mountLazy(c, this)
+            if (c.toast.isShown) continue
+            if (focused === c) restoreFocus(tree)
+            if (!shown.contains(c.toast)) {
+                kids.removeAt(i)
+                tree.unmountLazy(c)
+            } else if (c.interactive) {
+                tree.unmountLazy(c)
+                c.disableControls()
+                tree.mountLazy(c, this)
+            }
+        }
+        if (kids.isEmpty()) return
         val right = corner == ToastCorner.TOP_RIGHT || corner == ToastCorner.BOTTOM_RIGHT
         val bottom = corner == ToastCorner.BOTTOM_RIGHT || corner == ToastCorner.BOTTOM_LEFT
-        val ctx = tree?.metrics ?: KitText.metrics
-        val cx = if (right) x + w - margin - ToastCards.W else x + margin
-        var cursor = if (bottom) (y + h - margin).toFloat() else (y + margin).toFloat()
+        val left = if (right) x + w - insetX - cardWidth else x + insetX
+        var cursor = if (bottom) (y + h - insetY).toFloat() else (y + insetY).toFloat()
         val reduced = Motion.reduced
-        val pose = d.g.pose()
-        for (i in list.indices) {
-            val t = list[i]
-            ToastCards.measure(t, ctx)
-            val ch = t.cardH
-            val leaving = t.leavingAt >= 0
+        for (i in kids.indices) {
+            val c = kids[i] as ToastCard
+            val t = c.toast
             val enter = if (reduced) 1f else Easings.STANDARD.ease((now - t.shownAt).toFloat() / KitToasts.ENTER_MS)
-            val exit = if (!leaving) 0f else if (reduced) 1f else ((now - t.leavingAt).toFloat() / KitToasts.EXIT_MS).coerceIn(0f, 1f)
-            val collapse = if (!leaving) 0f else if (reduced) 1f else Easings.STANDARD.ease((now - t.leavingAt - KitToasts.EXIT_MS).toFloat() / KitToasts.COLLAPSE_MS)
-            val slot = (ch + margin) * if (leaving) 1f - collapse else enter
-            val top = if (bottom) (cursor - ch).toInt() else cursor.toInt()
+            val exit = if (!t.isLeaving) 0f else if (reduced) 1f else ((now - t.leavingAt).toFloat() / KitToasts.EXIT_MS).coerceIn(0f, 1f)
+            val collapse = if (!t.isLeaving) 0f else if (reduced) 1f else Easings.STANDARD.ease((now - t.leavingAt - KitToasts.EXIT_MS).toFloat() / KitToasts.COLLAPSE_MS)
+            val slot = (c.mh + margin) * if (t.isLeaving) 1f - collapse else if (hud) enter else 1f
+            val top = if (bottom) (cursor - c.mh).toInt() else cursor.toInt()
             cursor += if (bottom) -slot else slot
-            t.rx = cx
-            t.ry = top
-            t.rw = ToastCards.W
-            t.rh = ch
-            t.hit = !leaving
-            val alpha = if (leaving) 1f - exit else enter
-            if (alpha <= 0.01f) continue
-            val slide = 28f * (if (leaving) exit else 1f - enter) * (if (right) 1f else -1f)
-            val hoverPart = if (!leaving && d.hasPointer) ToastCards.partAt(t, px, py) else ToastCards.PART_NONE
-            val outer = d.alpha
-            d.alpha = outer * alpha
-            pose.pushMatrix()
-            pose.translate(slide, 0f)
-            ToastCards.draw(d, t, cx, top, t.remaining(now), hoverPart != ToastCards.PART_NONE, hoverPart)
-            pose.popMatrix()
-            d.alpha = outer
+            c.opacity = enter * (1f - exit)
+            c.place(left, top + Math.round(4f * (1f - enter)), cardWidth, c.mh, ctx)
+            c.updateProgress(now)
         }
+    }
+
+    private fun restoreFocus(tree: KitTree) {
+        val target = tree.focusOrder.firstOrNull { it.path == returnPath && !it.unmounted }
+        tree.setFocus(target, tree.focusVisible)
+    }
+
+    override fun drawChildren(d: KitDraw) {
+        val outer = d.alpha
+        for (i in kids.indices) {
+            val card = kids[i] as ToastCard
+            d.alpha = outer * card.opacity
+            d.drawNode(card)
+        }
+        d.alpha = outer
     }
 }
 
 /** A [ToastStack] of [toasts] in [corner]: put it last in a `stack { … }` over the screen's content. */
 public fun KitBuilder.toastStack(toasts: KitToasts, corner: ToastCorner = ToastCorner.TOP_RIGHT): ToastStack = add(ToastStack(toasts, corner))
 
-/** One toast card drawn in place, as a static specimen: [remaining] of its time left, [hovered] shows the close button. */
+/** A static specimen of a notification, with [remaining] of its time left. */
 public class ToastCard(
     /** The toast. */
     public val toast: Toast,
     /** Share of its time left (the progress line). */
     public val remaining: Float,
-    /** Draws it hovered (close button shown). */
+    /** Shows the close button hovered. */
     public val hovered: Boolean,
-) : Node() {
+) : Container() {
+    private var progressWidth = -1
+    private var hud = false
+    internal var opacity = 1f
+    internal var interactive = false
+        private set
+    private var fitWidth = -1
+    private var fitHeight = -1
+    private var fitFont = -1
+    private var titles: List<String> = emptyList()
+    private var lines: List<String> = emptyList()
+    private val close = Button("", icon("close"), ButtonVariant.ICON).sized(26, 26)
+    private val action = toast.action?.let { Button(it.label, null, ButtonVariant.DEFAULT).apply { wrap = true } }
+    private val lead = if (toast.icon == null) 0 else 34
+    private var indent = lead
+    private var copyBelow = false
+
     init {
-        label = toast.title
+        label = if (toast.text == null) toast.title else "${toast.title}. ${toast.text}"
+        close.label = "Dismiss ${toast.title} notification"
+        if (hovered) close.force(hover = true)
+        kids.add(close)
+        if (action != null) {
+            action.label = "${toast.action!!.label}: $label"
+            kids.add(action)
+        }
     }
 
-    override val radius: Float get() = Tokens.Radius.TILE
+    internal fun forHud() {
+        hud = true
+        kids.remove(close)
+    }
+
+    internal fun enableControls() {
+        interactive = true
+        close.tooltip = close.label
+        close.onClick = { toast.dismiss() }
+        action?.onClick = {
+            if (!toast.dismissed && !toast.isLeaving) {
+                toast.dismiss()
+                toast.action!!.run()
+            }
+        }
+    }
+
+    internal fun disableControls() {
+        interactive = false
+        close.tooltip = null
+        close.onClick = null
+        action?.onClick = null
+    }
+
+    override val hoverable: Boolean get() = interactive
+    override val pressable: Boolean get() = interactive
+    override val radius: Float get() = 14f
+    override fun occludes(px: Float, py: Float): Boolean = interactive && contains(px, py)
+
+    internal fun updateProgress(now: Long) {
+        if (toast.durationMs <= 0) return
+        val pixels = Math.round(w * toast.remaining(now))
+        if (pixels != progressWidth) {
+            progressWidth = pixels
+            drawVersion++
+        }
+    }
+
+    internal fun fit(width: Int, height: Int, ctx: LayoutContext) {
+        val font = SoulKitSettings.current.menuFont.ordinal
+        if (fitWidth == width && fitHeight == height && fitFont == font) return
+        fitWidth = width
+        fitHeight = height
+        fitFont = font
+        measure(width, height, ctx)
+        drawVersion++
+    }
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        ToastCards.measure(toast, ctx)
-        return size(ToastCards.W, toast.cardH)
+        val width = minOf(maxW, ToastCards.W)
+        val inner = (width - 2 * PAD).coerceAtLeast(0)
+        if (!hud) close.measure(inner, maxH, ctx)
+        var footer = 0
+        if (action != null) {
+            indent = if (inner - lead >= 80) lead else 0
+            action.measure(inner - indent, maxH, ctx)
+            footer = 6 + action.mh
+        }
+        val beside = inner - lead - if (hud) 0 else close.mw + 8
+        copyBelow = beside < 40
+        val room = (if (copyBelow) inner else beside).coerceAtLeast(1)
+        val offset = if (copyBelow) close.mh + 6 else 0
+        val available = maxH - 2 * PAD - footer - offset
+        val titleH = lineHeightOf(Tokens.Type.LABEL)
+        val lineH = lineHeightOf(Tokens.Type.DETAIL)
+        val limit = ((available - if (toast.text == null) 0 else 1 + lineH) / titleH).coerceAtLeast(1)
+        titles = Wrap.lines(toast.title, room, Tokens.Type.LABEL, ctx, limit)
+        val rest = (available - titles.size * titleH - 1) / lineH
+        lines = if (toast.text != null && rest > 0) Wrap.lines(toast.text, room, Tokens.Type.DETAIL, ctx, rest) else emptyList()
+        val textH = titles.size * titleH + if (lines.isEmpty()) 0 else 1 + lines.size * lineH
+        return size(width, 2 * PAD + maxOf(offset + textH, if (toast.icon != null) 26 else close.mh) + footer)
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 0
+
+    override fun layoutContent(ctx: LayoutContext) {
+        if (!hud) close.place(x + w - PAD - close.mw, y + PAD, close.mw, close.mh, ctx)
+        if (action != null) action.place(x + PAD + indent, y + h - PAD - action.mh, action.mw, action.mh, ctx)
     }
 
     override fun drawSelf(d: KitDraw) {
-        ToastCards.draw(d, toast, x, y, remaining, hovered, if (hovered) ToastCards.PART_CARD else ToastCards.PART_NONE)
+        val th = d.theme
+        val x1 = x + w
+        val y1 = y + h
+        d.shadow(x, y, x1, y1, radius, Tokens.Shadow.POPUP)
+        d.surface(x, y, x1, y1, radius, th.surfacePopup, 0x17FFFFFF)
+        if (toast.icon != null) drawStatusMark(d, x + PAD, y + PAD, 26, toast.icon, toast.tint)
+        val tx = (x + PAD + if (copyBelow) 0 else lead).toFloat()
+        var ty = y + PAD + if (copyBelow) close.mh + 6 else 0
+        for (i in titles.indices) {
+            d.text(titles[i], tx, ty.toFloat(), Tokens.Type.LABEL, th.textStrong)
+            ty += lineHeightOf(Tokens.Type.LABEL)
+        }
+        ty++
+        for (i in lines.indices) {
+            d.text(lines[i], tx, ty.toFloat(), Tokens.Type.DETAIL, th.textSecondary)
+            ty += lineHeightOf(Tokens.Type.DETAIL)
+        }
+        if (toast.durationMs > 0) {
+            val end = x + if (progressWidth >= 0) progressWidth else Math.round(w * remaining.coerceIn(0f, 1f))
+            val color = if (toast.tint == 0) th.accent else toast.tint
+            if (end > x) SoulPanel.slice(d.g, x, y, x1, y1, radius, x, y1 - 2, end, y1, d.color(color, 0.75f), d.scissor)
+        }
+    }
+
+    private companion object {
+        const val PAD = 10
     }
 }
 

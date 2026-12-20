@@ -12,6 +12,7 @@ import com.soulreturns.data.fishing.toDisplayName
 import com.soulreturns.data.skyblock.FishingFestivalState
 import com.soulreturns.data.skyblock.SkyblockRarity
 import com.soulreturns.data.skyblock.SkyblockState
+import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.hud.HudMenuToggle
 import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.soulkit.hud.tracker.TimerInfo
@@ -123,12 +124,22 @@ object FishingHud : TrackerHud<FishingHud.CreatureRow>("soul", "fishing_tracker"
             // rather than storing display names on the row, so a relabelling never orphans a filter.
             filterPredicate = { row, selected -> row.variant?.toDisplayName() in selected },
             onResetSession = { FishingTracker.resetSession() },
+            hasSessionData = { !FishingTracker.session.isEmpty() || FishingTimer.totalMs > 0L },
+            icon = KitIcons["fish"],
             isVisible = { cfg.fishing.trackerHud && SkyblockState.onSkyblock && FishingVisibility.isVisible },
-            timerLine = { TimerInfo(FishingTimer.formatTime(), FishingTimer.isPaused) },
+            timerLine = {
+                if (settings.tab == TrackerTab.Session) TimerInfo(FishingTimer.formatTime(), FishingTimer.isPaused) else null
+            },
             headerExtra = ::headerLines,
             // Two different answers, and the panel must not freeze whichever was true at startup: an
             // empty catalog matches nothing, which is not the same as having caught nothing.
-            emptyText = { if (SeaCreatureCatalog.isEmpty()) "(catalog not loaded)" else "(no catches yet)" },
+            emptyText = {
+                when {
+                    SeaCreatureCatalog.isEmpty() -> "Catalog not loaded"
+                    settings.tab == TrackerTab.Session -> "No catches this session"
+                    else -> "No catches yet"
+                }
+            },
             scrollableList = { cfg.fishing.trackerScrollable },
         )
     }

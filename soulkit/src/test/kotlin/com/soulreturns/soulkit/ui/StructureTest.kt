@@ -444,28 +444,79 @@ class StructureTest {
     }
 
     @Test
-    fun `dragging the split handle resizes the rail live and reports on release`() {
-        val width = state(180)
-        val heard = ArrayList<Int>()
+    fun `a fixed rail keeps its filter pinned and tabs straight from entries to content`() {
         lateinit var s: Split
+        lateinit var filter: Node
+        lateinit var entry: Node
+        lateinit var page: Node
         val t = tree {
-            s = split(railWidth = width.value, onResize = { heard += it; width.value = it }, rail = { railItem("Home", null, selected = true) { } }) {
-                text("Content")
-            }
+            s = split(railWidth = 180, filter = { filter = button("Filter") {} }, rail = {
+                entry = railItem("Home", null, selected = true) {}
+                add(leaf(80, 600))
+            }) { page = button("Open") {} }
         }
         t.update(800, 400)
         assertEquals(180, s.rail.w)
-        val hx = s.handle.x + s.handle.w / 2f
-        t.pointerDown(hx, 50f, 0)
-        t.pointerDragged(hx + 40f, 50f)
+        assertTrue(filter.y + filter.h <= entry.y)
+        val scroll = s.rail.children.filterIsInstance<Scroll>().single()
+        (scroll.state as ScrollState).jumpTo(120f)
+        assertEquals(120f, t.scrollAbove(entry))
+        assertEquals(0f, t.scrollAbove(filter))
+        t.setFocus(entry, true)
+        t.key(Keys.TAB, 0)
+        assertSame(page, t.focused)
+    }
+
+    @Test
+    fun `a split follows its own width and reveals a late selection in its compact navigation`() {
+        val width = state(220)
+        val index = state(8)
+        val pages = List(9) { StripItem("Page $it", enabled = it != 1) }
+        lateinit var s: Split
+        lateinit var page: Node
+        val t = tree {
+            center {
+                s = split(pages, index.value, { index.value = it }, title = "Pages", compactBelow = 420) {
+                    page = button("Open") {}
+                }.sized(width.value, 300)
+            }
+        }
         t.update(800, 400)
-        assertEquals(220, s.rail.w, "live while dragging")
-        t.pointerDragged(hx + 400f, 50f)
+        assertTrue(s.compact)
+        t.key(Keys.TAB, 0)
+        val bar = t.focused as OptionStrip
+        assertTrue(bar.narration().contains("Page 8"))
+        val scroll = bar.state as StripState
+        assertTrue(scroll.maxScroll > 0)
+        assertEquals(scroll.maxScroll.toFloat(), scroll.scroll.target)
+        assertTrue(page.y >= bar.y + bar.h)
+        t.key(Keys.HOME, 0)
         t.update(800, 400)
-        assertEquals(s.maxRail, s.rail.w, "clamped")
-        t.pointerUp(hx + 400f, 50f, 0)
-        assertEquals(listOf(s.maxRail), heard)
+        t.key(Keys.RIGHT, 0)
         t.update(800, 400)
-        assertEquals(s.maxRail, s.rail.w)
+        assertEquals(2, index.peek())
+        t.key(Keys.TAB, 0)
+        assertSame(page, t.focused)
+        width.value = 420
+        t.update(800, 400)
+        assertFalse(s.compact)
+        assertTrue(page.x >= s.rail.x + s.rail.w)
+        assertTrue(t.focusOrder.none { it is OptionStrip })
+    }
+
+    @Test
+    fun `a narrow window keeps its close and actions above the split`() {
+        lateinit var action: Button
+        lateinit var shell: Split
+        val t = tree {
+            window("Collections", actions = { action = button("Search") {}.fixedWidth(220) }, onClose = {}, scrolls = false) {
+                shell = split(listOf(StripItem("Home")), 0, {}) { text("Home") }.grow()
+            }
+        }
+        t.update(300, 360)
+        val close = t.focusOrder.single { it.label == "Close" }
+        assertTrue(close.x + close.w <= 300)
+        assertTrue(close.y + close.h <= action.y)
+        assertTrue(action.y + action.h <= shell.y)
     }
 }

@@ -3,7 +3,6 @@ package com.soulreturns.soulkit.ui
 import com.soulreturns.soulkit.motion.Easings
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.motion.Tween
-import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
@@ -64,7 +63,7 @@ public class KitOverlay(
      * layout and while its scroll moves, so the overlay follows it.
      */
     anchor: Node? = null,
-    /** Makes the content at least as wide as the anchor (a dropdown's list). */
+    /** Requests at least the anchor's width, up to the available space between the screen margins. */
     public val matchAnchorWidth: Boolean = false,
     /** Px between the anchor and the content. */
     public val gap: Int = 4,
@@ -82,6 +81,7 @@ public class KitOverlay(
     internal var returnFocus: String? = null
     internal var returnVisible = false
     internal var pendingFocus = false
+    internal var fallbackInitialFocus = true
 }
 
 /** Where [Anchoring.place] put a box: its top-left, the height it may take on that side, and whether it flipped above. */
@@ -120,22 +120,24 @@ internal object Anchoring {
             }
             return Placed(x.coerceIn(MARGIN, maxX), y.coerceAtLeast(MARGIN), hh, above)
         }
-        val below = ay + ah + gap
-        val roomBelow = (sh - MARGIN - below).coerceAtLeast(0)
-        val roomAbove = (ay - gap - MARGIN).coerceAtLeast(0)
+        val edge = (sh - MARGIN).coerceAtLeast(MARGIN)
+        val below = (ay + ah + gap).coerceIn(MARGIN, edge)
+        val aboveEdge = (ay - gap).coerceIn(MARGIN, edge)
+        val roomBelow = edge - below
+        val roomAbove = aboveEdge - MARGIN
         val preferAbove = placement == Placement.ABOVE || placement == Placement.ABOVE_END
         val above = if (preferAbove) h <= roomAbove || roomAbove >= roomBelow else h > roomBelow && roomAbove > roomBelow
         val hh = minOf(h, if (above) roomAbove else roomBelow)
-        val y = if (above) ay - gap - hh else below
+        val y = if (above) aboveEdge - hh else below
         val x = if (placement == Placement.ABOVE_END || placement == Placement.BELOW_END) ax + aw - w else if (preferAbove) ax + (aw - w) / 2 else ax
         return Placed(x.coerceIn(MARGIN, maxX), y, hh, above)
     }
 
     /** Opening translation: anchored content moves away from its trigger, never back across the gap onto it. */
     fun openingOffset(placement: Placement, above: Boolean, remaining: Float): Float {
-        if (placement == Placement.CENTER) return -10f * remaining
-        if (placement == Placement.POINTER) return (if (above) 4f else -4f) * remaining
-        return (if (above) -6f else 6f) * remaining
+        if (placement == Placement.CENTER) return 0f
+        if (placement == Placement.POINTER) return (if (above) 2f else -2f) * remaining
+        return (if (above) -2f else 2f) * remaining
     }
 }
 
@@ -160,7 +162,7 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
         closing = false
         if (animate) {
             opened.snap(0f)
-            opened.to(1f, if (o.placement == Placement.CENTER) Tokens.Motion.FADE else Tokens.Motion.QUICK, Easings.STANDARD, now = now)
+            opened.to(1f, Tokens.Motion.QUICK, Easings.STANDARD, now = now)
         } else {
             opened.snap(1f)
         }
@@ -174,8 +176,12 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
     /** Whether a closing overlay has faded out. */
     fun gone(now: Long): Boolean = closing && !opened.running(now)
 
+    private fun available(width: Int): Int =
+        if (o.placement == Placement.CENTER) width else (width - 2 * Anchoring.MARGIN).coerceAtLeast(0)
+
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        for (c in kids) measureChild(c, maxW, maxH, ctx)
+        val room = available(maxW)
+        for (c in kids) measureChild(c, room, maxH, ctx)
         return size(maxW, maxH)
     }
 
@@ -201,11 +207,13 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
 
     override fun layoutContent(ctx: LayoutContext) {
         resolveAnchor()
+        val room = available(contentW)
+        val parentMenu = if (o.placement == Placement.POINTER) anchorNode as? MenuList else null
         for (c in kids) {
-            var cw = minOf(measuredW(c), contentW)
+            val cw = minOf(maxOf(measuredW(c), if (o.matchAnchorWidth) boxW else 0), room)
             val ch = minOf(measuredH(c), contentH)
-            if (o.matchAnchorWidth && cw < boxW) cw = minOf(boxW, contentW)
-            val p = Anchoring.place(o.placement, boxX, boxY, boxW, boxH, cw, ch, contentW, contentH, o.gap, o.top)
+            val p = parentMenu?.placeSubmenu(cw, ch, contentW, contentH)
+                ?: Anchoring.place(o.placement, boxX, boxY, boxW, boxH, cw, ch, contentW, contentH, o.gap, o.top)
             if (p.h < measuredH(c)) measureChild(c, cw, p.h, ctx)
             above = p.above
             placeChild(c, contentX + p.x, contentY + p.y, cw, p.h, ctx)
@@ -232,17 +240,10 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
         if (p <= 0.002f || kids.isEmpty()) return
         val k = kids[0]
         val q = 1f - p
-        val dy: Float
-        val cy: Float
-        if (o.placement == Placement.CENTER) {
-            dy = Anchoring.openingOffset(o.placement, above, q)
-            cy = k.y + k.h / 2f
-        } else {
-            dy = Anchoring.openingOffset(o.placement, above, q)
-            cy = if (above) (k.y + k.h).toFloat() else k.y.toFloat()
-        }
+        val dy = Anchoring.openingOffset(o.placement, above, q)
+        val cy = if (o.placement == Placement.CENTER) k.y + k.h / 2f else if (above) (k.y + k.h).toFloat() else k.y.toFloat()
         val cx = k.x + k.w / 2f
-        val s = 1f - 0.035f * q
+        val s = 1f - 0.01f * q
         val outer = d.alpha
         d.alpha = outer * p
         val pose = d.g.pose()
@@ -256,87 +257,101 @@ internal class OverlayRoot(private val o: KitOverlay) : Container() {
     }
 }
 
-/**
- * The tooltip of the hovered node: after a short hover delay (none while moving from one tooltip to the next) it fades
- * in rising 3 px (the mock's `[data-tt]`), above the node or below it at the top edge. A plain [Node.tooltip] is one
- * line; a [Node.richTooltip] has a title, lines and key chips.
- */
+/** Tooltip dwell, dismissal and warm handoff follow the logical target, even across a tree rebuild. */
 internal class TooltipState {
     private var node: Node? = null
-    private val shown = Tween(0f)
-    private var text = ""
-    private var textW = 0f
+    private var showAt = 0L
+    private var instant = false
+    private var dismissed = false
+    private var displayed = false
+    private var warmUntil = Long.MIN_VALUE
+    private var text: String? = null
     private var rich: KitTooltip? = null
-    private var richLayout: TooltipLayout? = null
-    private var hiddenAt = Long.MIN_VALUE / 2
+    private var layout: TooltipLayout? = null
+    private var layoutVersion = -1
 
-    fun follow(n: Node?, now: Long) {
+    fun follow(n: Node?, now: Long, immediate: Boolean = false) {
+        val newText = n?.tooltip?.takeIf { it.isNotBlank() }
+        val target = n.takeIf { newText != null }
         val old = node
-        if (n === old) return
-        // A rebuild made a new node at the same identity: keep showing.
-        if (n != null && old != null && n.path == old.path && n.tooltip == text && (n.richTooltip == null) == (rich == null)) {
-            node = n
-            return
+        val same = target === old || (target != null && old != null && target.path.isNotEmpty() && target.path == old.path)
+        node = target
+        if (!same) {
+            if (displayed) warmUntil = now + WARM_MS
+            displayed = false
+            dismissed = false
+            instant = immediate || now < warmUntil
+            showAt = if (instant) now else now + DELAY_MS
+        } else if (immediate && !instant) {
+            instant = true
+            showAt = now
         }
-        val warm = old != null || now - hiddenAt < WARM_MS
-        node = n
-        if (n == null) {
-            if (shown.value(now) > 0f) hiddenAt = now
-            shown.snap(0f)
-            return
+        val newRich = target?.richTooltip
+        if (newText != text || newRich !== rich) {
+            text = newText
+            rich = newRich
+            layout = null
         }
-        text = n.tooltip ?: ""
-        rich = n.richTooltip
-        richLayout = null
-        textW = -1f
-        shown.snap(0f)
-        shown.to(1f, Tokens.Motion.TOOLTIP, delayMs = if (warm) 0 else DELAY_MS, now = now)
     }
 
-    fun running(now: Long): Boolean = shown.running(now)
+    /** Escape is taken only after the current tip was drawn, and latches until the target changes. */
+    fun dismiss(now: Long): Boolean {
+        if (!displayed) return false
+        displayed = false
+        dismissed = true
+        warmUntil = now + WARM_MS
+        return true
+    }
+
+    fun running(now: Long): Boolean =
+        node != null && !dismissed && (now < showAt || !instant && !Motion.reduced && now - showAt < Tokens.Motion.TOOLTIP)
 
     /** The text of the tooltip showing at [now] (half faded in or more), or null. */
-    fun shownText(now: Long): String? = if (node != null && text.isNotEmpty() && shown.value(now) >= 0.5f) text else null
+    fun shownText(now: Long): String? = text.takeIf { opacity(now) >= 0.5f }
+
+    private fun opacity(now: Long): Float {
+        if (node == null || dismissed || now < showAt) return 0f
+        if (instant || Motion.reduced) return 1f
+        val elapsed = now - showAt
+        return if (elapsed >= Tokens.Motion.TOOLTIP) 1f else Easings.STANDARD.ease(elapsed.toFloat() / Tokens.Motion.TOOLTIP)
+    }
+
+    /** A queued tip does not consume Escape or warm its neighbor until a frame actually presents it. */
+    inline fun present(now: Long, draw: (opacity: Float) -> Boolean) {
+        val p = opacity(now)
+        if (p > 0f && draw(p)) displayed = true
+    }
 
     fun draw(d: KitDraw, screenW: Int, screenH: Int, offsetY: Float) {
         val n = node ?: return
-        val r = rich
-        if (r == null && text.isEmpty()) return
-        val p = shown.value(d.now)
-        if (p <= 0f) return
-        val w: Int
-        val h: Int
-        val layout: TooltipLayout?
-        if (r != null) {
-            layout = richLayout ?: TooltipLayout(r, d.tree.metrics).also { richLayout = it }
-            w = layout.w
-            h = layout.h
-        } else {
-            layout = null
-            if (textW < 0f) textW = d.textWidth(text, PLAIN)
-            w = textW.toInt() + 14
-            h = lineHeightOf(PLAIN) + 4
+        present(d.now) { p ->
+            val maxW = tooltipWidth(screenW)
+            if (maxW <= 0) return@present false
+            var l = layout
+            if (l == null || l.maxWidth != maxW || layoutVersion != d.tree.layoutVersion) {
+                val tip = rich ?: KitTooltip(null, listOf(TooltipLine(text.orEmpty())), emptyList())
+                l = TooltipLayout(tip, d.tree.metrics, maxW)
+                layout = l
+                layoutVersion = d.tree.layoutVersion
+            }
+            val at = placeTooltip(n.x, (n.y - offsetY).toInt(), n.w, n.h, l.w, l.h, screenW, screenH) ?: return@present false
+            val slide = if (at.above) 3f else -3f
+            val y = (at.y + slide * (1f - p)).coerceIn(
+                Anchoring.MARGIN.toFloat(), (screenH - Anchoring.MARGIN - at.h).toFloat(),
+            )
+            val pose = d.g.pose()
+            if (y != at.y.toFloat()) {
+                pose.pushMatrix()
+                pose.translate(0f, y - at.y)
+            }
+            val drawn = drawTooltip(d, l, at.x, at.y, p, at.h)
+            if (y != at.y.toFloat()) pose.popMatrix()
+            drawn
         }
-        val at = Anchoring.place(Placement.ABOVE, n.x, (n.y - offsetY).toInt(), n.w, n.h, w, h, screenW, screenH, GAP)
-        val x = at.x.coerceIn(2, (screenW - w - 2).coerceAtLeast(2))
-        val y = at.y.coerceIn(2, (screenH - h - 2).coerceAtLeast(2))
-        val pose = d.g.pose()
-        pose.pushMatrix()
-        pose.translate(0f, (if (at.above) 3f else -3f) * (1f - p))
-        if (layout != null) {
-            drawTooltip(d, layout, x, y, p)
-        } else {
-            val t = d.theme
-            SoulPanel.draw(d.g, x, y, x + w, y + h, Tokens.Radius.TOOLTIP, d.color(t.surfaceTooltip, p), d.color(t.borderTooltip, p), 1f)
-            d.text(text, x + 7f, y + 2f, PLAIN, d.color(t.textPrimary, p))
-        }
-        pose.popMatrix()
     }
 
     private companion object {
-        val PLAIN = Tokens.Type.SMALL
-        const val GAP = 6
-        const val DELAY_MS = 350
+        const val DELAY_MS = 350L
         const val WARM_MS = 500L
     }
 }

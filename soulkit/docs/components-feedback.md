@@ -14,9 +14,10 @@ tooltip at once). Any node takes one with `.tooltip(text)`; icon-only controls s
 
 @sample CompOverlays.kt#tooltip
 
-- `.tooltip(text)` for one line; `.tooltip { title(…); line(…, color); keys(…) }` for a rich tooltip (see
+- `.tooltip(text)` for wrapping text; `.tooltip { title(…); line(…, color); keys(…) }` for a rich tooltip (see
   [Rich tooltip](#rich-tooltip)).
 - The narrator reads a node's tooltip when the node has no `label`.
+- Keyboard focus shows help immediately. Esc dismisses visible help before it closes a popup or screen.
 
 Reference: [`tooltip`](api/-soul-kit/com.soulreturns.soulkit.ui/tooltip.html).
 
@@ -86,6 +87,7 @@ actions. Tab cycles inside it, Enter runs the primary action, Esc cancels, and f
 
 - `tree.alert(title, text, ok = "OK", icon, key, onOk)`, `tree.confirm(title, text, confirm, cancel, danger = false, icon, key, onCancel, onConfirm)`,
   `tree.dialog(title, text, icon, tint, width, key, actions, onDismiss) { body }`.
+- A destructive dialog starts on Cancel, never on the dangerous action. Select the action explicitly to proceed.
 - Prompts with a field, actions that stay disabled until the body is valid, closing a dialog from code:
   [Overlays](overlays.md#dialogs).
 
@@ -113,9 +115,9 @@ Reference: [`kitTooltip`](api/-soul-kit/com.soulreturns.soulkit.ui/kit-tooltip.h
 
 ![Toast cards: showing, hovered, with an action, sticky](images/toast.png)
 
-A short notice that slides in at a corner, shows a line of its time left and slides out. Hovering pauses every toast of
-the stack; a toast can carry one action button. A screen shows its own stack; the HUD has one shared stack that shows
-over the world, outside any screen.
+A short notice at a corner with time remaining and an optional action. Hover or keyboard focus pauses the stack.
+Cards that do not fit wait without losing time. A screen shows its own stack; the HUD shares one outside screens.
+If the action matters after dismissal, keep it available on the page too.
 
 @sample CompFeedback.kt#toastScreen
 
@@ -139,14 +141,13 @@ Reference: [`KitToasts`](api/-soul-kit/com.soulreturns.soulkit.ui/-kit-toasts/in
 
 ![Banners: an update strip and a dismissible notice](images/banner.png)
 
-A strip across a page for something that concerns the whole page (an update is ready, the server is unreachable): an
-icon, a title and a line of text on a gradient between two tints, with a light sweeping across, action buttons and an
-optional close button.
+A notice across a page for something that concerns the whole page (an update is ready, the server is unreachable).
+Text wraps, and actions move below it when space is tight. The close button is optional.
 
 @sample CompFeedback.kt#banner
 
-- `banner(title, text = null, icon = null, tint = 0, tint2 = 0, onDismiss = null) { actions }`; tints 0 take the accent
-  and violet. 46 px high. The sweep stops with reduce motion.
+- `banner(title, text = null, icon = null, tint = 0, tint2 = 0, onDismiss = null) { actions }`; `tint = 0` uses the
+  accent, `tint2 = 0` fades the same color.
 - Dismissing is yours to store: `onDismiss` runs, and the next build leaves the banner out.
 
 Reference: [`banner`](api/-soul-kit/com.soulreturns.soulkit.ui/banner.html).
@@ -161,8 +162,9 @@ the rest ends in an ellipsis when narrow. Clickable when given an action.
 @sample CompFeedback.kt#ticker
 
 - `ticker(lines, turnMs = 4500, onClick = null)`; `TickerLine(lead, rest)`. One line stands still.
-- Every ticker agrees on the clock, so two tickers turn together. With reduce motion the lines swap in place once per
-  turn. Keyboard: Enter runs the action.
+- Rotation stops on hover, keyboard focus or reduced motion. Enter or Space runs the action.
+- `tipTicker(tips, autoAdvanceMs = null)` wraps longer tips and provides Previous/Next buttons. Switching is manual
+  unless you set an interval, in which case Pause and Resume are available too.
 
 Reference: [`ticker`](api/-soul-kit/com.soulreturns.soulkit.ui/ticker.html),
 [`TickerLine`](api/-soul-kit/com.soulreturns.soulkit.ui/-ticker-line/index.html).

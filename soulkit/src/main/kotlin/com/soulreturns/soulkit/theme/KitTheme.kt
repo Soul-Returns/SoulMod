@@ -70,13 +70,13 @@ public data class KitTheme(
     public val textHeading: Int = Tokens.Text.HEADING,
     /** Hints and captions. */
     public val textDim: Int = Tokens.Text.DIM,
-    /** Timestamps and disabled text: the weakest text. */
+    /** Disabled text and decorative marks, not instructions or timestamps. */
     public val textFaint: Int = Tokens.Text.FAINT,
     /** Text on an accent fill (a primary button). */
     public val textOnAccent: Int = Tokens.Text.ON_ACCENT,
     /** Text on a solid tint badge. */
     public val textOnBadge: Int = Tokens.Text.ON_BADGE,
-    /** The accent: active switches, selection and focus rings. [withAccent] sets it with its family. */
+    /** The accent for active switches and selections. [withAccent] sets it with its family. */
     public val accent: Int = Tokens.Accent.BASE,
     /** A light accent for icons and text on dark accent fills. */
     public val accentLight: Int = Tokens.Accent.LIGHT,
@@ -105,6 +105,9 @@ public data class KitTheme(
     /** Error and destructive actions. */
     public val stateDanger: Int = Tokens.State.DANGER,
 ) {
+    /** Opaque keyboard ring, with a readable fallback for very dark custom accents. */
+    public val focusRing: Int = if (luminance(accentLight) >= 0.27) accentLight or 0xFF000000.toInt() else textPrimary
+
     /** Primary button fill, darkened independently of the selection and focus colors. */
     public val buttonAccent: Int = if (accent == Tokens.Accent.BASE) Tokens.Accent.BUTTON else buttonFill(accent, 0.132)
 
@@ -132,15 +135,19 @@ public data class KitTheme(
         /** The look of the dashboard mock. */
         public val DEFAULT: KitTheme = KitTheme()
 
+        private fun linear(color: Int, shift: Int): Double {
+            val c = (color shr shift and 255) / 255.0
+            return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+
+        private fun luminance(color: Int): Double =
+            0.2126 * linear(color, 16) + 0.7152 * linear(color, 8) + 0.0722 * linear(color, 0)
+
         // Scale linear RGB together to cap relative luminance without changing the accent's hue.
         private fun buttonFill(color: Int, limit: Double): Int {
-            fun linear(shift: Int): Double {
-                val c = (color shr shift and 255) / 255.0
-                return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-            }
-            val r = linear(16)
-            val g = linear(8)
-            val b = linear(0)
+            val r = linear(color, 16)
+            val g = linear(color, 8)
+            val b = linear(color, 0)
             val luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
             if (luminance <= limit) return color
             val scale = limit / luminance

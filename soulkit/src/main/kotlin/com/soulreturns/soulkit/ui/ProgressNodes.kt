@@ -10,7 +10,7 @@ import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
 import kotlin.math.PI
 import kotlin.math.ceil
-import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** The arithmetic of progress parts: clamping and the percent they show. */
 internal object ProgressMath {
@@ -23,38 +23,37 @@ internal object ProgressMath {
     /** Whole percent of [fraction], rounded down so an unfinished task never reads 100 % ("99%", "100%"). */
     public fun percentOf(fraction: Float): Int {
         val f = clamp(fraction)
-        return if (f >= 1f) 100 else floor(f * 100f + 1e-4f).toInt().coerceAtMost(99)
+        val nearest = (f * 100f).roundToInt()
+        return if (f < nearest / 100f) nearest - 1 else nearest
     }
 
     /** [percentOf] as text, "40%". */
     public fun percent(fraction: Float): String = percentOf(fraction).toString() + "%"
 }
 
-/** The retained fill of a [ProgressBar] or [ProgressRing]: it grows in on first show and glides to each new value. */
+/** The retained fill of a [ProgressBar] or [ProgressRing]: show the first known value, then glide to updates. */
 internal class ProgressState : NodeState() {
-    /** The shown fraction (0..1). */
-    public val fill: Tween = Tween(0f)
-
-    internal var mounted = false
+    private val fill = Tween(0f)
+    private var mounted = false
 
     override fun running(now: Long): Boolean = super.running(now) || fill.running(now)
 
-    internal fun follow(target: Float, now: Long) {
-        if (!mounted) {
+    internal fun follow(target: Float, now: Long, reduced: Boolean = Motion.reduced): Float {
+        if (!mounted || reduced) {
             mounted = true
-            fill.snap(0f)
-            fill.to(target, Tokens.Motion.BAR, Easings.STANDARD, Tokens.Motion.ENTER_DELAY, now)
-        } else if (fill.target != target) {
+            fill.snap(target)
+        } else {
             fill.to(target, Tokens.Motion.ICON, Easings.STANDARD, now = now)
         }
+        return fill.value(now)
     }
 }
 
 /**
- * A progress bar (the mock's leaderboard bars): a pill track in [tint] with the fill growing to [value] (0..1, clamped),
- * or, when [value] is null, a segment sweeping across (indeterminate; a still segment when motion is reduced). An
- * optional [title] line sits above it with the percent at its right ([showValue]). The fill grows in on first show and
- * glides to each new value. Stretches to the width it is given; 160 px on its own.
+ * A pill track in [tint] showing [value] (0..1, clamped), or a sweeping segment when the amount is unknown.
+ * [title] and [showValue] add a label and percent above the track. Use [Node.label] for an optional narration name.
+ * The first known value shows immediately; updates glide unless motion is reduced. An unknown segment stays
+ * centered in reduced motion and is never given a percent.
  */
 public class ProgressBar(
     /** The fraction done (clamped to 0..1), or null while unknown. */
@@ -71,10 +70,14 @@ public class ProgressBar(
     private val fraction = value?.let { ProgressMath.clamp(it) }
     private val percentText: String? = if (showValue && fraction != null) ProgressMath.percent(fraction) else null
     private val hasHeader = title != null || percentText != null
+    private var drawnFill = -1f
+    private var drewMotion = false
 
     init {
         label = title
     }
+
+    override val hoverable: Boolean get() = super.hoverable || label != null
 
     override val radius: Float get() = SoulPanel.PILL
 
@@ -99,11 +102,12 @@ public class ProgressBar(
 
     private fun barTop(): Int = if (hasHeader) lineHeightOf(TITLE) + 5 else 0
 
-    override fun dynamic(now: Long): Boolean = fraction == null && !Motion.reduced
+    override fun dynamic(now: Long): Boolean =
+        if (fraction == null) drewMotion || !Motion.reduced else drawnFill != fraction
 
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
-        val c = tint ?: t.accent
+        val c = tint ?: t.accentLight
         if (hasHeader) {
             if (title != null) d.text(title, contentX.toFloat(), contentY.toFloat(), TITLE, t.textSecondary)
             if (percentText != null) {
@@ -118,15 +122,15 @@ public class ProgressBar(
         val track = d.color(c, TRACK_ALPHA)
         val f = fraction
         if (f != null) {
-            val st = state as ProgressState
-            st.follow(f, d.now)
-            Progress.bar(d.g, x0, y0, x1, y1, st.fill.value(d.now), track, d.color(c), SoulPanel.PILL, d.scissor)
+            drawnFill = (state as ProgressState).follow(f, d.now)
+            Progress.bar(d.g, x0, y0, x1, y1, drawnFill, track, d.color(c), SoulPanel.PILL, d.scissor)
             return
         }
         d.panel(x0, y0, x1, y1, SoulPanel.PILL, track)
         val w = x1 - x0
         val seg = (w * SWEEP_LENGTH).toInt().coerceAtLeast(thickness * 2)
-        val s0 = if (Motion.reduced) {
+        drewMotion = !Motion.reduced
+        val s0 = if (!drewMotion) {
             x0 + (w - seg) / 2
         } else {
             val p = Easings.IN_OUT_CUBIC.ease(Motion.loop(SWEEP_MS, d.now))
@@ -137,24 +141,25 @@ public class ProgressBar(
 
     override fun narration(): String {
         val f = fraction
-        val what = if (f == null) "in progress" else ProgressMath.percent(f)
-        return if (title != null) "$title, progress bar, $what" else "Progress bar, $what"
+        val what = if (f == null) "in progress, amount unknown" else ProgressMath.percent(f)
+        return "${named(label ?: title, "progress bar")}, $what"
     }
 
     private companion object {
         val TITLE = Tokens.Type.DETAIL
         val VALUE = TypeStyle(10.5f, 600, 0f, false, 13f)
         const val NATURAL_W = 160
-        const val TRACK_ALPHA = 0.16f
+        const val TRACK_ALPHA = 0.18f
         const val SWEEP_LENGTH = 0.35f
-        const val SWEEP_MS = 1500L
+        const val SWEEP_MS = 1450L
     }
 }
 
 /**
  * A progress ring: a circular track in [tint] and an arc with rounded caps from 12 o'clock clockwise to [value] (0..1,
- * clamped); when [value] is null an arc spins and breathes (indeterminate; a still quarter when motion is reduced).
- * [showValue] writes the percent in the middle. The arc grows in on first show and glides to each new value.
+ * clamped); when [value] is null a quarter arc spins (indeterminate; still when motion is reduced).
+ * [showValue] writes the percent in the middle. The first known value shows immediately; updates glide unless motion
+ * is reduced. Use [Node.label] to name the task for narration.
  */
 public class ProgressRing(
     /** The fraction done (clamped to 0..1), or null while unknown. */
@@ -170,6 +175,10 @@ public class ProgressRing(
 ) : Node() {
     private val fraction = value?.let { ProgressMath.clamp(it) }
     private val percentText: String? = if (showValue && fraction != null) ProgressMath.percent(fraction) else null
+    private var drawnFill = -1f
+    private var drewMotion = false
+
+    override val hoverable: Boolean get() = super.hoverable || label != null
 
     override val radius: Float get() = SoulPanel.PILL
 
@@ -179,10 +188,11 @@ public class ProgressRing(
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(size, size)
 
-    override fun dynamic(now: Long): Boolean = fraction == null && !Motion.reduced
+    override fun dynamic(now: Long): Boolean =
+        if (fraction == null) drewMotion || !Motion.reduced else drawnFill != fraction
 
     override fun drawSelf(d: KitDraw) {
-        val c = tint ?: d.theme.accent
+        val c = tint ?: d.theme.accentLight
         val cx = x + w / 2f
         val cy = y + h / 2f
         val r = minOf(w, h) / 2f - thickness / 2f - 0.5f
@@ -190,15 +200,12 @@ public class ProgressRing(
         shapes.arc(cx, cy, r, thickness, 0.0, 2 * PI, d.color(c, TRACK_ALPHA))
         val f = fraction
         if (f != null) {
-            val st = state as ProgressState
-            st.follow(f, d.now)
-            shapes.arcRound(cx, cy, r, thickness, 0.0, 2 * PI * st.fill.value(d.now), d.color(c))
-        } else if (Motion.reduced) {
-            shapes.arcRound(cx, cy, r, thickness, 0.0, PI / 2, d.color(c))
+            drawnFill = (state as ProgressState).follow(f, d.now)
+            shapes.arcRound(cx, cy, r, thickness, 0.0, 2 * PI * drawnFill, d.color(c))
         } else {
-            val turn = Motion.loop(SPIN_MS, d.now)
-            val length = 0.12 + 0.5 * Motion.pingPong(BREATH_MS, d.now)
-            shapes.arcRound(cx, cy, r, thickness, 2 * PI * turn, 2 * PI * length, d.color(c))
+            drewMotion = !Motion.reduced
+            val turn = if (drewMotion) Motion.loop(SPIN_MS, d.now) else 0f
+            shapes.arcRound(cx, cy, r, thickness, 2 * PI * turn, PI / 2, d.color(c))
         }
         shapes.submit(d.g, d.scissor)
         val p = percentText ?: return
@@ -209,22 +216,22 @@ public class ProgressRing(
 
     override fun narration(): String {
         val f = fraction
-        val what = if (f == null) "in progress" else ProgressMath.percent(f)
-        return (label?.let { "$it, " } ?: "") + "progress, $what"
+        val what = if (f == null) "in progress, amount unknown" else ProgressMath.percent(f)
+        return "${named(label, "progress ring")}, $what"
     }
 
     private companion object {
         val SMALL = TypeStyle(9f, 600, 0f, false, 11f)
         val BIG = TypeStyle(12f, 600, 0f, false, 15f)
-        const val TRACK_ALPHA = 0.16f
+        const val TRACK_ALPHA = 0.18f
         const val SPIN_MS = 1100L
-        const val BREATH_MS = 1300L
     }
 }
 
 /**
  * A progress bar at [value] (0..1, clamped; null: indeterminate sweep) in [tint] (null: the accent), with an optional
- * [title] line above and the percent at its right when [showValue].
+ * [title] line above and the percent at its right when [showValue]. Keep passing the last known fraction during
+ * pauses or retries rather than replacing it with null; show the current task status separately.
  */
 public fun KitBuilder.progressBar(
     value: Float?,

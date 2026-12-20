@@ -230,7 +230,7 @@ public fun <T : Node> T.alignSelf(a: Align): T = apply { alignSelf = a }
 /** Grid span. */
 public fun <T : Node> T.span(cols: Int = 1, rows: Int = 1): T = apply { colSpan = cols; rowSpan = rows }
 
-/** Tooltip text. */
+/** Wrapping help for pointer dwell and keyboard focus. */
 public fun <T : Node> T.tooltip(text: String): T = apply { tooltip = text }
 
 /** Narration label. */
