@@ -32,6 +32,9 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     /** Whether the backdrop (dim and two slow lights) is drawn behind the content. */
     protected open val backdrop: Boolean = true
 
+    /** Optional parent drawn below the backdrop without hover. The owner handles its resize and return. */
+    protected open val underlay: Screen? get() = null
+
     /**
      * Null (the default): the screen draws at the UI scale. A rounding: at the UI scale snapped to a whole number of
      * physical px per logical px ([PixelScale]), for pixel-art screens whose sprites and Minecraft-font text must stay
@@ -69,11 +72,19 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     //? if >=26.4 {
     /*/** Draws the frame: backdrop, then the tree laid out at the SoulKit UI scale ([KitTree.update], [KitTree.draw]). */
     override fun extractRenderState(g: GuiGraphicsExtractor) {
+        underlay?.let { screen ->
+            g.extractWithoutMouse { screen.extractRenderState(g) }
+            g.nextStratum()
+        }
         frame(g, g.mouseX(), g.mouseY())
     }
     *///?} else {
     /** Draws the frame: backdrop, then the tree laid out at the SoulKit UI scale ([KitTree.update], [KitTree.draw]). */
     override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
+        underlay?.let { screen ->
+            screen.extractRenderState(g, -10_000, -10_000, partialTick)
+            g.nextStratum()
+        }
         frame(g, mouseX, mouseY)
     }
     //?}
