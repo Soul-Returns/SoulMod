@@ -42,6 +42,7 @@ help:
 	@echo
 	@echo "  make bump V=<x.y.z>   bump the version, commit it, tag the commit v<x.y.z> (needs the release notes, see skill release-notes)"
 	@echo "  make version          print the current version"
+	@echo "  make prepare V=<x.y.z>  build and stage the tag without credentials for separate signing and publishing"
 	@echo "  make sign V=<x.y.z>   build tag v<x.y.z> locally (temporary git worktree, JDK 25), write + sign a manifest per jar"
 	@echo "  make notes V=<x.y.z>  write the changelog from release-notes/<x.y.z>.md as committed at the tag"
 	@echo "  make publish V=<x.y.z> [ROLLOUT=100]   check the notes, sign, then upload every jar to the backend"
@@ -56,10 +57,9 @@ help:
 	@echo "    CHANGELOG=<f>  use this notes file instead of release-notes/<x.y.z>.md at the tag"
 	@echo "    NOTES=\"…\" / NOTES_FILE=<f>   test builds: the changelog (default: the notes in the tag message)"
 	@echo "    BACKEND=<url>  target another backend (default $(BACKEND))"
-	@echo "    The owner supplies SIGNING_KEY and ADMIN_PASSWORD in the environment (tools/release/README.md)."
+	@echo "    See tools/release/README.md for staged operations and the manual environment interface."
 	@echo
-	@echo "Release: make bump V=<x.y.z>, owner runs make publish V=<x.y.z>, then:"
-	@echo "    git push --no-follow-tags origin main refs/tags/v<x.y.z>"
+	@echo "Release: prepare the approved tag, sign, publish, verify, then push main and only the named public tag."
 
 # SoulKit's docs site and Maven repository (soulkit/publish.sh). Independent of the mod's releases.
 .PHONY: soulkit-publish
@@ -70,8 +70,12 @@ soulkit-publish:
 version:
 	@echo $(CURRENT_VERSION)
 
-.PHONY: bump
-bump:
+.PHONY: prepare
+prepare:
+	@bash tools/release/staged.sh prepare "$${V:?usage: make prepare V=x.y.z}"
+
+.PHONY: bump check-bump
+check-bump:
 ifndef V
 	$(error usage: make bump V=0.2.0   (current: $(CURRENT_VERSION)))
 endif
@@ -102,6 +106,8 @@ endif
 		&& { echo "error: tag v$(V) already exists" >&2; exit 1; } || true
 	@[ "$(CURRENT_VERSION)" != "$(V)" ] \
 		|| { echo "error: version is already $(V)" >&2; exit 1; }
+
+bump: check-bump
 	@sed -i 's/^mod_version=.*/mod_version=$(V)/' $(VERSION_FILE)
 	@git add $(VERSION_FILE)
 	@git commit -q -m "Bump version to $(V)" -m "- Set mod_version to $(V) in gradle.properties"
@@ -143,9 +149,8 @@ endif
 	mkdir -p "$(RELEASE_DIR)"; \
 	rm -f "$(RELEASE_DIR)"/soul-*.jar "$(RELEASE_DIR)"/soul-*.manifest.json "$(RELEASE_DIR)"/soul-*.manifest.sig; \
 	[ -n "$$key" ] || { echo "error: no signing key; the owner must supply SIGNING_KEY in the environment (tools/release/README.md)" >&2; exit 1; }; \
-	pub="$$(printf '%s' "$$key" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0)"; \
-	grep -qF "\"$$pub\"" "$(TRUSTED_KEYS)" \
-		|| { echo "error: signing key $$pub is not in $(TRUSTED_KEYS); installed mods would refuse this release" >&2; exit 1; }; \
+	source tools/release/artifacts.sh; \
+	pub="$$(signing_public_key "$(TRUSTED_KEYS)")"; \
 	if [ -n "$(JAR)" ]; then \
 		for given in $(JAR); do \
 			v="$$(python3 tools/release/versions.py jar "$$given")"; \
@@ -166,11 +171,7 @@ endif
 		v="$$(basename "$$jar" .jar)"; v="$${v#soul-}"; \
 		manifest="$(RELEASE_DIR)/soul-$$v.manifest.json"; \
 		python3 tools/release/manifest.py "$$jar" "$$v" "$$manifest"; \
-		printf '%s' "$$key" | base64 -d | openssl pkeyutl -sign -rawin -keyform DER -inkey /dev/stdin \
-			-in "$$manifest" -out "$(RELEASE_DIR)/soul-$$v.manifest.sig"; \
-		printf '%s' "$$pub" | base64 -d | openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey /dev/stdin \
-			-in "$$manifest" -sigfile "$(RELEASE_DIR)/soul-$$v.manifest.sig" >/dev/null; \
-		echo "Signed $$manifest"; \
+		sign_manifest "$${manifest%.json}"; \
 	done; \
 	unset key
 
@@ -186,16 +187,10 @@ publish: notes sign
 		ls -l "$(RELEASE_DIR)/changelog.md"; \
 		exit 0; \
 	fi; \
+	source tools/release/artifacts.sh; \
 	auth="$$(printf '%s:%s' "$(ADMIN_USER)" "$$pw" | base64 -w0)"; unset pw; \
 	for jar in "$${jars[@]}"; do \
-		curl -q --fail-with-body -sS -K <(printf 'header = "Authorization: Basic %s"\n' "$$auth") \
-			-F "jar=@$$jar;type=application/java-archive" \
-			-F "manifest=@$${jar%.jar}.manifest.json;type=application/json" \
-			-F "signature=@$${jar%.jar}.manifest.sig;type=application/octet-stream" \
-			-F "changelog=<$(RELEASE_DIR)/changelog.md" \
-			-F "rolloutPercent=$(UPLOAD_ROLLOUT)" \
-			"$(BACKEND)/admin/api/mod-releases"; \
-		echo; \
+		upload_jar "$$jar" "$(RELEASE_DIR)/changelog.md" "$(UPLOAD_ROLLOUT)" "$(BACKEND)"; \
 	done; \
 	unset auth; \
 	if [ "$(GITHUB)" = 1 ] && gh release view "v$(V)" >/dev/null 2>&1; then gh release edit "v$(V)" --draft=false --notes-file "$(RELEASE_DIR)/changelog.md" >/dev/null; echo "GitHub release v$(V) published"; fi; \

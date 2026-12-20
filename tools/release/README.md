@@ -1,29 +1,35 @@
 # Release tooling
 
-`make publish V=<V>` builds from the named tag, signs and uploads one jar per released Minecraft
-version (`python3 tools/release/versions.py jars <V> v<V>`). Each jar has its own manifest and
-signature. See `make help` for options.
+Build, sign and publish are separate approvals. Use a clean, reviewed checkout. Keep private keys
+and passwords out of Git, CI, command arguments, release artifacts and logs. The updater signing
+key is not a Git signing key. Never regenerate it to fix a failed import: installed clients already
+trust its public half in `TrustedKeys.kt`, also configured in the backend's `MOD_RELEASE_PUBLIC_KEYS`.
 
-## Owner-only credentials
+## Staged releases
 
-In your own terminal, use your desktop 1Password session or trusted local credential loader to
-supply these **environment variables** for one command:
+1. Run `make check-bump V=<V>` before bumping a public release. It checks the committed notes,
+   What's-new entry, version, tag availability and clean tree without committing or tagging.
+   Create an annotated tag `v<V>` at the approved commit. Test releases use the committed base
+   and carry their notes in the annotation body, without a version bump.
+2. Run `make prepare V=<V>` without credentials. It builds the tag in a temporary worktree with
+   JDK 25 and stages notes, the tag ID, jars and manifests in `build/release/<V>/staged/`.
+   Compare the tag and jar hashes with the build output before approving signing. An existing
+   stage is never automatically replaced.
+3. Approve `release-sign` for `version=<V>`. Its only credential is the existing Ed25519 key
+   (one line of base64 PKCS#8 DER) on stdin. The signer checks the staged inputs and trust list,
+   signs the exact manifest bytes and verifies each signature. It never uploads.
+4. Separately approve `release-publish` for `version=<V>` and `rollout=0` through `100` (always
+   `100` for Test). Only the production administrator password goes to stdin. The uploader checks
+   every signature, jar and the tagged notes before sending anything to the fixed production API.
+   A failed request can leave a partial release; check which jars are live before retrying.
 
-| Variable | Used by | Value |
-|---|---|---|
-| `SIGNING_KEY` | `make sign`, `make publish` | The existing offline Ed25519 private key: one line of base64 PKCS#8 DER. |
-| `ADMIN_PASSWORD` | `make publish` (except `DRY_RUN=1`) | The release backend's admin password. For production: field `ADMIN_PASSWORD` of `main-vps/sky/secret.env` in vault `Agents`. |
+Verify the backend offers **before** pushing the approved branch and exact beta or stable tag.
+GitHub and Modrinth fetch the signed jars. Never follow tags automatically or push a test tag.
 
-The recipes never retrieve credentials. Agents hand off both commands to the owner; they never
-run `op`, fetch the key or password, or ask for either to be pasted. Do not pass credentials as
-`make` arguments, write the key to disk, or send it to the backend, GitHub or CI. Keep the existing
-key: the mod's `TrustedKeys.kt` and the backend's `MOD_RELEASE_PUBLIC_KEYS` contain the corresponding
-public key only.
+## Standalone maintainer interface
 
-With the environment supplied, run `make sign V=<V>` to sign without uploading or
-`make publish V=<V>` to sign and publish. `make publish V=<V> DRY_RUN=1` signs but does not upload
-and needs no admin password. `BACKEND=<url>` can point at an isolated backend with its own password.
-
-Publish to the backend **before** pushing `git push --no-follow-tags origin main refs/tags/v<V>` for
-a beta or stable release. The GitHub and Modrinth jobs fetch the already signed jars. Never push a
-test tag, including with automatic tag following.
+`make sign V=<V>` and `make publish V=<V>` remain available to maintainers outside managed
+sessions. They require `SIGNING_KEY` in the environment and, for uploads, `ADMIN_PASSWORD`.
+`DRY_RUN=1` on `publish` still signs. These are not fallbacks for denied managed operations.
+Use only throwaway keys and a separate password with an isolated development backend.
+See `make help` for options and `python3 tools/release/test_versions.py` for offline checks.

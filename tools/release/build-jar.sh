@@ -16,14 +16,15 @@ set -euo pipefail
 version="${1:?usage: build-jar.sh <version> <out-dir>}"
 out="${2:?usage: build-jar.sh <version> <out-dir>}"
 tag="v$version"
+ref="refs/tags/$tag"
 versions_py="$(cd "$(dirname "$0")" && pwd)/versions.py"
 
 die() { echo "error: $*" >&2; exit 1; }
 
-git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null \
+git rev-parse -q --verify "$ref^{commit}" >/dev/null \
     || die "tag $tag does not exist locally; run 'make bump V=$version' (or 'git fetch --tags') first"
-commit="$(git rev-parse "refs/tags/$tag^{commit}")"
-jar_versions="$(python3 "$versions_py" jars "$version" "$tag")"
+commit="$(git rev-parse "$ref^{commit}")"
+jar_versions="$(python3 "$versions_py" jars "$version" "$commit")"
 
 jdk="${JAVA25_HOME:-/usr/lib/jvm/java-25-openjdk}"
 [ -x "$jdk/bin/java" ] || die "no JDK at $jdk (install jdk25-openjdk or set JAVA25_HOME)"

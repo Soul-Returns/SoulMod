@@ -77,6 +77,9 @@ class VersionRuleTest(unittest.TestCase):
 class TestReleaseTargetTest(unittest.TestCase):
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp(prefix="soul-test-release-"))
+        self.addCleanup(shutil.rmtree, self.repo)
+        # Fixture tags and commits must never reach the maintainer's credentials or signing agent.
+        self.env = {"PATH": os.environ["PATH"], "HOME": str(self.repo)}
         shutil.copy(ROOT / "Makefile", self.repo / "Makefile")
         shutil.copytree(HERE, self.repo / "tools" / "release", ignore=shutil.ignore_patterns("__pycache__"))
         self.git("init", "-q")
@@ -86,16 +89,12 @@ class TestReleaseTargetTest(unittest.TestCase):
         self.git("config", "commit.gpgSign", "false")
         self.release("0.3.5-beta.5")
 
-    def tearDown(self):
-        shutil.rmtree(self.repo)
-
     def git(self, *args) -> str:
-        return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
+        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True, text=True).stdout
 
     def make(self, *args, ok=True, **extra_env) -> subprocess.CompletedProcess:
-        env = {k: v for k, v in os.environ.items()
-               if k not in ("NOTES", "NOTES_FILE", "MAKEFLAGS", "MAKELEVEL", "SIGNING_KEY", "ADMIN_PASSWORD")}
-        r = subprocess.run(["make", "--no-print-directory", *args], cwd=self.repo, capture_output=True, text=True, env=env | extra_env)
+        r = subprocess.run(["make", "--no-print-directory", *args], cwd=self.repo, capture_output=True, text=True,
+                           env=self.env | extra_env)
         if ok:
             self.assertEqual(0, r.returncode, r.stdout + r.stderr)
         return r
@@ -143,6 +142,21 @@ class TestReleaseTargetTest(unittest.TestCase):
         r = self.make("notes", "V=0.3.5-beta.5.test.2", ok=False)
         self.assertIn("no notes", r.stderr)
 
+    def test_check_bump_validates_without_mutating_the_checkout(self):
+        version = "0.3.5-beta.6"
+        (self.repo / "release-notes").mkdir()
+        (self.repo / f"release-notes/{version}.md").write_text("- New release\n")
+        menu = self.repo / "src/main/kotlin/com/soulreturns/config/gui/menu/MenuState.kt"
+        menu.parent.mkdir(parents=True)
+        menu.write_text(f'"{version}" to listOf()\n')
+        self.git("add", "-A")
+        self.git("commit", "-qm", "Release notes")
+        before = self.git("rev-parse", "HEAD")
+        self.make("check-bump", f"V={version}")
+        self.assertEqual(before, self.git("rev-parse", "HEAD"))
+        self.assertEqual("", self.git("tag", "-l", f"v{version}"))
+        self.assertEqual("", self.git("status", "--porcelain"))
+
     def test_bump_refuses_test_versions_and_sign_refuses_github(self):
         r = self.make("bump", "V=0.3.5-beta.5.test.1", ok=False)
         self.assertIn("make test-release", r.stderr)
@@ -163,15 +177,79 @@ class TestReleaseTargetTest(unittest.TestCase):
             (self.repo / "versions" / mc / "gradle.properties").write_text(f"minecraft_version={pin}\n")
         self.release("0.3.6-beta.1")
         jars = [sys.executable, "tools/release/versions.py", "jars", "0.3.6-beta.1", "v0.3.6-beta.1"]
-        r = subprocess.run(jars, cwd=self.repo, capture_output=True, text=True)
+        r = subprocess.run(jars, cwd=self.repo, env=self.env, capture_output=True, text=True)
         self.assertEqual((0, "0.3.6-beta.1+mc26.3\n"), (r.returncode, r.stdout))
         self.assertIn("no jar for Minecraft 26.4", r.stderr)
         # Nothing left to release is an error.
         (self.repo / "versions/26.3/gradle.properties").write_text("minecraft_version=26.3-rc-1\n")
         self.release("0.3.6-beta.2")
-        r = subprocess.run([*jars[:3], "0.3.6-beta.2", "v0.3.6-beta.2"], cwd=self.repo, capture_output=True, text=True)
+        r = subprocess.run([*jars[:3], "0.3.6-beta.2", "v0.3.6-beta.2"], cwd=self.repo, env=self.env, capture_output=True, text=True)
         self.assertEqual(1, r.returncode)
         self.assertIn("pinned to a prerelease", r.stderr)
+
+    def test_staged_release_checks_the_entire_set_before_upload(self):
+        version = "0.3.6-beta.1"
+        key = subprocess.check_output(["openssl", "genpkey", "-algorithm", "ed25519", "-outform", "DER"])
+        pub = subprocess.check_output(["openssl", "pkey", "-inform", "DER", "-pubout", "-outform", "DER"], input=key)
+        trusted = self.repo / "src/main/kotlin/com/soulreturns/platform/updater/TrustedKeys.kt"
+        trusted.parent.mkdir(parents=True)
+        trusted.write_text(f'val keys = listOf("{base64.b64encode(pub).decode()}")\n')
+        (self.repo / "settings.gradle.kts").write_text('versions("26.2", "26.3")\n')
+        (self.repo / "release-notes").mkdir()
+        (self.repo / f"release-notes/{version}.md").write_text("- New release\n")
+        for mc in ("26.2", "26.3"):
+            pin = self.repo / "versions" / mc
+            pin.mkdir(parents=True)
+            (pin / "gradle.properties").write_text(f"minecraft_version={mc}\n")
+            with zipfile.ZipFile(self.repo / f"soul-{version}+mc{mc}.jar", "w") as z:
+                z.writestr("fabric.mod.json", json.dumps({"id": "soul", "version": f"{version}+mc{mc}",
+                                                        "depends": {"minecraft": f"~{mc}"}}))
+        (self.repo / "tools/release/build-jar.sh").write_text(
+            'set -eu\n[[ ! -v SIGNING_KEY && ! -v ADMIN_PASSWORD ]]\ncp soul-*.jar "$2/"\n')
+        self.release(version)
+        stage = self.repo / "build/release" / version / "staged"
+        self.make("prepare", f"V={version}")
+        log = self.repo / "requests"
+        curl = self.repo / "curl"
+        curl.write_text(
+            """#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+assert not {'SIGNING_KEY', 'ADMIN_PASSWORD', 'credential', 'auth'} & os.environ.keys()
+assert sys.argv[-1] == 'https://sky.soulreturns.com/admin/api/mod-releases'
+assert 'rolloutPercent=25' in sys.argv
+assert Path(sys.argv[sys.argv.index('-K') + 1]).read_text().startswith('header = "Authorization: Basic ')
+with Path('requests').open('a') as f:
+    print(next(a for a in sys.argv if a.startswith('jar=@')), file=f)
+print(201)
+""")
+        curl.chmod(0o700)
+
+        def run(*args, secret=b"fixture", ok=False):
+            result = subprocess.run(["bash", "tools/release/staged.sh", *args], cwd=self.repo, input=secret,
+                                    capture_output=True, env={"PATH": f"{self.repo}:/usr/bin:/bin", "BACKEND": "https://invalid"})
+            self.assertNotIn(secret, result.stdout + result.stderr)
+            self.assertEqual(ok, result.returncode == 0, result.stderr)
+            return result.stderr
+
+        signing = base64.b64encode(key)
+        run("check-key", version, secret=signing, ok=True)
+        run("sign", version, secret=signing, ok=True)
+        publish = ("publish", version, "25")
+        self.assertIn(b"rollout", run("publish", version, "101"))
+        self.assertIn(b"rollout", run("publish", "0.3.6-beta.1.test.1", "25"))
+        self.assertIn(b"invalid release version", run("sign", "../other"))
+        for file, reason in (("changelog.md", b"differs from tag"), ("tag", b"differs from tag"),
+                             (f"soul-{version}+mc26.3.jar", b"changed jar"),
+                             (f"soul-{version}+mc26.3.manifest.sig", b"untrusted signature")):
+            path = stage / file
+            original = path.read_bytes()
+            path.write_bytes(original + b"changed")
+            self.assertIn(reason, run(*publish))
+            path.write_bytes(original)
+        self.assertFalse(log.exists())
+        run(*publish, ok=True)
+        self.assertEqual(2, len(log.read_text().splitlines()))
 
     def test_sign_writes_a_signed_manifest_per_jar(self):
         """make publish DRY_RUN=1 with given jars and a throwaway key: one manifest + signature per jar."""
@@ -215,6 +293,7 @@ class TestReleaseTargetTest(unittest.TestCase):
             "assert not {'SIGNING_KEY', 'ADMIN_PASSWORD'} & os.environ.keys()\n"
             "with Path('upload.config').open('a') as out:\n"
             "    out.write(Path(sys.argv[sys.argv.index('-K') + 1]).read_text())\n"
+            "print(201)\n"
         )
         curl.chmod(0o700)
         password = 'dummy:"\\$with spaces'
