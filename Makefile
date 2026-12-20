@@ -1,6 +1,7 @@
 # Release helpers. Everything else goes through ./gradlew.
 #
-# The one command that matters:
+# For staged releases use check-bump and prepare (tools/release/README.md).
+# The following standalone targets commit, tag or use maintainer credentials:
 #
 #     make bump V=0.2.0
 #
@@ -40,15 +41,20 @@ endif
 help:
 	@echo "Current version: $(CURRENT_VERSION)"
 	@echo
-	@echo "  make bump V=<x.y.z>   bump the version, commit it, tag the commit v<x.y.z> (needs the release notes, see skill release-notes)"
 	@echo "  make version          print the current version"
+	@echo "  make check-bump V=<x.y.z>  validate a public release without committing or tagging"
 	@echo "  make prepare V=<x.y.z>  build and stage the tag without credentials for separate signing and publishing"
-	@echo "  make sign V=<x.y.z>   build tag v<x.y.z> locally (temporary git worktree, JDK 25), write + sign a manifest per jar"
 	@echo "  make notes V=<x.y.z>  write the changelog from release-notes/<x.y.z>.md as committed at the tag"
+	@echo
+	@echo "  make soulkit-prepare  build docs and Maven files without uploading"
+	@echo "  make soulkit-verify   compare prepared artifacts, metadata and docs with the public site"
+	@echo
+	@echo "Standalone maintainer targets (not substitutes for managed approvals):"
+	@echo "  make bump V=<x.y.z>   bump the version, commit it, tag the commit v<x.y.z> (needs the release notes, see skill release-notes)"
+	@echo "  make sign V=<x.y.z>   build tag v<x.y.z> locally (temporary git worktree, JDK 25), write + sign a manifest per jar"
 	@echo "  make publish V=<x.y.z> [ROLLOUT=100]   check the notes, sign, then upload every jar to the backend"
 	@echo "  make test-release [NOTES=\"…\" | NOTES_FILE=<f>]   tag HEAD as the next <last release>.test.M for"
 	@echo "                        the Test channel (local tag only); then make publish V=<that version>"
-	@echo "  make soulkit-publish [DRY_RUN=1]   SoulKit's docs site and Maven artifacts to soulkit.soulreturns.com"
 	@echo
 	@echo "  Options for sign/publish (all optional; append them, e.g. make publish V=0.2.1 DRY_RUN=1):"
 	@echo "    GITHUB=1       use already available GitHub jars instead of a local build (digests checked)"
@@ -61,10 +67,14 @@ help:
 	@echo
 	@echo "Release: prepare the approved tag, sign, publish, verify, then push main and only the named public tag."
 
-# SoulKit's docs site and Maven repository (soulkit/publish.sh). Independent of the mod's releases.
-.PHONY: soulkit-publish
-soulkit-publish:
-	@DRY_RUN='$(DRY_RUN)' bash soulkit/publish.sh
+.PHONY: soulkit-prepare soulkit-verify
+soulkit-prepare:
+	@bash soulkit/publish.sh prepare
+
+soulkit-verify:
+	@bash soulkit/publish.sh artifacts
+	@bash soulkit/publish.sh metadata
+	@bash soulkit/publish.sh site
 
 .PHONY: version
 version:

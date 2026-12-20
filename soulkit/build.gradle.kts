@@ -236,7 +236,7 @@ publishing {
         }
     }
     repositories {
-        // A directory repository in this checkout; soulkit/publish.sh uploads it to soulkit.soulreturns.com/maven/.
+        // Local staging only; publishing requires separate approval.
         maven {
             name = "local"
             url = rootProject.layout.projectDirectory.dir("soulkit/build/repo").asFile.toURI()
