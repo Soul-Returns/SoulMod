@@ -26,6 +26,7 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
 
     override val hoverable: Boolean get() = false
     override val pressable: Boolean get() = true
+    override fun acceptsButton(button: Int): Boolean = true
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(maxW, maxH)
     override fun dynamic(now: Long): Boolean = true
 

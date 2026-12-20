@@ -377,6 +377,9 @@ public abstract class Node {
     /** Whether a press at ([px], [py]) (inside this node) is this node's; by default when it is [pressable]. */
     public open fun wantsPress(px: Float, py: Float): Boolean = pressable
 
+    /** Buttons handled by [pointerDown]. Context menus are dispatched separately, before this check. */
+    public open fun acceptsButton(button: Int): Boolean = button == Keys.MOUSE_LEFT
+
     /** A button went down at ([px], [py]) on this node (the press target). Return true to take a drag. */
     public open fun pointerDown(px: Float, py: Float, button: Int): Boolean = false
 

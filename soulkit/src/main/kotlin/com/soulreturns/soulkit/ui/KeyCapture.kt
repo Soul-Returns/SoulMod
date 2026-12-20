@@ -109,10 +109,6 @@ public class KeyCapture(
     override fun activate(): Boolean {
         if (!enabled) return false
         val st = state as KeyCaptureState
-        if (st.downButton != 0) {
-            st.downButton = 0
-            return false
-        }
         if (!st.listening) {
             st.listening = true
             drawVersion++
@@ -120,18 +116,15 @@ public class KeyCapture(
         return true
     }
 
+    override fun acceptsButton(button: Int): Boolean = button == Keys.MOUSE_LEFT || capturesKeys
+
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
         val st = state as KeyCaptureState
-        st.downButton = button
         if (!listening(st)) return false
         st.listening = false
         drawVersion++
         onChange(KitKeyCombo.mouse(button, tree?.pointerModifiers ?: 0))
         return true
-    }
-
-    override fun pointerUp(px: Float, py: Float) {
-        (state as KeyCaptureState).downButton = 0
     }
 
     override fun key(key: Int, modifiers: Int): Boolean {
@@ -190,7 +183,6 @@ public class KeyCapture(
 /** A [KeyCapture]'s retained listening flag and fades. */
 internal class KeyCaptureState : NodeState() {
     internal var listening = false
-    internal var downButton = 0
 
     /** The modifier pressed alone while listening (bound on its release), or 0. */
     internal var lone = 0

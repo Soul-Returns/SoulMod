@@ -207,10 +207,58 @@ class InputsTest {
         assertEquals(3, chosen.size, "released on another option: no choice")
     }
 
+    @Test
+    fun `only matching primary clicks activate controls and extra buttons do not steal the press`() {
+        var calls = 0
+        val t = tree { button("Apply") { calls++ } }
+        t.update(200, 80)
+        for (button in listOf(Keys.MOUSE_RIGHT, Keys.MOUSE_MIDDLE, 4)) {
+            t.pointerDown(10f, 10f, button)
+            t.pointerUp(10f, 10f, button)
+        }
+        assertEquals(0, calls)
+        assertNull(t.focused)
+        t.pointerDown(10f, 10f, Keys.MOUSE_LEFT)
+        t.pointerDown(10f, 10f, Keys.MOUSE_RIGHT)
+        t.pointerUp(10f, 10f, Keys.MOUSE_RIGHT)
+        assertEquals(0, calls)
+        t.pointerUp(10f, 10f, Keys.MOUSE_LEFT)
+        assertEquals(1, calls)
+        t.key(Keys.ENTER, 0)
+        assertEquals(2, calls)
+    }
+
     // ---------------------------------------------------------------- slider
 
     private fun sliderTree(applyOnRelease: Boolean, value: Double, calls: MutableList<Double>, step: Double = 0.0): KitTree =
         tree { column(align = Align.START) { slider(value, 0.0, 100.0, step, applyOnRelease = applyOnRelease) { calls += it }.fixedWidth(200) } }
+
+    @Test
+    fun `off-center thumb grabs keep their offset and can reverse without drifting`() {
+        val calls = ArrayList<Double>()
+        val t = sliderTree(false, 50.0, calls)
+        t.update(300, 100)
+        t.pointerDown(91f, 10f, Keys.MOUSE_LEFT)
+        assertTrue(calls.isEmpty())
+        t.pointerDragged(129f, 10f)
+        t.pointerDragged(91f, 10f)
+        t.pointerUp(91f, 10f, Keys.MOUSE_LEFT)
+        assertEquals(listOf(75.0, 50.0), calls)
+    }
+
+    @Test
+    fun `a deferred grab preserves fractional values and ignores a secondary release`() {
+        val calls = ArrayList<Double>()
+        val t = sliderTree(true, 33.3, calls)
+        t.update(300, 100)
+        t.pointerDown(54f, 10f, Keys.MOUSE_LEFT)
+        t.pointerDragged(92f, 10f)
+        t.pointerUp(92f, 10f, Keys.MOUSE_RIGHT)
+        assertTrue(calls.isEmpty())
+        t.pointerDragged(54f, 10f)
+        t.pointerUp(54f, 10f, Keys.MOUSE_LEFT)
+        assertTrue(calls.isEmpty())
+    }
 
     @Test
     fun `dragging fires on every new value`() {

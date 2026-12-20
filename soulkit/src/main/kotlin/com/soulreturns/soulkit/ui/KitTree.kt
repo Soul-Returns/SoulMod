@@ -93,6 +93,7 @@ public class KitTree(
         private set
 
     private var pressed: Node? = null
+    private var pressButton = Keys.MOUSE_LEFT
     private var dragging = false
     private var pressX = 0f
     private var pressY = 0f
@@ -767,6 +768,7 @@ public class KitTree(
      * is SoulKit's ([Keys.MOUSE_LEFT], [Keys.MOUSE_RIGHT], [Keys.MOUSE_MIDDLE], 3+ side buttons), not Minecraft's.
      */
     public fun pointerDown(x: Float, y: Float, button: Int, modifiers: Int = 0): Boolean {
+        if (pressed != null && button != pressButton) return true
         pointerModifiers = modifiers
         pointerMoved(x, y)
         val now = Motion.now()
@@ -791,7 +793,10 @@ public class KitTree(
     }
 
     private fun press(target: Node, x: Float, y: Float, button: Int, now: Long): Boolean {
+        // Consume unsupported clicks over controls so they cannot reach a slot underneath.
+        if (!target.acceptsButton(button)) return true
         pressed = target
+        pressButton = button
         pressX = x
         pressY = y
         val st = target.state
@@ -807,6 +812,7 @@ public class KitTree(
     public fun pointerUp(x: Float, y: Float, button: Int): Boolean {
         pointerMoved(x, y)
         val p = pressed ?: return false
+        if (button != pressButton) return true
         pressed = null
         val st = p.state
         st.pressed = false
@@ -815,7 +821,7 @@ public class KitTree(
         if (dragging) {
             dragging = false
             p.pointerUp(x, ly)
-        } else if (p.contains(x, ly)) {
+        } else if (button == Keys.MOUSE_LEFT && p.contains(x, ly)) {
             clicks++
             lastClicked = "$clicks ${p.javaClass.simpleName} ${p.narration().orEmpty()}"
             p.activate()
@@ -829,7 +835,7 @@ public class KitTree(
         val p = pressed ?: return false
         if (dragging) {
             p.pointerDrag(x, y + scrollAbove(p))
-        } else if (Math.hypot((x - pressX).toDouble(), (y - pressY).toDouble()) > ADOPT_DISTANCE) {
+        } else if (pressButton == Keys.MOUSE_LEFT && Math.hypot((x - pressX).toDouble(), (y - pressY).toDouble()) > ADOPT_DISTANCE) {
             adoptDrag(p, x, y)
         }
         return true

@@ -2,10 +2,12 @@ package com.soulreturns.soulkit.ui
 
 import com.soulreturns.soulkit.motion.Easings
 import com.soulreturns.soulkit.motion.Lerp
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.motion.Tween
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
+import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
@@ -89,8 +91,7 @@ public class Slider(
         val now = d.now
         val t = d.theme
         val v = shown(st)
-        val target = SliderMath.fraction(v, min, max)
-        if (st.dragging) st.pos.snap(target) else st.pos.to(target, Tokens.Motion.QUICK, Easings.OUT_CUBIC, now = now)
+        if (!st.dragging) st.pos.to(SliderMath.fraction(v, min, max), Tokens.Motion.QUICK, Easings.OUT_CUBIC, now = now)
         val frac = st.pos.value(now)
         val hv = st.hover.value(now)
         val pr = st.press.value(now)
@@ -141,14 +142,32 @@ public class Slider(
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
         if (button != Keys.MOUSE_LEFT) return false
         val st = state as SliderState
+        val current = SliderMath.snap(value, min, max, step)
+        val now = Motion.now()
+        val moving = st.pos.running(now)
+        val fraction = if (moving) st.pos.value(now) else SliderMath.fraction(current, min, max)
+        val center = trackX0 + Math.round((trackX1 - trackX0) * fraction)
         st.dragging = true
-        move(st, valueOf(px), true)
+        st.grabbed = abs(px - center) <= KNOB_MAX / 2
+        if (st.grabbed) {
+            st.grabX = px
+            st.grabValue = if (moving) min + fraction * (max - min) else current
+            st.dragValue = current
+            st.pos.snap(fraction)
+        } else {
+            move(st, valueOf(px), true)
+        }
         return true
     }
 
     override fun pointerDrag(px: Float, py: Float) {
         val st = state as SliderState
-        if (st.dragging) move(st, valueOf(px), false)
+        if (!st.dragging) return
+        val next = if (st.grabbed) {
+            val delta = (px - st.grabX) * (max - min) / (trackX1 - trackX0).coerceAtLeast(1)
+            SliderMath.snap(st.grabValue + delta, min, max, step)
+        } else valueOf(px)
+        move(st, next, false)
     }
 
     override fun pointerUp(px: Float, py: Float) {
@@ -162,6 +181,7 @@ public class Slider(
     private fun move(st: SliderState, v: Double, first: Boolean) {
         val previous = if (first) SliderMath.snap(value, min, max, step) else st.dragValue
         st.dragValue = v
+        st.pos.snap(SliderMath.fraction(v, min, max))
         drawVersion++
         if (!applyOnRelease && v != previous) onChange(v)
     }
@@ -198,6 +218,9 @@ internal class SliderState(fraction: Float) : NodeState() {
     internal val pos = Tween(fraction)
     internal var dragging = false
     internal var dragValue = 0.0
+    internal var grabbed = false
+    internal var grabX = 0f
+    internal var grabValue = 0.0
     internal var labelFor = Double.NaN
     internal var labelText: String? = null
 
