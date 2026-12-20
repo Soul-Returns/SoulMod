@@ -16,6 +16,17 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.4.0-beta.2" to
+                listOf(
+                    ReleaseNote("Voidgloom laser timer: see the countdown on the boss", listOf("f:voidgloom")),
+                    ReleaseNote("Worm cooldown: a 30-second timer and a separate ready alert", listOf("f:wormcooldown", "f:wormready")),
+                    ReleaseNote("Command keybinds: find free keys and preview shared bindings", listOf("s:shortcuts")),
+                    ReleaseNote("Scoreboard: try a preset with live preview and Undo", listOf("f:scoreboard")),
+                    ReleaseNote("Inventory buttons: pick a spot, command and menu icon", listOf("f:invbuttons")),
+                    ReleaseNote("Storage overlay: show page names and filter pages as you search", listOf("f:storageoverlay")),
+                    ReleaseNote("Settings: drag to reorder pins and use Ctrl K to open a feature", listOf("s:interface")),
+                    ReleaseNote("Packmaster Soul target: a clearer mark as the boss leaves a chief", listOf("f:packmaster")),
+                ),
             "0.4.0-beta.1" to
                 listOf(
                     ReleaseNote("Dashboard: /soul opens a home screen with your contest, friends, messages and tools", listOf("s:interface")),
