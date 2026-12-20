@@ -75,50 +75,47 @@ class ChatSettingsScreen private constructor(private val parent: Screen?) : KitS
         val h = (tree.height - 16).coerceIn(1, 450)
         val compact = w < 640
         val selected = page.value
-        stack {
-            box(0f, 0) {}.onClick { onClose() }
-            center {
-                surface(SurfaceStyle.WINDOW) {
-                    row(align = Align.STRETCH) {
-                        windowRail(if (compact) 54 else 166) {
-                            column(gap = 4) {
-                                row(gap = 9) {
-                                    icon(icon("chat"), 18, Tokens.Accent.LIGHT)
-                                    if (!compact) text("Chat settings", Tokens.Type.TITLE)
-                                }.fixedHeight(40).padHV(8, 0)
-                                scroll {
-                                    column(gap = 4) {
-                                        for ((i, entry) in pages.withIndex()) {
-                                            val (title, symbol) = entry
-                                            railItem(if (compact) "" else title, icon(symbol), i == selected) { page.value = i }
-                                                .fixedHeight(32).label(title).apply { if (compact) tooltip(title) }
-                                        }
-                                    }.pad(10)
-                                }.grow()
-                                if (!compact) keyHint("Esc", action = "Back").padHV(18, 8)
-                            }.padHV(0, 12).grow()
-                        }
-                        column(gap = 8) {
-                            row(gap = 8) {
-                                text(pages[selected].first, Tokens.Type.PAGE_TITLE).grow().shrinks()
-                                if (selected == 0) button("Move GUI", icon("move")) { HudEditor.open(this@ChatSettingsScreen) }.enabled(cfg.general.soulChat)
-                                iconButton(icon("close"), "Close", spin = true) { onClose() }
-                            }.fixedHeight(40).pad(6, 0, 0, 0)
+        center {
+            surface(SurfaceStyle.WINDOW) {
+                row(align = Align.STRETCH) {
+                    windowRail(if (compact) 54 else 166) {
+                        column(gap = 4) {
+                            row(gap = 9) {
+                                icon(icon("chat"), 18, Tokens.Accent.LIGHT)
+                                if (!compact) text("Chat settings", Tokens.Type.TITLE)
+                            }.fixedHeight(40).padHV(8, 0)
                             scroll {
-                                column(gap = 10) {
-                                    when (selected) {
-                                        0 -> windowPage()
-                                        1 -> behavior()
-                                        2 -> with(messages) { content() }
-                                        3 -> features()
-                                        4 -> hiders()
+                                column(gap = 4) {
+                                    for ((i, entry) in pages.withIndex()) {
+                                        val (title, symbol) = entry
+                                        railItem(if (compact) "" else title, icon(symbol), i == selected) { page.value = i }
+                                            .fixedHeight(32).label(title).apply { if (compact) tooltip(title) }
                                     }
-                                }.pad(0, 0, 8, 8)
-                            }.key("page-$selected").grow()
-                        }.pad(18, 12, 12, 12).grow()
-                    }.grow()
-                }.pad(0).sized(w, h).enter(Enter.WINDOW)
-            }
+                                }.pad(10)
+                            }.grow()
+                            if (!compact) keyHint("Esc", action = "Back").padHV(18, 8)
+                        }.padHV(0, 12).grow()
+                    }
+                    column(gap = 8) {
+                        row(gap = 8) {
+                            text(pages[selected].first, Tokens.Type.PAGE_TITLE).grow().shrinks()
+                            if (selected == 0) button("Move GUI", icon("move")) { HudEditor.open(this@ChatSettingsScreen) }.enabled(cfg.general.soulChat)
+                            iconButton(icon("close"), "Close", spin = true) { onClose() }
+                        }.fixedHeight(40).pad(6, 0, 0, 0)
+                        scroll {
+                            column(gap = 10) {
+                                when (selected) {
+                                    0 -> windowPage()
+                                    1 -> behavior()
+                                    2 -> with(messages) { content() }
+                                    3 -> features()
+                                    4 -> hiders()
+                                }
+                            }.pad(0, 0, 8, 8)
+                        }.key("page-$selected").grow()
+                    }.pad(18, 12, 12, 12).grow()
+                }.grow()
+            }.pad(0).sized(w, h).enter(Enter.WINDOW)
         }
     }
 
