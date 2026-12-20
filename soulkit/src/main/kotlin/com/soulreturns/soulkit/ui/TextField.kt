@@ -65,13 +65,16 @@ public open class TextField(
     /** Which code points may be typed (null: any printable one). */
     public var allow: ((Int) -> Boolean)? = null
 
+    /** Guidance below the field, replaced by an error while the input is invalid. */
+    public var hint: String? = null
+
     /** An error message from the caller (shown under the field, ring in red), or null. */
     public var error: String? = null
 
     /** Returns the problem with a text, or null when it is fine; checked as the player types. */
     public var validator: ((String) -> String?)? = null
 
-    /** Called with the text when Enter is pressed in a single-line field. */
+    /** Called with valid text when Enter is pressed in a single-line field. */
     public var onSubmit: ((String) -> Unit)? = null
 
     /** Sees every key first (a palette's Up/Down/Enter); return true to take it. */
@@ -170,8 +173,23 @@ public open class TextField(
     /** The problem with [text] to show under the field, or null. */
     protected open fun problem(text: String): String? = error ?: validator?.invoke(text)
 
+    /** Optional action beside the current problem, such as restoring the last valid value. */
+    protected open fun recoveryLabel(): String? = null
+
+    /** Runs the action named by [recoveryLabel]. */
+    protected open fun recover() {}
+
+    /** Recheck a problem that changed independently of the text, for example after a commit attempt. */
+    protected fun refreshProblem() {
+        errFor = null
+        drawVersion++
+        tree?.requestLayout()
+    }
+
     /** Focus left the field (a number field commits its text here). */
     protected open fun blurred() {}
+
+    internal fun lostFocus() = blurred()
 
     /** Enter in a single-line field, before [onSubmit]; return true when the key is taken without [onSubmit]. */
     protected open fun submitted(): Boolean = false
@@ -198,8 +216,10 @@ public open class TextField(
             s.goalX = -1f
             if (e.text != before) {
                 edited(e.text)
-                val err = currentError() != null
-                if (err != s.errorShown || multiline && rowsFor(e.text) != s.rows) tree?.requestLayout()
+                val err = currentError()
+                if (err != measuredError || err != null && recoveryLabel() != s.recovery ||
+                    multiline && rowsFor(e.text) != s.rows
+                ) tree?.requestLayout()
             }
         }
         return taken
@@ -268,7 +288,7 @@ public open class TextField(
 
     private fun ctx(): LayoutContext = tree?.metrics ?: KitText.metrics
 
-    private val showDots: Boolean get() = masked && !st.revealed
+    private val showDots: Boolean get() = masked && (!showEye || !st.revealed)
 
     private fun prefixWidth(): Int = prefix?.let { ceil(ctx().textWidth(it, style)).toInt() + PREFIX_GAP } ?: 0
 
@@ -395,6 +415,60 @@ public open class TextField(
 
     // ---------------------------------------------------------------- layout
 
+    private var measuredError: String? = null
+    private var messageLines: List<String> = emptyList()
+    private var actionBelow = false
+    private var actions: List<FieldAction>? = null
+
+    override val children: List<Node>
+        get() {
+            actions?.let { return it }
+            if (retained == null) return emptyList()
+            // Recreate the previous action before the tree restores keyboard focus by path.
+            val initial = when {
+                showEye && st.recovery != null -> listOf(FieldAction(true), FieldAction(false))
+                showEye -> listOf(FieldAction(true))
+                st.recovery != null -> listOf(FieldAction(false))
+                else -> emptyList()
+            }
+            actions = initial
+            return initial
+        }
+
+    private fun measureMessage(fw: Int, ctx: LayoutContext): Int {
+        val err = currentError()
+        measuredError = err
+        val s = st
+        val action = if (err != null) recoveryLabel() else null
+        if (action != s.recovery) {
+            val previous = actions?.lastOrNull()?.takeUnless { it.eye }
+            s.recovery = action
+            if (action == null && previous != null) {
+                actions = actions!!.dropLast(1)
+                tree?.unmountLazy(previous)
+            } else if (action != null && previous == null) {
+                val child = FieldAction(false)
+                actions = actions.orEmpty() + child
+                tree?.mountLazy(child, this)
+            } else if (previous != null) {
+                previous.drawVersion++
+            }
+        }
+        val message = err ?: hint
+        if (message == null) {
+            messageLines = emptyList()
+            return 0
+        }
+        val available = (fw - 4).coerceAtLeast(1)
+        messageLines = Wrap.lines(message, available, ERR_STYLE, ctx)
+        val messageH = messageLines.size * lineHeightOf(ERR_STYLE)
+        if (action == null) return ERR_GAP + messageH
+        val child = actions!!.last()
+        child.measure(available, UNBOUNDED, ctx)
+        actionBelow = messageLines.size > 1 || ctx.textWidth(message, ERR_STYLE) + 10 + child.mw > available
+        return ERR_GAP + if (actionBelow) messageH + ERR_GAP + child.mh else maxOf(messageH, child.mh)
+    }
+
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         val s = sync()
         val fw = if (width >= 0) maxW else minOf(maxW, DEFAULT_W)
@@ -408,9 +482,7 @@ public open class TextField(
         } else {
             h = fieldHeight
         }
-        s.errorShown = currentError() != null
-        if (s.errorShown) h += ERR_GAP + lineHeightOf(ERR_STYLE)
-        return size(fw, h)
+        return size(fw, h + measureMessage(fw, ctx))
     }
 
     override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = minOf(natural, MIN_W)
@@ -418,6 +490,17 @@ public open class TextField(
     override fun layoutContent(ctx: LayoutContext) {
         // A rebuild may keep the edited text; the new box may wrap it differently.
         mWrap = -1
+        val buttons = actions ?: return
+        for (i in buttons.indices) {
+            val child = buttons[i]
+            if (child.eye) {
+                val side = minOf(EYE_W, fieldHeight, w)
+                child.place(x + w - padX - side, y + (fieldHeight - side) / 2, side, side, ctx)
+            } else {
+                val left = if (actionBelow) x + 2 else x + w - 2 - child.mw
+                child.place(left, y + h - child.mh, child.mw, child.mh, ctx)
+            }
+        }
     }
 
     // ---------------------------------------------------------------- drawing
@@ -435,7 +518,6 @@ public open class TextField(
         val e = s.edit
         val t = d.theme
         val focusedNow = s.focused && enabled
-        if (s.wasFocused && !focusedNow) blurred()
         s.wasFocused = focusedNow
         s.active.to(if (focusedNow) 1f else 0f, Tokens.Motion.QUICK, now = d.now)
         metrics()
@@ -487,7 +569,10 @@ public open class TextField(
         }
         val tw = trailingWidth()
         if (tw > 0) drawTrailing(d, x1 - padX - tw, y, x1 - padX, y + bh)
-        if (err != null) d.text(err, (x + 2).toFloat(), (y + bh + ERR_GAP).toFloat(), ERR_STYLE, t.stateDanger)
+        val messageColor = if (err != null) t.stateDanger else t.textDim
+        for (i in messageLines.indices) {
+            d.text(messageLines[i], x + 2f, (y + bh + ERR_GAP + i * lineHeightOf(ERR_STYLE)).toFloat(), ERR_STYLE, messageColor)
+        }
     }
 
     /** The placeholder or the text, its selection and the caret, inside the clip set by [drawSelf]. */
@@ -547,19 +632,61 @@ public open class TextField(
 
     private val showEye: Boolean get() = masked && revealable && !multiline
 
+    private inner class FieldAction(val eye: Boolean) : Node() {
+        private var lines: List<String> = emptyList()
+        private val caption: String
+            get() = if (!eye) st.recovery.orEmpty() else if (st.revealed) "Hide password" else "Show password"
+
+        init {
+            key = if (eye) "reveal" else "recover"
+            onClick = {
+                val host = this@TextField
+                if (eye) {
+                    st.revealed = !st.revealed
+                    st.revealedVersion = -1
+                    host.drawVersion++
+                    drawVersion++
+                    if (tree?.focusVisible == false) tree?.setFocus(host, false)
+                } else {
+                    recover()
+                    tree?.setFocus(host, tree?.focusVisible == true)
+                }
+            }
+        }
+
+        override val focusable: Boolean get() = this@TextField.enabled && this@TextField.forced == null
+        override val pressable: Boolean get() = focusable
+        override val hoverable: Boolean get() = focusable
+        override fun activate(): Boolean = focusable && super.activate()
+        override fun narration(): String = named(caption, "button")
+
+        override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+            if (eye) return size(EYE_W, EYE_W)
+            lines = Wrap.lines(caption, maxW, ERR_STYLE, ctx)
+            val width = minOf(maxW, ceil(ctx.textWidth(caption, ERR_STYLE)).toInt())
+            return size(width, lines.size * lineHeightOf(ERR_STYLE))
+        }
+
+        override fun drawSelf(d: KitDraw) {
+            val t = d.theme
+            val hover = state.hover.value(d.now)
+            if (eye) {
+                d.panel(x, y, x + w, y + h, radius, d.color(t.surfaceIconNeutralHover, hover))
+                d.icon(if (st.revealed) EYE_OFF_ICON else EYE_ICON, x + (w - ICON) / 2f, y + (h - ICON) / 2f,
+                    ICON.toFloat(), Lerp.color(t.textDim, t.textStrong, hover))
+            } else {
+                val color = Lerp.color(t.accentLight, t.textStrong, hover)
+                for (i in lines.indices) d.text(lines[i], x.toFloat(), (y + i * lineHeightOf(ERR_STYLE)).toFloat(), ERR_STYLE, color)
+            }
+        }
+    }
+
     /** Width in px of the buttons at the right end of the box (clear, reveal, a stepper). */
-    protected open fun trailingWidth(): Int = (if (showClear) SLOT else 0) + (if (showEye) SLOT else 0)
+    protected open fun trailingWidth(): Int = (if (showClear) SLOT else 0) + (if (showEye) EYE_W else 0)
 
     /** Draws the trailing buttons in ([x0], [y0])..([x1], [y1]). */
     protected open fun drawTrailing(d: KitDraw, x0: Int, y0: Int, x1: Int, y1: Int) {
-        val t = d.theme
-        val cy = (y0 + y1) / 2f
-        var sx = x0
-        if (showClear) {
-            slotIcon(d, CLOSE_ICON, sx, cy, t.textDim, t.textStrong)
-            sx += SLOT
-        }
-        if (showEye) slotIcon(d, if (st.revealed) EYE_OFF_ICON else EYE_ICON, sx, cy, t.textDim, t.textStrong)
+        if (showClear) slotIcon(d, CLOSE_ICON, x0, (y0 + y1) / 2f, d.theme.textDim, d.theme.textStrong)
     }
 
     /** Draws [ic] centered in the [SLOT] wide slot at [sx], brighter while the pointer is over it. */
@@ -571,18 +698,7 @@ public open class TextField(
 
     /** A press on the trailing buttons at ([px], [py]); [x0] is their left edge. */
     protected open fun pressTrailing(px: Float, py: Float, x0: Int) {
-        var sx = x0
-        if (showClear) {
-            if (px < sx + SLOT) {
-                applyEdit { it.replaceAll("") }
-                return
-            }
-            sx += SLOT
-        }
-        if (showEye && px >= sx) {
-            st.revealed = !st.revealed
-            drawVersion++
-        }
+        if (showClear && px < x0 + SLOT) applyEdit { it.replaceAll("") }
     }
 
     // ---------------------------------------------------------------- input
@@ -658,6 +774,7 @@ public open class TextField(
                 return true
             }
             val taken = submitted()
+            if (currentError() != null) return true
             val submit = onSubmit ?: return taken
             submit(s.edit.text)
             return true
@@ -707,9 +824,9 @@ public open class TextField(
         val e = sync().edit
         val kind = if (multiline) "text area" else if (masked) "password field" else "text field"
         val v = if (e.text.isEmpty()) "empty" else if (masked) "${e.text.length} characters" else e.text
-        val err = currentError()
+        val message = currentError() ?: hint
         val s = named(label ?: placeholder, kind) + ", " + v
-        return if (err == null) s else "$s, $err"
+        return if (message == null) s else "$s, $message"
     }
 
     /** Sizes and timings of text inputs. */
@@ -729,6 +846,7 @@ public open class TextField(
         internal const val PAD_X = 10
         internal const val PAD_Y = 7
         internal const val ICON = 14
+        internal const val EYE_W = 22
         internal const val ICON_GAP = 7
         internal const val PREFIX_GAP = 1
         internal const val ERR_GAP = 4
@@ -745,7 +863,7 @@ public open class TextField(
 }
 
 /** What a [TextField] keeps across rebuilds: the editing model, scroll offsets, the focus look and click tracking. */
-internal class TextFieldState : NodeState() {
+internal open class TextFieldState : NodeState() {
     /** The text being edited, with caret, selection and undo. */
     public val edit: KitTextEdit = KitTextEdit()
 
@@ -768,7 +886,7 @@ internal class TextFieldState : NodeState() {
     internal var goalX = -1f
     internal var dragging = false
     internal var rows = 1
-    internal var errorShown = false
+    internal var recovery: String? = null
     internal val clip = ClipCache()
 
     override fun running(now: Long): Boolean = super.running(now) || active.running(now)
@@ -821,6 +939,16 @@ internal object EditLines {
 }
 
 // ---------------------------------------------------------------- DSL
+
+/** A persistent label above [block]'s field, also used in narration. An error takes the place of [hint]. */
+public fun KitBuilder.formField(label: String, hint: String? = null, block: KitBuilder.() -> TextField): Flex =
+    column(gap = 4) {
+        text(label, Tokens.Type.LABEL, wrap = true)
+        block().also {
+            it.label = label
+            it.hint = hint
+        }
+    }
 
 /** A single-line text field showing [value]; [onChange] hears every edit. */
 public fun KitBuilder.textField(value: String, placeholder: String = "", icon: KitIcon? = null, onChange: (String) -> Unit): TextField =
@@ -876,5 +1004,5 @@ public fun <T : TextField> T.maxLength(n: Int): T = apply { maxLength = n }
 /** Lets only code points [test] accepts be typed or pasted. */
 public fun <T : TextField> T.allow(test: (Int) -> Boolean): T = apply { allow = test }
 
-/** Runs [action] with the text on Enter. */
+/** Runs [action] with valid text on Enter. */
 public fun <T : TextField> T.onSubmit(action: (String) -> Unit): T = apply { onSubmit = action }

@@ -18,6 +18,7 @@ import com.soulreturns.soulkit.ui.dropdown
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.force
+import com.soulreturns.soulkit.ui.formField
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.keyCapture
@@ -29,8 +30,10 @@ import com.soulreturns.soulkit.ui.passwordField
 import com.soulreturns.soulkit.ui.radioGroup
 import com.soulreturns.soulkit.ui.segmented
 import com.soulreturns.soulkit.ui.segmentedItems
+import com.soulreturns.soulkit.ui.shortcutCapture
 import com.soulreturns.soulkit.ui.slider
 import com.soulreturns.soulkit.ui.state
+import com.soulreturns.soulkit.ui.steppedField
 import com.soulreturns.soulkit.ui.tabLabels
 import com.soulreturns.soulkit.ui.tabs
 import com.soulreturns.soulkit.ui.textArea
@@ -210,14 +213,25 @@ fun restoreKey(text: String) {
 }
 // endregion
 
+// region shortcutCapture
+private val editorKey = state<KitKeyCombo?>(KitKeyCombo.of(Keys.A + ('M' - 'A'), Keys.CTRL))
+private val searchKey = KitKeyCombo.of(Keys.A + ('K' - 'A'), Keys.CTRL)
+
+fun KitBuilder.editorShortcut() {
+    shortcutCapture(editorKey, "Open HUD editor", conflict = { if (it == searchKey) "Search" else null })
+}
+// endregion
+
 // region textField
 private val playerName = state("")
 
 fun KitBuilder.nameField(submit: (String) -> Unit) {
-    textField(playerName, "Player name", icon("user"))
-        .validate { if (it.isNotEmpty() && it.length < 3) "At least 3 characters" else null }
-        .maxLength(16)
-        .onSubmit(submit)
+    formField("Player name", "Press Enter to look up this player.") {
+        textField(playerName, "Name", icon("user"))
+            .validate { if (it.length < 3) "At least 3 characters" else null }
+            .maxLength(16)
+            .onSubmit(submit)
+    }
     scope {
         val n = playerName.value
         if (n.isNotEmpty()) text("Looking up $n", Tokens.Type.DETAIL)
@@ -244,6 +258,14 @@ fun KitBuilder.runsField() {
     scope {
         numberField(runs.value, min = 1.0, max = 500.0, step = 5.0) { runs.value = it }.label("Runs")
     }
+}
+// endregion
+
+// region steppedField
+private val hudScale = state(125.0)
+
+fun KitBuilder.scaleField() {
+    steppedField(hudScale, min = 75.0, max = 225.0, step = 25.0, label = "HUD scale", unit = "%")
 }
 // endregion
 

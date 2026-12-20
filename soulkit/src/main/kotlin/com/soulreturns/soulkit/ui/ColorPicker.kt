@@ -61,7 +61,7 @@ public object KitColor {
     public fun parseHex(text: String): Int? {
         var t = text.trim()
         if (t.startsWith('#')) t = t.substring(1)
-        for (c in t) if (Character.digit(c, 16) < 0) return null
+        for (c in t) if (c !in '0'..'9' && c !in 'a'..'f' && c !in 'A'..'F') return null
         return if (t.length == 3) {
             val r = Character.digit(t[0], 16) * 17
             val g = Character.digit(t[1], 16) * 17
@@ -102,26 +102,56 @@ internal class ColorPanelState : NodeState() {
     public var alpha: Float = 1f
         internal set
 
+    internal val degrees: Int get() = (hue * 360f).roundToInt().coerceAtMost(359)
+    internal val opacity: Int get() = (alpha * 100f).roundToInt()
+    internal var warned = false
     internal var last: Long = Long.MIN_VALUE
-    internal val scratch = FloatArray(3)
+    private val scratch = FloatArray(3)
+
+    internal fun load(argb: Int) {
+        val hsv = KitColor.toHsv(argb, scratch)
+        // Gray carries no hue, and black no saturation. Keep the last meaningful coordinates.
+        if (hsv[1] > 0f) hue = hsv[0]
+        if (hsv[2] > 0f) saturation = hsv[1]
+        brightness = hsv[2]
+        alpha = (argb ushr 24) / 255f
+        last = argb.toLong()
+        warned = false
+    }
 }
 
 /**
  * The color picker's panel (the popover of a [ColorButton], or inline): a saturation/value square, a hue bar, an
  * optional alpha bar over a checker, a preview, a hex field (`#RRGGBB`, or `#AARRGGBB` with alpha) and a chroma switch.
- * Drag the square and bars or nudge them with the arrows (Shift: ten times as far). [value] flows in, [onChange] hears
- * each new color.
+ * Drag or use arrows (Shift: ten steps). Hex edits apply on Enter or blur; Escape restores the current color.
+ * Chroma locks the base color, not opacity. [onChange] hears only changes to the chosen color.
  */
 public class ColorPanel(
     /** The color of this build. */
     public val value: ChromaColor,
     /** Called with each new color. */
     public val onChange: (ChromaColor) -> Unit,
-    /** Whether the alpha bar shows (and the hex has alpha). */
+    /** Whether opacity is editable. Opaque colors omit alpha in the hex field. */
     public val alpha: Boolean,
     /** Whether the chroma switch shows. */
     public val chroma: Boolean,
-) : Flex(false, 10) {
+) : Flex(false, 7) {
+    /** Optional names keyed by preset RGB, shown with the hex in tooltips and narration. */
+    public var presetNames: Map<Int, String> = emptyMap()
+
+    internal var field: HexField? = null
+
+    init {
+        maxWidth = 200
+        alignSelf = Align.START
+        shrink = true
+    }
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        val content = super.measureContent(maxW, maxH, ctx)
+        return size(maxW, Size.h(content))
+    }
+
     override fun newState(): NodeState = ColorPanelState()
 
     override fun accepts(state: NodeState): Boolean = state is ColorPanelState
@@ -135,16 +165,9 @@ public class ColorPanel(
             val s = state as ColorPanelState
             if (synced) return s
             synced = true
-            val argb = if (alpha) value.argb else value.argb or (0xFF shl 24)
-            if (s.last != argb.toLong()) {
-                val hsv = KitColor.toHsv(argb, s.scratch)
-                // Gray and black carry no hue (black no saturation either): keep the ones the picker had.
-                if (hsv[1] > 0f && hsv[2] > 0f) s.hue = hsv[0]
-                if (hsv[2] > 0f) s.saturation = hsv[1]
-                s.brightness = hsv[2]
-                s.alpha = (argb ushr 24) / 255f
-                s.last = argb.toLong()
-            }
+            val argb = if (alpha) value.argb else value.argb or OPAQUE
+            if (s.last != argb.toLong()) s.load(argb)
+            if (value.chroma) s.warned = false
             return s
         }
 
@@ -159,38 +182,37 @@ public class ColorPanel(
 
     /** Reports the working color (and [chromaOn]) and redraws the panel's parts. */
     internal fun commit(chromaOn: Boolean = latest.chroma) {
-        val c = latest.copy(argb = argb(), chroma = chromaOn)
-        model.last = c.argb.toLong()
-        if (c == latest) return
-        latest = c
+        val argb = argb()
+        model.last = argb.toLong()
+        field?.showColor(argb)
+        // Moving the hue of a gray or the saturation of black still moves its knob and readout.
         bump(this)
-        onChange(c)
+        if (latest.argb == argb && latest.chroma == chromaOn) return
+        latest = latest.copy(argb = argb, chroma = chromaOn)
+        onChange(latest)
     }
 
     /** Takes [argb] (typed hex, a preset) as the working color; [chromaOn] keeps or drops chroma (a preset drops it). */
     internal fun setArgb(argb: Int, chromaOn: Boolean = latest.chroma) {
-        val m = model
-        val hsv = KitColor.toHsv(argb, m.scratch)
-        if (hsv[1] > 0f && hsv[2] > 0f) m.hue = hsv[0]
-        if (hsv[2] > 0f) m.saturation = hsv[1]
-        m.brightness = hsv[2]
-        if (alpha) m.alpha = (argb ushr 24) / 255f
+        model.load(if (alpha) argb else argb or OPAQUE)
         commit(chromaOn)
     }
 
     private fun bump(n: Node) {
         n.drawVersion++
-        for (c in n.children) bump(c)
+        val kids = n.children
+        for (i in kids.indices) bump(kids[i])
     }
 
-    override fun narration(): String = "Color picker, " + KitColor.hex(latest.argb, alpha)
+    override fun narration(): String = named(label, "Color picker") +
+        (if (latest.chroma) ", Chroma, base " else ", ") + KitColor.hex(argb())
 }
 
 /** The saturation (across) and value (down) square of a [ColorPanel]. */
 internal class SatValPad(private val p: ColorPanel) : Node() {
     init {
-        height = 120
         label = "Saturation and brightness"
+        padding = Insets.of(5, 0)
     }
 
     override val focusable: Boolean get() = enabled
@@ -198,24 +220,23 @@ internal class SatValPad(private val p: ColorPanel) : Node() {
     override val hoverable: Boolean get() = true
     override val radius: Float get() = 6f
 
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(minOf(maxW, 200), 120)
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(maxW, 70)
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = minOf(natural, 48)
 
     override fun drawSelf(d: KitDraw) {
         val m = p.model
-        val x1 = x + w
-        val y1 = y + h
         val pure = KitColor.hsv(m.hue, 1f, 1f)
-        gradientRect(d, x, y, x1, y1, WHITE, pure, pure, WHITE)
-        gradientRect(d, x, y, x1, y1, CLEAR, CLEAR, BLACK, BLACK)
-        d.panel(x, y, x1, y1, 0f, 0, d.theme.borderControl)
-        val cx = x + Math.round(m.saturation * w)
+        gradient(d, contentX, y, contentW, h, radius) { u, _ -> Lerp.color(WHITE, pure, u) }
+        gradient(d, contentX, y, contentW, h, radius) { _, v -> Lerp.color(CLEAR, BLACK, v) }
+        val cx = contentX + Math.round(m.saturation * contentW)
         val cy = y + Math.round((1f - m.brightness) * h)
         knob(d, cx, cy, 6, KitColor.hsv(m.hue, m.saturation, m.brightness))
     }
 
     private fun set(px: Float, py: Float) {
         val m = p.model
-        m.saturation = ((px - x) / w.coerceAtLeast(1)).coerceIn(0f, 1f)
+        m.saturation = ((px - contentX) / contentW.coerceAtLeast(1)).coerceIn(0f, 1f)
         m.brightness = 1f - ((py - y) / h.coerceAtLeast(1)).coerceIn(0f, 1f)
         p.commit()
     }
@@ -243,7 +264,8 @@ internal class SatValPad(private val p: ColorPanel) : Node() {
 
     override fun narration(): String {
         val m = p.model
-        return "Saturation ${Math.round(m.saturation * 100)} %, brightness ${Math.round(m.brightness * 100)} %"
+        return "Saturation ${Math.round(m.saturation * 100)}%, brightness ${Math.round(m.brightness * 100)}%" +
+            if (enabled) "" else ", disabled"
     }
 }
 
@@ -258,38 +280,36 @@ internal class ColorBar(private val p: ColorPanel, private val alphaBar: Boolean
     override val hoverable: Boolean get() = true
     override val radius: Float get() = SoulPanel.PILL
 
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(minOf(maxW, 200), 14)
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(maxW, 20)
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = minOf(natural, 28)
 
     override fun drawSelf(d: KitDraw) {
         val m = p.model
-        val x1 = x + w
-        val by0 = y + 3
-        val by1 = y + h - 3
+        val top = y + (h - 8) / 2
+        val fill: Int
         if (alphaBar) {
-            checker(d, x, by0, x1, by1, 4, 0f)
-            val rgb = KitColor.hsv(m.hue, m.saturation, m.brightness) and 0xFFFFFF
-            gradientRect(d, x, by0, x1, by1, rgb, rgb or OPAQUE, rgb or OPAQUE, rgb)
+            checker(d, x, top, x + w, top + 8, 4, 4f)
+            fill = KitColor.hsv(m.hue, m.saturation, m.brightness)
+            gradient(d, x, top, w, 8, 4f) { u, _ -> Lerp.color(fill and 0xFFFFFF, fill, u) }
         } else {
-            for (i in 0 until 6) {
-                val a = KitColor.hsv(i / 6f, 1f, 1f)
-                val b = KitColor.hsv((i + 1) / 6f, 1f, 1f)
-                gradientRect(d, x + w * i / 6, by0, x + w * (i + 1) / 6, by1, a, b, b, a)
-            }
+            fill = KitColor.hsv(m.hue, 1f, 1f)
+            gradient(d, x, top, w, 8, 4f, stops = 6) { u, _ -> KitColor.hsv(u, 1f, 1f) }
         }
-        d.panel(x, by0, x1, by1, 0f, 0, d.theme.borderControl)
-        val f = if (alphaBar) m.alpha else m.hue
-        val kx = x + Math.round(f * w)
-        val fill = if (alphaBar) KitColor.hsv(m.hue, m.saturation, m.brightness) else KitColor.hsv(m.hue, 1f, 1f)
-        knob(d, kx, y + h / 2, 6, fill)
+        val f = if (alphaBar) m.alpha else m.degrees / 359f
+        knob(d, x + Math.round(f * w), y + h / 2, 6, fill)
     }
 
-    private fun set(px: Float) {
-        val m = p.model
-        val f = ((px - x) / w.coerceAtLeast(1)).coerceIn(0f, 1f)
-        // The hue bar's right end is red again; keep it just short of 1 so the knob stays there.
-        if (alphaBar) m.alpha = f else m.hue = minOf(f, 0.9999f)
+    private val maximum: Int get() = if (alphaBar) 100 else 359
+    private val amount: Int get() = if (alphaBar) p.model.opacity else p.model.degrees
+
+    private fun update(value: Int) {
+        val next = value.coerceIn(0, maximum)
+        if (alphaBar) p.model.alpha = next / 100f else p.model.hue = next / 360f
         p.commit()
     }
+
+    private fun set(px: Float) = update(((px - x) / w.coerceAtLeast(1) * maximum).roundToInt())
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
         set(px)
@@ -299,67 +319,99 @@ internal class ColorBar(private val p: ColorPanel, private val alphaBar: Boolean
     override fun pointerDrag(px: Float, py: Float): Unit = set(px)
 
     override fun key(key: Int, modifiers: Int): Boolean {
-        if (key != Keys.LEFT && key != Keys.RIGHT) return false
-        val big = modifiers and Keys.SHIFT != 0
-        val m = p.model
-        val dir = if (key == Keys.RIGHT) 1f else -1f
-        if (alphaBar) {
-            m.alpha = (m.alpha + dir * if (big) 0.1f else 0.01f).coerceIn(0f, 1f)
-        } else {
-            val h = m.hue + dir * (if (big) 10f else 1f) / 360f
-            m.hue = h - floor(h)
-        }
-        p.commit()
+        val step = if (modifiers and Keys.SHIFT != 0) 10 else 1
+        if (key == Keys.LEFT || key == Keys.DOWN) update(amount - step)
+        else if (key == Keys.RIGHT || key == Keys.UP) update(amount + step)
+        else if (key == Keys.HOME) update(0)
+        else if (key == Keys.END) update(maximum)
+        else return false
         return true
     }
 
-    override fun narration(): String {
-        val m = p.model
-        return if (alphaBar) "Opacity ${Math.round(m.alpha * 100)} %" else "Hue ${Math.round(m.hue * 360)} degrees"
-    }
+    override fun narration(): String = named(label, "slider") + ", $amount" +
+        (if (alphaBar) "%" else " degrees") + if (enabled) "" else ", disabled"
 }
 
 /** The preview of a [ColorPanel]'s color: a chroma color moves through the rainbow. */
 internal class ColorPreview(private val p: ColorPanel) : Node() {
     init {
-        width = 30
-        height = 30
+        width = 18
+        height = 18
     }
 
     override val radius: Float get() = Tokens.Radius.CONTROL
 
     override fun drawSelf(d: KitDraw) {
-        swatch(d, x, y, x + w, y + h, Tokens.Radius.CONTROL, p.current())
+        swatch(d, x, y, x + w, y + h, 5f, p.current())
     }
 }
 
-/** The hex field of a [ColorPanel]. */
-internal class HexField(private val p: ColorPanel, private val argb: Int) : TextField(KitColor.hex(argb, p.alpha), {}) {
+/** Commits complete drafts only: three and six digits can also be prefixes of a longer color. */
+internal class HexField(private val p: ColorPanel) : TextField(KitColor.hex(if (p.alpha) p.value.argb else p.value.argb or OPAQUE), {}) {
+    private var canonical = value
+    private var shown = if (p.alpha) p.value.argb else p.value.argb or OPAQUE
+
     init {
-        maxLength = 9
+        // Keep excess input invalid instead of truncating a paste into a different, valid color.
+        maxLength = 16
         clearable = false
-        allow = { it == '#'.code || Character.digit(it, 16) >= 0 }
-        label = "Hex color"
+        label = if (p.value.chroma) "Base color · Chroma is on" else "Hex color"
+        if (!p.value.chroma) hint = if (p.alpha) "RGB or AARRGGBB (alpha first)" else "RGB or RRGGBB (opaque)"
     }
 
-    private fun norm(c: Int): Int = if (p.alpha) c else c or (0xFF shl 24)
-
-    override fun represents(text: String): Boolean {
-        val c = KitColor.parseHex(text) ?: return false
-        return norm(c) == norm(argb)
+    internal fun showColor(argb: Int) {
+        if (shown != argb) {
+            val draft = model.text != canonical
+            shown = argb
+            canonical = KitColor.hex(argb)
+            if (!draft) {
+                model.reset(canonical)
+                return
+            }
+        }
+        if (model.text != canonical || p.model.warned) recover()
     }
 
     override fun edited(text: String) {
-        val c = KitColor.parseHex(text) ?: return
-        if (norm(c) == norm(p.argb())) return
-        echo(KitColor.hex(norm(c), p.alpha))
-        p.setArgb(norm(c))
+        if (text == canonical) p.model.warned = false
     }
 
     override fun problem(text: String): String? =
-        if (KitColor.parseHex(text) == null) (if (p.alpha) "Use #RRGGBB or #AARRGGBB" else "Use #RRGGBB") else null
+        if (p.model.warned && KitColor.parseHex(text) == null) "Enter 3, 6, or 8 hex digits." else null
 
-    override fun submitted(): Boolean = true
+    override fun recoveryLabel(): String = "Use current"
+
+    override fun recover() {
+        p.model.warned = false
+        model.reset(canonical)
+        refreshProblem()
+    }
+
+    private fun commitDraft() {
+        if (!enabled || model.text == canonical) return
+        val argb = KitColor.parseHex(model.text)
+        if (argb == null) {
+            p.model.warned = true
+            refreshProblem()
+        } else {
+            p.setArgb(argb)
+        }
+    }
+
+    override fun blurred(): Unit = commitDraft()
+
+    override fun submitted(): Boolean {
+        commitDraft()
+        return true
+    }
+
+    override val capturesKeys: Boolean get() = enabled && model.text != canonical
+
+    override fun key(key: Int, modifiers: Int): Boolean {
+        if (key != Keys.ESCAPE || !capturesKeys) return super.key(key, modifiers)
+        recover()
+        return true
+    }
 }
 
 /**
@@ -384,6 +436,9 @@ public class ColorButton(
     public var presets: List<Int> = emptyList()
         internal set
 
+    /** Optional names keyed by preset RGB, shown with the hex in tooltips and narration. */
+    public var presetNames: Map<Int, String> = emptyMap()
+
     /**
      * Shown dim instead of the hex while the color is not set and something else decides it ("Default", "Inherited");
      * the swatch then shows [color], the one in effect (fully transparent draws the checker: no color at all). Null for
@@ -392,7 +447,8 @@ public class ColorButton(
     public var placeholder: String? = null
         internal set
 
-    private val text: String get() = placeholder ?: if (color.chroma) "Chroma" else KitColor.hex(color.argb, alpha)
+    private val formatted = if (color.chroma) "Chroma" else KitColor.hex(if (alpha) color.argb else color.argb or OPAQUE)
+    private val text: String get() = placeholder ?: formatted
 
     init {
         onClick = { toggleOpen() }
@@ -437,27 +493,26 @@ public class ColorButton(
             t.close(key)
             return
         }
+        if (!enabled) return
         val live = state(color)
         val report = onChange
-        val withAlpha = alpha
-        val withChroma = allowChroma
-        val chromaNote = note
-        val quick = presets
-        val ay = (y - t.scrollAbove(this)).toInt()
+        val names = presetNames
         t.open(
-            KitOverlay(key, Placement.BELOW, anchorX = x, anchorY = ay, anchorW = w, anchorH = h) {
-                add(PopPanel(Enter(dy = -4f, scale = 0.97f, durationMs = Tokens.Motion.QUICK)).also { pop ->
-                    pop.padding = Insets.all(12)
-                    KitBuilder(pop.kids).colorPanel(live.value, withAlpha, withChroma, chromaNote, quick) {
-                        live.value = it
-                        report(it)
-                    }
-                })
+            KitOverlay(key, Placement.BELOW, anchor = this) {
+                surface(SurfaceStyle.POPUP) {
+                    scroll {
+                        colorPanel(live.value, alpha, allowChroma, note, presets) {
+                            live.value = it
+                            report(it)
+                        }.limits(maxW = 260).presetNames = names
+                    }.pad(5, 5, 10, 5).grow()
+                }.pad(5).limits(maxW = (t.width - 2 * Anchoring.MARGIN).coerceAtLeast(0))
             },
         )
     }
 
-    override fun narration(): String = (label ?: "Color") + ", color button, " + text
+    override fun narration(): String = named(label ?: "Color", "color button") + ", " + text +
+        if (!enabled) ", disabled" else if (isOpen) ", expanded" else ", collapsed"
 
     private companion object {
         val STYLE = TypeStyle(11f, 600, 0f, false, 14f)
@@ -471,64 +526,45 @@ public class ColorButton(
     }
 }
 
-/**
- * A popup surface (the mock's `.pal`): opaque, hairline ring, deep shadow, holding a column; it plays its entrance
- * the first time it is shown (overlays open after the screen's entrance ran).
- */
-internal class PopPanel(appear: Enter?, gap: Int = 0) : Flex(false, gap) {
-    init {
-        enter = appear
-    }
-
-    private var started = false
-
-    override val radius: Float get() = 14f
-
-    override fun newState(): NodeState = PopState()
-
-    override fun accepts(state: NodeState): Boolean = state is PopState
-
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        val s = state as PopState
-        val e = enter
-        if (!started && e != null && !s.appeared) {
-            s.appeared = true
-            s.enter.snap(0f)
-            s.enter.to(1f, e.durationMs, e.easing, e.delayMs)
-        }
-        started = true
-        return super.measureContent(maxW, maxH, ctx)
-    }
-
-    override fun drawSelf(d: KitDraw) {
-        val x1 = x + w
-        val y1 = y + h
-        d.shadow(x, y, x1, y1, radius, Tokens.Shadow.POPUP)
-        d.surface(x, y, x1, y1, radius, d.theme.surfacePopup, POPUP_RING)
-    }
-
-    private companion object {
-        const val POPUP_RING = 0x17FFFFFF
-    }
-}
-
-/** A [PopPanel]'s retained state: whether its entrance already played. */
+/** Whether a palette has played its entrance. */
 internal class PopState : NodeState() {
     var appeared = false
 }
 
 // ---------------------------------------------------------------- drawing helpers
 
-/** A quad with a color per corner, blended across (picker gradients); square corners, inherited opacity. */
-internal fun gradientRect(d: KitDraw, x0: Int, y0: Int, x1: Int, y1: Int, tl: Int, tr: Int, br: Int, bl: Int) {
-    if (x1 <= x0 || y1 <= y0) return
+/** One batch of vertical strips, split at gradient stops and along the arcs of the rounded ends. */
+private inline fun gradient(d: KitDraw, x: Int, y: Int, w: Int, h: Int, radius: Float, stops: Int = 1, color: (Float, Float) -> Int) {
+    if (w <= 0 || h <= 0) return
+    val r = minOf(radius, w / (2f * stops), h / 2f)
+    val end = ARC.lastIndex
+    val strips = 2 * end + stops
+    val count = strips * 4
+    val xs = FloatArray(count)
+    val ys = FloatArray(count)
+    val cs = IntArray(count)
+    for (i in 0..strips) {
+        val arc = minOf(i, strips - i, end)
+        val dx = if (i <= end) r * ARC[arc] else if (i >= strips - end) w - r * ARC[arc] else w * (i - end).toFloat() / stops
+        val dy = r * ARC[end - arc]
+        val top = d.color(color(dx / w, dy / h))
+        val bottom = d.color(color(dx / w, 1f - dy / h))
+        val j = i * 4
+        if (i > 0) {
+            xs[j - 2] = x + dx; ys[j - 2] = y + h - dy; cs[j - 2] = bottom
+            xs[j - 1] = x + dx; ys[j - 1] = y + dy; cs[j - 1] = top
+        }
+        if (i < strips) {
+            xs[j] = x + dx; ys[j] = y + dy; cs[j] = top
+            xs[j + 1] = x + dx; ys[j + 1] = y + h - dy; cs[j + 1] = bottom
+        }
+    }
     val pose = Matrix3x2f(d.g.pose())
-    val xs = floatArrayOf(x0.toFloat(), x0.toFloat(), x1.toFloat(), x1.toFloat())
-    val ys = floatArrayOf(y0.toFloat(), y1.toFloat(), y1.toFloat(), y0.toFloat())
-    val cs = intArrayOf(d.color(tl), d.color(bl), d.color(br), d.color(tr))
-    val bounds = ScreenRectangle(x0, y0, x1 - x0, y1 - y0).transformMaxBounds(pose)
-    d.g.guiRenderState.addGuiElement(ShapeRenderState(pose, xs, ys, cs, 4, bounds, scissor = d.scissor))
+    val bounds = ScreenRectangle(x, y, w, h).transformMaxBounds(pose)
+    d.g.guiRenderState.addGuiElement(ShapeRenderState(pose, xs, ys, cs, count, bounds, scissor = d.scissor))
 }
+
+private val ARC = FloatArray(7) { (1.0 - kotlin.math.cos(it * Math.PI / 12)).toFloat() }
 
 /** A checkerboard of [cell] px squares in the [radius]-rounded box (what shows through a translucent color). */
 internal fun checker(d: KitDraw, x0: Int, y0: Int, x1: Int, y1: Int, cell: Int, radius: Float) {
@@ -571,7 +607,8 @@ private const val SWATCH_RING = 0x29FFFFFF
 /**
  * The picker panel inline (what a [colorButton] opens): square, hue bar, optional [alpha] bar, preview, hex field and,
  * with [chroma], a chroma switch; [note] is a line under the switch while chroma is on (where its speed is set).
- * [presets] (RGB) show as quick swatches above the square, eight to a row; picking one turns chroma off.
+ * [presets] are opaque RGB swatches; a pick turns chroma off. Set [ColorPanel.presetNames] for friendly names.
+ * The panel fits up to 200 px by default; use [limits] to change that maximum.
  */
 public fun KitBuilder.colorPanel(
     value: ChromaColor,
@@ -582,61 +619,121 @@ public fun KitBuilder.colorPanel(
     onChange: (ChromaColor) -> Unit,
 ): ColorPanel {
     val p = ColorPanel(value, onChange, alpha, chroma)
-    p.width = 200
     val locked = value.chroma
-    KitBuilder(p.kids).apply {
+    return add(p) {
         if (presets.isNotEmpty()) {
-            column(gap = PRESET_GAP) {
-                for (start in presets.indices step PRESETS_PER_ROW) {
-                    row(gap = PRESET_GAP) {
-                        for (i in start until minOf(start + PRESETS_PER_ROW, presets.size)) add(PresetSwatch(p, presets[i]))
-                    }
+            val dense = presets.size >= 8
+            column(gap = 4) {
+                if (dense) text("Presets", COLOR_LABEL)
+                flow(gap = if (dense) 5 else 8) {
+                    if (!dense) text("Presets", COLOR_LABEL)
+                    for (rgb in presets) add(PresetSwatch(p, rgb, dense))
                 }
             }
         }
-        add(SatValPad(p)).enabled(!locked)
-        add(ColorBar(p, alphaBar = false)).enabled(!locked)
-        if (alpha) add(ColorBar(p, alphaBar = true))
-        row(gap = 8) {
-            add(ColorPreview(p))
-            add(HexField(p, if (alpha) value.argb else value.argb or (0xFF shl 24))).grow().enabled(!locked)
+        column(gap = 2) {
+            row(gap = 6) {
+                text("Saturation / brightness", COLOR_LABEL, wrap = true).grow().breakAnywhere = true
+                add(ColorReading("100% / 100%") {
+                    "${(p.model.saturation * 100).roundToInt()}% / ${(p.model.brightness * 100).roundToInt()}%"
+                })
+            }
+            add(SatValPad(p)).enabled(!locked)
+        }
+        column(gap = 1) {
+            colorBar(p, alpha = false)
+            if (alpha) colorBar(p, alpha = true)
+        }
+        column(gap = 4) {
+            val field = HexField(p).enabled(!locked).key(locked)
+            p.field = field
+            row(gap = 6) {
+                text(field.label.orEmpty(), COLOR_LABEL, wrap = true).grow()
+                add(ColorPreview(p))
+            }
+            add(field)
+            if (locked) {
+                val guidance = when {
+                    chroma && presets.isNotEmpty() -> "Turn off Chroma or choose a preset to edit the base color."
+                    chroma -> "Turn off Chroma to edit the base color."
+                    presets.isNotEmpty() -> "Choose a preset to edit the base color."
+                    else -> "Chroma locks the base color."
+                }
+                text(guidance, Tokens.Type.DETAIL, wrap = true)
+            }
         }
         if (chroma) {
             row(gap = 8) {
-                toggle(value.chroma, "Chroma") { p.commit(chromaOn = it) }
-                text("Chroma", Tokens.Type.DETAIL)
+                toggle(locked, "Chroma") { p.commit(chromaOn = it) }
+                text("Chroma", COLOR_LABEL)
             }
-            if (note != null && value.chroma) text(note, Tokens.Type.SMALL, wrap = true)
+            if (note != null && locked) text(note, Tokens.Type.SMALL, wrap = true)
         }
     }
-    return add(p)
 }
 
-private const val PRESETS_PER_ROW = 8
-private const val PRESET_GAP = 5
+private val COLOR_LABEL = TypeStyle(11.5f, 600, 0f, false, 15f)
+
+private fun KitBuilder.colorBar(p: ColorPanel, alpha: Boolean) {
+    row(gap = 9) {
+        val bar = ColorBar(p, alpha)
+        text(bar.label.orEmpty(), COLOR_LABEL).limits(minW = 45)
+        add(bar).grow().enabled(alpha || !p.value.chroma)
+        add(ColorReading("100%") { if (alpha) "${p.model.opacity}%" else "${p.model.degrees}°" })
+    }
+}
+
+private class ColorReading(private val sample: String, private val read: () -> String) : Node() {
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long =
+        size(ceil(ctx.textWidth(sample, Tokens.Type.DETAIL)).toInt(), lineHeightOf(Tokens.Type.DETAIL))
+
+    override fun drawSelf(d: KitDraw) {
+        val text = read()
+        d.text(text, x + w - d.textWidth(text, Tokens.Type.DETAIL), y.toFloat(), Tokens.Type.DETAIL, d.theme.textSecondary)
+    }
+}
 
 /** One quick color of a [ColorPanel]: a click makes [rgb] the color, chroma off. */
-internal class PresetSwatch(private val p: ColorPanel, private val rgb: Int) : Node() {
+internal class PresetSwatch(private val p: ColorPanel, private val rgb: Int, private val dense: Boolean) : Node() {
+    private val color = ChromaColor(rgb or OPAQUE)
+    private val selected: Boolean get() = !p.current().chroma && p.current().argb == color.argb
+
     init {
-        label = KitColor.hex(rgb or OPAQUE, false)
-        tooltip = label
-        onClick = { p.setArgb(rgb or OPAQUE, chromaOn = false) }
+        onClick = { p.setArgb(color.argb, chromaOn = false) }
     }
 
     override val radius: Float get() = 5f
 
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(SIZE, SIZE)
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+        if (label == null) {
+            val hex = KitColor.hex(color.argb)
+            label = p.presetNames[rgb]?.let { "$it · $hex" } ?: hex
+            tooltip = label
+        }
+        val side = if (dense) ((maxW - 7 * 5) / 8).coerceIn(20, 25) else 25
+        return size(side, side)
+    }
+
+    override fun drawScale(now: Long): Float = 1f - 0.06f * state.press.value(now)
 
     override fun drawSelf(d: KitDraw) {
         val hov = state.hover.value(d.now)
-        swatch(d, x, y, x + w, y + h, radius, ChromaColor(rgb or OPAQUE))
-        if (hov > 0f) d.panel(x - 2, y - 2, x + w + 2, y + h + 2, radius + 2f, 0, Lerp.color(0x00FFFFFF, WHITE, hov), 1.5f)
+        swatch(d, x, y, x + w, y + h, radius, color)
+        if (selected) {
+            d.panel(x - 1, y - 1, x + w + 1, y + h + 1, radius + 1f, 0, WHITE)
+            val ix = x + (w - 12) / 2f
+            val iy = y + (h - 12) / 2f
+            d.icon(CHECK, ix, iy, 12f, 0x99000000.toInt(), 5f)
+            d.icon(CHECK, ix, iy, 12f, WHITE, 2.6f)
+        } else if (hov > 0f) {
+            d.panel(x - 2, y - 2, x + w + 2, y + h + 2, radius + 2f, 0, Lerp.color(0x00FFFFFF, WHITE, hov), 1.5f)
+        }
     }
 
-    override fun narration(): String = "Quick color " + label
+    override fun narration(): String = named(label, "color preset") + if (selected) ", selected" else ", not selected"
 
     private companion object {
-        const val SIZE = 20
+        val CHECK: KitIcon by lazy { KitIcons["check"] }
     }
 }
 

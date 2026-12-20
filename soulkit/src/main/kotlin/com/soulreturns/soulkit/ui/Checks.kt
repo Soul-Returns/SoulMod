@@ -98,14 +98,18 @@ public class Checkbox(
             val dw = (DASH_W * dash).toInt().coerceAtLeast(1)
             val cx = bx + BOX / 2 - dw / 2
             val cy = by + BOX / 2
-            d.panel(cx, cy - 1, cx + dw, cy + 1, SoulPanel.PILL, d.color(t.textOnAccent, dash))
+            d.panel(cx, cy - 1, cx + dw, cy + 1, SoulPanel.PILL, Lerp.color(0, t.textOnAccent, dash))
         }
         if (text.isNotEmpty()) {
             d.text(text, (bx + BOX + GAP).toFloat(), y + (h - lineHeightOf(TEXT)) / 2f, TEXT, Lerp.color(t.textBody, t.textStrong, hv))
         }
     }
 
-    override fun narration(): String = (label ?: "") + (if (value == CheckValue.ON) ": checked" else if (value == CheckValue.MIXED) ": partly checked" else ": unchecked")
+    override fun narration(): String {
+        val current = value
+        val status = if (current == CheckValue.ON) "checked" else if (current == CheckValue.MIXED) "partly checked" else "unchecked"
+        return named(label ?: tooltip, "checkbox") + ", $status" + if (enabled) "" else ", disabled"
+    }
 
     private companion object {
         val TEXT = TypeStyle(11.5f, 400, 0f, false, 14.5f)
@@ -142,8 +146,8 @@ internal object RadioMath {
 
 /**
  * A group of radio buttons, one chosen, as one control: a single Tab stop, the arrow keys move the choice (wrapping),
- * a click chooses. The chosen circle's dot grows in with a small overshoot. Vertical by default; [horizontal] puts the
- * options in a row. Values flow in ([selected] of this build), [onChange] gets the new index.
+ * a click chooses. Labels wrap, and the chosen option's row and circle are highlighted. Vertical by default;
+ * [horizontal] puts the options in a row. Values flow in ([selected] of this build), [onChange] gets the new index.
  */
 public class RadioGroup(
     /** The option labels. */
@@ -156,10 +160,24 @@ public class RadioGroup(
     public val onChange: (Int) -> Unit,
 ) : Node() {
     private val n = options.size
+    private val naturalWidths = IntArray(n)
+    private val minimumWidths = IntArray(n)
     private val itemX = IntArray(n)
+    private val itemY = IntArray(n)
     private val itemW = IntArray(n)
+    private val itemH = IntArray(n)
+    private val lines = arrayOfNulls<List<String>>(n)
+    private var naturalWidth = 0
+    private var minimumWidth = 0
+    private var arrangedWidth = -1
+
+    init {
+        shrink = true
+    }
 
     override val radius: Float get() = Tokens.Radius.CONTROL
+
+    override val drawsFocusRing: Boolean get() = false
 
     override fun newState(): NodeState = RadioState()
 
@@ -172,23 +190,77 @@ public class RadioGroup(
     override val pressable: Boolean get() = enabled && n > 0
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        var x = 0
-        var widest = 0
+        val gaps = if (horizontal) H_GAP * (n - 1).coerceAtLeast(0) else 0
+        naturalWidth = gaps
+        minimumWidth = gaps
         for (i in 0 until n) {
-            val w = CIRCLE + GAP + ceil(ctx.textWidth(options[i], TEXT)).toInt()
-            itemW[i] = w
-            itemX[i] = if (horizontal) x else 0
-            x += w + H_GAP
-            widest = maxOf(widest, w)
+            val text = options[i]
+            val multiline = '\n' in text
+            val labelWidth = if (multiline) text.lineSequence().maxOf { ctx.textWidth(it, TEXT) } else ctx.textWidth(text, TEXT)
+            val wordWidth = if (multiline || ' ' in text) text.splitToSequence(' ', '\n').maxOf { ctx.textWidth(it, TEXT) } else labelWidth
+            val natural = CHROME + ceil(maxOf(labelWidth, wordWidth)).toInt()
+            val minimum = CHROME + ceil(wordWidth).toInt()
+            naturalWidths[i] = natural
+            minimumWidths[i] = minimum
+            naturalWidth = if (horizontal) naturalWidth + natural else maxOf(naturalWidth, natural)
+            minimumWidth = if (horizontal) minimumWidth + minimum else maxOf(minimumWidth, minimum)
         }
-        if (horizontal) return size((x - H_GAP).coerceAtLeast(0), ITEM_H)
-        return size(widest, n * ITEM_H + (n - 1).coerceAtLeast(0) * V_GAP)
+        val measured = if (width >= 0 && !horizontal) maxW else minOf(naturalWidth, maxW).coerceAtLeast(minimumWidth)
+        return size(measured, arrange(measured, ctx))
+    }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = minimumWidth
+
+    override fun layoutContent(ctx: LayoutContext) {
+        if (arrangedWidth != contentW) arrange(contentW, ctx)
+    }
+
+    private fun arrange(width: Int, ctx: LayoutContext): Int {
+        arrangedWidth = width
+        val flexible = naturalWidth - minimumWidth
+        val over = if (horizontal) (naturalWidth - width).coerceIn(0, flexible) else 0
+        var usedFlex = 0
+        var cut = 0
+        var pos = 0
+        var tallest = 0
+        for (i in 0 until n) {
+            val natural = naturalWidths[i]
+            val iw = if (!horizontal) width else if (over == 0) natural else {
+                // Remove space in proportion to what each option can give up, carrying the rounding across the row.
+                usedFlex += natural - minimumWidths[i]
+                val nextCut = (usedFlex.toLong() * over / flexible).toInt()
+                val widthAfterCut = natural - (nextCut - cut)
+                cut = nextCut
+                widthAfterCut
+            }
+            val text = options[i]
+            val wrapped = if (iw >= natural && '\n' !in text) null else Wrap.lines(text, (iw - CHROME).coerceAtLeast(1), TEXT, ctx)
+            lines[i] = wrapped
+            val ih = maxOf(ITEM_H, (wrapped?.size ?: 1) * LINE_H + 2 * PAD_Y)
+            itemX[i] = if (horizontal) pos else 0
+            itemY[i] = if (horizontal) 0 else pos
+            itemW[i] = iw
+            itemH[i] = ih
+            pos += if (horizontal) iw + H_GAP else ih + V_GAP
+            tallest = maxOf(tallest, ih)
+        }
+        if (horizontal) {
+            for (i in 0 until n) itemH[i] = tallest
+            return tallest
+        }
+        return (pos - V_GAP).coerceAtLeast(0)
     }
 
     private fun indexAt(px: Float, py: Float): Int {
-        if (n <= 0) return -1
-        if (horizontal) return StripMath.indexAt(px - x, itemX, itemW, n)
-        return ((py - y) / (ITEM_H + V_GAP)).toInt().coerceIn(0, n - 1)
+        if (!contains(px, py)) return -1
+        val rx = px - contentX
+        val ry = py - contentY
+        for (i in 0 until n) {
+            val left = itemX[i]
+            val top = itemY[i]
+            if (rx >= left && rx < left + itemW[i] && ry >= top && ry < top + itemH[i]) return i
+        }
+        return -1
     }
 
     override fun drawSelf(d: KitDraw) {
@@ -203,37 +275,72 @@ public class RadioGroup(
         val press = st.press.value(now)
         for (i in 0 until n) {
             st.dot[i].to(if (i == selected) 1f else 0f, Tokens.Motion.QUICK + 100, if (i == selected) Easings.POP else Easings.OUT_CUBIC, now = now)
-            st.itemHover[i].to(if (i == hi) 1f else 0f, Tokens.Motion.HOVER, now = now)
+            val hover = if (i == hi) 1f else 0f
+            if (forced == null) st.itemHover[i].to(hover, Tokens.Motion.HOVER, now = now) else st.itemHover[i].snap(hover)
         }
         for (i in 0 until n) {
-            val ix = if (horizontal) x + itemX[i] else x
-            val iy = if (horizontal) y else y + i * (ITEM_H + V_GAP)
-            val cy = iy + (ITEM_H - CIRCLE) / 2
+            val ix = contentX + itemX[i]
+            val iy = contentY + itemY[i]
+            val ih = itemH[i]
+            val cx = ix + PAD_X
+            val cy = iy + (ih - CIRCLE) / 2
             val hv = st.itemHover[i].value(now)
             val dot = st.dot[i].value(now)
-            val sel = if (i == selected) 1f else 0f
-            val on = st.dot[i].value(now).coerceIn(0f, 1f)
-            val pr = press * hv
-            val fill = Lerp.color(Lerp.color(Lerp.color(t.surfaceControl, t.surfaceControlHover, hv), 0x2EFFFFFF, pr), d.color(t.accent, 0.16f), on)
-            val ring = Lerp.color(Lerp.color(t.borderControl, HOVER_RING, hv), t.accent, on)
-            d.panel(ix, cy, ix + CIRCLE, cy + CIRCLE, SoulPanel.PILL, fill, ring)
+            val on = dot.coerceIn(0f, 1f)
+            val atPress = if (i == st.down || forced?.press == true) press * hv else 0f
+            val highlight = maxOf(on, hv)
+            if (highlight > 0f) {
+                d.panel(ix, iy, ix + itemW[i], iy + ih, radius, Lerp.color(0, t.surfaceRowHover, highlight))
+            }
+            val fill = Lerp.color(t.surfaceField, t.surfaceControlHover, atPress)
+            val ring = Lerp.color(t.textDim, t.accentLight, on)
+            d.panel(cx, cy, cx + CIRCLE, cy + CIRCLE, SoulPanel.PILL, fill, ring)
             if (dot > 0.01f) {
                 val r = DOT_R * dot
-                val c = ix + CIRCLE / 2f
+                val c = cx + CIRCLE / 2f
                 val m = cy + CIRCLE / 2f
-                d.panel(Math.round(c - r), Math.round(m - r), Math.round(c + r), Math.round(m + r), SoulPanel.PILL, d.color(t.accent, minOf(1f, dot)))
+                val left = Math.round(c - r)
+                val right = Math.round(c + r)
+                if (right > left) {
+                    d.panel(left, Math.round(m - r), right, Math.round(m + r), SoulPanel.PILL, Lerp.color(0, t.accentLight, on))
+                }
             }
-            val textColor = Lerp.color(Lerp.color(t.textBody, t.textStrong, hv), t.textStrong, sel)
-            d.text(options[i], (ix + CIRCLE + GAP).toFloat(), iy + (ITEM_H - lineHeightOf(TEXT)) / 2f, TEXT, textColor)
+            val color = Lerp.color(t.textBody, t.textStrong, highlight)
+            val tx = (cx + CIRCLE + GAP).toFloat()
+            val wrapped = lines[i]
+            if (wrapped == null) {
+                d.text(options[i], tx, iy + (ih - LINE_H) / 2f, TEXT, color)
+            } else {
+                val top = iy + (ih - wrapped.size * LINE_H) / 2f
+                for (line in wrapped.indices) d.text(wrapped[line], tx, top + line * LINE_H, TEXT, color)
+            }
         }
+    }
+
+    override fun drawChildren(d: KitDraw) {
+        // The row's focus ring is independent of the cached selection drawing, like the tree's focus ring.
+        if (d.tree.focused !== this && forced?.focus != true) return
+        val focus = state.focus.value(d.now)
+        if (n == 0 || focus <= 0.01f) return
+        val i = if (selected in 0 until n) selected else 0
+        val x0 = contentX + itemX[i]
+        val y0 = contentY + itemY[i]
+        d.panel(x0 - 1, y0 - 1, x0 + itemW[i] + 1, y0 + itemH[i] + 1, SoulPanel.outer(radius, 1f),
+            0, Lerp.color(0, d.theme.accentLight, focus), Tokens.Stroke.HAIRLINE * 2f)
     }
 
     override fun dynamic(now: Long): Boolean = state.hovered && forced == null
 
     override fun narration(): String =
-        (label ?: "") + ", radio group" + if (selected in 0 until n) ", ${options[selected]}, ${selected + 1} of $n" else ""
+        named(label, "radio group") + (if (selected in 0 until n) ", ${options[selected]}, ${selected + 1} of $n" else ", none selected") +
+            if (enabled) "" else ", disabled"
 
     override fun key(key: Int, modifiers: Int): Boolean {
+        if (!enabled || n == 0) return false
+        if (key == Keys.SPACE) {
+            if (selected !in 0 until n) onChange(0)
+            return true
+        }
         val dir = if (key == Keys.LEFT || key == Keys.UP) -1 else if (key == Keys.RIGHT || key == Keys.DOWN) 1 else return false
         val next = RadioMath.move(selected, dir, n)
         if (next >= 0 && next != selected) onChange(next)
@@ -249,19 +356,23 @@ public class RadioGroup(
     override fun pointerUp(px: Float, py: Float) {
         val st = state as RadioState
         val i = indexAt(px, py)
-        if (i >= 0 && i == st.down && i != selected) onChange(i)
+        val down = st.down
         st.down = -1
+        if (enabled && i >= 0 && i == down && i != selected) onChange(i)
     }
 
     private companion object {
         val TEXT = TypeStyle(11.5f, 400, 0f, false, 14.5f)
+        val LINE_H = lineHeightOf(TEXT)
         const val CIRCLE = 16
         const val DOT_R = 4f
         const val GAP = 8
-        const val ITEM_H = 22
-        const val V_GAP = 2
-        const val H_GAP = 18
-        const val HOVER_RING = 0x33FFFFFF
+        const val PAD_X = 6
+        const val PAD_Y = 3
+        const val CHROME = 2 * PAD_X + CIRCLE + GAP
+        const val ITEM_H = 28
+        const val V_GAP = 4
+        const val H_GAP = 6
     }
 }
 

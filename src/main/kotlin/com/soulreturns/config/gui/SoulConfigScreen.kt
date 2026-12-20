@@ -164,7 +164,7 @@ class SoulConfigScreen(
                 Tip("Did you know", "/sp <name> opens the Profile Viewer for any player.", "Go to", "s:profile:spv"),
                 Tip("Tip", "Click \"Profile\" in the SkyBlock info beside your inventory to open your own profile.", "Go to", "f:sbinfo"),
                 Tip("Tip", "With price tooltips on, hold Shift on an item for its value and stack total.", "Go to", "f:prices"),
-                Tip("Did you know", "Esc while binding a key unbinds it.", "Go to", "s:shortcuts:cmdkeys"),
+                Tip("Did you know", "Right-click a bound key in Settings and choose Clear to unbind it.", "Go to", "s:shortcuts:cmdkeys"),
             )
 
         /** Counts menu opens, so each open shows the next tip. */

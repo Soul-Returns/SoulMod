@@ -30,9 +30,20 @@ class SliderMathTest {
         assertEquals(9.0, SliderMath.snap(9.4, 0.0, 10.0, 3.0))
         assertEquals(10.0, SliderMath.snap(9.6, 0.0, 10.0, 3.0))
         assertEquals(10.0, SliderMath.snap(10.0, 0.0, 10.0, 3.0))
-        assertEquals(listOf(0.0, 3.0, 6.0, 9.0, 10.0), SliderMath.stops(0.0, 10.0, 3.0))
-        assertEquals(listOf(0.0, 0.5, 1.0), SliderMath.stops(0.0, 1.0, 0.5))
-        assertTrue(SliderMath.stops(0.0, 1.0, 0.0).isEmpty())
+        assertEquals(listOf(0.0, 3.0, 6.0, 9.0, 10.0), ticks(10.0, 3.0, 4))
+        assertEquals(listOf(0.0, 0.5, 1.0), ticks(1.0, 0.5, 20))
+        assertTrue(ticks(1.0, 0.0, 20).isEmpty())
+    }
+
+    private fun ticks(max: Double, step: Double, gaps: Int): List<Double> = buildList {
+        SliderMath.ticks(0.0, max, step, gaps) { add(it) }
+    }
+
+    @Test
+    fun `dense ticks stay on stops and include both ends on a narrow track`() {
+        assertEquals(listOf(0.0, 6.0, 10.0), ticks(10.0, 3.0, 2))
+        assertEquals(listOf(0.0, 0.25, 0.5, 0.75, 1.0), ticks(1.0, 0.0000000001, 4))
+        assertEquals(0.0000000003, SliderMath.snap(0.00000000031, 0.0, 1.0, 0.0000000001))
     }
 
     @Test

@@ -19,10 +19,13 @@ import com.soulreturns.soulkit.ui.colorButton
 import com.soulreturns.soulkit.ui.colorPanel
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.fixedWidth
+import com.soulreturns.soulkit.ui.flow
 import com.soulreturns.soulkit.ui.force
+import com.soulreturns.soulkit.ui.formField
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.invalid
+import com.soulreturns.soulkit.ui.limits
 import com.soulreturns.soulkit.ui.maxLength
 import com.soulreturns.soulkit.ui.numberField
 import com.soulreturns.soulkit.ui.onSubmit
@@ -31,6 +34,7 @@ import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.palette
 import com.soulreturns.soulkit.ui.passwordField
 import com.soulreturns.soulkit.ui.state
+import com.soulreturns.soulkit.ui.steppedField
 import com.soulreturns.soulkit.ui.textArea
 import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.validate
@@ -45,9 +49,10 @@ private object TextDemo {
     val note = state("Features and tools work as usual. Friends, contests and messages wait for the connection.")
     val volume = state(40.0)
     val scale = state(1.5)
+    val hudScale = state(125.0)
     val accent = state(ChromaColor(Tokens.Accent.BASE))
     val glow = state(ChromaColor(0xB3A78BFA.toInt()))
-    val inline = state(ChromaColor(Tokens.Tint.GREEN))
+    val inline = state(ChromaColor(0xCC69A5FF.toInt()))
     val ran = state("")
     val greeting = state("Hello ")
     val preview = PaletteState("nuc")
@@ -56,6 +61,9 @@ private object TextDemo {
 }
 
 private const val NOTE_MAX = 280
+
+private val HIGHLIGHTS = mapOf(0x69A5FF to "Sky", 0x63D9AE to "Mint", 0xF4BE68 to "Gold", 0xFF8F9D to "Rose", 0xF2F4FF to "Snow")
+private val HIGHLIGHT_COLORS = HIGHLIGHTS.keys.toList()
 
 /** Minecraft's sixteen chat colors, the quick swatches of the presets specimen. */
 private val QUICK_COLORS = listOf(
@@ -116,22 +124,26 @@ internal val TEXT_PAGES: List<Page> = listOf(
         section("Live: the value lives in a state") {
             grid(Track.repeat(2), gap = 18) {
                 specimen("textField(name, \"Your name\").validate { … }.onSubmit { … } — state-bound field + scoped greeting") {
-                    textField(TextDemo.name, "Your name", icon("user"))
-                        .validate(::minThree)
-                        .onSubmit { TextDemo.submitted.value = it }
+                    formField("Player name", "Press Enter to submit.") {
+                        textField(TextDemo.name, "Your name", icon("user"))
+                            .validate(::minThree)
+                            .onSubmit { TextDemo.submitted.value = it }
+                    }
                     scope {
                         val n = TextDemo.name.value
-                        text(if (n.isEmpty()) "Type a name, Enter submits" else "Hello, $n", Tokens.Type.SMALL)
+                        if (n.isNotEmpty()) text("Hello, $n", Tokens.Type.SMALL)
                         if (TextDemo.submitted.value.isNotEmpty()) text("Submitted: ${TextDemo.submitted.value}", Tokens.Type.SMALL, Tokens.State.OK)
                     }
                 }
                 specimen("passwordField(password, \"Password\") — the eye reveals, copy is off") {
-                    passwordField(TextDemo.password, "Password")
+                    formField("Export passphrase (optional)", "Used only when you export this preset.") {
+                        passwordField(TextDemo.password, "Passphrase")
+                    }
                 }
                 specimen("textField(pin, \"PIN\").maxLength(6).allow { it in '0'.code..'9'.code }") {
-                    textField(TextDemo.pin, "PIN, digits only")
-                        .maxLength(6)
-                        .allow { it in '0'.code..'9'.code }
+                    formField("PIN", "Up to 6 digits only.") {
+                        textField(TextDemo.pin, "PIN").maxLength(6).allow { it in '0'.code..'9'.code }
+                    }
                 }
                 specimen("field.insert(\"{name}\") — a toolbar puts text at the caret") {
                     val field = textField(TextDemo.greeting, "Greeting")
@@ -164,7 +176,9 @@ internal val TEXT_PAGES: List<Page> = listOf(
         )
         section("Live: wraps to the width, grows to 6 rows, then scrolls") {
             specimen("textArea(note, \"Notes\", maxRows = 6).maxLength($NOTE_MAX)") {
-                textArea(TextDemo.note, "Notes", minRows = 3, maxRows = 6).maxLength(NOTE_MAX).fixedWidth(380)
+                formField("Notes") {
+                    textArea(TextDemo.note, "When do you use this layout?", minRows = 3, maxRows = 6).maxLength(NOTE_MAX)
+                }.limits(maxW = 380)
                 scope { text("${TextDemo.note.value.length} / $NOTE_MAX", Tokens.Type.SMALL) }
             }
             keyHelp("Enter starts a new line, Up/Down move by visual line, Home/End go to the line's ends (with Ctrl: the text's), Page Up/Down by a screen; the wheel scrolls.")
@@ -181,6 +195,12 @@ internal val TEXT_PAGES: List<Page> = listOf(
             "decimals = 2" to { numberField(1.25, 0.0, 3.0, 0.05, decimals = 2) {} },
             perRow = 3,
         )
+        section("Exact entry and slider") {
+            specimen("steppedField(scale, 75.0, 225.0, 25.0, \"HUD scale\", unit = \"%\")") {
+                steppedField(TextDemo.hudScale, 75.0, 225.0, 25.0, "HUD scale", unit = "%")
+                scope { text("Applied: ${TextDemo.hudScale.value.toInt()}%", Tokens.Type.DETAIL) }
+            }
+        }
         section("Live: arrows, the stepper and the wheel (while focused) step; Shift steps ten") {
             grid(Track.repeat(2), gap = 18) {
                 specimen("numberField(volume.value, 0.0, 100.0, step = 5.0) { volume.value = it }") {
@@ -193,7 +213,7 @@ internal val TEXT_PAGES: List<Page> = listOf(
                 }
             }
             keyHelp("Hold either stepper half or Up/Down: the first repeat follows after 400 ms, then 60 ms between steps, accelerating to 20 ms. Release, move off that half, or leave the field to stop.")
-            keyHelp("Text that is no number, or one out of range, shows why and reports nothing; Enter or leaving the field puts back a clean value within the range.")
+            keyHelp("Exact entry applies on Enter or when you leave the field. Fix an invalid value or press Esc to restore the applied value.")
         }
     },
     Page("color", "Color picker", "eye", "Inputs") { _ ->
@@ -211,9 +231,12 @@ internal val TEXT_PAGES: List<Page> = listOf(
             perRow = 5,
         )
         section("Open: the popover's panel, inline") {
-            row(gap = 24, align = Align.START) {
-                specimen("colorPanel(color.value) { color.value = it }") {
-                    surface(SurfaceStyle.POPUP) { colorPanel(TextDemo.inline.value) { TextDemo.inline.value = it } }.pad(12)
+            flow(gap = 18, align = Align.START) {
+                specimen("colorPanel(color, presets = colors) { … }") {
+                    surface(SurfaceStyle.POPUP) {
+                        colorPanel(TextDemo.inline.value, presets = HIGHLIGHT_COLORS) { TextDemo.inline.value = it }
+                            .limits(maxW = 260).presetNames = HIGHLIGHTS
+                    }.pad(12)
                 }
                 specimen("colorPanel(…, alpha = false, chroma = false)") {
                     surface(SurfaceStyle.POPUP) { colorPanel(TextDemo.inline.value, alpha = false, chroma = false) { TextDemo.inline.value = it } }.pad(12)
@@ -227,7 +250,8 @@ internal val TEXT_PAGES: List<Page> = listOf(
             grid(Track.repeat(2), gap = 18) {
                 specimen("colorButton(accent.value) { accent.value = it }") {
                     row(gap = 10) {
-                        colorButton(TextDemo.accent.value) { TextDemo.accent.value = it }.label("Accent")
+                        colorButton(TextDemo.accent.value, presets = HIGHLIGHT_COLORS) { TextDemo.accent.value = it }
+                            .label("Accent").presetNames = HIGHLIGHTS
                         text(if (TextDemo.accent.value.chroma) "chroma" else KitColor.hex(TextDemo.accent.value.argb), Tokens.Type.SMALL)
                     }
                 }
@@ -238,7 +262,7 @@ internal val TEXT_PAGES: List<Page> = listOf(
                     }
                 }
             }
-            keyHelp("Drag the square and the bars, or focus them and use the arrows (Shift: ten times as far). The hex field takes #RGB, #RRGGBB or #AARRGGBB; chroma draws the moving rainbow and keeps the alpha.")
+            keyHelp("Drag or use arrows (Shift: ten steps). Enter applies a hex color; Esc restores it. Chroma keeps opacity editable. Pick a preset to switch back to a solid color.")
         }
     },
     Page("palette", "Search palette", "search", "Feedback") { g ->

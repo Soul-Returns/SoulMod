@@ -21,9 +21,9 @@ public class DropdownOption<T>(
 )
 
 /**
- * A select: a control showing the current [value]'s label and a chevron; a click, Enter, Space, Up or Down opens the
- * options as a list under it (above it when there is no room below), separated from the trigger by the same gap on
- * either side. When neither side fits the full list, it uses the roomier side and shrinks to that room, scrolling
+ * A select: a control showing the current [value]'s label and a chevron, ellipsizing the label when space is limited.
+ * A click, Enter, Space, Up or Down opens the options below it (above it when there is no room below), with the same
+ * gap on either side. When neither side fits the full list, it uses the roomier side and shrinks to that room, scrolling
  * rather than covering the trigger. It is at least as wide as the control, scrolling past [maxListHeight] with the
  * current value in view and checked. In the list: hover or arrows move, Home/End, type-ahead
  * (letters typed within 700 ms), Enter picks, Esc closes. Typing letters on the closed control picks the next option
@@ -48,8 +48,10 @@ public class Dropdown<T>(
 
     private val selected = options.indexOfFirst { it.value == value }
     private val hasIcons = options.any { it.icon != null }
+    private val chrome = PAD_X * 2 + GAP + CHEVRON + if (hasIcons) ICON + GAP else 0
 
     init {
+        shrink = true
         onClick = { openList() }
     }
 
@@ -73,10 +75,11 @@ public class Dropdown<T>(
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
         var widest = ctx.textWidth(placeholder, STYLE)
         for (o in options) widest = maxOf(widest, ctx.textWidth(o.label, STYLE))
-        var w = ceil(widest).toInt() + PAD_X * 2 + GAP + CHEVRON
-        if (hasIcons) w += ICON + GAP
-        return size(maxOf(MIN_W, w), HEIGHT)
+        val natural = maxOf(MIN_W, ceil(widest).toInt() + chrome)
+        return size(minOf(natural, maxW).coerceAtLeast(minContentWidth(natural, ctx)), HEIGHT)
     }
+
+    override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = chrome + ceil(ctx.textWidth("…", STYLE)).toInt()
 
     override fun lift(now: Long): Float = 0f
 

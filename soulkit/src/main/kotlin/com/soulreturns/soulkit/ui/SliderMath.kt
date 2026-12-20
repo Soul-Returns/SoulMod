@@ -2,8 +2,8 @@ package com.soulreturns.soulkit.ui
 
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.roundToLong
 
 /**
  * The pure arithmetic of a [Slider]: a value in `min..max` that optionally snaps to a `step` grid starting at `min`.
@@ -16,7 +16,7 @@ internal object SliderMath {
         if (max <= min) return min
         if (value.isNaN()) return min
         val v = value.coerceIn(min, max)
-        if (step <= 0.0) return v
+        if (step <= 0.0 || v == min || v == max) return v
         val n = floor((max - min) / step + EPS)
         val last = min + n * step
         if (last < max - EPS * step && v >= (last + max) / 2.0) return max
@@ -55,14 +55,19 @@ internal object SliderMath {
         return snap(base + delta, min, max, step)
     }
 
-    /** The stops of a stepped slider, minimum to maximum (empty for a continuous one); what ticks mark. */
-    public fun stops(min: Double, max: Double, step: Double): List<Double> {
-        if (step <= 0.0 || max <= min) return emptyList()
-        val out = ArrayList<Double>()
-        val n = floor((max - min) / step + EPS).toInt()
-        for (i in 0..n) out += clean(min + i * step).coerceAtMost(max)
-        if (out[out.size - 1] < max - EPS * step) out += max
-        return out
+    /** Samples actual stops, including both ends, in work bounded by the track width rather than the number of steps. */
+    internal inline fun ticks(min: Double, max: Double, step: Double, gaps: Int, emit: (Double) -> Unit) {
+        if (step <= 0.0 || max <= min) return
+        emit(min)
+        if (gaps > 1) {
+            val stride = ceil((max - min) / step / gaps - EPS).coerceAtLeast(1.0)
+            for (i in 1 until gaps) {
+                val value = min + i * stride * step
+                if (value >= max - EPS * step) break
+                emit(clean(value))
+            }
+        }
+        emit(max)
     }
 
     /** The default value label: whole numbers plain, others with up to two decimals (`Locale.ROOT`). */
@@ -71,8 +76,8 @@ internal object SliderMath {
         return String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
     }
 
-    // 0.1 * 3 is 0.30000000000000004: values are cleaned to nine decimals so they compare and print as typed.
-    private fun clean(v: Double): Double = if (abs(v) < 1e9) (v * 1e9).roundToLong() / 1e9 else v
+    // Keep the ten decimal places an exact field can display, without 0.1 * 3 becoming 0.30000000000000004.
+    private fun clean(v: Double): Double = if (abs(v) < 1e9) Math.rint(v * 1e10) / 1e10 else v
 
     private const val EPS = 1e-9
 }

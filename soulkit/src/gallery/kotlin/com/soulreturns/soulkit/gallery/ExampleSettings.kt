@@ -202,7 +202,7 @@ internal class SettingsExample(back: Screen?) : ExampleScreen(back, "SoulKit set
             SettingRow("Appearance", "Compact rows", "Less space between list rows", "list", "dense density spacing", { v.compact.value = !v.compact.peek() }) {
                 toggle(v.compact, "Compact rows")
             },
-            SettingRow("Controls", "Open the menu", "Click, then press a key; Esc clears it", "keys", "keybind hotkey shortcut") {
+            SettingRow("Controls", "Open the menu", "Esc cancels recording. When idle, press Delete or right-click for Clear.", "keys", "keybind hotkey shortcut") {
                 keyCapture(v.openMenu.value, "Open the menu") { v.openMenu.value = it }
             },
             SettingRow("Controls", "Quick search", "Search settings, tools and players", "search", "keybind hotkey shortcut find") {

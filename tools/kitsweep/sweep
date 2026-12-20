@@ -359,7 +359,14 @@ def g_text(page, key, n, v):
         return
     before = control(v2, key)["text"]
     c("key", "End")
-    c("type", typed)
+    if not digits:
+        # Gamescope can deliver Shift+A to SDL as 'a'. Check the field against the actual CharacterEvent.
+        c("key", "shift+a")
+        got, event = poll(lambda v: v.kit.get("lastInput") in ("char 65", "char 97"))
+        if not check(page, f"TextField '{label(n)}' character event", got, event.kit.get("lastInput", "")):
+            return
+        typed = chr(int(event.kit["lastInput"].split()[1])) + typed[1:]
+    c("type", typed if digits else typed[1:])
     if password:
         ok, v3 = poll(lambda v: number_in((control(v, key) or {}).get("text", "")) != number_in(before))
     else:
@@ -385,14 +392,14 @@ def g_number(page, key, n, v):
 
 
 def g_keycapture(page, key, n, v):
-    if "press a key" in n["text"]:
+    if "press a key" in n["text"].lower():
         return
     click(n)
-    ok, v2 = poll(lambda v: "press a key" in (control(v, key) or {}).get("text", ""))
+    ok, v2 = poll(lambda v: "press a key" in (control(v, key) or {}).get("text", "").lower())
     if not check(page, f"KeyCapture '{label(n)}' listens on click", ok, (control(v2, key) or {}).get("text", "")):
         return
     c("key", "g")
-    ok, v3 = poll(lambda v: re.search(r"\bG$", (control(v, key) or {}).get("text", "")) is not None)
+    ok, v3 = poll(lambda v: re.search(r"key binding, (?:Assigned: )?G(?:\.|$)", (control(v, key) or {}).get("text", "")) is not None)
     check(page, f"KeyCapture '{label(n)}' takes a key", ok, (control(v3, key) or {}).get("text", ""))
 
 

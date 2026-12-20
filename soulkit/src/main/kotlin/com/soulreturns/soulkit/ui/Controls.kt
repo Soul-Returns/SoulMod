@@ -145,7 +145,7 @@ public class Button(
     }
 }
 
-/** A switch (the mock's `.sw`): a pill that turns accent with its knob sliding right; the slide animates by itself. */
+/** A compact 24×13 px switch: the knob rests on the left when off, and slides right onto an accent track when on. */
 public class Toggle(
     on: Boolean,
     /** Called with the new value on a click or Enter/Space. */
@@ -173,17 +173,21 @@ public class Toggle(
 
     override fun drawSelf(d: KitDraw) {
         val st = state as ToggleState
-        if (st.knob.target != (if (on) 1f else 0f)) st.knob.to(if (on) 1f else 0f, Tokens.Motion.QUICK, now = d.now)
+        val target = if (on) 1f else 0f
+        if (st.knob.target != target) st.knob.to(target, Tokens.Motion.QUICK, now = d.now)
         val k = st.knob.value(d.now)
         val h = if (enabled) st.hover.value(d.now) else 0f
         val p = if (enabled) st.press.value(d.now) else 0f
         val t = d.theme
+        val tx = contentX
+        val ty = contentY + (contentH - H) / 2
         val off = Lerp.color(t.surfaceSwitchOff, t.surfaceControlHover, h * 0.6f)
-        d.panel(x, y, x + W, y + H, SoulPanel.PILL, Lerp.color(off, Lerp.color(t.accent, t.accentHover, h), k), d.color(0x33FFFFFF, h))
-        // Pressing stretches the knob toward the side it will move to (the iOS-style squish).
+        d.panel(tx, ty, tx + W, ty + H, SoulPanel.PILL, Lerp.color(off, Lerp.color(t.accent, t.accentHover, h), k), Lerp.color(0, 0x33FFFFFF, h))
         val stretch = Math.round(3f * p)
-        val kx = x + 2 + Math.round(11f * k) - if (k > 0.5f) stretch else 0
-        d.panel(kx, y + 2, kx + 9 + stretch, y + 11, SoulPanel.PILL, Lerp.color(t.surfaceSwitchKnobOff, 0xFFFFFFFF.toInt(), maxOf(k, h * 0.5f)))
+        // Shorten the travel to keep both resting positions anchored while a moving knob is pressed again.
+        val kx = tx + INSET + Math.round((W - 2 * INSET - KNOB - stretch) * k)
+        d.panel(kx, ty + INSET, kx + KNOB + stretch, ty + INSET + KNOB, SoulPanel.PILL,
+            Lerp.color(t.surfaceSwitchKnobOff, 0xFFFFFFFF.toInt(), maxOf(k, h * 0.5f)))
     }
 
     override fun narration(): String = named(label ?: tooltip, "switch") + (if (on) ", on" else ", off") + if (enabled) "" else ", disabled"
@@ -191,6 +195,8 @@ public class Toggle(
     private companion object {
         const val W = 24
         const val H = 13
+        const val INSET = 2
+        const val KNOB = H - 2 * INSET
     }
 }
 
@@ -273,8 +279,8 @@ public class Chip(
  * [on], a control fill while off. A click, Enter or Space calls [onChange] with the flipped value; a group of them is a
  * multi-choice (each flips) or a filter (the caller turns the others off).
  *
- * Optional: an [icon] before the label (a check, a pin), a dim [note] after it (who else holds a place), and [marked],
- * an accent ring on an off chip that singles it out (the place you are in).
+ * A check or plus leads the label unless a dedicated [icon] is supplied. Optional: a dim [note] after the label
+ * (who else holds a place), and [marked], an accent ring on an off chip that singles it out (the place you are in).
  */
 public class ChoiceChip(
     /** The label. */
@@ -284,7 +290,7 @@ public class ChoiceChip(
     /** Called with the new value. */
     public val onChange: (Boolean) -> Unit,
 ) : Node() {
-    /** An icon before the label, or null. */
+    /** The leading icon, or null to show a check while on and a plus while off. */
     public var icon: KitIcon? = null
 
     /** A small dim text after the label, or null. */
@@ -301,8 +307,7 @@ public class ChoiceChip(
     override val radius: Float get() = SoulPanel.PILL
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
-        var w = ctx.textWidth(text, STYLE)
-        if (icon != null) w += ICON + GAP
+        var w = ctx.textWidth(text, STYLE) + ICON + GAP
         note?.let { w += GAP + ctx.textWidth(it, NOTE) }
         return size(ceil(w).toInt() + PAD_X * 2, HEIGHT)
     }
@@ -325,11 +330,10 @@ public class ChoiceChip(
             color = Lerp.color(t.textSecondary, t.textStrong, h)
         }
         d.panel(x, y, x + w, y + this.h, SoulPanel.PILL, fill, ring)
-        var tx = x + PAD_X.toFloat()
-        icon?.let {
-            d.icon(it, tx, y + (this.h - ICON) / 2f, ICON.toFloat(), color)
-            tx += ICON + GAP
-        }
+        val ix = x + PAD_X.toFloat()
+        val mark = icon ?: if (on) CHECK else PLUS
+        d.icon(mark, ix, y + (this.h - ICON) / 2f, ICON.toFloat(), color)
+        val tx = ix + ICON + GAP
         d.text(text, tx, y + (this.h - lineHeightOf(STYLE)) / 2f, STYLE, color)
         note?.let { d.text(it, tx + d.textWidth(text, STYLE) + GAP, y + (this.h - lineHeightOf(NOTE)) / 2f, NOTE, t.textDim) }
     }
@@ -340,6 +344,8 @@ public class ChoiceChip(
     private companion object {
         val STYLE = TypeStyle(10.5f, 600, 0f, false, 13f)
         val NOTE = TypeStyle(9.5f, 400, 0f, false, 12f)
+        val CHECK: KitIcon by lazy { KitIcons["check"] }
+        val PLUS: KitIcon by lazy { KitIcons["plus"] }
         const val HEIGHT = 22
         const val PAD_X = 10
         const val ICON = 11
@@ -347,7 +353,7 @@ public class ChoiceChip(
     }
 }
 
-/** A [ChoiceChip]: [text], lit while [on], with an optional [icon] before it and a dim [note] after it; [onChange] hears the flipped value. */
+/** A [ChoiceChip]: [text], lit while [on]; [icon] replaces the default check/plus and [note] trails the label. */
 public fun KitBuilder.choiceChip(text: String, on: Boolean, icon: KitIcon? = null, note: String? = null, onChange: (Boolean) -> Unit): ChoiceChip =
     add(ChoiceChip(text, on, onChange).also { it.icon = icon; it.note = note })
 

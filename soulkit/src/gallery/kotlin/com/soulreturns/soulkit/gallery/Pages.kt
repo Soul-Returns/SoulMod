@@ -399,8 +399,9 @@ internal val CORE_PAGES: List<Page> = listOf(
             specimen("val run = state(true)  …  toggle(run.value, \"Nucleus run tracker\") { run.value = it }") {
                 for ((i, name) in listOf("Nucleus run tracker", "Metal Detector solver", "Commissions HUD").withIndex()) {
                     row(gap = 10) {
-                        toggle(g.live[i].value, name) { g.live[i].value = it }
                         text(name, Tokens.Type.BODY)
+                        text(if (g.live[i].value) "On" else "Off", Tokens.Type.DETAIL)
+                        toggle(g.live[i].value, name) { g.live[i].value = it }
                     }.fixedHeight(28)
                 }
             }

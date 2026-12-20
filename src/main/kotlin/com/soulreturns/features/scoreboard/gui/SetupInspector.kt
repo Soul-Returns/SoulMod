@@ -327,7 +327,9 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
                 color.onClick {
                     s.textPickAt = -1
                     s.textPickLen = 0
-                    s.tree.popover(color, "textcolor", Placement.BELOW) { textColorPanel() }
+                    s.tree.popover(color, "textcolor", Placement.BELOW) {
+                        scroll { column(gap = 8) { textColorPanel() }.pad(4, 4, 10, 4) }.grow()
+                    }
                 }
                 tool("Chroma for what follows") { add(LegacyTextNode("§zChroma", Tokens.Type.SMALL, shadow = false)) }.onClick { s.editorField?.insert(LegacyText.CHROMA) }
                 tool("Bold") { text("B", Tokens.Type.TOOL_TITLE, Tokens.Text.STRONG) }.onClick { s.editorField?.insert("§l") }

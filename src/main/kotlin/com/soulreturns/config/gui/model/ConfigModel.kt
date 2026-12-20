@@ -126,7 +126,7 @@ class ActionOption(
 /**
  * A keybind-valued option: the stored String is an `InputConstants` key translation id
  * (`key.keyboard.f6`, `key.mouse.4`, …), blank = unbound. Rendered as a button that enters capture
- * mode — the next key press (or mouse click) becomes the binding; Escape clears it.
+ * mode — the next key press (or mouse click) becomes the binding.
  */
 class KeybindOption(
     override val label: String,

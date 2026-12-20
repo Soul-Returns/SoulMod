@@ -124,7 +124,8 @@ once, a checkbox reads as "part of what you submit"). The check is stroked in wh
 ![Radio groups: rest, hover, pressed, focused, disabled, none chosen](images/radio.png)
 
 A radio group is one choice out of a few options that should all be visible (with more than five or six, use a
-dropdown). It is one control with one Tab stop; vertical by default, `horizontal = true` for a row.
+dropdown). It is one control with one Tab stop; vertical by default, `horizontal = true` for a row. Labels wrap,
+and the entire labeled area selects the option. Keyboard focus follows the selected row.
 
 @sample CompInputs.kt#radio
 
@@ -170,7 +171,7 @@ Reference: [`slider`](api/-soul-kit/com.soulreturns.soulkit.ui/slider.html),
 
 A key binding button. It shows the bound `KitKeyCombo` as keycaps; a click (or Enter) starts listening ("Press a key…"
 with a pulsing ring). Then the next key with the modifiers held becomes the binding, a mouse button pressed on the
-button binds that button, Esc clears the binding, and clicking elsewhere cancels.
+button binds that button, and Esc or clicking elsewhere cancels without changing the binding.
 
 @sample CompInputs.kt#keyCapture
 
@@ -178,9 +179,16 @@ button binds that button, Esc clears the binding, and clicking elsewhere cancels
 - `KitKeyCombo.of(key, modifiers)` with `Keys` codes (`Keys.A + i`, `Keys.F1 + i`, `Keys.CTRL or Keys.SHIFT`, …),
   `KitKeyCombo.mouse(button)`. `serialize()` writes a stable text form, `KitKeyCombo.parse(text)` reads it back, and
   `label()` is what players read ("Ctrl + K").
-- While listening the button captures keys: Tab, Esc and Enter bind (or clear) instead of moving focus or closing the
-  screen. Narration: "Open the menu, key binding, Ctrl + K" or "…, press a key, Escape clears".
+- While listening, Tab and Enter bind. Otherwise, press Delete on the focused button or right-click and choose Clear
+  to remove a binding.
 - `holdListening = true` (with `force(focus = true)`) holds the listening look for screenshots.
+
+For a form with room for feedback, `shortcutCapture` adds a label, Cancel, Clear and one-step Undo. Tab can reach the
+Cancel button during recording. Return the name of the other action from `conflict` to reject a candidate, or null
+to accept it. A conflict preserves the current shortcut and offers **Try another** or **Keep current**. Undo checks
+for conflicts again.
+
+@sample CompInputs.kt#shortcutCapture
 
 Reference: [`keyCapture`](api/-soul-kit/com.soulreturns.soulkit.ui/key-capture.html),
 [`KeyCapture`](api/-soul-kit/com.soulreturns.soulkit.ui/-key-capture/index.html),
@@ -199,11 +207,14 @@ page around it.
 
 The modifiers chain on the field: `.validate { text -> problemOrNull }` shows an error ring and the message under the
 field, `.invalid(message)` sets the error from outside, `.maxLength(n)` caps the length, `.allow { codepoint -> … }`
-filters typed characters, `.onSubmit { text -> … }` runs on Enter.
+filters typed characters, `.onSubmit { text -> … }` runs on Enter only for valid input.
+`formField(label, hint) { … }` keeps a visible label above the input and uses it for narration. An error replaces
+the hint until corrected. Both wrap to fit the field.
 
 ![Text areas: rest, hover, focused, disabled, error, scrolling past maxRows](images/textarea.png)
 
-`passwordField` masks the text (an eye button reveals it; copying is off). `textArea` wraps to its width, grows from
+`passwordField` masks the text. Tab to the eye button and press Space to reveal or hide it. Copy, cut and narration
+never expose the value, even when revealed. Set `revealable = false` to omit the eye. `textArea` wraps to its width, grows from
 `minRows` to `maxRows` and then scrolls; Enter starts a new line there.
 
 @sample CompInputs.kt#textFieldKinds
@@ -234,10 +245,16 @@ value stays within `min..max` and is rounded to `decimals` digits.
 
 - `numberField(value, min, max, step = 1.0, decimals = 0, onChange)`; there is no bound form, so read the state in a
   scope as above.
-- Text that is no number, or one out of range, shows why and reports nothing; Enter or leaving the field puts back a
-  clean, clamped value.
+- The compact field reports valid edits as you type. An invalid draft stays visible on Enter or blur. Correct it,
+  press Esc, or choose the inline restore action to return to the last applied value.
 - Keyboard: Up/Down and the stepper step by `step` (Shift: ten steps), as does the wheel while focused. Holding repeats
   after 400 ms, then every 60 ms, speeding up to 20 ms. Narration: "Runs, number field, 50".
+
+`steppedField` pairs a labeled number field with a ticked slider. Typed values apply on Enter or blur only when
+they match a stop. The slider and steppers apply immediately. Stops start at `min`, include `max` even for a shorter
+last interval, and use the same precision as the number field. `unit` displays next to the number, outside the edit.
+
+@sample CompInputs.kt#steppedField
 
 Reference: [`numberField`](api/-soul-kit/com.soulreturns.soulkit.ui/number-field.html),
 [`NumberField`](api/-soul-kit/com.soulreturns.soulkit.ui/-number-field/index.html),
@@ -259,10 +276,12 @@ The picker's panel can also sit in a page:
 
 - `colorButton(value, alpha = true, chroma = true, onChange)`; `colorPanel(value, alpha, chroma, onChange)`.
   `alpha = false` drops the opacity bar, `chroma = false` the chroma switch.
-- The panel: a saturation/brightness square, a hue bar, an opacity bar, a preview and a hex field that takes `#RGB`,
-  `#RRGGBB` or `#AARRGGBB`.
+- The hex field takes `#RGB`, `#RRGGBB` or `#AARRGGBB` (alpha first). Enter or leaving the field applies a valid
+  color. Esc first restores an unfinished draft; the inline **Use current** action also discards invalid text.
+- Chroma locks saturation, brightness, hue and the base hex, but leaves opacity editable. Selecting an RGB preset
+  turns Chroma off. Pass `presets` and set `presetNames` on the button or panel to name the swatches.
 - Keyboard: focus the square or a bar and use the arrows (Shift: ten times as far); Esc or a click outside closes the
-  popover. Narration: "Glow color, color button, #3B82F6"; the square and bars read their values.
+  popover. The square and bars display and narrate their values.
 - `KitColor.hex(argb)` writes the hex form for your own labels.
 
 Reference: [`colorButton`](api/-soul-kit/com.soulreturns.soulkit.ui/color-button.html),

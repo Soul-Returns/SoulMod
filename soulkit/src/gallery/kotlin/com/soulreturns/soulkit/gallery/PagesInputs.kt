@@ -12,15 +12,18 @@ import com.soulreturns.soulkit.ui.checkbox
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.force
+import com.soulreturns.soulkit.ui.formField
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.keyCapture
 import com.soulreturns.soulkit.ui.radioGroup
 import com.soulreturns.soulkit.ui.segmented
 import com.soulreturns.soulkit.ui.segmentedItems
+import com.soulreturns.soulkit.ui.shortcutCapture
 import com.soulreturns.soulkit.ui.slider
 import com.soulreturns.soulkit.ui.state
 import com.soulreturns.soulkit.ui.tabLabels
 import com.soulreturns.soulkit.ui.tabs
+import com.soulreturns.soulkit.ui.textField
 import java.util.Locale
 
 // Live values of the pages below; they live as long as the game does, so a page keeps its state when revisited.
@@ -40,6 +43,8 @@ private val sliderRelease = state(50.0)
 private val sliderApplied = state(0)
 private val keyLive = state<KitKeyCombo?>(KitKeyCombo.of(Keys.A + 10, Keys.CTRL))
 private val keyMouse = state<KitKeyCombo?>(null)
+private val editorKey = state<KitKeyCombo?>(KitKeyCombo.of(Keys.A + ('M' - 'A'), Keys.CTRL))
+private val editorCommand = state("soul gui")
 
 private val DAYS = listOf("Day", "Week", "Month")
 private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September")
@@ -126,7 +131,10 @@ internal val INPUT_PAGES: List<Page> = listOf(
             specimen("checkbox(all, \"Select all\") { … }  — mixed while some are on") {
                 val on = checkLive.value
                 val count = on.count { it }
-                checkbox(if (count == 0) CheckValue.OFF else if (count == on.size) CheckValue.ON else CheckValue.MIXED, "Select all") { turnOn -> checkLive.value = List(on.size) { turnOn } }
+                row(gap = 8) {
+                    checkbox(if (count == 0) CheckValue.OFF else if (count == on.size) CheckValue.ON else CheckValue.MIXED, "Select all") { turnOn -> checkLive.value = List(on.size) { turnOn } }
+                    text("$count of ${on.size}", Tokens.Type.DETAIL)
+                }
                 val names = listOf("Nucleus run tracker", "Metal Detector solver", "Commissions HUD")
                 for (i in names.indices) {
                     checkbox(on[i], names[i]) { v -> checkLive.value = on.mapIndexed { j, b -> if (j == i) v else b } }
@@ -148,8 +156,10 @@ internal val INPUT_PAGES: List<Page> = listOf(
         )
         section("Live: one Tab stop, arrows move the choice (wrapping), the dot pops in") {
             row(gap = 40, align = Align.START) {
-                specimen("radioGroup(options, size.value) { size.value = it }") {
-                    radioGroup(options, radioV.value, label = "Size") { radioV.value = it }
+                specimen("radioGroup(areas, visibility.value) { … }") {
+                    text("Show tracker in", Tokens.Type.LABEL)
+                    radioGroup(listOf("Everywhere", "Mining islands only", "Crystal Hollows and Glacite Mineshafts only"),
+                        radioV.value, label = "Show tracker in") { radioV.value = it }.fixedWidth(200)
                 }
                 specimen("radioGroup(options, selected, horizontal = true)") {
                     radioGroup(options, radioH.value, horizontal = true, label = "Density") { radioH.value = it }
@@ -202,7 +212,19 @@ internal val INPUT_PAGES: List<Page> = listOf(
             "disabled" to { keyCapture(combo) {}.enabled(false) },
             perRow = 4,
         )
-        section("Live: click (or Enter), press the combo; a mouse button on the button binds it; Esc clears; clicking away cancels") {
+        section("Shortcut conflicts: Ctrl + K already opens Soul search") {
+            row(gap = 24, align = Align.START) {
+                specimen("shortcutCapture(key, label, conflict = { … })") {
+                    shortcutCapture(editorKey, "Open HUD editor", conflict = { if (it == combo) "Open Soul search" else null })
+                }
+                specimen("formField(label, hint) { textField(command) }") {
+                    formField("Command", "The slash is added for you.") {
+                        textField(editorCommand, "soul gui").also { it.prefix = "/" }
+                    }
+                }
+            }
+        }
+        section("Compact: Esc cancels recording. When idle, press Delete or right-click and choose Clear.") {
             specimen("val key = state<KitKeyCombo?>(…)  …  keyCapture(key.value) { key.value = it }") {
                 keyCapture(keyLive.value, "Open palette") { keyLive.value = it }
                 text("Value: " + (keyLive.value?.serialize() ?: "none") + "   ·   " + (keyLive.value?.label() ?: "unbound"), Tokens.Type.DETAIL)

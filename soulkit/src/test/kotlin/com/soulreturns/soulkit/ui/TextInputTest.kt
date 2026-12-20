@@ -265,6 +265,63 @@ class TextInputTest {
     }
 
     @Test
+    fun `a wrapped error replaces the hint and blocks an invalid submission`() {
+        val name = state("")
+        lateinit var f: TextField
+        var submission: String? = null
+        val t = tree {
+            formField("Preset name", "Up to 40") {
+                textField(name).validate { if (it.isBlank()) "Name this preset to identify it later." else null }
+                    .onSubmit { submission = it }.also { f = it }
+            }
+        }
+        t.update(100, 200)
+        val invalidHeight = f.h
+        assertTrue(f.narration().contains("Preset name, text field, empty, Name this preset"))
+        t.moveFocus(1)
+        assertTrue(t.key(Keys.ENTER, 0))
+        assertNull(submission)
+        t.type("Mining")
+        t.update(100, 200)
+        assertTrue(f.h < invalidHeight)
+        assertEquals("Preset name, text field, Mining, Up to 40", f.narration())
+        t.key(Keys.ENTER, 0)
+        assertEquals("Mining", submission)
+    }
+
+    @Test
+    fun `keyboard reveal never exposes a password in narration or clipboard`() {
+        lateinit var pass: TextField
+        val t = tree {
+            column {
+                pass = passwordField("mining", "Passphrase") {}
+                passwordField("1234", "PIN") {}.also { it.revealable = false }
+                passwordField("disabled", "Disabled") {}.enabled(false)
+            }
+        }
+        t.update(400, 200)
+        t.moveFocus(1)
+        t.key(Keys.TAB, 0)
+        assertEquals("Show password, button", t.focused?.narration())
+        t.key(Keys.SPACE, 0)
+        assertEquals("Hide password, button", t.focused?.narration())
+        t.key(Keys.TAB, Keys.SHIFT)
+        assertTrue(t.focused === pass)
+        assertEquals("Passphrase, password field, 6 characters", pass.narration())
+        clipboard.text = "before"
+        t.key(Keys.A, Keys.CTRL)
+        t.key(Keys.A + ('C' - 'A'), Keys.CTRL)
+        t.key(Keys.A + ('X' - 'A'), Keys.CTRL)
+        assertEquals("before", clipboard.text)
+        assertEquals("mining", (pass.state as TextFieldState).edit.text)
+        t.key(Keys.TAB, 0)
+        t.key(Keys.TAB, 0)
+        assertEquals("PIN, password field, 4 characters", t.focused?.narration())
+        t.key(Keys.TAB, 0)
+        assertTrue(t.focused === pass, "PIN and disabled fields have no reveal stop")
+    }
+
+    @Test
     fun `a text area moves by line with up and down and inserts newlines`() {
         val v = state("aaaa bbbb cccc")
         lateinit var a: TextField
@@ -287,10 +344,16 @@ class TextInputTest {
     }
 
     @Test
-    fun `a number field steps, clamps on enter and flags text out of range`() {
+    fun `a live field keeps an invalid draft on enter and restores the last accepted edit on escape`() {
         val n = state(5.0)
+        var submitted: String? = null
         lateinit var f: NumberField
-        val t = tree { row { f = numberField(n.value, min = 0.0, max = 10.0, step = 1.0) { n.value = it } } }
+        val t = tree {
+            row {
+                f = numberField(n.value, min = 0.0, max = 10.0, step = 1.0) { n.value = it }
+                    .onSubmit { submitted = it }
+            }
+        }
         t.update(400, 100)
         t.click(f.x + 20f, f.y + 10f)
         t.key(Keys.UP, 0)
@@ -310,12 +373,17 @@ class TextInputTest {
         assertEquals("At most 10", f.currentError())
         t.key(Keys.ENTER, 0)
         t.update(400, 100)
-        f = t.root!!.children[0] as NumberField
+        assertNull(submitted)
+        assertEquals("42", (f.state as TextFieldState).edit.text)
+        assertEquals(4.0, n.value)
+        assertTrue(t.key(Keys.ESCAPE, 0))
         assertNull(f.currentError())
-        assertEquals("10", (f.state as TextFieldState).edit.text)
+        assertEquals("4", (f.state as TextFieldState).edit.text)
         t.key(Keys.A, Keys.CTRL)
         t.type("x")
-        assertEquals("10", (f.state as TextFieldState).edit.text, "letters are filtered")
+        assertEquals("4", (f.state as TextFieldState).edit.text, "letters are filtered")
+        t.key(Keys.ENTER, 0)
+        assertEquals("4", submitted)
     }
 
     @Test
@@ -334,6 +402,149 @@ class TextInputTest {
         t.type("5")
         t.update(400, 100)
         assertEquals(2.5, n.value)
+    }
+
+    @Test
+    fun `exact drafts do not move the slider until committed and slider keys clear a rejected edit`() {
+        val scale = state(125.0)
+        val changes = mutableListOf<Double>()
+        val t = tree { steppedField(scale, 75.0, 225.0, 25.0, "Scale", "%") { changes.add(it) } }
+        t.update(240, 180)
+        t.key(Keys.TAB, 0)
+        val field = t.focused as NumberField
+        val edit = (field.state as TextFieldState).edit
+        t.key(Keys.A, Keys.CTRL)
+        t.type("750")
+        assertEquals(125.0, scale.value, "the valid prefix 75 must not be applied")
+        assertNull(field.currentError())
+        t.key(Keys.TAB, 0)
+        t.update(240, 180)
+        val slider = t.focused as Slider
+        assertEquals("750", edit.text)
+        assertNotNull(field.currentError())
+        assertEquals(125.0, slider.value)
+        assertTrue(changes.isEmpty())
+        t.key(Keys.RIGHT, 0)
+        t.update(240, 180)
+        assertEquals("150", edit.text)
+        t.key(Keys.TAB, Keys.SHIFT)
+        assertNull((t.focused as NumberField).currentError())
+        t.key(Keys.A, Keys.CTRL)
+        t.type("+200")
+        assertEquals(150.0, slider.value)
+        t.key(Keys.TAB, 0)
+        assertEquals(200.0, slider.value)
+        assertEquals("200", edit.text)
+        assertEquals(listOf(150.0, 200.0), changes)
+    }
+
+    @Test
+    fun `escape restores an uncommitted number before closing the containing dialog`() {
+        val scale = state(125.0)
+        val t = tree { gap(w = 1, h = 1) }
+        t.update(320, 220)
+        t.open(KitOverlay("edit", modal = true) { steppedField(scale, 75.0, 225.0, 25.0, "Scale", "%") })
+        t.update(320, 220)
+        val field = t.focused as NumberField
+        t.key(Keys.A, Keys.CTRL)
+        t.type("150")
+        t.key(Keys.ESCAPE, 0)
+        assertEquals("125", (field.state as TextFieldState).edit.text)
+        assertEquals(125.0, scale.value)
+        assertEquals("edit", t.openOverlays.single().key)
+        t.key(Keys.ESCAPE, 0)
+        assertTrue(t.openOverlays.isEmpty())
+    }
+
+    @Test
+    fun `a narrow field keeps a rejected paste until the inline restore action is clicked`() {
+        val scale = state(125.0)
+        val t = tree { steppedField(scale, 75.0, 225.0, 25.0, "Scale", "%") }
+        t.update(84, 220)
+        t.key(Keys.TAB, 0)
+        val field = t.focused as NumberField
+        t.key(Keys.A, Keys.CTRL)
+        clipboard.text = "1.50"
+        t.key(Keys.A + ('V' - 'A'), Keys.CTRL)
+        t.key(Keys.TAB, 0)
+        t.update(84, 220)
+        val slider = t.focused as Slider
+        val edit = (field.state as TextFieldState).edit
+        assertEquals("1.50", edit.text, "dropping the decimal point would silently accept 150")
+        assertNotNull(field.currentError())
+        assertEquals(125.0, slider.value)
+        val action = field.children.single()
+        assertTrue(action.narration()!!.contains("125%"))
+        assertTrue(action.x >= field.x && action.x + action.w <= field.x + field.w)
+        assertTrue(action.y >= field.y + field.fieldHeight && action.y + action.h <= slider.y)
+        t.click(action.x + action.w / 2f, action.y + action.h / 2f)
+        t.update(84, 220)
+        assertTrue(t.focused === field)
+        assertEquals("125", edit.text)
+        assertNull(field.currentError())
+        assertTrue(field.children.isEmpty())
+        assertEquals(125.0, scale.value)
+    }
+
+    @Test
+    fun `an off-grid draft never rounds into a stop and stepping uses the last applied decimal`() {
+        val value = state(0.25)
+        val t = tree { steppedField(value, 0.05, 0.52, 0.05, "Time", "s") }
+        t.update(232, 180)
+        t.key(Keys.TAB, 0)
+        val field = t.focused as NumberField
+        val edit = (field.state as TextFieldState).edit
+        t.key(Keys.A, Keys.CTRL)
+        t.type("0.301")
+        t.key(Keys.ENTER, 0)
+        assertNotNull(field.currentError())
+        assertEquals(0.25, value.value)
+        assertEquals("0.301", edit.text)
+        t.key(Keys.UP, 0)
+        t.keyUp(Keys.UP)
+        t.update(232, 180)
+        assertEquals("0.30", edit.text)
+        assertEquals(0.3, value.value)
+        t.key(Keys.UP, Keys.SHIFT)
+        t.keyUp(Keys.UP)
+        assertEquals(0.52, value.value)
+        t.key(Keys.DOWN, 0)
+        t.keyUp(Keys.DOWN)
+        assertEquals(0.50, value.value, "step back from a partial final interval")
+        t.key(Keys.A, Keys.CTRL)
+        t.type(".45")
+        t.key(Keys.ENTER, 0)
+        assertEquals("0.45", edit.text)
+        assertEquals(0.45, value.value)
+        t.key(Keys.A, Keys.CTRL)
+        t.type(".40")
+        t.key(Keys.ESCAPE, 0)
+        assertEquals("0.45", edit.text)
+        assertEquals(0.45, value.value)
+    }
+
+    @Test
+    fun `stepper hit targets adapt to a narrow column without stepping on a unit click`() {
+        val value = state(125.0)
+        val t = tree { steppedField(value, 75.0, 225.0, 25.0, "Scale", "%") }
+        t.update(232, 180)
+        t.key(Keys.TAB, 0)
+        val f = t.focused as NumberField
+        val right = f.x + f.w - TextField.PAD_X
+        t.click(right - 60f, f.y + 15f)
+        assertEquals(125.0, value.value)
+        t.click(right - 40f, f.y + 15f)
+        assertEquals(100.0, value.value)
+        t.click(right - 12f, f.y + 15f, Keys.SHIFT)
+        assertEquals(225.0, value.value)
+        t.update(84, 220)
+        val compact = t.focused as NumberField
+        assertTrue(compact.x + compact.w <= 84)
+        val cx = compact.x + compact.w - TextField.PAD_X - 4f
+        t.click(cx, compact.y + 23f)
+        assertEquals(200.0, value.value)
+        t.click(cx, compact.y + 6f)
+        assertEquals(225.0, value.value)
     }
 
     @Test

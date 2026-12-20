@@ -161,6 +161,7 @@ public class KitTree(
         overlay.returnFocus = if (old != null) old.returnFocus else pending ?: focusPath
         overlay.returnVisible = if (old != null) old.returnVisible else if (pending != null) restoreVisible else focusVisible
         overlay.pendingFocus = true
+        if (overlay.modal || old != null && focused?.let { isInside(it, old.root) } == true) setFocus(null, false)
         overlay.root.startOpen(Motion.now(), animate = old == null)
         overlays.add(overlay)
         dirty = true
@@ -176,6 +177,7 @@ public class KitTree(
         if (f == null || isInside(f, o.root)) {
             restoreFocus = o.returnFocus
             restoreVisible = o.returnVisible
+            setFocus(null, false)
         }
         o.onClose?.invoke()
         dirty = true
@@ -1021,6 +1023,7 @@ public class KitTree(
             st.focus.to(if (visible) 1f else 0f, Tokens.Motion.QUICK, now = now)
             if (visible) reveal(n)
         }
+        if (old !== n && old is TextField) old.lostFocus()
     }
 
     private fun reveal(n: Node) {

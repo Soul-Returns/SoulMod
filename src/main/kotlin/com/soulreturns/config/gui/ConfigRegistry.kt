@@ -1353,7 +1353,7 @@ object ConfigRegistry {
                     "Keeps sprint held down so it never drops. Optionally shows \"Sprint toggled\" on screen while it is on.",
                     master = toggle("Toggle sprint", null, { cfg.general.toggleSprint }, { v -> general { copy(toggleSprint = v) } }, d.general.toggleSprint),
                     simple = listOf(
-                        keybind("Toggle sprint key", "Switches Toggle sprint on and off in game (Esc while binding = unbind)", { cfg.general.toggleSprintKey }, { v -> general { copy(toggleSprintKey = v) } }, d.general.toggleSprintKey),
+                        keybind("Toggle sprint key", "Switches Toggle sprint on and off in game", { cfg.general.toggleSprintKey }, { v -> general { copy(toggleSprintKey = v) } }, d.general.toggleSprintKey),
                         hudTag(toggle("Show indicator", "\"Sprint toggled\" on screen while it is on", indicator, { v -> general { copy(toggleSprintHud = v) } }, d.general.toggleSprintHud)),
                         position("the indicator", visible = indicator),
                         color("Indicator text color", null, { cfg.general.toggleSprintHudColor }, { v -> general { copy(toggleSprintHudColor = v) } }, d.general.toggleSprintHudColor, alpha = false, visible = indicator),
@@ -1743,7 +1743,7 @@ object ConfigRegistry {
                     ),
                 ),
                 SettingsSection(
-                    "devkeys", "Clipboard dumps", "Click a box, then press a key to bind (Esc while binding = unbind). Works inside GUIs.",
+                    "devkeys", "Clipboard dumps", "Click a box, then press a key to bind. Works inside GUIs.",
                     listOf(
                         KeybindOption("Copy Opened GUI", "Copies a JSON dump of the currently open container screen (chest contents, slot map, title) to the clipboard", { k().copyOpenedGui }, { v -> devKeys { copy(copyOpenedGui = v) } }),
                         KeybindOption("Copy Item Under Cursor", "Copies a JSON dump of the item the cursor is hovering inside a container", { k().copyItemUnderCursor }, { v -> devKeys { copy(copyItemUnderCursor = v) } }),

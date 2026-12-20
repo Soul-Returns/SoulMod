@@ -198,11 +198,10 @@ class InputsTest {
         t.key(Keys.DOWN, 0)
         t.key(Keys.UP, 0)
         assertEquals(listOf(0, 1), chosen, "down wraps to the first, up goes to the one before the chosen")
-        // Options are 22 px tall, 2 px apart.
-        t.pointerDown(5f, 30f, 0)
-        t.pointerUp(5f, 30f, 0)
+        t.pointerDown(5f, 40f, 0)
+        t.pointerUp(5f, 40f, 0)
         assertEquals(listOf(0, 1, 1), chosen)
-        t.pointerDown(5f, 30f, 0)
+        t.pointerDown(5f, 40f, 0)
         t.pointerUp(5f, 80f, 0)
         assertEquals(3, chosen.size, "released on another option: no choice")
     }
@@ -375,16 +374,21 @@ class InputsTest {
     }
 
     @Test
-    fun `Esc clears the binding and does not reach the screen`() {
+    fun `Esc cancels without clearing and Delete clears only while idle`() {
         val r = CaptureRig()
         val t = r.tree
         t.key(Keys.TAB, 0)
         t.key(Keys.ENTER, 0)
         assertTrue(t.key(Keys.ESCAPE, 0))
-        assertEquals(listOf<KitKeyCombo?>(null), r.got)
+        assertTrue(r.got.isEmpty())
         assertEquals(0, r.escaped, "the listening button took Esc")
         t.key(Keys.ESCAPE, 0)
         assertEquals(1, r.escaped, "not listening: Esc goes on to the screen")
+        assertTrue(t.key(Keys.DELETE, 0))
+        assertEquals(listOf<KitKeyCombo?>(null), r.got)
+        t.key(Keys.ENTER, 0)
+        assertTrue(t.key(Keys.DELETE, 0))
+        assertEquals(listOf(null, KitKeyCombo(Keys.DELETE)), r.got)
     }
 
     @Test
@@ -402,18 +406,25 @@ class InputsTest {
     }
 
     @Test
-    fun `a mouse button on the listening button binds it, a right click on an idle one does not start listening`() {
+    fun `an idle right click offers Clear and a mouse button while listening binds it`() {
         val r = CaptureRig()
         val t = r.tree
         t.pointerDown(10f, 10f, 1)
         t.pointerUp(10f, 10f, 1)
-        assertFalse(t.focused?.capturesKeys == true, "only the left button starts listening")
+        t.update(400, 200)
+        assertTrue(t.focused is MenuList, "the menu takes keys instead of recording a binding")
+        assertTrue(r.got.isEmpty())
+        t.key(Keys.HOME, 0)
+        t.key(Keys.ENTER, 0)
+        t.update(400, 200)
+        assertEquals(listOf<KitKeyCombo?>(null), r.got)
+        assertFalse(t.hasOverlay)
         t.pointerDown(10f, 10f, 0)
         t.pointerUp(10f, 10f, 0)
         assertTrue(t.focused?.capturesKeys == true)
         t.pointerDown(10f, 10f, 3)
         t.pointerUp(10f, 10f, 3)
-        assertEquals(listOf<KitKeyCombo?>(KitKeyCombo.mouse(3)), r.got)
+        assertEquals(listOf(null, KitKeyCombo.mouse(3)), r.got)
         assertFalse(t.focused?.capturesKeys == true)
         t.key(Keys.ENTER, 0)
         assertTrue(t.focused?.capturesKeys == true, "Enter still starts listening afterwards")
