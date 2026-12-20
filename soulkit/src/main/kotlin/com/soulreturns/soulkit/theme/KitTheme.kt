@@ -3,6 +3,7 @@ package com.soulreturns.soulkit.theme
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -75,7 +76,7 @@ public data class KitTheme(
     public val textOnAccent: Int = Tokens.Text.ON_ACCENT,
     /** Text on a solid tint badge. */
     public val textOnBadge: Int = Tokens.Text.ON_BADGE,
-    /** The accent: primary buttons, switches that are on, selection, focus rings. [withAccent] sets it with its family. */
+    /** The accent: active switches, selection and focus rings. [withAccent] sets it with its family. */
     public val accent: Int = Tokens.Accent.BASE,
     /** A light accent for icons and text on dark accent fills. */
     public val accentLight: Int = Tokens.Accent.LIGHT,
@@ -104,6 +105,12 @@ public data class KitTheme(
     /** Error and destructive actions. */
     public val stateDanger: Int = Tokens.State.DANGER,
 ) {
+    /** Primary button fill, darkened independently of the selection and focus colors. */
+    public val buttonAccent: Int = if (accent == Tokens.Accent.BASE) Tokens.Accent.BUTTON else buttonFill(accent, 0.132)
+
+    /** Brighter primary button fill that keeps white labels readable. */
+    public val buttonAccentHover: Int = if (accent == Tokens.Accent.BASE) Tokens.Accent.BUTTON_HOVER else buttonFill(accentHover, 0.172)
+
     /** The six tints in the order of [Tokens.Tint.ALL]. */
     public val tints: List<Int> get() = listOf(tintBlue, tintGreen, tintAmber, tintViolet, tintPink, tintCyan)
 
@@ -124,6 +131,26 @@ public data class KitTheme(
     public companion object {
         /** The look of the dashboard mock. */
         public val DEFAULT: KitTheme = KitTheme()
+
+        // Scale linear RGB together to cap relative luminance without changing the accent's hue.
+        private fun buttonFill(color: Int, limit: Double): Int {
+            fun linear(shift: Int): Double {
+                val c = (color shr shift and 255) / 255.0
+                return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+            }
+            val r = linear(16)
+            val g = linear(8)
+            val b = linear(0)
+            val luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            if (luminance <= limit) return color
+            val scale = limit / luminance
+            fun channel(c: Double): Int {
+                val v = c * scale
+                val srgb = if (v <= 0.0031308) v * 12.92 else 1.055 * v.pow(1.0 / 2.4) - 0.055
+                return (srgb * 255).roundToInt()
+            }
+            return (color and 0xFF000000.toInt()) or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
+        }
 
         private fun shifted(argb: Int, dHue: Float, dSat: Float, dLight: Float): Int {
             val r = (argb shr 16 and 0xFF) / 255f

@@ -1,6 +1,7 @@
 package com.soulreturns.soulkit.theme
 
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -37,6 +38,25 @@ class KitThemeTest {
             assertTrue(lum(t.accentDim) < lum(hue), "dim darker for #%08X".format(hue))
             assertEquals(hue ushr 24, t.accentDim ushr 24)
             assertEquals(Tokens.Surface.WINDOW, t.surfaceWindow)
+        }
+    }
+
+    @Test
+    fun primaryLabelsStayReadableAcrossAccentThemes() {
+        fun luminance(color: Int): Double {
+            fun channel(shift: Int): Double {
+                val v = (color ushr shift and 255) / 255.0
+                return if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
+            }
+            return channel(16) * 0.2126 + channel(8) * 0.7152 + channel(0) * 0.0722
+        }
+        for (color in Tokens.Tint.ALL + listOf(0xFFFFFFFF.toInt(), 0xFF181820.toInt())) {
+            val t = KitTheme.DEFAULT.withAccent(color)
+            for (fill in listOf(t.buttonAccent, t.buttonAccentHover)) {
+                val contrast = (luminance(t.textOnAccent) + 0.05) / (luminance(fill) + 0.05)
+                assertTrue(contrast >= 4.5, "Contrast $contrast for ${color.toUInt().toString(16)}")
+            }
+            assertTrue(luminance(t.buttonAccentHover) > luminance(t.buttonAccent))
         }
     }
 

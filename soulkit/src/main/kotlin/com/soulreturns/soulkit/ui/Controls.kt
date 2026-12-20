@@ -92,7 +92,7 @@ public class Button(
                 val o = 3
                 d.panel(x - o, y - o, x1 + o, y1 + o, SoulPanel.outer(radius, o.toFloat()), 0, d.color(t.accent, 0.25f * h), 3f)
             }
-            d.panel(x, y, x1, y1, radius, Lerp.color(t.accent, t.accentHover, h))
+            d.panel(x, y, x1, y1, radius, Lerp.color(t.buttonAccent, t.buttonAccentHover, h))
             textColor = t.textOnAccent
         } else if (variant == ButtonVariant.DEFAULT) {
             d.panel(x, y, x1, y1, radius, Lerp.color(t.surfaceControl, t.surfaceControlHover, h))

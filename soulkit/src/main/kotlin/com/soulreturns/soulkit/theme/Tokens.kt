@@ -81,6 +81,10 @@ public object Tokens {
     public object Accent {
         /** Accent. */
         public const val BASE: Int = 0xFF3B82F6.toInt()
+        /** Primary button fill behind white labels. */
+        public const val BUTTON: Int = 0xFF245CDC.toInt()
+        /** Primary button fill under the pointer. */
+        public const val BUTTON_HOVER: Int = 0xFF2C6BED.toInt()
         /** Light accent: icons and text on dark accent fills. */
         public const val LIGHT: Int = 0xFF93C5FD.toInt()
         /** Accent for small labels. */
