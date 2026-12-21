@@ -12,6 +12,7 @@ import com.soulreturns.features.scoreboard.LineChoice
 import com.soulreturns.features.scoreboard.LineColors
 import com.soulreturns.features.scoreboard.LineNumber
 import com.soulreturns.features.scoreboard.LineOption
+import com.soulreturns.features.scoreboard.LineOptions
 import com.soulreturns.features.scoreboard.LineSwitch
 import com.soulreturns.features.scoreboard.LineText
 import com.soulreturns.features.scoreboard.LineType
@@ -19,10 +20,11 @@ import com.soulreturns.features.scoreboard.OptionValues
 import com.soulreturns.features.scoreboard.ScoreboardActivities
 import com.soulreturns.features.scoreboard.ScoreboardCatalog
 import com.soulreturns.features.scoreboard.ScoreboardValues
-import com.soulreturns.features.scoreboard.lines.EmptyLine
 import com.soulreturns.features.scoreboard.gui.ScoreboardSetupScreen.Companion.MC_COLORS
 import com.soulreturns.features.scoreboard.gui.ScoreboardSetupScreen.Companion.alpha
 import com.soulreturns.features.scoreboard.gui.ScoreboardSetupScreen.Companion.litPlaceholders
+import com.soulreturns.features.scoreboard.lines.EmptyLine
+import com.soulreturns.features.scoreboard.lines.NewLinesLine
 import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.theme.TypeStyle
@@ -32,13 +34,13 @@ import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitText
 import com.soulreturns.soulkit.ui.Placement
 import com.soulreturns.soulkit.ui.Redraw
+import com.soulreturns.soulkit.ui.StripItem
 import com.soulreturns.soulkit.ui.alignSelf
 import com.soulreturns.soulkit.ui.choiceChip
 import com.soulreturns.soulkit.ui.collapsible
 import com.soulreturns.soulkit.ui.colorButton
 import com.soulreturns.soulkit.ui.colorPanel
 import com.soulreturns.soulkit.ui.dropdown
-import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.fixedHeight
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.flow
@@ -46,6 +48,7 @@ import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.label
+import com.soulreturns.soulkit.ui.limits
 import com.soulreturns.soulkit.ui.link
 import com.soulreturns.soulkit.ui.listRow
 import com.soulreturns.soulkit.ui.moved
@@ -54,10 +57,12 @@ import com.soulreturns.soulkit.ui.onClick
 import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.popover
 import com.soulreturns.soulkit.ui.segmented
+import com.soulreturns.soulkit.ui.separator
 import com.soulreturns.soulkit.ui.shrinks
 import com.soulreturns.soulkit.ui.sized
 import com.soulreturns.soulkit.ui.slider
 import com.soulreturns.soulkit.ui.sortable
+import com.soulreturns.soulkit.ui.tabs
 import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.tooltip
 import kotlinx.serialization.json.JsonArray
@@ -65,14 +70,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * The setup screen's inspector: the selected line's colors and options (from its [LineType] schema) with the rich text
- * editor for text with codes and values, or the Look while nothing is selected.
- */
+/** Edit the selected line from its [LineType] schema, or change the shared Look. */
 internal class SetupInspector(private val s: ScoreboardSetupScreen) {
     private companion object {
         val ALIGNS = listOf("left", "center", "right")
         val ALIGN_LABELS = listOf("Left", "Center", "Right")
+        val NUMBER_LABELS = listOf("1,193,004,241", "1.19B")
         val CHROMA_TARGETS = listOf("header" to "Header", "labels" to "Labels", "values" to "Values", "footer" to "Footer", "border" to "Border")
         val NUMBER_STYLES = listOf("tcn" to "Purse: 1,234", "ctn" to "Purse: 1,234 (all colored)", "cnt" to "1,234 Purse", "cnrt" to "1,234 Purse (white label)")
         val EDITOR = TypeStyle(13f, 400, 0f, false, 17f)
@@ -80,22 +83,30 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
         const val LEGACY = "0123456789abcdef"
         const val HANDLE = 0xFF555963.toInt()
         const val SEG_TRAILING = 150
-        const val SEG_WIDE = 268
+        const val SEG_WIDE = 240
     }
 
     fun KitBuilder.inspector() {
         s.rev.value
-        s.tab.value
-        val selected = s.sel.value
         val c = cfg.scoreboard
-        val entries = s.entries(c)
-        val e = if (s.editable(c)) entries.getOrNull(selected) else null
+        if (!s.editable(c)) return
+
+        val setup = s.tab.value
+        val selected = s.sel.value
+        val e = s.entries(c).getOrNull(selected)
         val type = e?.let { ScoreboardCatalog.type(it.type) }
+        val look = s.lookOpen.value || type == null
+        s.editorField = null
+
+        tabs(listOf(StripItem("Edit", enabled = type != null), StripItem("Look")), if (look) 1 else 0, "Scoreboard views") {
+            s.lookOpen.value = it == 1
+        }.key("views")
+        gap(h = 6)
         scroll {
             column {
-                if (e != null && type != null) lineInspector(c, entries, selected, e, type) else lookInspector(c)
-            }.pad(0, 0, 8, 10)
-        }.grow().key(if (type != null) "line:$selected" else "look")
+                if (!look && e != null && type != null) lineInspector(c, selected, e, type) else lookInspector(c)
+            }.pad(4, 4, 10, 4)
+        }.grow().key("${if (look) "look" else "edit"}:$setup:$selected:${type?.id}")
     }
 
     // ---------------------------------------------------------------- rows
@@ -148,63 +159,61 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
     }
 
     private fun KitBuilder.section(title: String) {
-        caption(title).pad(8, 12, 8, 2)
+        caption(title, Tokens.Accent.LABEL).pad(0, 7, 0, 3)
     }
 
-    private fun KitBuilder.head(title: String, tag: String?, close: Boolean, after: String? = null) {
-        row(gap = 8) {
-            text(title, Tokens.Type.TITLE, Tokens.Text.STRONG).shrinks()
-            if (tag != null) {
-                if (tag == "tab list") chip(tag, 0xFFAAB0BB.toInt()) else chip(tag, Tokens.Accent.BASE, textColor = Tokens.Accent.LIGHT)
-            }
-            if (after != null) text(after, Tokens.Type.SMALL, Tokens.Text.DIM)
+    private fun KitBuilder.stripBand(
+        title: String, labels: List<String>, current: Int, modified: Boolean, reset: () -> Unit,
+        hint: String? = null, pick: (Int) -> Unit,
+    ) {
+        row(gap = 6) {
+            caption(title, Tokens.Accent.LABEL)
+            if (hint != null) text(hint, Tokens.Type.SMALL, Tokens.Text.SECONDARY)
             spacer()
-            if (close) iconButton(icon("close"), "Close", spin = true) { s.select(-1) }.sized(26, 26)
-        }.fixedHeight(28)
+            if (modified) iconButton(icon("restart"), "Reset $title to default", onClick = reset).sized(22, 22)
+        }.pad(0, 7, 0, 3)
+        segmented(labels, current, title, pick)
     }
 
     // ---------------------------------------------------------------- the selected line
 
-    private fun KitBuilder.lineInspector(c: ScoreboardConfig, entries: List<ScoreboardEntry>, idx: Int, e: ScoreboardEntry, type: LineType) {
+    private fun KitBuilder.lineInspector(c: ScoreboardConfig, idx: Int, e: ScoreboardEntry, type: LineType) {
         val pinned = type.pinned != LineType.PIN_NONE
-        val here = ScoreboardPreview.build(c, entries, s.tab.peek(), System.currentTimeMillis()).here.contains(idx)
-        val where = type.where
-        val sub =
-            if (pinned) type.description
-            else if (where == null) "${type.description} Shows everywhere it has a value."
-            else "${type.description} Where: $where${if (here) "" else " (not here now)"}."
-        head(type.name, type.tag, close = true)
-        text(sub, Tokens.Type.DETAIL, Tokens.Text.DIM, wrap = true).pad(0, 2, 0, 6)
+        row(gap = 6) {
+            text(type.name, Tokens.Type.TITLE, Tokens.Text.STRONG, wrap = true).grow().shrinks()
+                .tooltip(if (type.tag == null) type.description else "${type.description} · ${type.tag}")
+            if (pinned) chip("Pinned", Tokens.Text.SECONDARY)
+        }.pad(0, 0, 0, 3)
+        when {
+            type === EmptyLine -> note("Two gaps in a row fold into one; gaps at the top or bottom are dropped.")
+            type === NewLinesLine -> note(type.description)
+            type.where != null -> note("Where: ${type.where}")
+        }
         val values = OptionValues(e.options, type.options)
         val visible = type.options.filter { it.visible(values) }
-        if (type === EmptyLine) {
-            note("Two gaps in a row fold into one; gaps at the top or bottom are dropped.")
-        } else if (pinned) {
-            // Header/Footer: "Show" first, then its colors, then the rest.
-            visible.firstOrNull()?.let { option(idx, e, it, values) }
-            colorRows(c, idx, e, type, values, withHeading = false)
-            for (o in visible.drop(1)) option(idx, e, o, values)
-        } else {
-            val hadColors = colorRows(c, idx, e, type, values, withHeading = true)
-            if (visible.isNotEmpty() && hadColors) section("Options")
-            for (o in visible) option(idx, e, o, values)
-            if (!hadColors && visible.isEmpty()) note("No options; it shows what Hypixel shows.")
-        }
+        if (pinned) visible.firstOrNull()?.let { option(idx, e, it, values) }
+        val hasColors = colorRows(c, idx, e, type, values)
+        val start = if (pinned) 1 else 0
+        if (!pinned && hasColors && visible.isNotEmpty()) section("Options")
+        for (i in start until visible.size) option(idx, e, visible[i], values)
         if (!pinned) {
-            row(gap = 6) {
+            if (type !== EmptyLine && !hasColors && visible.isEmpty()) note("No options; it shows what Hypixel shows.")
+            gap(h = 7)
+            separator()
+            row(gap = 8) {
                 button(if (e.hidden) "Show" else "Hide", icon(if (e.hidden) "eye" else "eyeoff")) { s.updateEntry(idx) { it.copy(hidden = !it.hidden) } }
                 button("Remove line", icon("trash")) { s.removeSelected() }
-            }.pad(0, 14, 0, 4)
+            }.pad(0, 7, 0, 4)
         }
     }
 
-    /** The type's color swatches ("Colors" first when [withHeading]); returns whether any showed. */
-    private fun KitBuilder.colorRows(c: ScoreboardConfig, idx: Int, e: ScoreboardEntry, type: LineType, values: OptionValues, withHeading: Boolean): Boolean {
+    /** The type's visible color swatches; returns whether any showed. */
+    private fun KitBuilder.colorRows(c: ScoreboardConfig, idx: Int, e: ScoreboardEntry, type: LineType, values: OptionValues): Boolean {
         val colors = type.colors
         val heading = colors is LineColors.HeadingLabels
         val parts = colors.parts.filter { (heading && it.key == "v") || it.visible(values) }
         if (parts.isEmpty()) return false
-        if (withHeading) section("Colors")
+        section("Colors")
         for (p in parts) {
             if (heading && p.key == "v") {
                 val one = values.bool(LineColors.ONE_VALUE_KEY)
@@ -231,7 +240,7 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
         opt(p.label, p.hint, value != null, { s.setColor(idx, p.key, null) }) {
             colorButton(shown, alpha = false, chroma = true, note = CHROMA_NOTE, presets = MC_COLORS, placeholder = if (value == null) p.noneLabel else null) { v ->
                 s.setColor(idx, p.key, v)
-            }.label(p.label)
+            }.limits(minW = 120).label(p.label)
         }
     }
 
@@ -248,17 +257,23 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
             opt(opt.label, opt.hint, modified, reset) { toggle(values.bool(opt.key), opt.label) { v -> s.setOption(idx, opt.key, JsonPrimitive(v)) } }
         } else if (opt is LineChoice) {
             val labels = opt.choices.map { it.label }
-            val current = opt.choices.indexOfFirst { it.value == values.string(opt.key) }.coerceAtLeast(0)
+            val value = values.string(opt.key)
+            val current = opt.choices.indexOfFirst { it.value == value }.coerceAtLeast(0)
             val pick = { i: Int -> s.setOption(idx, opt.key, JsonPrimitive(opt.choices[i].value)) }
-            if (opt.segmented) {
+            if (opt.key == LineOptions.ALIGN) {
+                val inherits = value.isEmpty()
+                val alignment = if (inherits) -1 else current
+                stripBand(opt.label, labels, alignment, modified, reset, hint = if (inherits) "Uses Look" else null, pick = pick)
+            } else if (opt.segmented) {
                 choice(opt.label, opt.hint, labels, current, modified, reset, pick)
             } else {
                 opt(opt.label, opt.hint, modified, reset) {
-                    dropdown(labels[current], labels, opt.label) { v -> labels.indexOf(v).takeIf { it >= 0 }?.let(pick) }
+                    dropdown(labels[current], labels, opt.label) { v -> labels.indexOf(v).takeIf { it >= 0 }?.let(pick) }.limits(minW = 120)
                 }
             }
         } else if (opt is LineText) {
             if (opt.rich) {
+                section(opt.label)
                 editor(idx, opt, values)
             } else {
                 opt(opt.label, opt.hint, modified, reset) {
@@ -403,23 +418,31 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
 
     private fun KitBuilder.lookInspector(c: ScoreboardConfig) {
         val l = c.look
-        val d = ScoreboardLook()
-        head("Look", null, close = false, after = if (c.perActivity) "· all setups" else null)
-        text("Select a line in the list or on the preview to change it.", Tokens.Type.DETAIL, Tokens.Text.DIM, wrap = true).pad(0, 2, 0, 6)
-        opt("Background", null, l.background != d.background || l.backgroundOpacity != d.backgroundOpacity, {
-            s.look { copy(background = d.background, backgroundOpacity = d.backgroundOpacity) }
-        }) {
-            if (l.background) {
-                slider(l.backgroundOpacity.toDouble(), 0.0, 100.0, 5.0, "Background opacity", format = { String.format(Locale.ROOT, "%d%%", it.roundToInt()) }) { v ->
-                    s.look { copy(backgroundOpacity = v.roundToInt().coerceIn(0, 100)) }
-                }.fixedWidth(96)
-            }
-            toggle(l.background, "Background") { v -> s.look { copy(background = v) } }
+        val d = ScoreboardConfigDefaults.look
+        text("Look · all setups", Tokens.Type.TITLE, Tokens.Text.STRONG).pad(0, 0, 0, 3)
+        switch("Background", null, l.background, d.background) { v -> s.look { copy(background = v) } }
+        if (l.background) {
+            row(gap = 6) {
+                slider(
+                    l.backgroundOpacity.toDouble(), 0.0, 100.0, 5.0, "Background opacity", ticks = true,
+                    format = { "${it.roundToInt()}%" },
+                ) { v -> s.look { copy(backgroundOpacity = v.roundToInt()) } }.grow()
+                if (l.backgroundOpacity != d.backgroundOpacity) {
+                    iconButton(icon("restart"), "Reset background opacity to default") {
+                        s.look { copy(backgroundOpacity = d.backgroundOpacity) }
+                    }.sized(22, 22)
+                }
+            }.pad(8, 0, 8, 2)
         }
-        choice("Text", null, ALIGN_LABELS, ALIGNS.indexOf(l.align).coerceAtLeast(0), l.align != d.align, { s.look { copy(align = d.align) } }) { i ->
+        stripBand("Text", ALIGN_LABELS, ALIGNS.indexOf(l.align).coerceAtLeast(0), l.align != d.align, { s.look { copy(align = d.align) } }) { i ->
             s.look { copy(align = ALIGNS[i]) }
         }
         switch("Text shadow", null, l.textShadow, d.textShadow) { v -> s.look { copy(textShadow = v) } }
+        stripBand(
+            "Numbers", NUMBER_LABELS, if (l.numbers == "short") 1 else 0,
+            l.numbers != d.numbers, { s.look { copy(numbers = d.numbers) } },
+        ) { i -> s.look { copy(numbers = if (i == 1) "short" else "long") } }
+        gap(h = 7)
         wide("Chroma on", "Rainbow on a whole part at once", l.chromaOn.isNotEmpty(), { s.look { copy(chromaOn = d.chromaOn) } }) {
             flow(gap = 4, rowGap = 4) {
                 for ((key, label) in CHROMA_TARGETS) {
@@ -439,17 +462,12 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
     /** The Advanced fold of the Look: the rows the HUD reads today. */
     private fun advancedRows(c: ScoreboardConfig): List<KitBuilder.() -> Unit> {
         val l = c.look
-        val d = ScoreboardLook()
+        val d = ScoreboardConfigDefaults.look
         val out = ArrayList<KitBuilder.() -> Unit>()
-        out += {
-            choice("Numbers", null, listOf("1,193,004,241", "1.19B"), if (l.numbers == "short") 1 else 0, l.numbers != d.numbers, { s.look { copy(numbers = d.numbers) } }) { i ->
-                s.look { copy(numbers = if (i == 1) "short" else "long") }
-            }
-        }
         out += {
             val labels = NUMBER_STYLES.map { it.second }
             val current = NUMBER_STYLES.indexOfFirst { it.first == l.numberStyle }.coerceAtLeast(0)
-            opt("Number style", null, l.numberStyle != d.numberStyle, { s.look { copy(numberStyle = d.numberStyle) } }) {
+            wide("Number style", null, l.numberStyle != d.numberStyle, { s.look { copy(numberStyle = d.numberStyle) } }) {
                 dropdown(labels[current], labels, "Number style") { v -> labels.indexOf(v).takeIf { it >= 0 }?.let { i -> s.look { copy(numberStyle = NUMBER_STYLES[i].first) } } }
             }
         }
@@ -493,8 +511,8 @@ internal class SetupInspector(private val s: ScoreboardSetupScreen) {
         out += { switch("Outside SkyBlock", null, l.outsideSkyblock, d.outsideSkyblock) { v -> s.look { copy(outsideSkyblock = v) } } }
         out += { switch("Keep Hypixel's sidebar too", "Off: the Soul scoreboard replaces it", c.keepVanilla, ScoreboardConfigDefaults.keepVanilla) { v -> s.sb { copy(keepVanilla = v) } } }
         if (c.perActivity) {
-            for (id in s.railActivities(c)) {
-                val a = ScoreboardActivities.of(id) ?: continue
+            for (a in ScoreboardActivities.all) {
+                val id = a.id
                 val hint = if (id in c.activities) "Off: where Everywhere sits (Move GUI)" else "Also with the Everywhere lines"
                 out += {
                     switch("Own position in ${a.name}", hint, id in c.ownPositionIn, false) { v ->

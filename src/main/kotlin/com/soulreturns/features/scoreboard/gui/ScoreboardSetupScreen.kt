@@ -10,67 +10,18 @@ import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
 import com.soulreturns.features.scoreboard.LegacyText
 import com.soulreturns.features.scoreboard.LineType
-import com.soulreturns.features.scoreboard.OptionValues
 import com.soulreturns.features.scoreboard.ScoreboardActivities
 import com.soulreturns.features.scoreboard.ScoreboardCatalog
 import com.soulreturns.features.scoreboard.ScoreboardDefaults
 import com.soulreturns.features.scoreboard.ScoreboardValues
 import com.soulreturns.features.scoreboard.importer.ScoreboardImport
-import com.soulreturns.features.scoreboard.lines.CustomTextLine
 import com.soulreturns.features.scoreboard.lines.EmptyLine
 import com.soulreturns.features.scoreboard.lines.FooterLine
 import com.soulreturns.features.scoreboard.lines.NewLinesLine
 import com.soulreturns.soulkit.color.ChromaColor
 import com.soulreturns.soulkit.icon.KitIcon
-import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
-import com.soulreturns.soulkit.ui.Align
-import com.soulreturns.soulkit.ui.ButtonVariant
-import com.soulreturns.soulkit.ui.Enter
-import com.soulreturns.soulkit.ui.KitBuilder
-import com.soulreturns.soulkit.ui.KitDraw
-import com.soulreturns.soulkit.ui.KitScreen
-import com.soulreturns.soulkit.ui.KitToasts
-import com.soulreturns.soulkit.ui.Node
-import com.soulreturns.soulkit.ui.PaletteItem
-import com.soulreturns.soulkit.ui.PalettePreview
-import com.soulreturns.soulkit.ui.Placement
-import com.soulreturns.soulkit.ui.Run
-import com.soulreturns.soulkit.ui.Scroll
-import com.soulreturns.soulkit.ui.SurfaceBox
-import com.soulreturns.soulkit.ui.SurfaceStyle
-import com.soulreturns.soulkit.ui.TextField
-import com.soulreturns.soulkit.ui.ToastCorner
-import com.soulreturns.soulkit.ui.Track
-import com.soulreturns.soulkit.ui.alert
-import com.soulreturns.soulkit.ui.alignSelf
-import com.soulreturns.soulkit.ui.banner
-import com.soulreturns.soulkit.ui.choiceChip
-import com.soulreturns.soulkit.ui.confirm
-import com.soulreturns.soulkit.ui.enabled
-import com.soulreturns.soulkit.ui.enter
-import com.soulreturns.soulkit.ui.fixedHeight
-import com.soulreturns.soulkit.ui.fixedWidth
-import com.soulreturns.soulkit.ui.flow
-import com.soulreturns.soulkit.ui.grow
-import com.soulreturns.soulkit.ui.icon
-import com.soulreturns.soulkit.ui.key
-import com.soulreturns.soulkit.ui.label
-import com.soulreturns.soulkit.ui.moved
-import com.soulreturns.soulkit.ui.onClick
-import com.soulreturns.soulkit.ui.openMenu
-import com.soulreturns.soulkit.ui.openPalette
-import com.soulreturns.soulkit.ui.pad
-import com.soulreturns.soulkit.ui.popover
-import com.soulreturns.soulkit.ui.railGroup
-import com.soulreturns.soulkit.ui.railItem
-import com.soulreturns.soulkit.ui.shrinks
-import com.soulreturns.soulkit.ui.sized
-import com.soulreturns.soulkit.ui.sortable
-import com.soulreturns.soulkit.ui.state
-import com.soulreturns.soulkit.ui.toastStack
-import com.soulreturns.soulkit.ui.windowRail
-import com.soulreturns.soulkit.ui.tooltip
+import com.soulreturns.soulkit.ui.*
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import net.minecraft.client.Minecraft
@@ -79,13 +30,7 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import kotlin.math.min
 
-/**
- * The Scoreboard setup screen (spec `mocks/scoreboard-setup/`, design "Window"; behavior rule://scoreboard "Setup
- * screen"): the Settings glass window with a rail (back to Settings, the feature switch, the setups, "Different setups
- * per activity", Reset) and a page with the line list | the live preview drawn by [ScoreboardHud] | an inspector
- * generated from the selected [LineType]'s options and color parts, or the Look with nothing selected. Everything comes
- * from [ScoreboardCatalog] and `cfg.scoreboard`; every edit applies at once through [ConfigManager.update].
- */
+/** Edits one scoreboard setup at a time, with a shared Look and a live preview of the actual HUD. */
 class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.literal("Scoreboard")) {
     companion object {
         fun open(parent: Screen? = null) {
@@ -96,15 +41,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
         private const val WIDE = 1160
         private const val TALL = 648
         private const val MARGIN = 12
-        private const val RAIL_W = 200
-        private const val LIST_W = 270
-        private const val INSPECTOR_W = 300
-        private const val ROW_H = 25
-        private const val GAP_ROW_H = 13
         private const val TAB_TINT = 0xFFAAB0BB.toInt()
-        private const val AWAY = 0xFF7D818A.toInt()
-        private const val HANDLE = 0xFF555963.toInt()
-        private const val VIOLET_LIGHT = 0xFFC4B5FD.toInt()
 
         /** The 16 Minecraft colors (the picker's quick swatches), black first. */
         internal val MC_COLORS =
@@ -143,25 +80,24 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
         }
     }
 
-    /** What "Apply preset" replaced, for Undo: the setup ([tab]) and its entries before. */
-    private class Applied(val name: String, val lines: Int, val tab: String?, val previous: List<ScoreboardEntry>)
+    override val minLayoutWidth: Int get() = 960
 
-    // ---------------------------------------------------------------- state
+    private enum class Drawer { SETUPS, PRESETS }
 
-    /** The setup being edited: null = Everywhere, else an activity id. */
+    private class Undo(val label: String, val previous: List<ScoreboardEntry>, val selected: Int, val look: Boolean)
+
     internal val tab = state<String?>(null)
-
-    /** Stored index of the selected entry in the edited setup; -1 = none (the Look). */
     internal val sel = state(-1)
-
-    /** Activities picked through "+ Activity" this session (in the rail before they have a setup). */
-    private val sessionTabs = state<Set<String>>(emptySet())
-
-    private val importBanner = state(false)
-    private val applied = state<Applied?>(null)
+    internal val lookOpen = state(true)
     internal val moreValues = state(false)
     internal val advOpen = state(false)
+    private val drawer = state<Drawer?>(null)
+    private val preset = state(ScoreboardDefaults.presets.first())
+    private val importBanner = state(false)
+    private val undo = state<Undo?>(null)
     private val pickerGroup = state<String?>(null)
+    private val lines = SetupLines(this)
+    private val inspector = SetupInspector(this)
 
     /** Bumped when the config changed or the preview's values did. */
     internal val rev = state(0)
@@ -179,13 +115,6 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
     internal var textPickAt = -1
     internal var textPickLen = 0
 
-    private var listScroll: Scroll? = null
-    private val rowNodes = HashMap<Int, Node>()
-
-    /** A row added this frame: the list shows it once it is laid out ([revealNode] is its node from the next build). */
-    private var revealRow = -1
-    private var revealNode: Node? = null
-
     init {
         tree.replayIfFresh = true
     }
@@ -199,49 +128,47 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
 
     override fun tick() {
         val c = cfg.scoreboard
-        var changed = c !== seenCfg
-        seenCfg = c
-        if (!c.perActivity && tab.peek() != null) tab.value = null
-        val entries = entries(c)
-        val s = sel.peek()
-        if (s >= 0 && (!editable(c) || s !in entries.indices || ScoreboardCatalog.type(entries[s].type) == null)) sel.value = -1
-        val shown = ScoreboardPreview.build(c, entries, tab.peek(), System.currentTimeMillis()).shown
+        if (c !== seenCfg) {
+            if (!c.perActivity && tab.peek() != null) setTab(null)
+            if (seenCfg?.let { entries(it) } != entries(c)) undo.value = null
+            val selected = entries(c).getOrNull(sel.peek())
+            if (sel.peek() >= 0 && (!editable(c) || selected == null || ScoreboardCatalog.type(selected.type) == null)) select(-1)
+            changed()
+        }
+        val shown = preview().shown
         if (shown != seenShown) {
             seenShown = shown
-            changed = true
-        }
-        if (changed) rev.update { it + 1 }
-        revealNode?.let { n ->
-            if (n.h > 0) {
-                revealNode = null
-                listScroll?.reveal(n.y, n.y + n.h)
-            }
+            rev.update { it + 1 }
         }
     }
 
+    internal fun preview(): ScoreboardPreview.Result {
+        val c = cfg.scoreboard
+        return ScoreboardPreview.build(c, entries(c), tab.peek(), System.currentTimeMillis())
+    }
+
     override fun keyPressed(event: KeyEvent): Boolean {
-        val key = event.key()
-        val f = tree.focused
-        if (!tree.hasOverlay && f?.takesText != true && f?.capturesKeys != true) {
-            if (key == InputConstants.KEY_DELETE && sel.peek() >= 0) {
-                removeSelected()
+        val focused = tree.focused
+        val row = (focused?.key as? String)?.takeIf { it.startsWith("line:") }?.substringAfter(':')?.toIntOrNull()
+        if (!tree.hasOverlay && drawer.peek() == null && (focused == null || row != null) && editable(cfg.scoreboard)) {
+            val current = row ?: sel.peek()
+            val key = event.key()
+            if (key == InputConstants.KEY_DELETE && current >= 0) {
+                removeLine(current)
                 return true
             }
-            if ((key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) && !inInspector(f)) {
-                moveSelection(if (key == InputConstants.KEY_DOWN) 1 else -1)
+            if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
+                val rows = orderedLineIndices(entries(cfg.scoreboard))
+                if (rows.isNotEmpty()) {
+                    val i = rows.indexOf(current)
+                    val down = key == InputConstants.KEY_DOWN
+                    val next = if (i < 0) (if (down) 0 else rows.lastIndex) else (i + if (down) 1 else -1).coerceIn(0, rows.lastIndex)
+                    focusLine(rows[next])
+                }
                 return true
             }
         }
         return super.keyPressed(event)
-    }
-
-    private fun inInspector(n: Node?): Boolean {
-        var p = n
-        while (p != null) {
-            if (p.key == INSPECTOR_KEY) return true
-            p = p.parent
-        }
-        return false
     }
 
     override fun onClose() {
@@ -260,7 +187,16 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
 
     // ---------------------------------------------------------------- config access
 
-    internal fun sb(block: ScoreboardConfig.() -> ScoreboardConfig) = ConfigManager.update { copy(scoreboard = scoreboard.block()) }
+    private fun changed() {
+        seenCfg = cfg.scoreboard
+        rev.update { it + 1 }
+    }
+
+    internal fun sb(block: ScoreboardConfig.() -> ScoreboardConfig) {
+        undo.value = null
+        ConfigManager.update { copy(scoreboard = scoreboard.block()) }
+        changed()
+    }
 
     internal fun look(block: ScoreboardLook.() -> ScoreboardLook) = sb { copy(look = look.block()) }
 
@@ -270,7 +206,8 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
     /** The entries the list and the preview show. */
     internal fun entries(c: ScoreboardConfig): List<ScoreboardEntry> = tab.peek()?.let { c.activities[it]?.entries } ?: c.main.entries
 
-    private fun setEntries(t: String?, entries: List<ScoreboardEntry>) {
+    private fun setEntries(entries: List<ScoreboardEntry>) {
+        val t = tab.peek()
         sb {
             if (t == null) {
                 copy(main = ScoreboardSetup(entries))
@@ -282,8 +219,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
     }
 
     private fun updateEntries(transform: (List<ScoreboardEntry>) -> List<ScoreboardEntry>) {
-        val t = tab.peek()
-        setEntries(t, transform(entries(cfg.scoreboard)))
+        setEntries(transform(entries(cfg.scoreboard)))
     }
 
     internal fun updateEntry(index: Int, transform: (ScoreboardEntry) -> ScoreboardEntry) =
@@ -299,71 +235,44 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
         updateEntry(index) { e -> e.copy(colors = if (color == null) e.colors - key else e.colors + (key to color)) }
 
     internal fun select(index: Int) {
+        lookOpen.value = index < 0
         if (sel.peek() == index) return
         sel.value = index
         moreValues.value = false
         editorField = null
     }
 
+    private fun focusLine(index: Int) {
+        select(index)
+        tree.requestFocus("line:$index")
+    }
+
     private fun setTab(id: String?) {
-        if (tab.peek() == id) return
+        drawer.value = null
         tab.value = id
-        applied.value = null
+        undo.value = null
         select(-1)
     }
 
-    /** The activities the rail lists: those with a ready-made layout or a setup, and the ones picked this session. */
-    internal fun railActivities(c: ScoreboardConfig): List<String> =
-        ScoreboardActivities.all.map { it.id }.filter { id -> ScoreboardActivities.of(id)?.layout != null || id in c.activities || id in sessionTabs.peek() }
-
-    /** Stored indexes of the known entries in list order: Header first, then the movable ones, then the Footer. */
-    private fun rows(entries: List<ScoreboardEntry>): List<Int> {
-        val known = entries.indices.filter { ScoreboardCatalog.type(entries[it].type) != null }
-        val pin = { i: Int -> ScoreboardCatalog.type(entries[i].type)?.pinned ?: LineType.PIN_NONE }
-        return known.filter { pin(it) == LineType.PIN_TOP } + known.filter { pin(it) == LineType.PIN_NONE } + known.filter { pin(it) == LineType.PIN_BOTTOM }
+    internal fun reorderLines(entries: List<ScoreboardEntry>, selected: Int) {
+        setEntries(entries)
+        sel.value = selected
     }
 
-    private fun movable(entries: List<ScoreboardEntry>): List<Int> =
-        entries.indices.filter { ScoreboardCatalog.type(entries[it].type)?.pinned == LineType.PIN_NONE }
-
-    // ---------------------------------------------------------------- edits
-
-    private fun moveSelection(delta: Int) {
-        val c = cfg.scoreboard
-        if (!editable(c)) return
-        val rows = rows(entries(c))
-        if (rows.isEmpty()) return
-        val r = rows.indexOf(sel.peek())
-        val next = if (r < 0) (if (delta > 0) 0 else rows.size - 1) else (r + delta).coerceIn(0, rows.size - 1)
-        select(rows[next])
-        reveal(rows[next])
+    private fun replaceLines(label: String, next: List<ScoreboardEntry>) {
+        val backup = Undo(label, entries(cfg.scoreboard), sel.peek(), lookOpen.peek())
+        setEntries(next)
+        select(-1)
+        undo.value = backup
     }
 
-    private fun reveal(index: Int) {
-        val n = rowNodes[index] ?: return
-        listScroll?.reveal(n.y, n.y + n.h)
-    }
+    internal fun removeSelected() = removeLine(sel.peek())
 
-    internal fun removeSelected() {
-        val idx = sel.peek()
-        val type = entries(cfg.scoreboard).getOrNull(idx)?.let { ScoreboardCatalog.type(it.type) } ?: return
+    private fun removeLine(index: Int) {
+        val current = entries(cfg.scoreboard)
+        val type = current.getOrNull(index)?.let { ScoreboardCatalog.type(it.type) } ?: return
         if (type.pinned != LineType.PIN_NONE) return
-        select(-1)
-        updateEntries { list -> if (idx in list.indices) list.toMutableList().also { it.removeAt(idx) } else list }
-    }
-
-    /** Moves movable row [from] to [to] (indexes among the movable rows); pinned and unknown entries keep their slots. */
-    private fun reorder(from: Int, to: Int) {
-        val entries = entries(cfg.scoreboard)
-        val slots = movable(entries)
-        if (from !in slots.indices || to !in slots.indices) return
-        val order = slots.indices.toList().moved(from, to)
-        val out = entries.toMutableList()
-        for (i in slots.indices) out[slots[i]] = entries[slots[order[i]]]
-        val s = sel.peek()
-        val k = slots.indexOf(s)
-        setEntries(tab.peek(), out)
-        if (k >= 0) sel.value = slots[order.indexOf(k)]
+        replaceLines("Removed ${type.name}", current.toMutableList().also { it.removeAt(index) })
     }
 
     /** "+ Add line": below the selected row (else before "New lines from Hypixel", else before the Footer); selects it. */
@@ -372,8 +281,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
         if (!type.repeatable) {
             val existing = entries.indexOfFirst { it.type == type.id }
             if (existing >= 0) {
-                select(existing)
-                reveal(existing)
+                focusLine(existing)
                 return
             }
         }
@@ -390,35 +298,7 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
                 if (extra >= 0) extra else if (footer >= 0) footer else entries.size
             }
         updateEntries { list -> list.toMutableList().also { it.add(at.coerceIn(0, list.size), type.newEntry()) } }
-        select(at)
-        revealRow = at
-    }
-
-    private fun applyPreset(p: ScoreboardDefaults.Preset) {
-        val t = tab.peek()
-        val before = entries(cfg.scoreboard)
-        select(-1)
-        setEntries(t, p.applyTo(before))
-        applied.value = Applied(p.name, p.lineCount, t, before)
-    }
-
-    private fun undoPreset() {
-        val a = applied.peek() ?: return
-        applied.value = null
-        select(-1)
-        setEntries(a.tab, a.previous)
-    }
-
-    private fun togglePerActivity() {
-        val c = cfg.scoreboard
-        if (c.perActivity) {
-            val kept = ScoreboardActivities.all.filter { it.id in c.activities }.map { it.name }
-            if (kept.isNotEmpty()) {
-                toasts.push("Your ${kept.joinToString(" and ")} setup${if (kept.size > 1) "s are" else " is"} saved for when you turn this back on", durationMs = 6000)
-            }
-            setTab(null)
-        }
-        sb { copy(perActivity = !perActivity) }
+        focusLine(at)
     }
 
     private fun confirmReset() {
@@ -429,7 +309,6 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
             danger = true,
         ) {
             setTab(null)
-            sessionTabs.value = emptySet()
             val d = ScoreboardConfig()
             sb { copy(main = d.main, perActivity = d.perActivity, activities = d.activities, look = d.look, keepVanilla = d.keepVanilla) }
         }
@@ -459,23 +338,55 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
     // ---------------------------------------------------------------- frame
 
     override fun KitBuilder.build() {
-        val winW = min(WIDE, tree.width - 2 * MARGIN).coerceAtLeast(640)
-        val winH = min(TALL, tree.height - 2 * MARGIN).coerceAtLeast(360)
+        val winW = min(WIDE, tree.width - 2 * MARGIN)
+        val winH = min(TALL, tree.height - 2 * MARGIN).coerceAtLeast(0)
         stack {
             center {
                 surface(SurfaceStyle.WINDOW) {
-                    row(align = Align.STRETCH) {
-                        rail()
-                        column {
-                            scope { header() }
-                            scope { banners() }
-                            row(gap = 12, align = Align.STRETCH) {
-                                scope { list() }.fixedWidth(LIST_W)
-                                add(PreviewNode(previewHost)).grow()
-                                scope { with(SetupInspector(this@ScoreboardSetupScreen)) { inspector() } }.fixedWidth(INSPECTOR_W).key(INSPECTOR_KEY)
-                            }.grow().pad(0, 12, 0, 0)
-                            scope { keys() }
-                        }.pad(22, 18, 22, 12).grow()
+                    scope {
+                        val page = drawer.value
+                        drawerHost(page != null, ::closeDrawer, width = 304, inset = 6, drawer = {
+                            column(gap = 9) {
+                                row {
+                                    text(if (page == Drawer.SETUPS) "Setups" else "Apply a preset", Tokens.Type.TITLE, Tokens.Text.STRONG)
+                                    spacer()
+                                    iconButton(icon("close"), "Close", onClick = ::closeDrawer).sized(28, 28)
+                                }
+                                scope {
+                                    if (page == Drawer.SETUPS) setups() else presets()
+                                }.grow()
+                            }.grow().pad(12)
+                        }) {
+                            column(gap = 10) {
+                                scope { header() }
+                                scope {
+                                    separator()
+                                    if (importBanner.value) {
+                                        gap(h = 10)
+                                        importOffer()
+                                    }
+                                }
+                                scope {
+                                    val id = tab.value
+                                    val own = rev.select { id == null || id in cfg.scoreboard.activities }
+                                    row(gap = 12, align = Align.STRETCH) {
+                                        if (own) {
+                                            column(gap = 6) {
+                                                scope { actions() }
+                                                scope { with(lines) { list() } }.grow().key("score-lines")
+                                            }.fixedWidth(min(372, winW * 37 / 100))
+                                        } else {
+                                            inherited(requireNotNull(id))
+                                        }
+                                        add(PreviewNode(this@ScoreboardSetupScreen)).grow()
+                                        if (own) {
+                                            scope { with(inspector) { inspector() } }.fixedWidth(min(300, winW * 30 / 100)).key("inspector")
+                                        }
+                                    }.grow()
+                                    if (own) scope { footer() }.pad(0, 8, 0, 0)
+                                }.grow()
+                            }.grow().pad(14)
+                        }.grow()
                     }.grow()
                 }.pad(0).sized(winW, winH).enter(Enter.WINDOW)
             }
@@ -483,308 +394,179 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
         }
     }
 
-    private val previewHost =
-        object : PreviewNode.Host {
-            override val result: ScoreboardPreview.Result
-                get() {
-                    val c = cfg.scoreboard
-                    return ScoreboardPreview.build(c, entries(c), tab.peek(), System.currentTimeMillis())
-                }
-            override val look: ScoreboardLook get() = cfg.scoreboard.look
-            override val placeIcon: KitIcon get() = activityIcon(tab.peek())
-            override val selected: Int get() = sel.peek()
-            override val clickable: Boolean get() = cfg.scoreboard.let { editable(it) && !it.look.hypixelLinesOnly }
-            override val hint: String
-                get() = if (editable(cfg.scoreboard)) "Click a line to edit it" else "Customize for ${activityName(tab.peek())} to edit its lines"
-
-            override fun pick(entry: Int) {
-                select(if (sel.peek() == entry) -1 else entry)
-                reveal(entry)
-            }
-        }
-
     private fun activityName(id: String?): String = if (id == null) "Everywhere" else ScoreboardActivities.of(id)?.name ?: id
 
-    // ---------------------------------------------------------------- rail
-
-    private fun KitBuilder.rail() {
-        windowRail(RAIL_W) {
-            scope {
-                rev.value
-                val c = cfg.scoreboard
-                val current = tab.value
-                val session = sessionTabs.value
-                column(gap = 2) {
-                    button("Settings", icon("left"), ButtonVariant.GHOST) { backToSettings() }.label("Back to Settings").alignSelf(Align.START)
-                    gap(h = 10)
-                    row(gap = 9) {
-                        box(Tokens.Radius.ICON_BOX, alpha(Tokens.Accent.BASE, 0.18f)) { icon(icon("list"), 15, Tokens.Accent.LIGHT) }.sized(30, 30).pad(7)
-                        column(gap = 1) {
-                            text("Scoreboard", Tokens.Type.TITLE, Tokens.Text.STRONG).shrinks()
-                            text("Replaces Hypixel's sidebar", Tokens.Type.SMALL, Tokens.Text.DIM).shrinks()
-                        }.grow().shrinks()
-                        toggle(c.enabled, "Scoreboard") { v -> sb { copy(enabled = v) } }
-                    }.pad(4, 0, 4, 0)
-                    gap(h = 6)
-                    railGroup("Setups")
-                    railItem("Everywhere", activityIcon(null), selected = current == null) { setTab(null) }
-                    if (!c.perActivity) {
-                        text("One setup for every island.", Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true).pad(8, 4, 8, 0)
-                    } else {
-                        val acts = railActivities(c)
-                        for (id in acts) {
-                            val own = id in c.activities
-                            railItem(activityName(id), activityIcon(id), selected = current == id, trailing = {
-                                if (own) dot(Tokens.Tint.GREEN, pulse = false).tooltip("Own setup") else text("uses Everywhere", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
-                            }) { setTab(id) }.key("act:$id")
-                        }
-                        val rest = ScoreboardActivities.all.filter { it.id !in acts }
-                        if (rest.isNotEmpty()) {
-                            val add = railItem("Activity", icon("plus")) {}.key("addAct")
-                            add.onClick = {
-                                tree.openMenu(add, "addAct") {
-                                    for (a in rest) {
-                                        item(a.name, activityIcon(a.id)) {
-                                            sessionTabs.value = session + a.id
-                                            setTab(a.id)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    spacer()
-                    box(Tokens.Radius.CONTROL, 0x08FFFFFF, gap = 8) {
-                        column(gap = 2) {
-                            text("Different setups per activity", Tokens.Type.LABEL, Tokens.Text.PRIMARY, wrap = true)
-                            text("Dungeons, Kuudra and more get their own lines", Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true)
-                        }.grow().shrinks()
-                        toggle(c.perActivity, "Different setups per activity") { togglePerActivity() }
-                    }.pad(8)
-                    gap(h = 4)
-                    button("Reset to default", variant = ButtonVariant.GHOST) { confirmReset() }.alignSelf(Align.START)
-                }.grow()
-            }.pad(10, 14, 10, 10).grow()
-        }
-    }
-
-    // ---------------------------------------------------------------- page
-
     private fun KitBuilder.header() {
-        rev.value
-        val c = cfg.scoreboard
         val t = tab.value
-        val ed = editable(c)
-        val title = activityName(t)
-        val sub =
-            if (t == null) {
-                if (c.perActivity) "Every island, and every activity without its own setup" else "One setup for every island"
-            } else {
-                val a = ScoreboardActivities.of(t)
-                val place = a?.previewPlace ?: title
-                if (a?.layout != null) "In $place and every other $title run" else "Whenever you are in $place"
-            }
+        val c = rev.select { cfg.scoreboard }
+        val sub = when {
+            !c.perActivity -> "One setup for every island"
+            t == null -> "Also used by activities without a setup"
+            t in c.activities -> "Own setup · Everywhere stays as it is"
+            else -> "Uses Everywhere"
+        }
         row(gap = 10) {
-            column(gap = 2) {
-                text(title, Tokens.Type.PAGE_TITLE, Tokens.Text.STRONG).shrinks()
-                text(sub, Tokens.Type.DETAIL, Tokens.Text.DIM).shrinks()
-            }.grow().shrinks()
-            button("Apply preset", icon("spark")) {}.popover(Placement.BELOW_END, PRESETS_KEY) { presetPanel() }.key(PRESETS_KEY).enabled(ed)
-            button("Add line", icon("plus"), ButtonVariant.ACCENT) { openAddLine() }.enabled(ed)
+            text("Scoreboard", Tokens.Type.TITLE, Tokens.Text.STRONG)
+            toggle(c.enabled, "Scoreboard") { v -> sb { copy(enabled = v) } }
+            button("Setups", icon("map")) { drawer.value = Drawer.SETUPS }.key("setups")
+            column {
+                text(activityName(t), Tokens.Type.TITLE, Tokens.Text.STRONG)
+                text(sub, Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
+            }.grow()
             button("Done") { onClose() }
         }
     }
 
-    private fun KitBuilder.presetPanel() {
-        val c = cfg.scoreboard
-        val t = tab.peek()
-        val now = System.currentTimeMillis()
-        column(gap = 10) {
-            row(gap = 8) {
-                icon(icon("spark"), 14, VIOLET_LIGHT)
-                text("Apply a preset", Tokens.Type.TITLE, Tokens.Text.STRONG)
-                text("Replaces the lines of ${activityName(t)} · Undo right after", Tokens.Type.SMALL, Tokens.Text.DIM).shrinks()
+    private fun KitBuilder.importOffer() {
+        banner("Custom Scoreboard setup found", "Copy its lines, order, events, labels and background? Later: Look › Advanced › Import.", icon("download")) {
+            button("Import it", variant = ButtonVariant.ACCENT) { runImport() }
+            button("Not now") {
+                importBanner.value = false
+                ScoreboardImport.markOffered()
             }
-            grid(Track.repeat(2), gap = 10) {
-                for (p in ScoreboardDefaults.presets) {
-                    val sample = ScoreboardPreview.sample(c, p.ids.map { ScoreboardEntry(it) }, t, now).map { if (it.gap) "" else it.text }
-                    box(
-                        10f, 0x40000000, 0x12FFFFFF, hoverFill = alpha(Tokens.Accent.BASE, 0.12f), hoverRing = alpha(Tokens.Accent.BASE, 0.5f),
-                        horizontal = false, gap = 6,
-                    ) {
-                        add(PresetMini(sample)).fixedHeight(86)
-                        row(gap = 6) {
-                            text(p.name, Tokens.Type.TOOL_TITLE, Tokens.Text.STRONG)
-                            text("${p.lineCount} lines", Tokens.Type.SMALL, Tokens.Text.DIM)
-                        }.pad(2, 0, 2, 0)
-                    }.pad(8).label("Preset ${p.name}, ${p.lineCount} lines").onClick {
-                        tree.close(PRESETS_KEY)
-                        applyPreset(p)
-                    }
-                }
-            }
-        }.fixedWidth(496)
+        }.enter(Enter.RISE)
     }
 
-    private fun KitBuilder.banners() {
-        rev.value
-        val c = cfg.scoreboard
-        val t = tab.value
-        val appear = Enter(dy = -6f, durationMs = Tokens.Motion.FADE)
-        applied.value?.let { a ->
-            gap(h = 10).key("gap-preset")
-            box(10f, alpha(Tokens.Accent.BASE, 0.1f), alpha(Tokens.Accent.BASE, 0.35f), gap = 10) {
-                icon(icon("spark"), 14, Tokens.Accent.LIGHT)
-                rich(listOf(Run("Applied "), Run(a.name, Tokens.Text.STRONG, bold = true), Run(" · ${a.lines} lines. Change anything below.")), Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = false).grow().shrinks()
-                button("Undo") { undoPreset() }
-                button("OK") { applied.value = null }
-            }.fixedHeight(36).pad(12, 0, 6, 0).key("ban-preset").enter(appear)
+    private fun KitBuilder.actions() {
+        val n = rev.select {
+            entries(cfg.scoreboard).count { e -> ScoreboardCatalog.type(e.type)?.let { it.pinned == LineType.PIN_NONE && it !== EmptyLine } == true }
         }
-        if (importBanner.value) {
-            gap(h = 10).key("gap-import")
-            banner(
-                "Custom Scoreboard setup found",
-                "Copy its lines, order, events, labels and background? Later: Look › Advanced › Import.",
-                icon("download"),
-            ) {
-                button("Import it", variant = ButtonVariant.ACCENT) { runImport() }
-                button("Not now") {
-                    importBanner.value = false
-                    ScoreboardImport.markOffered()
+        row(gap = 6) {
+            text(if (n == 1) "1 line" else "$n lines", Tokens.Type.TITLE, Tokens.Text.STRONG)
+            spacer()
+            button("Apply preset", icon("spark")) { drawer.value = Drawer.PRESETS }.key("presets")
+            button("Add line", icon("plus"), ButtonVariant.ACCENT) { openAddLine() }.key("add-line")
+        }
+    }
+
+    private fun KitBuilder.footer() {
+        val last = undo.value
+        if (last == null) {
+            row(gap = 5) {
+                kbd("Up")
+                kbd("Down")
+                text("Select · drag or use the grip keys to reorder", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
+                spacer()
+                kbd("Del")
+                text("Remove", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
+            }
+        } else {
+            row(gap = 8) {
+                text(last.label, Tokens.Type.LABEL, Tokens.Accent.LIGHT)
+                spacer()
+                button("Undo") {
+                    setEntries(last.previous)
+                    if (last.selected >= 0) focusLine(last.selected) else select(-1)
+                    lookOpen.value = last.look
                 }
-            }.key("ban-import").enter(appear)
+                button("OK") { undo.value = null }
+            }
         }
-        if (c.perActivity) {
-            gap(h = 10).key("gap-scope")
-            val name = activityName(t)
-            if (t == null) {
-                box(10f, 0x08FFFFFF, 0x0FFFFFFF, gap = 10) {
-                    icon(activityIcon(null), 14, Tokens.Accent.LABEL)
-                    rich(listOf(Run("Editing "), Run("Everywhere", Tokens.Text.STRONG, bold = true), Run(" · every island, and every activity without its own setup")), Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = false).grow().shrinks()
-                }.fixedHeight(36).pad(12, 0, 6, 0).key("ban-scope").enter(appear)
-            } else if (t in c.activities) {
-                box(10f, alpha(Tokens.Accent.BASE, 0.1f), alpha(Tokens.Accent.BASE, 0.35f), gap = 10) {
-                    icon(activityIcon(t), 14, Tokens.Accent.LABEL)
-                    rich(listOf(Run("Editing "), Run(name, Tokens.Text.STRONG, bold = true), Run(" only · Everywhere stays as it is")), Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = false).grow().shrinks()
-                    button("Same as Everywhere") {
-                        tree.confirm("Use Everywhere for $name?", "Its own lines are removed and $name shows your Everywhere setup again.", "Use Everywhere") {
+    }
+
+    private fun closeDrawer() {
+        drawer.value = null
+    }
+
+    private fun KitBuilder.setups() {
+        val c = rev.select { cfg.scoreboard }
+        val t = tab.value
+        scroll {
+            column(gap = 4) {
+                button("Settings", icon("left"), ButtonVariant.GHOST) {
+                    closeDrawer()
+                    backToSettings()
+                }.alignSelf(Align.START)
+                val label = "Different setups per activity"
+                listRow(label, if (c.perActivity) "Set different lines for each activity." else "Your activity setups are saved.", wrap = true, trailing = {
+                    toggle(c.perActivity, label) { v ->
+                        if (!v) {
+                            tab.value = null
                             select(-1)
-                            applied.value = null
-                            sb { copy(activities = activities - t) }
+                            if (c.activities.isNotEmpty()) toasts.push("Your activity setups are saved for when you turn this back on")
+                        }
+                        sb { copy(perActivity = v) }
+                    }
+                })
+                separator()
+                railItem("Everywhere", activityIcon(null), selected = t == null, sub = "Default setup") { setTab(null) }
+                if (c.perActivity) for (a in ScoreboardActivities.all) {
+                    val own = a.id in c.activities
+                    railItem(a.name, activityIcon(a.id), selected = t == a.id, sub = if (own) "Own setup" else "Uses Everywhere") {
+                        setTab(a.id)
+                    }.key("setup:${a.id}")
+                    if (a.id == t && own) {
+                        button("Same as Everywhere") {
+                            tree.confirm("Use Everywhere for ${a.name}?", "Its own lines are removed and ${a.name} shows your Everywhere setup again.", "Use Everywhere", danger = true) {
+                                sb { copy(activities = activities - a.id) }
+                                setTab(a.id)
+                            }
                         }
                     }
-                }.fixedHeight(36).pad(12, 0, 6, 0).key("ban-scope").enter(appear)
-            } else {
-                val place = ScoreboardActivities.of(t)?.previewPlace ?: name
-                box(10f, alpha(Tokens.Accent.BASE, 0.1f), alpha(Tokens.Accent.BASE, 0.35f), gap = 10) {
-                    icon(activityIcon(t), 14, Tokens.Accent.LABEL)
-                    rich(listOf(Run(name, Tokens.Text.STRONG, bold = true), Run(" uses your Everywhere setup. The preview shows it in $place.")), Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = false).grow().shrinks()
-                    button("Customize for $name", variant = ButtonVariant.ACCENT) {
-                        sb { copy(activities = activities + (t to ScoreboardActivities.startingSetup(this, t))) }
-                    }
-                }.fixedHeight(36).pad(12, 0, 6, 0).key("ban-scope").enter(appear)
+                }
+                separator()
+                button("Reset to default", variant = ButtonVariant.GHOST) { confirmReset() }.alignSelf(Align.START)
+            }.pad(4, 4, 10, 4)
+        }.grow()
+    }
+
+    private fun KitBuilder.inherited(id: String) {
+        val name = activityName(id)
+        val starter = ScoreboardActivities.of(id)?.layout != null
+        column(gap = 9, justify = Justify.CENTER) {
+            text("$name uses Everywhere", Tokens.Type.TITLE, Tokens.Text.STRONG)
+            text(if (starter) "Customize starts with Soul’s $name layout." else "Customize starts with a copy of Everywhere.", Tokens.Type.BODY, Tokens.Text.SECONDARY, wrap = true)
+            flow(gap = 6) {
+                button("Customize for $name", variant = ButtonVariant.ACCENT) {
+                    sb { copy(activities = activities + (id to ScoreboardActivities.startingSetup(this, id))) }
+                    select(-1)
+                    tree.requestFocus("add-line")
+                }
+                button("Edit Everywhere") { setTab(null) }
             }
-        }
+        }.grow().pad(14)
     }
 
-    // ---------------------------------------------------------------- list
-
-    private fun KitBuilder.list() {
-        rev.value
-        val c = cfg.scoreboard
-        tab.value
-        val selected = sel.value
-        val entries = entries(c)
-        val ed = editable(c)
-        val r = ScoreboardPreview.build(c, entries, tab.peek(), System.currentTimeMillis())
-        val rows = rows(entries)
-        val movable = movable(entries)
-        rowNodes.clear()
-        val scroll = scroll {
-            column(gap = 1) {
-                for (i in rows) if (ScoreboardCatalog.type(entries[i].type)?.pinned == LineType.PIN_TOP) lineRow(entries, i, selected, r, ed)
-                sortable({ from, to -> reorder(from, to) }) {
-                    column(gap = 1) { for (i in movable) lineRow(entries, i, selected, r, ed) }
-                }
-                for (i in rows) if (ScoreboardCatalog.type(entries[i].type)?.pinned == LineType.PIN_BOTTOM) lineRow(entries, i, selected, r, ed)
-            }.pad(0, 0, 6, 6)
-        }.grow().key("list:${tab.peek()}")
-        listScroll = scroll
-    }
-
-    private fun KitBuilder.lineRow(entries: List<ScoreboardEntry>, idx: Int, selected: Int, r: ScoreboardPreview.Result, ed: Boolean) {
-        val e = entries[idx]
-        val type = ScoreboardCatalog.type(e.type) ?: return
-        val pinned = type.pinned != LineType.PIN_NONE
-        val sep = type === EmptyLine
-        val isSel = ed && idx == selected
-        val lines = r.shown[idx]
-        val here = pinned || sep || idx in r.here
-        val dim = e.hidden || !ed
-        val nameColor = if (isSel) Tokens.Text.STRONG else if (dim) Tokens.Text.FAINT else if (!here) AWAY else Tokens.Text.BODY
-        val row = box(
-            Tokens.Radius.ROW,
-            if (isSel) alpha(Tokens.Accent.BASE, 0.18f) else 0,
-            if (isSel) alpha(Tokens.Accent.BASE, 0.5f) else 0,
-            hoverFill = if (ed) Tokens.Surface.ROW_HOVER else 0,
-            gap = 7,
-        ) {
-            add(GripNode(if (isSel) Tokens.Text.SECONDARY else HANDLE, if (pinned) icon("pin") else null))
-            if (sep) {
-                add(Divider())
-            } else {
-                if (type === CustomTextLine) {
-                    val text = litPlaceholders(OptionValues(e.options, type.options).string(CustomTextLine.TEXT))
-                    add(LegacyTextNode(text, Tokens.Type.LABEL, nameColor, shadow = false))
-                } else {
-                    text(type.name, Tokens.Type.LABEL, nameColor)
-                }
-                type.tag?.let { tagChip(it) }
-                val value = if (e.hidden) "hidden" else if (lines == null) (if (pinned) "" else "not here") else if (type === CustomTextLine || pinned) "" else ScoreboardPreview.rowValue(lines)
-                add(EndText(value, Tokens.Type.SMALL, if (lines == null || e.hidden) Tokens.Text.FAINT else Tokens.Text.SECONDARY)).grow()
-                if (!pinned) {
-                    iconButton(icon(if (e.hidden) "eyeoff" else "eye"), if (e.hidden) "Show" else "Hide") {
-                        updateEntry(idx) { it.copy(hidden = !it.hidden) }
-                    }.sized(20, 20).enabled(ed)
+    private fun KitBuilder.presets() {
+        val p = preset.value
+        val t = tab.value
+        val c = rev.select { cfg.scoreboard }
+        val next = p.applyTo(entries(c))
+        val sample = ScoreboardPreview.sample(c, next, t, System.currentTimeMillis())
+        val result = ScoreboardPreview.Result(sample, emptySet(), ScoreboardPreview.place(t).label, emptyMap())
+        column(gap = 8) {
+            text("Replace the lines of ${activityName(t)}. Header and Footer stay.", Tokens.Type.BODY, Tokens.Text.SECONDARY, wrap = true)
+            row(gap = 8) {
+                dropdown(p, ScoreboardDefaults.presets.map { DropdownOption(it, it.name) }, "Preset") { preset.value = it }.grow()
+                text("${p.lineCount} lines", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
+            }
+            add(PreviewNode(this@ScoreboardSetupScreen, result)).grow()
+            row(gap = 6, justify = Justify.END) {
+                button("Cancel") { closeDrawer() }
+                tintButton("Apply preset", Tokens.State.DANGER) {
+                    replaceLines("Applied ${p.name}", next)
+                    closeDrawer()
                 }
             }
-        }.fixedHeight(if (sep) GAP_ROW_H else ROW_H).pad(6, 0, 3, 0).key("e$idx").label(if (sep) "Empty line" else type.name)
-        if (ed) row.onClick = { select(if (sel.peek() == idx) -1 else idx) }
-        rowNodes[idx] = row
-        if (idx == revealRow) {
-            revealRow = -1
-            revealNode = row
-        }
+        }.grow()
     }
-
-    private fun KitBuilder.keys() {
-        rev.value
-        val c = cfg.scoreboard
-        tab.value
-        val n = entries(c).count { ScoreboardCatalog.type(it.type)?.let { t -> t.pinned == LineType.PIN_NONE && t !== EmptyLine } == true }
-        row(gap = 5) {
-            kbd("Up")
-            kbd("Down")
-            text("select", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
-            gap(w = 4)
-            kbd("Del")
-            text("remove", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
-            gap(w = 4)
-            kbd("Esc")
-            text("close · drag a line to reorder · $n lines", Tokens.Type.SMALL, Tokens.Text.SECONDARY).shrinks()
-        }.pad(0, 8, 0, 0)
-    }
-
-    // ---------------------------------------------------------------- add line
 
     private fun openAddLine() {
         if (!editable(cfg.scoreboard)) return
         pickerGroup.value = null
         val groups = ScoreboardCatalog.groups
         val all = ScoreboardCatalog.lines.filter { it.inPicker }.sortedBy { groups.indexOf(it.group).let { i -> if (i < 0) groups.size else i } }
-        val under = entries(cfg.scoreboard).getOrNull(sel.peek())?.let { ScoreboardCatalog.type(it.type)?.name } ?: "the last line"
+        val entries = entries(cfg.scoreboard)
+        val selected = entries.getOrNull(sel.peek())?.let { ScoreboardCatalog.type(it.type) }
+        val position = when {
+            selected != null && selected.pinned != LineType.PIN_BOTTOM -> "under ${selected.name}"
+            selected == null && entries.any { it.type == NewLinesLine.id } -> "before New lines from Hypixel"
+            entries.any { it.type == FooterLine.id } -> "before the footer"
+            else -> "at the end"
+        }
+        val present = entries.mapTo(HashSet()) { it.type }
         tree.openPalette(
-            placeholder = "Search ${all.size} lines…",
+            placeholder = "Search lines · add $position…",
             width = 640,
             listHeight = 420,
             header = {
@@ -794,26 +576,21 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
                     for (name in groups) choiceChip(name, g == name) { pickerGroup.value = if (pickerGroup.peek() == name) null else name }
                 }
             },
-            footer = {
-                rich(listOf(Run("Adds under "), Run(under, Tokens.Text.STRONG, bold = true)), Tokens.Type.SMALL, Tokens.Text.DIM, wrap = false).shrinks()
-                kbd("Enter")
-                text("add", Tokens.Type.SMALL, Tokens.Text.DIM)
-                kbd("Esc")
-                text("close", Tokens.Type.SMALL, Tokens.Text.DIM)
-            },
         ) { _ ->
             val g = pickerGroup.value
-            val present = entries(cfg.scoreboard).map { it.type }.toSet()
             all.filter { g == null || it.group == g }.map { t ->
+                val exists = !t.repeatable && t.id in present
                 PaletteItem(
                     t.name, t.group,
+                    icon = icon(if (exists) "check" else "plus"),
                     keywords = t.description,
                     tag = t.tag?.uppercase(),
                     tagTint = if (t.tag == "tab list") TAB_TINT else 0,
                     detail = t.description,
-                    note = if (!t.repeatable && t.id in present) "✓ in your setup" else null,
+                    note = if (exists) "In your setup" else null,
                     noteTint = Tokens.State.OK,
                     preview = example(t),
+                    verb = if (exists) "Select" else "Add",
                 ) { add(t) }
             }
         }
@@ -835,14 +612,4 @@ class ScoreboardSetupScreen(private val parent: Screen?) : KitScreen(Component.l
             LegacyDraw.draw(d.g, ex, x + 7, y + h / 2, size, Tokens.Text.STRONG, d.scissor, 255, pw - 14)
         }
     }
-
-    private fun KitBuilder.tagChip(tag: String) {
-        if (tag == "tab list") chip(tag, TAB_TINT) else chip(tag, Tokens.Accent.BASE, textColor = Tokens.Accent.LIGHT)
-    }
 }
-
-/** The overlay key of the preset popover and the key of its button (the popover follows it). */
-private const val PRESETS_KEY = "presets"
-
-/** The inspector column's key: arrow keys inside it stay with its controls. */
-private const val INSPECTOR_KEY = "inspector"
