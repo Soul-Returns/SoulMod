@@ -630,15 +630,15 @@ class SoulConfigScreen(
             tile(
                 if (on || c.master == null) Tokens.Tint.BLUE else OFF_TINT, ic(c.icon), c.name, line,
                 arrow = false, selected = selected, chip = { masterControl(c) },
+                onClick = { openDrawer(target) },
             ) {
                 gap(h = 4)
                 row(gap = 5) {
                     cardChips(c)
                     spacer()
-                    button("$details ›", variant = ButtonVariant.GHOST) { openDrawer(target) }
-                        .key(target).label("$details for ${c.name}").tooltip(line)
-                }
-            }.pad(14, 14, 14, 10).enter(Enter.RISE)
+                    text("$details ›", Tokens.Type.TOOL_TITLE, Tokens.Text.DIM)
+                }.fixedHeight(28).pad(0, 0, 12, 0)
+            }.key(target).label("$details for ${c.name}").pad(14, 14, 14, 10).enter(Enter.RISE)
         }.key(c.id)
     }
 
