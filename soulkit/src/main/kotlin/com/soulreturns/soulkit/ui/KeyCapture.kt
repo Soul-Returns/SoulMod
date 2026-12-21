@@ -61,13 +61,13 @@ public class KeyCapture(
         if (st.listening && (tree.focused !== this || !enabled) && !holdListening) stop(st)
     }
 
-    private val unbound: String get() = if (shortcut == null) "Unbound" else "Set shortcut"
+    private val unbound: String get() = if (shortcut == null) "Unbound" else CaptureFace.SET_SHORTCUT
 
-    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long {
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = with(CaptureFace) {
         val form = shortcut != null
         val minimum = if (form) FORM_MIN_W else MIN_W
         val limit = if (form) maxOf(maxW, minimum) - PAD_X * 2 else UNBOUNDED
-        val gap = if (form && parts.size > 1) PLUS_PAD * 2 + ceil(ctx.textWidth("+", KBD)).toInt() else CHIP_GAP
+        val gap = if (form && parts.size > 1) plusWidth(ctx.textWidth("+", KBD)) else CHIP_GAP
         var rows = 1
         var row = 0
         var widest = 0
@@ -85,47 +85,28 @@ public class KeyCapture(
         }
         val inner = maxOf(row, widest, ceil(ctx.textWidth(LISTENING, TEXT)).toInt(), ceil(ctx.textWidth(unbound, TEXT)).toInt())
         val height = if (form) FORM_HEIGHT + (rows - 1) * CHIP_STEP else HEIGHT
-        return size(maxOf(minimum, inner + PAD_X * 2), height)
+        size(maxOf(minimum, inner + PAD_X * 2), height)
     }
 
-    private fun chipWidth(textWidth: Float): Int = ceil(textWidth).toInt() + 10
-
-    override fun drawSelf(d: KitDraw) {
-        val st = state as KeyCaptureState
-        val now = d.now
-        val on = listening(st)
-        st.listen.to(if (on) 1f else 0f, Tokens.Motion.QUICK, now = now)
+    override fun drawSelf(d: KitDraw): Unit = with(CaptureFace) {
+        val on = listening(state as KeyCaptureState)
+        surface(d, this@KeyCapture, on, shortcutWarning)
         val t = d.theme
-        val hv = st.hover.value(now)
-        val lv = st.listen.value(now)
-        val x1 = x + w
-        val y1 = y + h
-        if (lv > 0.01f) {
-            val pulse = if (Motion.reduced) 0.5f else Motion.pingPong(PULSE_MS, now)
-            val o = 3
-            d.panel(x - o, y - o, x1 + o, y1 + o, SoulPanel.outer(radius, o.toFloat()), 0, d.color(t.accent, lv * (0.18f + 0.45f * pulse)), 2f)
-        }
-        val fill = Lerp.color(Lerp.color(t.surfaceControl, t.surfaceControlHover, hv), d.color(t.accent, 0.12f), lv)
-        val idleRing = if (shortcutWarning) t.tintAmber else Lerp.color(t.borderControl, HOVER_RING, hv)
-        val ring = Lerp.color(idleRing, t.accent, lv)
-        d.panel(x, y, x1, y1, radius, fill, ring)
-
         val ty = y + (h - lineHeightOf(TEXT)) / 2f
         if (on) {
             d.text(LISTENING, (x + PAD_X).toFloat(), ty, TEXT, t.accentLabel)
-            return
+            return@with
         }
         if (parts.isEmpty()) {
             d.text(unbound, (x + PAD_X).toFloat(), ty, TEXT, t.textDim)
-            return
+            return@with
         }
         val form = shortcut != null
         val left = x + PAD_X
-        val right = x1 - PAD_X
+        val right = x + w - PAD_X
         var cx = left
         var cy = y + ((if (form) FORM_HEIGHT else h) - CHIP_H) / 2
-        val plusGap = if (form && parts.size > 1) PLUS_PAD * 2 + ceil(d.textWidth("+", KBD)).toInt() else 0
-        val textOffset = (CHIP_H - lineHeightOf(KBD)) / 2f
+        val plusGap = if (form && parts.size > 1) plusWidth(d.textWidth("+", KBD)) else 0
         for (part in parts) {
             val cw = chipWidth(d.textWidth(part, KBD))
             if (cx != left) {
@@ -133,14 +114,13 @@ public class KeyCapture(
                     cx = left
                     cy += CHIP_STEP
                 } else if (form) {
-                    d.text("+", (cx + PLUS_PAD).toFloat(), cy + textOffset, KBD, t.textDim)
+                    plus(d, cx, cy, t.textDim)
                     cx += plusGap
                 } else {
                     cx += CHIP_GAP
                 }
             }
-            d.panel(cx, cy, cx + cw, cy + CHIP_H, Tokens.Radius.KBD, t.surfaceKbd, t.borderControl)
-            d.text(part, cx + 5f, cy + textOffset, KBD, if (form) t.textPrimary else KBD_TEXT)
+            chip(d, part, cx, cy, cw, if (form) t.textPrimary else KBD_TEXT)
             cx += cw
         }
     }
@@ -240,33 +220,76 @@ public class KeyCapture(
     }
 
     private companion object {
-        val TEXT = TypeStyle(11.5f, 600, 0f, false, 14f)
-        val KBD = TypeStyle(9.5f, 600, 0f, false, 12f)
         const val KBD_TEXT = 0xFF9A9DA6.toInt()
-        const val LISTENING = "Press a key…"
         const val HEIGHT = 28
         const val MIN_W = 112
-        const val FORM_HEIGHT = 30
         const val FORM_MIN_W = 126
         const val PAD_X = 10
-        const val CHIP_H = 14
-        const val CHIP_GAP = 4
-        const val CHIP_STEP = CHIP_H + CHIP_GAP
-        const val PLUS_PAD = 3
-        const val PULSE_MS = 700L
-        const val HOVER_RING = 0x33FFFFFF
     }
 }
 
-/** A [KeyCapture]'s retained listening flag and fades. */
-internal class KeyCaptureState : NodeState() {
+internal object CaptureFace {
+    val TEXT = TypeStyle(11.5f, 600, 0f, false, 14f)
+    val KBD = TypeStyle(9.5f, 600, 0f, false, 12f)
+    const val SET_SHORTCUT = "Set shortcut"
+    const val LISTENING = "Press a key…"
+    const val FORM_HEIGHT = 30
+    const val CHIP_H = 14
+    const val CHIP_GAP = 4
+    const val CHIP_STEP = CHIP_H + CHIP_GAP
+    const val CHIP_PAD = 5
+    private const val PLUS_PAD = 3
+    private const val PULSE_MS = 700L
+    private const val HOVER_RING = 0x33FFFFFF
+    private val chipTextY = (CHIP_H - lineHeightOf(KBD)) / 2f
+
+    fun chipWidth(textWidth: Float): Int = ceil(textWidth).toInt() + CHIP_PAD * 2
+
+    fun plusWidth(textWidth: Float): Int = ceil(textWidth).toInt() + PLUS_PAD * 2
+
+    fun surface(d: KitDraw, node: Node, listening: Boolean, warning: Boolean, tint: Int = d.theme.accent) {
+        val st = node.state as CaptureFaceState
+        val now = d.now
+        val t = d.theme
+        st.listen.to(if (listening) 1f else 0f, Tokens.Motion.QUICK, now = now)
+        val hv = st.hover.value(now)
+        val lv = st.listen.value(now)
+        val x = node.x
+        val y = node.y
+        val x1 = x + node.w
+        val y1 = y + node.h
+        if (lv > 0.01f) {
+            val pulse = if (Motion.reduced) 0.5f else Motion.pingPong(PULSE_MS, now)
+            val o = 3
+            d.panel(x - o, y - o, x1 + o, y1 + o, SoulPanel.outer(node.radius, o.toFloat()), 0, d.color(tint, lv * (0.18f + 0.45f * pulse)), 2f)
+        }
+        val fill = Lerp.color(Lerp.color(t.surfaceControl, t.surfaceControlHover, hv), d.color(tint, 0.12f), lv)
+        val idleRing = if (warning) t.tintAmber else Lerp.color(t.borderControl, HOVER_RING, hv)
+        d.panel(x, y, x1, y1, node.radius, fill, Lerp.color(idleRing, tint, lv))
+    }
+
+    fun chip(d: KitDraw, part: String, x: Int, y: Int, width: Int, color: Int) {
+        d.panel(x, y, x + width, y + CHIP_H, Tokens.Radius.KBD, d.theme.surfaceKbd, d.theme.borderControl)
+        d.text(part, x + CHIP_PAD.toFloat(), y + chipTextY, KBD, color)
+    }
+
+    fun plus(d: KitDraw, x: Int, y: Int, color: Int) {
+        d.text("+", (x + PLUS_PAD).toFloat(), y + chipTextY, KBD, color)
+    }
+}
+
+internal open class CaptureFaceState : NodeState() {
+    internal val listen = Tween(0f)
+
+    override fun running(now: Long): Boolean = super.running(now) || listen.running(now)
+}
+
+/** A [KeyCapture]'s retained listening and input state. */
+internal class KeyCaptureState : CaptureFaceState() {
     internal var listening = false
 
     /** The modifier pressed alone while listening (bound on its release), or 0. */
     internal var lone = 0
-    internal val listen = Tween(0f)
-
-    override fun running(now: Long): Boolean = super.running(now) || listen.running(now)
 }
 
 /**

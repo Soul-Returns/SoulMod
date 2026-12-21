@@ -44,10 +44,12 @@ public class KitHost(
      */
     public var pixelScale: PixelRounding? = null
 
-    /** The pose factor this host draws with: [SoulUi.factor], or [PixelScale.factor] while [pixelScale] is set. */
+    internal var maxFactor: Float = Float.POSITIVE_INFINITY
+
+    /** The pose factor for both drawing and input: the fitted UI scale, or [PixelScale.factor] for pixel art. */
     public fun factor(): Float {
         val r = pixelScale
-        return if (r == null) SoulUi.factor() else PixelScale.factor(r)
+        return if (r == null) minOf(SoulUi.factor(), maxFactor) else PixelScale.factor(r)
     }
 
     private fun logical(v: Double): Float = (v / factor()).toFloat()

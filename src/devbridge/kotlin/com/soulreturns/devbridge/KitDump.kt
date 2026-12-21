@@ -1,6 +1,5 @@
 package com.soulreturns.devbridge
 
-import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.ui.KitScreen
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -34,7 +33,7 @@ object KitDump {
 private object KitNodes {
     fun of(screen: Screen): JsonElement? {
         if (screen !is KitScreen) return null
-        val px = SoulUi.factor() * Minecraft.getInstance().window.guiScale
+        val px = screen.layoutFactor * Minecraft.getInstance().window.guiScale
         fun p(v: Int): Int = Math.round(v * px)
         val nodes = screen.tree.inspect().map { n ->
             linkedMapOf(

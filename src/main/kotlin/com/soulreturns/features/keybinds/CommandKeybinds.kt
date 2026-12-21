@@ -219,26 +219,7 @@ object CommandKeybinds {
     fun freeKeysNear(key: String, count: Int = 3, used: (String) -> Boolean): List<String> {
         val base = KeyCombo.cached(key)?.key?.takeIf { it.type == InputConstants.Type.KEYSYM && !KeyCombo.isModifier(it) }
         val near = if (base == null) emptyList() else listOf("$LEFT_ALT+${base.name}", "$LEFT_CTRL+${base.name}")
-        return (near + FALLBACK_KEYS).filter { it != key && !used(it) }.distinct().take(count)
-    }
-
-    /**
-     * A free key for each unbound preset: a letter of its name with Left Alt or Left Ctrl (first letter first), else
-     * Mouse 4/5 or a free letter, never the same key twice (Stats and Storage both start with S). [used] as in
-     * [freeKeysNear].
-     */
-    fun suggestedKeys(presets: Map<String, PresetBinding>, used: (String) -> Boolean): Map<String, String> {
-        val taken = HashSet<String>()
-        val out = LinkedHashMap<String, String>()
-        for (preset in CommandPresets.all) {
-            if (presets[preset.id]?.key?.isNotBlank() == true) continue
-            val letters = preset.name.lowercase().filter { it in 'a'..'z' }.toList().distinct()
-            val candidates = letters.flatMap { listOf("$LEFT_ALT+key.keyboard.$it", "$LEFT_CTRL+key.keyboard.$it") } + FALLBACK_KEYS
-            val pick = candidates.firstOrNull { it !in taken && !used(it) } ?: continue
-            taken.add(pick)
-            out[preset.id] = pick
-        }
-        return out
+        return (near.asSequence() + FALLBACK_KEYS).distinct().filter { it != key && !used(it) }.take(count).toList()
     }
 
     private const val LEFT_ALT = "key.keyboard.left.alt"

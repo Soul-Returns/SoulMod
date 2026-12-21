@@ -80,6 +80,8 @@ public class KitTree(
     private var restoreFocus: String? = null
     private var restoreVisible = false
     private var focusWithin: Node? = null
+    private var requestedKey: Any? = null
+    private var requestedVisible = false
     private var keyboardHelp = false
 
     /** Whether [pointerX]/[pointerY] are on the tree (false after the pointer left or for a HUD without one). */
@@ -404,6 +406,15 @@ public class KitTree(
         restoreVisible = visible
     }
 
+    /**
+     * Focus and reveal the first focusable node with [key] after the next layout. Use a unique key when opening
+     * an inline editor or returning from an overlay. A missing or modal-blocked target consumes the request.
+     */
+    public fun requestFocus(key: Any, visible: Boolean = focusVisible) {
+        requestedKey = key
+        requestedVisible = visible
+    }
+
     /** Moves focus into an overlay that just opened, or back to where it was when one closed (after layout). */
     private fun settleFocus() {
         val region = focusWithin
@@ -415,6 +426,13 @@ public class KitTree(
         if (back != null) {
             restoreFocus = null
             focusOrder.firstOrNull { it.path == back }?.let { setFocus(it, restoreVisible) }
+        }
+        requestedKey?.let { key ->
+            requestedKey = null
+            focusOrder.firstOrNull { it.key == key && !it.isInert() }?.let {
+                setFocus(it, requestedVisible)
+                if (!requestedVisible) reveal(it)
+            }
         }
         for (i in overlays.indices) {
             val o = overlays[i]

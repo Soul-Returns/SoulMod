@@ -58,6 +58,29 @@ class LayoutRowsTest {
     }
 
     @Test
+    fun `a passive row keeps its tooltip without selectable feedback or a Tab stop`() = withReducedMotion {
+        lateinit var passive: ListRow
+        lateinit var tab: ListRow
+        val t = tree {
+            column {
+                passive = listRow("Storage", "/storage").tooltip("Opens your storage")
+                tab = railItem("All bindings", null, selected = true) {}
+            }
+        }
+        t.update(240, 120)
+        t.pointerMoved(passive.x + 4f, passive.y + 4f)
+        t.updateHover()
+        assertSame(passive, t.tipNode)
+        assertEquals(0f, passive.hoverAmount(Motion.now()))
+        t.key(Keys.TAB, 0)
+        assertSame(tab, t.focused)
+
+        t.pointerMoved(tab.x + 4f, tab.y + 4f)
+        t.updateHover()
+        assertEquals(1f, tab.hoverAmount(Motion.now()))
+    }
+
+    @Test
     fun `a narrow section header keeps its full caption when it fits alongside the action`() {
         lateinit var heading: Flex
         lateinit var action: Button

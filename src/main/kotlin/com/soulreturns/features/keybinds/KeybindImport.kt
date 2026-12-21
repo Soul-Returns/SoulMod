@@ -11,8 +11,15 @@ import com.soulreturns.config.SoulConfig
 object KeybindImport {
     enum class Change { ADD, CHANGE, REMOVE }
 
-    /** One difference: a preset ([presetId]) or a command ([command], normalized), their [key] and, changed, your [oldKey]. */
-    data class Line(val change: Change, val presetId: String?, val command: String?, val key: String, val oldKey: String = "")
+    data class Line(
+        val change: Change,
+        val presetId: String?,
+        val command: String?,
+        val key: String,
+        val oldKey: String = "",
+        val enabled: Boolean = true,
+        val oldEnabled: Boolean = true,
+    )
 
     class Diff(val lines: List<Line>, val unchanged: Int)
 
@@ -25,51 +32,83 @@ object KeybindImport {
                 val my = myPresets[preset.id]?.takeIf { it.key.isNotBlank() }
                 val their = theirPresets[preset.id]?.takeIf { it.key.isNotBlank() }
                 when {
-                    their != null && my == null -> lines.add(Line(Change.ADD, preset.id, null, their.key))
-                    their != null && my != null && my.key != their.key -> lines.add(Line(Change.CHANGE, preset.id, null, their.key, my.key))
-                    their == null && my != null -> lines.add(Line(Change.REMOVE, preset.id, null, my.key))
+                    their != null && my == null -> lines.add(Line(Change.ADD, preset.id, null, their.key, enabled = their.enabled))
+                    their != null && my != null && my != their ->
+                        lines.add(Line(Change.CHANGE, preset.id, null, their.key, my.key, their.enabled, my.enabled))
+                    their == null && my != null -> lines.add(Line(Change.REMOVE, preset.id, null, my.key, enabled = my.enabled))
                     their != null -> same++
                 }
             }
         }
-        val myByCommand = LinkedHashMap<String, CommandBinding>()
-        for (b in mine) myByCommand.putIfAbsent(CommandKeybinds.normalize(b.command), b)
-        val seen = HashSet<String>()
-        for (b in incoming.bindings) {
-            val command = CommandKeybinds.normalize(b.command)
-            if (!seen.add(command)) continue
-            val my = myByCommand[command]
-            when {
-                my == null -> lines.add(Line(Change.ADD, null, command, b.key))
-                my.key != b.key -> lines.add(Line(Change.CHANGE, null, command, b.key, my.key))
-                else -> same++
-            }
+        same += compareCommands(mine, incoming.bindings, lines) { b ->
+            lines.add(Line(Change.ADD, null, CommandKeybinds.normalize(b.command), b.key, enabled = b.enabled))
         }
-        for ((command, b) in myByCommand) if (command !in seen) lines.add(Line(Change.REMOVE, null, command, b.key))
         return Diff(lines, same)
     }
 
-    /** Keeps everything you have and adds what only the code has: presets you have not bound, commands you lack. */
+    private fun CommandBinding.normalized(): CommandBinding {
+        val name = CommandKeybinds.normalize(command)
+        return if (name == command) this else copy(command = name)
+    }
+
+    // Consume exact matches first: a later duplicate may already be bound to the incoming key.
+    private inline fun compareCommands(
+        mine: List<CommandBinding>,
+        incoming: List<CommandBinding>,
+        differences: MutableList<Line>? = null,
+        add: (CommandBinding) -> Unit,
+    ): Int {
+        val counts = LinkedHashMap<CommandBinding, Int>()
+        for (binding in mine) {
+            val key = binding.normalized()
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+        val unmatched = incoming.filter { binding ->
+            val key = binding.normalized()
+            val n = counts[key] ?: return@filter true
+            if (n == 1) counts.remove(key) else counts[key] = n - 1
+            false
+        }
+        val remaining = LinkedHashMap<String, ArrayDeque<CommandBinding>>()
+        for ((binding, n) in counts) {
+            val group = remaining.getOrPut(binding.command) { ArrayDeque() }
+            repeat(n) { group.addLast(binding) }
+        }
+        for (binding in unmatched) {
+            val old = remaining[CommandKeybinds.normalize(binding.command)]?.removeFirstOrNull()
+            if (old == null) add(binding)
+            else differences?.add(Line(Change.CHANGE, null, old.command, binding.key, old.key, binding.enabled, old.enabled))
+        }
+        if (differences != null) {
+            for (group in remaining.values) for (binding in group) {
+                differences.add(Line(Change.REMOVE, null, binding.command, binding.key, enabled = binding.enabled))
+            }
+        }
+        return incoming.size - unmatched.size
+    }
+
+    /** Keeps existing keys, adding only presets and command occurrences missing from your bindings. */
     fun addToMine(config: SoulConfig, incoming: CommandKeybindShare): SoulConfig {
-        val have = config.commandBindings.mapTo(HashSet()) { CommandKeybinds.normalize(it.command) }
-        val added = incoming.bindings.filter { have.add(CommandKeybinds.normalize(it.command)) }
-        val presets = LinkedHashMap(config.commandKeybinds.presets)
-        for ((id, binding) in incoming.presets.orEmpty()) {
-            if (presets[id]?.key?.isNotBlank() != true) presets[id] = binding
+        val added = ArrayList<CommandBinding>()
+        compareCommands(config.commandBindings, incoming.bindings) { added.add(it) }
+        val current = config.commandKeybinds
+        val presets = incoming.presets?.filter { (id, binding) ->
+            binding.key.isNotBlank() && current.presets[id]?.key?.isNotBlank() != true
         }
         return config.copy(
-            commandBindings = config.commandBindings + added,
-            commandKeybinds = config.commandKeybinds.copy(presets = presets),
+            commandBindings = if (added.isEmpty()) config.commandBindings else config.commandBindings + added,
+            commandKeybinds = if (presets.isNullOrEmpty()) current else current.copy(presets = current.presets + presets),
         )
     }
 
     /** Replaces your commands, and your presets too unless the code is an `SK1:` one (it has none). */
     fun replaceAll(config: SoulConfig, incoming: CommandKeybindShare): SoulConfig {
-        val presets = incoming.presets
-        return config.copy(
-            commandBindings = incoming.bindings,
-            commandKeybinds = if (presets == null) config.commandKeybinds else config.commandKeybinds.copy(presets = presets),
-        )
+        val settings = config.commandKeybinds
+        val presets = incoming.presets ?: return config.copy(commandBindings = incoming.bindings)
+        // Unknown local ids were neither shared nor previewed as removals.
+        val unknown = settings.presets.filterKeys { CommandPresets.byId(it) == null }
+        val next = if (unknown.isEmpty()) presets else unknown + presets
+        return config.copy(commandBindings = incoming.bindings, commandKeybinds = settings.copy(presets = next))
     }
 
     fun isEmpty(share: CommandKeybindShare): Boolean = share.bindings.isEmpty() && share.presets.isNullOrEmpty()

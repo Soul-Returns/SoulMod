@@ -17,8 +17,8 @@ public enum class RowVariant {
 
 /**
  * A list row: an optional [icon] or leading slot (an avatar, a dot), a [title] with an optional [sub] line (both cut with
- * an ellipsis when the row is narrow), and a trailing slot (a chip, a toggle, a chevron, a keycap). The row washes light
- * on hover and deeper while pressed; [selected] gives it an accent wash and a marker suited to the [variant].
+ * an ellipsis when the row is narrow), and a trailing slot (a chip, a toggle, a chevron, a keycap). A clickable row
+ * lights on hover and deepens while pressed; [selected] gives it an accent wash and a marker suited to the [variant].
  * With an action it is clickable and focusable (Enter/Space); inside a [VirtualList] Page Up/Down,
  * Home and End move focus by rows.
  */
@@ -69,11 +69,12 @@ public open class ListRow(
         return size(used + measuredW(text), maxOf(cross, measuredH(text)))
     }
 
+    internal fun hoverAmount(now: Long): Float = if (pressable) state.hover.value(now) else 0f
+
     override fun drawSelf(d: KitDraw) {
         val t = d.theme
-        val st = state
-        val h = st.hover.value(d.now)
-        val p = st.press.value(d.now)
+        val h = hoverAmount(d.now)
+        val p = if (pressable) state.press.value(d.now) else 0f
         val x1 = x + w
         val y1 = y + this.h
         if (selected) {
@@ -86,9 +87,9 @@ public open class ListRow(
         } else if (h > 0.01f || p > 0.01f) {
             d.panel(x, y, x1, y1, radius, d.color(t.surfaceRowHover, minOf(1f, h * 1.2f + p * 1.3f)))
         }
-        val color = textColor(d)
+        val color = textColor(d, h)
         val ic = icon
-        if (ic != null) d.icon(ic, contentX.toFloat(), y + (this.h - ICON) / 2f, ICON.toFloat(), iconColor(d, color))
+        if (ic != null) d.icon(ic, contentX.toFloat(), y + (this.h - ICON) / 2f, ICON.toFloat(), iconColor(d, color, h))
         val tx = text.x.toFloat()
         if (wrap) {
             val tl = text.titleLines
@@ -117,18 +118,17 @@ public open class ListRow(
         }
     }
 
-    private fun textColor(d: KitDraw): Int {
+    private fun textColor(d: KitDraw, hover: Float): Int {
         val t = d.theme
         if (selected) return if (nav) t.textStrong else t.accentLight
-        val h = state.hover.value(d.now)
-        return Lerp.color(if (nav) NAV_TEXT else t.textBody, t.textStrong, h)
+        return Lerp.color(if (nav) NAV_TEXT else t.textBody, t.textStrong, hover)
     }
 
-    private fun iconColor(d: KitDraw, text: Int): Int {
+    private fun iconColor(d: KitDraw, text: Int, hover: Float): Int {
         if (nav) return text
         val t = d.theme
         if (selected) return t.accentLight
-        return Lerp.color(t.textDim, t.textSecondary, state.hover.value(d.now))
+        return Lerp.color(t.textDim, t.textSecondary, hover)
     }
 
     override fun key(key: Int, modifiers: Int): Boolean = VirtualList.handleKey(this, key)

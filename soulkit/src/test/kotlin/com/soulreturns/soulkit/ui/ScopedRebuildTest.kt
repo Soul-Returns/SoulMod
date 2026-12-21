@@ -27,6 +27,34 @@ class ScopedRebuildTest {
     }
 
     @Test
+    fun `an inline editor can take focus after mounting without stealing it on later layouts`() {
+        val editing = state(false)
+        lateinit var opener: Button
+        lateinit var input: TextField
+        val t = tree {
+            opener = button("Edit") { editing.value = true }
+            scope { if (editing.value) input = textField("", "Command") {}.key("command") }
+        }
+        t.update(400, 200)
+        t.setFocus(opener, true)
+        t.requestFocus("command")
+        t.update(400, 200)
+        editing.value = true
+        t.update(400, 200)
+        assertSame(opener, t.focused)
+        editing.value = false
+        t.update(400, 200)
+        editing.value = true
+        t.requestFocus("command", false)
+        t.update(400, 200)
+        assertSame(input, t.focused)
+        assertFalse(t.focusVisible)
+        t.setFocus(opener, true)
+        t.update(380, 190)
+        assertSame(opener, t.focused)
+    }
+
+    @Test
     fun `only the reading scope rebuilds and unrelated nodes keep recordings layout focus and entrance`() {
         val value = state("a")
         var pages = 0

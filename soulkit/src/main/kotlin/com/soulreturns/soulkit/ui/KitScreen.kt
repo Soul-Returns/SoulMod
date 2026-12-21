@@ -43,6 +43,16 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
      */
     protected open val pixelScale: PixelRounding? get() = null
 
+    /**
+     * Logical width needed by a fixed desktop layout, including its margins. When the window would be narrower,
+     * fit the layout to its width without changing the saved UI scale. Zero keeps the chosen scale; pixel-art
+     * screens using [pixelScale] always keep their whole-pixel scale.
+     */
+    protected open val minLayoutWidth: Int get() = 0
+
+    /** Minecraft GUI pixels per logical pixel, including whole-pixel rounding or fitting to the current window. */
+    public val layoutFactor: Float get() = host.factor()
+
     /** Declares the screen's content (runs again whenever a state it read changes). */
     protected abstract fun KitBuilder.build()
 
@@ -91,7 +101,9 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
 
     private fun frame(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         host.pixelScale = pixelScale
-        val s = host.factor()
+        val minimum = minLayoutWidth
+        host.maxFactor = if (minimum > 0 && width > 0) width.toFloat() / minimum else Float.POSITIVE_INFINITY
+        val s = layoutFactor
         val w = (width / s).toInt()
         val h = (height / s).toInt()
         val pose = g.pose()
