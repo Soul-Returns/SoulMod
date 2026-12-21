@@ -466,11 +466,7 @@ class SoulConfigScreen(
     private fun KitBuilder.rail() {
         windowRail(RAIL_W, RAIL_FILL, RAIL_EDGE) {
             column(gap = 7) {
-                row(gap = 5) {
-                    button("Home", icon("left"), ButtonVariant.GHOST, ::goHome)
-                    spacer()
-                    button("Done", variant = ButtonVariant.GHOST, onClick = ::onClose)
-                }
+                button("Home", icon("left"), ButtonVariant.GHOST, ::goHome).alignSelf(Align.START)
                 box(
                     Tokens.Radius.ICON_BOX, Tokens.Surface.ROW_HOVER, Tokens.Border.CONTROL,
                     hoverFill = Tokens.Surface.CONTROL, hoverRing = alpha(Tokens.Accent.BASE, 0.65f),
@@ -564,7 +560,12 @@ class SoulConfigScreen(
                     toggle(cfg.menu.alwaysAdvanced, "Advanced everywhere") { v -> MenuState.set { copy(alwaysAdvanced = v) } }
                 }.tooltip("Opens every Advanced fold")
             }
+            closeSettingsButton()
         }.enter(Enter.SLIDE)
+    }
+
+    private fun KitBuilder.closeSettingsButton() {
+        iconButton(icon("close"), "Close settings", spin = true) { super@SoulConfigScreen.onClose() }
     }
 
     /** The red strip on every page while this version is withdrawn or below the minimum; it stays until Soul is updated. */
@@ -679,6 +680,7 @@ class SoulConfigScreen(
                 }.grow().shrinks()
                 button("Done", variant = ButtonVariant.GHOST, onClick = ::closeDrawer)
                     .key(DRAWER_DONE).label("Done with ${c.name}")
+                closeSettingsButton()
             }
             row(gap = 7) {
                 masterControl(c)?.key(DRAWER_MASTER)
