@@ -10,6 +10,8 @@ import org.joml.Matrix3x2f
  * A vertical scroll container: its one content node is laid out at full height and shown through this node's box,
  * moved by the wheel (smoothly), by dragging the Soul scrollbar's thumb, or by a click on its track (a page). Focus
  * moving to a node inside scrolls it into view. The position survives rebuilds ([ScrollState]).
+ * Give the single content column [grow] to fill unused viewport height. A [KitBuilder.spacer] inside it can then
+ * push a footer to the bottom without shrinking or pinning it when the content overflows.
  *
  * The scrollbar is Soul's (`mocks/config-menu`): never fading, absent while the content fits, a 3 px track and thumb
  * inset 2 px inside the right edge, thumb at least 20 px, a 9 px wide hit strip.
@@ -49,8 +51,11 @@ public open class Scroll : Container() {
         var y = contentY
         for (c in kids) {
             if (measuredW(c) != contentW) measureChild(c, contentW, UNBOUNDED, ctx)
-            placeChild(c, contentX, y, contentW, measuredH(c), ctx)
-            y += measuredH(c)
+            val height = if (kids.size == 1 && c.grow > 0f && c.height == AUTO) {
+                maxOf(measuredH(c), minOf(contentH, c.maxHeight))
+            } else measuredH(c)
+            placeChild(c, contentX, y, contentW, height, ctx)
+            y += height
         }
         val st = scroll
         st.content = y - contentY

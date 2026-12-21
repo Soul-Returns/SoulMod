@@ -276,6 +276,37 @@ class KitTreeTest {
     }
 
     @Test
+    fun `a growing scroll column aligns its footer at the bottom until the content needs to scroll`() {
+        lateinit var sc: Scroll
+        lateinit var footer: Spacer
+        val t = tree {
+            column {
+                sc = scroll {
+                    scope(gap = 2) {
+                        gap(h = 30)
+                        spacer()
+                        footer = gap(h = 20).onClick { }
+                    }.pad(0, 0, 4, 6).grow()
+                }.grow()
+            }
+        }
+        t.update(100, 120)
+        assertEquals(114, footer.y + footer.h)
+        assertEquals(0, (sc.state as ScrollState).max)
+        t.update(100, 60)
+        assertEquals(34, footer.y)
+        assertEquals(0, (sc.state as ScrollState).max)
+        t.update(100, 40)
+        assertEquals(34, footer.y)
+        t.key(Keys.TAB, 0)
+        assertSame(footer, t.focused)
+        assertEquals(20f, (sc.state as ScrollState).target)
+        t.update(100, 120)
+        assertEquals(114, footer.y + footer.h)
+        assertEquals(0f, (sc.state as ScrollState).target)
+    }
+
+    @Test
     fun `scroll clamps, wheels and reveals the focused node`() {
         lateinit var sc: Scroll
         val t = tree {

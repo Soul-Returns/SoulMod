@@ -483,7 +483,7 @@ class SoulConfigScreen(
                     spacer()
                 }.fixedHeight(28).label("Search features and settings (Ctrl K)").onClick(::openSearch)
                 scroll {
-                    scope(gap = 2) { railItems() }.pad(0, 0, 4, 6)
+                    scope(gap = 2) { railItems() }.pad(0, 0, 4, 6).grow()
                 }.grow()
             }.pad(9, 10, 9, 10)
         }
@@ -511,6 +511,7 @@ class SoulConfigScreen(
                 }
             }) { openActivity(a.id) }.key(navKey(a.id)).label(label)
         }
+        spacer()
         railGroup("Soul")
         for (t in ConfigRegistry.visibleSettingsTabs()) {
             val id = SETTINGS + t.id
@@ -544,7 +545,7 @@ class SoulConfigScreen(
                 val tab = ConfigRegistry.visibleSettingsTabs().find { it.id == p.removePrefix(SETTINGS) }
                 if (tab != null) settingsPage(tab) else pinnedPage()
             } else if (p != START && ConfigRegistry.activity(p) != null) {
-                activityPage(p, selected)
+                activityPage(p)
             } else {
                 pinnedPage()
             }
@@ -586,7 +587,7 @@ class SoulConfigScreen(
 
     // ---------------------------------------------------------------- activity page
 
-    private fun KitBuilder.activityPage(id: String, selected: FeatureCard?) {
+    private fun KitBuilder.activityPage(id: String) {
         val a = ConfigRegistry.activity(id) ?: return
         val cardsByTab = ConfigRegistry.cards.filter { it.activity == id }.groupBy { it.tab }
         val tabList = a.tabs.filter { it.id in cardsByTab }
@@ -613,19 +614,24 @@ class SoulConfigScreen(
         }
         gap(h = 3)
         scroll {
-            grid(Track.repeat(2), gap = 8) {
-                for (c in cardsByTab[tab].orEmpty()) cardTile(c, c === selected)
-            }.pad(0, 6, 4, 6)
+            featureGrid(cardsByTab[tab].orEmpty(), Origin.GRID).pad(0, 6, 4, 6)
         }.grow().key("activity:$id:$tab")
     }
 
-    private fun KitBuilder.cardTile(c: FeatureCard, selected: Boolean) {
+    private fun KitBuilder.featureGrid(cards: List<FeatureCard>, origin: Origin) = grid(Track.repeat(2), gap = 8) {
+        val selected = drawerTarget.value
+        for (c in cards) {
+            val target = DrawerTarget(c.id, origin)
+            cardTile(c, target, target == selected)
+        }
+    }
+
+    private fun KitBuilder.cardTile(c: FeatureCard, target: DrawerTarget, selected: Boolean) {
         val on = c.master?.get() == true
         val blocked = c.blockedBy()
         val line = if (blocked != null && !on) blocked else c.line
         val n = c.simple.count { it.visible() } + c.advanced.count { it.visible() }
         val details = if (n == 0) "Details" else plural(n, "option")
-        val target = DrawerTarget(c.id, Origin.GRID)
         flash(flashOf(c), Tokens.Radius.TILE) {
             tile(
                 if (on || c.master == null) Tokens.Tint.BLUE else OFF_TINT, ic(c.icon), c.name, line,
@@ -936,29 +942,22 @@ class SoulConfigScreen(
                             val index = cfg.menu.pins.indexOf(pins[to].id)
                             if (index >= 0) MenuState.movePin(pins[from].id, index)
                         },
-                    ) { miniControls(it, Origin.PINNED) }
+                    ) { c ->
+                        val target = DrawerTarget(c.id, Origin.PINNED)
+                        railItem(c.name, ic(c.icon), sub = ConfigRegistry.pathOf(c)) { openDrawer(target) }
+                            .grow().shrinks().key(target)
+                        masterControl(c)
+                    }
                 }
-                caption("Recently changed").pad(2, 8, 2, 0)
+                spacer()
+                caption("Recently changed").pad(2, 0, 2, 0)
                 if (recent.isEmpty()) {
                     text("Features you change show up here.", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
                 } else {
-                    column(gap = 4) {
-                        for (c in recent) {
-                            surface(SurfaceStyle.TILE) {
-                                row(gap = 6) { miniControls(c, Origin.RECENT) }
-                            }.pad(6, 2, 6, 2).key(c.id)
-                        }
-                    }
+                    featureGrid(recent, Origin.RECENT)
                 }
-            }.pad(0, 0, 4, 6)
+            }.pad(0, 0, 4, 6).grow()
         }.grow().key(START)
-    }
-
-    private fun KitBuilder.miniControls(c: FeatureCard, origin: Origin) {
-        val target = DrawerTarget(c.id, origin)
-        railItem(c.name, ic(c.icon), sub = ConfigRegistry.pathOf(c)) { openDrawer(target) }
-            .grow().shrinks().key(target)
-        masterControl(c)
     }
 
     private fun KitBuilder.tipCard() {

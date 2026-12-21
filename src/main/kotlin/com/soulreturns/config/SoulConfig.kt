@@ -192,7 +192,7 @@ data class UpdatesConfig(
 data class ConfigMenuState(
     /** Feature card ids pinned to Start, in the order the player arranged them. */
     val pins: List<String> = emptyList(),
-    /** The last features toggled or edited in the menu, newest first (at most three). */
+    /** The last six distinct features toggled or edited in the menu, newest first. */
     val recent: List<String> = emptyList(),
     /** NEW items of [SeenNew.version] already seen; another version means none seen. */
     val seenNew: SeenNew = SeenNew(),

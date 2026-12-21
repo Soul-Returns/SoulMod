@@ -174,10 +174,10 @@ class ConfigMenuLogicTest {
     }
 
     @Test
-    fun recentKeepsTheLastThreeNewestFirst() {
-        var s = ConfigMenuState()
-        for (id in listOf("a", "b", "c", "a", "d")) s = MenuRules.withRecent(s, id)
-        assertEquals(listOf("d", "a", "c"), s.recent)
+    fun recentKeepsTheLastSixDistinctFeaturesNewestFirst() {
+        var s = ConfigMenuState(recent = listOf("c", "b", "a"))
+        for (id in listOf("d", "e", "f", "b", "g", "g")) s = MenuRules.withRecent(s, id)
+        assertEquals(listOf("g", "b", "f", "e", "d", "c"), s.recent)
     }
 
     @Test

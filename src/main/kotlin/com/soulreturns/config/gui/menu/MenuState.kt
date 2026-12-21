@@ -271,7 +271,7 @@ object Releases {
 
 /** Pure rules of the menu state, unit-tested; [MenuState] applies them to the live config. */
 object MenuRules {
-    const val RECENT_MAX = 3
+    const val RECENT_MAX = 6
 
     fun withRecent(state: ConfigMenuState, cardId: String): ConfigMenuState {
         if (state.recent.firstOrNull() == cardId) return state
