@@ -611,11 +611,11 @@ class SoulConfigScreen(
                 tabs.update { it + (id to tabList[i].id) }
             }.alignSelf(Align.START).key(tabsKey(id))
         }
-        gap(h = 9)
+        gap(h = 3)
         scroll {
             grid(Track.repeat(2), gap = 8) {
                 for (c in cardsByTab[tab].orEmpty()) cardTile(c, c === selected)
-            }.pad(0, 0, 4, 6)
+            }.pad(0, 6, 4, 6)
         }.grow().key("activity:$id:$tab")
     }
 
