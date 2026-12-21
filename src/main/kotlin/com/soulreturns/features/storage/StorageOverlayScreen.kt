@@ -80,7 +80,6 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     private class ViewState(val scope: String?) {
         var query = ""
         var filter = "all"
-        var showEmpty = false
         var scroll = 0f
         var lastOpen: StoragePageId? = null
         val hits = StorageSearchHits<StoragePageId, ItemStack>()
@@ -135,7 +134,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     // ---------------------------------------------------------------- tree state
     private val query = state(view.query)
     private val filter = state(view.filter)
-    private val showEmpty = state(view.showEmpty)
+    private val showEmpty = state(cfg.storageOverlay.showEmpty)
     private val names = state(cfg.storageOverlay.pageNames)
     private val hideMiss = state(cfg.storageOverlay.hideUnmatched)
     /** Bumped when what the wall shows changed outside the tree (pages, pending switch, readiness, search mark). */
@@ -667,7 +666,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     private fun setEmpty(on: Boolean) {
         layoutDirty = true
         showEmpty.value = on
-        view.showEmpty = on
+        ConfigManager.update { copy(storageOverlay = storageOverlay.copy(showEmpty = on)) }
     }
 
     private fun setNames(on: Boolean) {

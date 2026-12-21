@@ -22,6 +22,7 @@ data class StorageOverlayConfig(
     val pageNames: Boolean = false,
     /** While searching, pages without a match leave the wall (the open page stays); off: they are dimmed in place. */
     val hideUnmatched: Boolean = true,
+    val showEmpty: Boolean = true,
 )
 
 /** Experimentation Table: Soul's screens + solvers (rule://experiments). */

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -361,6 +362,23 @@ class ConfigCodecTest {
         }
         // Absent transform = never written: nothing arrives and the HUD keeps its default.
         assertNull(ConfigCodec.decode("""{"configVersion":12}""").placement("soul", "metal_detector_tools"))
+    }
+
+    @Test
+    fun emptyAndLockedStoragePagesStartVisibleAndRememberBothChoices(@TempDir dir: File) {
+        val file = dir.resolve("config.json")
+        file.writeText("""{"configVersion":${ConfigMigrations.CURRENT},"storageOverlay":{"columns":5}}""")
+        fun session() = ConfigFile(file.toPath(), { true }, { true })
+
+        assertTrue(SoulConfig().storageOverlay.showEmpty)
+        var config = session().load()
+        assertTrue(config.storageOverlay.showEmpty)
+        for (show in listOf(false, true)) {
+            assertTrue(session().save(config.copy(storageOverlay = config.storageOverlay.copy(showEmpty = show))))
+            config = session().load()
+            assertEquals(show, config.storageOverlay.showEmpty)
+            assertEquals(5, config.storageOverlay.columns)
+        }
     }
 
     @Test

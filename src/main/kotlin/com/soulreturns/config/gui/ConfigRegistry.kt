@@ -1029,6 +1029,10 @@ object ConfigRegistry {
                             { cfg.storageOverlay.columns.toDouble() }, { v ->
                                 ConfigManager.update { copy(storageOverlay = storageOverlay.copy(columns = v.toInt().coerceIn(1, 6))) }
                             }, d.storageOverlay.columns.toDouble(), 1.0, 6.0, 1.0),
+                        toggle("Empty & locked pages", "Show empty storage pages and locked backpack slots",
+                            { cfg.storageOverlay.showEmpty }, { v ->
+                                ConfigManager.update { copy(storageOverlay = storageOverlay.copy(showEmpty = v)) }
+                            }, d.storageOverlay.showEmpty),
                         toggle("Page names", "Show each page's name, status and slots used above it; off, hover a page to see its name",
                             { cfg.storageOverlay.pageNames }, { v ->
                                 ConfigManager.update { copy(storageOverlay = storageOverlay.copy(pageNames = v)) }
