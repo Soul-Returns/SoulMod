@@ -62,7 +62,7 @@ internal fun KitBuilder.friendsTile(
             button(if (adding) "Add friend" else "All friends") { parent.openFriends() }.key("all-friends")
         }
     }) {
-        gap(h = STRIP_GAP)
+        gap(h = 4)
         when (friends.kind) {
             TileKind.READY, TileKind.LOADING -> grid(friendColumns, gap = STRIP_GAP) {
                 if (friends.kind == TileKind.LOADING) {
@@ -82,7 +82,7 @@ internal fun KitBuilder.friendsTile(
                         }.apply {
                             align = Align.CENTER
                             justify = Justify.CENTER
-                        }.padHV(2, 0).key(person.uuid)
+                        }.padHV(6, 5).key(person.uuid)
                             .label("${person.name}, ${person.statusLabel(friends.stale)}")
                             .onClick { parent.showFriend(person.uuid, profile) }
                     }
@@ -100,7 +100,7 @@ internal fun KitBuilder.friendsTile(
                 }.grow()
             }
         }
-    }.pad(CARD_PAD).grow()
+    }.pad(CARD_PAD, CARD_PAD, CARD_PAD, STRIP_GAP).grow()
 }
 
 internal fun KitBuilder.messagesTile(
