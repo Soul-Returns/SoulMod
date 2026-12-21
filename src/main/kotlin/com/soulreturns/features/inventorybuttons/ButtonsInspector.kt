@@ -1,278 +1,251 @@
 package com.soulreturns.features.inventorybuttons
 
 import com.soulreturns.config.InventoryButton
+import com.soulreturns.config.InventoryButtonsConfig.Companion.DEFAULT_ID
+import com.soulreturns.features.inventorybuttons.InventoryButtonEdits.Field
+import com.soulreturns.features.inventorybuttons.InventoryButtonIcons.ItemLook
 import com.soulreturns.features.inventorybuttons.InventoryButtonsScreen.Companion.alpha
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.ButtonVariant
 import com.soulreturns.soulkit.ui.KitBuilder
+import com.soulreturns.soulkit.ui.TextField
 import com.soulreturns.soulkit.ui.Track
 import com.soulreturns.soulkit.ui.alignSelf
-import com.soulreturns.soulkit.ui.choiceChip
+import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.fixedHeight
 import com.soulreturns.soulkit.ui.flow
+import com.soulreturns.soulkit.ui.formField
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
+import com.soulreturns.soulkit.ui.itemIcon
 import com.soulreturns.soulkit.ui.itemSlot
 import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.listRow
-import com.soulreturns.soulkit.ui.onClick
 import com.soulreturns.soulkit.ui.onSubmit
 import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.shrinks
-import com.soulreturns.soulkit.ui.sized
 import com.soulreturns.soulkit.ui.state
 import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.tooltip
+import net.minecraft.client.Minecraft
 import net.minecraft.world.item.ItemStack
 
-/**
- * The editor's inspector (spec `mocks/inventory-buttons-kit/`, design "Window"): the selected button (command, icon
- * with the picker, name, "Also in chests and menus"), a selected free spot's quick picks, or, with nothing selected,
- * where the set shows and its button list (hidden buttons included).
- */
 internal class ButtonsInspector(private val s: InventoryButtonsScreen) {
-    private companion object {
-        /** Search matches shown: two rows of the grid. */
-        const val MATCHES = 16
-    }
-
     fun KitBuilder.inspector() {
         s.rev.value
-        s.setId.value
-        val sel = s.sel.value
+        val set = s.setId.value
+        val selection = s.sel.value
         val index = s.selectedIndex()
-        val spot = s.selectedSpot()?.takeIf { s.free(it) }
+        val spot = s.selectedSpot()?.takeIf(s::free)
         scroll {
-            column(gap = 0) {
-                if (index >= 0) buttonEditor(index, s.buttons[index]) else if (spot != null) spotEditor(spot) else setOverview()
-            }.pad(0, 0, 10, 8)
-        }.grow().key("insp:${s.setId.peek()}:$sel")
-    }
-
-    // ---------------------------------------------------------------- parts
-
-    private fun KitBuilder.cap(text: String) {
-        caption(text.uppercase()).pad(0, 12, 0, 4)
-    }
-
-    private fun KitBuilder.hint(text: String) {
-        text(text, Tokens.Type.SMALL, Tokens.Text.SECONDARY, wrap = true).pad(2, 4, 2, 0)
-    }
-
-    private fun KitBuilder.note(text: String) {
-        text(text, Tokens.Type.DETAIL, Tokens.Text.DIM, wrap = true).pad(0, 6, 0, 8)
+            column(gap = 10) {
+                when {
+                    index >= 0 -> buttonEditor(index, s.buttons[index])
+                    spot != null -> spotEditor(spot)
+                    else -> setOverview()
+                }
+            }.pad(0, 0, 6, 6)
+        }.grow().key("inspector:$set:$selection")
     }
 
     private fun stackOf(item: String): ItemStack = InventoryButtonIcons.item(item)?.defaultInstance ?: ItemStack.EMPTY
 
-    /** A small notice with a button (a hidden or switched-off button). */
-    private fun KitBuilder.warnNote(text: String, action: String, run: () -> Unit) {
-        box(Tokens.Radius.CONTROL, alpha(Tokens.Tint.AMBER, 0.08f), alpha(Tokens.Tint.AMBER, 0.3f), gap = 8) {
-            icon(icon("warn"), 13, Tokens.Tint.AMBER)
-            text(text, Tokens.Type.SMALL, Tokens.Text.SECONDARY, wrap = true).grow().shrinks()
-            button(action) { run() }
-        }.pad(10, 6, 6, 6)
-        gap(h = 8)
+    private fun KitBuilder.buttonsBack() {
+        button("Buttons", variant = ButtonVariant.GHOST) { s.selectSpot(null) }
     }
 
-    // ---------------------------------------------------------------- the selected button
+    private fun KitBuilder.warning(text: String, action: String? = null, run: () -> Unit = {}) {
+        box(Tokens.Radius.CONTROL, alpha(Tokens.Tint.AMBER, 0.08f), alpha(Tokens.Tint.AMBER, 0.3f), gap = 7) {
+            icon(icon("warn"), 13, Tokens.Tint.AMBER)
+            text(text, Tokens.Type.SMALL, Tokens.Text.SECONDARY, wrap = true).grow().shrinks()
+            if (action != null) button(action, onClick = run)
+        }.pad(6)
+    }
 
     private fun KitBuilder.buttonEditor(index: Int, b: InventoryButton) {
         val layout = s.spots()
-        val cmd = s.command(b)
+        val command = s.command(b)
         val hidden = layout.isHidden(b.spot)
         val off = layout.isSwitchedOff(b.spot)
-        row(gap = 10) {
-            itemSlot(InventoryButtonIcons.stack(b), 40)
+        val stack = InventoryButtonIcons.stack(b)
+        val hasRoom = s.hasFreeSpot()
+        row(gap = 9) {
+            itemSlot(stack, 36)
             column(gap = 2) {
-                text(b.label.ifBlank { if (cmd.isEmpty()) "New button" else "/$cmd" }, Tokens.Type.TITLE, Tokens.Text.STRONG).shrinks()
-                val where = if (off) "Off: on a screen-edge spot" else if (hidden) "Hidden at GUI scale ${s.guiScale()}" else InventoryButtonSpots.describe(b.spot)
-                text(where, Tokens.Type.SMALL, if (hidden || off) Tokens.State.WARN else Tokens.Text.DIM).shrinks()
-            }.grow().shrinks()
-            iconButton(icon("copy"), "Duplicate") { s.duplicate() }.sized(26, 26)
-            iconButton(icon("trash"), "Delete") { s.delete(index) }.sized(26, 26)
-        }.pad(0, 0, 0, 8)
-        if (hidden) warnNote("Its spot does not fit at this GUI scale or sits under the equipment display.", "Place…") { s.tray.show() }
-        if (off) warnNote("Screen-edge buttons are off.", "Turn on") { s.setOuter(true) }
-
-        cap("Command")
-        textField(cmd, "storage") { v -> s.updateSelected { copy(command = v) } }.also { it.prefix = "/" }.key("cmd$index")
-        hint("Sent when you click the button")
-        if (cmd.isEmpty()) {
-            gap(h = 4)
-            flow(gap = 4) {
-                for (sc in ButtonShortcuts.all) {
-                    box(Tokens.Radius.CONTROL, 0x0AFFFFFF, hoverFill = alpha(Tokens.Accent.BASE, 0.2f), gap = 5) {
-                        itemSlot(stackOf(sc.item), 16)
-                        text(sc.name, Tokens.Type.SMALL, Tokens.Text.BODY)
-                    }.fixedHeight(24).pad(3, 0, 7, 0).tooltip("/${sc.command}").label(sc.name).onClick { s.applyShortcut(sc) }
+                text(s.buttonName(b), Tokens.Type.TITLE, Tokens.Text.STRONG).shrinks()
+                val where = when {
+                    off -> "Screen-edge buttons are off."
+                    hidden -> "Hidden at GUI scale ${s.guiScale()}"
+                    else -> InventoryButtonSpots.describe(b.spot)
                 }
-            }
-        }
-
-        cap("Icon")
-        if (s.iconPick.value) {
-            iconPicker(b)
-        } else {
-            row(gap = 6) {
-                box(Tokens.Radius.CONTROL, 0x40000000, 0x14FFFFFF, hoverRing = alpha(Tokens.Accent.BASE, 0.6f), gap = 7) {
-                    itemSlot(InventoryButtonIcons.stack(b), 18)
-                    text(b.item.removePrefix("minecraft:").replace('_', ' '), Tokens.Type.LABEL, Tokens.Text.STRONG).shrinks()
-                }.fixedHeight(30).pad(5, 0, 9, 0).grow().label("Icon").onClick { s.iconPick.value = true }
-                button("Change") { s.iconPick.value = true }
-            }
-            hint("Or click any item in your inventory, or Change › From a menu")
-        }
-
-        cap("Name")
-        textField(b.label, "No name: the hover shows the command") { v -> s.updateSelected { copy(label = v) } }.key("name$index")
-        hint("Shown when you hover the button")
-        gap(h = 8)
-        listRow("Also in chests and menus", "Off: only in your own inventory", wrap = true, trailing = {
-            toggle(!b.inventoryOnly, "Also in chests and menus") { v -> s.updateSelected { copy(inventoryOnly = !v) } }
-        }).label("Also in chests and menus")
-    }
-
-    private fun KitBuilder.iconPicker(b: InventoryButton) {
-        val q = s.iconQuery
-        box(Tokens.Radius.TILE, 0x40000000, 0x0FFFFFFF, horizontal = false, gap = 0) {
-            textField(q, "Search items", icon("search")).also { it.autoFocus = true }.key("iconq")
-            scope {
-                val query = q.value
-                val found = InventoryButtonIcons.suggestions(query, MATCHES + 1)
-                val hits = found.take(MATCHES)
-                if (query.isNotBlank()) {
-                    val n = if (found.size > MATCHES) "$MATCHES+ items" else "${hits.size} item${if (hits.size == 1) "" else "s"}"
-                    text(if (hits.isEmpty()) "No item matches" else "$n match", Tokens.Type.SMALL, Tokens.Text.SECONDARY).pad(2, 6, 0, 0)
-                    iconGrid(hits, b)
-                }
-            }
-            caption("POPULAR", Tokens.Text.SECONDARY).pad(0, 10, 0, 0)
-            iconGrid(ButtonShortcuts.popular.map { "minecraft:$it" }, b)
-            gap(h = 10)
-            source(icon("cursor"), "From your inventory", "Click any item there, SkyBlock heads and textures included", null)
-            gap(h = 6)
-            source(icon("grid"), "From a menu", "Open any menu, middle-click an item: its look comes here") {
-                button("Pick…") { s.pickFromMenu() }
-            }
-            row {
-                spacer()
-                button("Close", variant = ButtonVariant.GHOST) { s.iconPick.value = false }
-            }.pad(0, 6, 0, 0)
-        }.pad(8)
-    }
-
-    private fun KitBuilder.iconGrid(ids: List<String>, b: InventoryButton) {
-        grid(Track.repeat(8, Track.px(30)), gap = 3) {
-            for (id in ids) {
-                val stack = stackOf(id)
-                if (stack.isEmpty) continue
-                itemSlot(stack, 30, markTint = if (id == b.item && b.skin.isEmpty() && b.model.isEmpty()) Tokens.Accent.BASE else 0) { s.setIcon(id) }
-                    .key("ic:$id")
-            }
-        }.pad(0, 6, 0, 0)
-    }
-
-    private fun KitBuilder.source(ic: com.soulreturns.soulkit.icon.KitIcon, title: String, sub: String, action: (KitBuilder.() -> Unit)?) {
-        box(Tokens.Radius.CONTROL, 0x09FFFFFF, 0x0FFFFFFF, gap = 9) {
-            icon(ic, 14, Tokens.Accent.LABEL)
-            column(gap = 1) {
-                text(title, Tokens.Type.LABEL, Tokens.Text.PRIMARY)
-                text(sub, Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true)
+                text(where, Tokens.Type.DETAIL, if (hidden || off) Tokens.State.WARN else Tokens.Text.DIM, wrap = true).shrinks()
             }.grow().shrinks()
-            if (action != null) action()
-        }.pad(9, 7, 9, 7).label(title)
-    }
-
-    // ---------------------------------------------------------------- a free spot
-
-    private fun KitBuilder.spotEditor(spot: String) {
-        row(gap = 10) {
-            box(Tokens.Radius.ICON_BOX, alpha(Tokens.Accent.BASE, 0.1f), alpha(Tokens.Accent.BASE, 0.7f)) {}.sized(40, 40)
-            column(gap = 2) {
-                text("Free spot", Tokens.Type.TITLE, Tokens.Text.STRONG)
-                text(InventoryButtonSpots.describe(spot), Tokens.Type.SMALL, Tokens.Text.DIM).shrinks()
-            }.grow().shrinks()
-            iconButton(icon("close"), "Close", spin = true) { s.selectSpot(null) }.sized(26, 26)
+            buttonsBack()
         }
-        note("What should this button open? Icon and name come with it; change them after.")
-        cap("Your own command")
-        val own = state("")
-        val add = { v: String -> v.trim().removePrefix("/").trim().takeIf { it.isNotEmpty() }?.let { s.addAt(spot, it) } }
-        row(gap = 6) {
-            textField(own, "e.g. warp park, visit Soul_Returns").also { it.prefix = "/" }.onSubmit { add(it) }.key("own:$spot").grow()
-            button("Add", variant = ButtonVariant.ACCENT) { add(own.value) }
+        if (off) {
+            button("Turn on") { s.setOuter(true) }.alignSelf(Align.START)
+        } else if (hidden) {
+            warning("Its spot doesn't fit or sits under the equipment display.")
         }
-        cap("Menus")
-        quickGrid(spot, ButtonShortcuts.menus)
-        cap("Warps")
-        quickGrid(spot, ButtonShortcuts.warps)
-    }
-
-    private fun KitBuilder.quickGrid(spot: String, list: List<ButtonShortcuts.Shortcut>) {
-        grid(Track.repeat(2), gap = 3) {
-            for (sc in list) {
-                box(Tokens.Radius.CONTROL, 0x0AFFFFFF, hoverFill = alpha(Tokens.Accent.BASE, 0.2f), gap = 7) {
-                    itemSlot(stackOf(sc.item), 18)
-                    text(sc.name, Tokens.Type.SMALL, Tokens.Text.BODY).shrinks()
-                }.fixedHeight(28).pad(5, 0, 7, 0).tooltip("/${sc.command}").label(sc.name).onClick { s.addAt(spot, sc.command, sc.name, sc.item) }
-                    .key("q:${sc.command}")
+        flow(gap = 6) {
+            button(if (hidden || off) "Place…" else "Move", icon("move")) { s.startMove() }
+                .enabled(hasRoom || (!hidden && !off)).tooltip("Choose a spot (M)")
+            button("Duplicate", icon("copy")) { s.duplicate() }.enabled(hasRoom)
+            button("Delete", icon("trash"), ButtonVariant.GHOST) { s.delete(index) }
+        }
+        formField("Command") {
+            add(EditField(s, Field.COMMAND, command)).also { it.prefix = "/"; it.placeholder = "storage" }.key("command")
+        }
+        if (command.isEmpty()) quickGrid(ButtonShortcuts.all) { s.applyShortcut(it) }
+        formField("Name", "Shown when you hover the button") {
+            add(EditField(s, Field.NAME, b.label)).also { it.placeholder = "Show the command on hover" }.key("name")
+        }
+        column(gap = 4) {
+            text("Icon", Tokens.Type.TOOL_TITLE, Tokens.Text.STRONG)
+            row(gap = 7) {
+                itemSlot(stack, 26)
+                text(stack.hoverName.string, Tokens.Type.BODY).grow().shrinks()
+                button("Change") { s.openIconPicker() }
             }
+            text("Or click an item in the preview to copy its look.", Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true)
         }
+        listRow("Also in chests and menus", if (b.inventoryOnly) "Off: only in your own inventory" else "On", wrap = true, trailing = {
+            toggle(!b.inventoryOnly, "Also in chests and menus") { on -> s.updateSelected { copy(inventoryOnly = !on) } }
+        })
     }
 
-    // ---------------------------------------------------------------- nothing selected
+    fun KitBuilder.iconPicker() {
+        val current = s.buttons.getOrNull(s.selectedIndex()) ?: return
+        val selected = ItemLook(current.item, current.skin, current.model, current.glint)
+        val query = state("")
+        column(gap = 10) {
+            with(s) { drawerTitle("Change icon") }
+            scroll {
+                column(gap = 10) {
+                    button("From a menu", icon("grid")) { s.pickFromMenu() }.alignSelf(Align.START)
+                        .tooltip("Open any menu and middle-click an item to copy its look")
+                    formField("Search items") { textField(query, icon = icon("search")).key("icon-search") }
+                    scope {
+                        val search = query.value.trim().replace(' ', '_')
+                        val ids = if (search.isEmpty()) ButtonShortcuts.popular.map { "minecraft:$it" }
+                            else InventoryButtonIcons.suggestions(search, 16)
+                        caption(if (search.isEmpty()) "Popular" else if (ids.isEmpty()) "No item matches" else "Matches").pad(0, 0, 0, 5)
+                        if (ids.isNotEmpty()) grid(Track.repeat(7, Track.px(30)), gap = 5) {
+                            for (id in ids) {
+                                val stack = stackOf(id)
+                                if (!stack.isEmpty) itemSlot(stack, 30, markTint = mark(selected == ItemLook(id))) { s.setIcon(id) }.key(id)
+                            }
+                        }
+                    }
+                    caption("From your inventory")
+                    inventoryIcons(selected)
+                }.pad(2, 0, 6, 5)
+            }.grow()
+        }.grow().pad(12)
+    }
 
-    private fun KitBuilder.setOverview() {
-        val d = s.draft
-        val layout = s.spots()
-        row(gap = 8) {
-            text("Where ${d.name} shows", Tokens.Type.TITLE, Tokens.Text.STRONG).grow().shrinks()
-            if (!d.isDefault) button("Choose places…") { s.openPlaces() }
-        }.fixedHeight(28)
-        if (d.isDefault) {
-            note("Shows wherever no other set does.")
-        } else {
-            val places = s.held(d.id)
-            if (places.isEmpty()) {
-                note("Not used anywhere yet: Default shows instead.")
-            } else {
-                val here = s.hereSlot()?.let { InventoryButtonProfiles.slotLabel(it) }
-                flow(gap = 4) {
-                    for (p in places) choiceChip(p, true, if (p == here) icon("pin") else null) { s.openPlaces() }.also { it.marked = p == here }
-                }.pad(0, 4, 0, 4)
-            }
+    private fun KitBuilder.inventoryIcons(selected: ItemLook) {
+        val items = LinkedHashMap<ItemLook, ItemStack>()
+        val slots = Minecraft.getInstance().player?.inventoryMenu?.slots
+        if (slots != null) for (slot in slots) {
+            val stack = slot.item
+            if (slot.isActive && !stack.isEmpty) items.putIfAbsent(InventoryButtonIcons.look(stack), stack)
         }
-        row(gap = 5) {
-            caption("BUTTONS")
-            text("${d.buttons.size}", Tokens.Type.SMALL, Tokens.Text.DIM)
-        }.pad(0, 12, 0, 4)
-        if (d.buttons.isEmpty()) {
-            box(Tokens.Radius.TILE, 0x08FFFFFF, 0x0FFFFFFF, horizontal = false, gap = 6) {
-                text("${d.name} has no buttons yet", Tokens.Type.LABEL, Tokens.Text.PRIMARY).alignSelf(Align.CENTER)
-                text("Click a free spot in the preview${if (d.isDefault) "." else ", or start from Default."}", Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true).alignSelf(Align.CENTER)
-                val n = s.drafts[0].buttons.size
-                if (!d.isDefault && n > 0) button("Copy Default's $n button${if (n == 1) "" else "s"}", variant = ButtonVariant.ACCENT) { s.copyFromDefault() }.alignSelf(Align.CENTER)
-            }.pad(14)
+        if (items.isEmpty()) {
+            text("No items in your inventory.", Tokens.Type.SMALL, Tokens.Text.DIM)
             return
         }
-        val hiddenN = d.buttons.count { layout.isHidden(it.spot) }
-        if (hiddenN > 0) warnNote("$hiddenN button${if (hiddenN == 1) "" else "s"} hidden at GUI scale ${s.guiScale()}", "Place…") { s.tray.show() }
-        column(gap = 1) {
-            for ((i, b) in d.buttons.withIndex()) {
-                val hidden = layout.isHidden(b.spot)
-                val off = layout.isSwitchedOff(b.spot)
-                val cmd = s.command(b)
-                listRow(
-                    b.label.ifBlank { "No name" },
-                    leading = { itemSlot(InventoryButtonIcons.stack(b), 20) },
-                    trailing = {
-                        text((if (hidden) "hidden · " else if (off) "off · " else "") + if (cmd.isEmpty()) "no command" else "/$cmd", Tokens.Type.SMALL, if (hidden || off) Tokens.State.WARN else Tokens.Text.SECONDARY).shrinks()
-                    },
-                ) { s.select(i) }.key("row$i").label((b.label.ifBlank { "/$cmd" }) + if (hidden) ", hidden" else "")
+        grid(Track.repeat(7, Track.px(30)), gap = 5) {
+            for ((look, stack) in items) itemSlot(stack, 30, markTint = mark(selected == look)) {
+                s.updateSelected { copy(item = look.item, skin = look.skin, model = look.model, glint = look.glint) }
+                s.closeDrawer()
             }
         }
+    }
+
+    private fun mark(selected: Boolean): Int = if (selected) Tokens.Accent.BASE else 0
+
+    private fun KitBuilder.spotEditor(spot: String) {
+        row(gap = 6) {
+            column(gap = 2) {
+                text("Free spot", Tokens.Type.TITLE, Tokens.Text.STRONG)
+                text(InventoryButtonSpots.describe(spot), Tokens.Type.DETAIL, Tokens.Text.DIM).shrinks()
+            }.grow().shrinks()
+            buttonsBack()
+        }
+        val own = state("")
+        fun command(text: String): String = text.trim().trimStart('/').trim()
+        fun add(text: String) {
+            val value = command(text)
+            if (value.isNotEmpty()) s.addAt(spot, value)
+        }
+        column(gap = 4) {
+            text("Your own command", Tokens.Type.TOOL_TITLE, Tokens.Text.STRONG)
+            row(gap = 6) {
+                textField(own, "e.g. warp park").also { it.prefix = "/" }.label("Your own command")
+                    .onSubmit(::add).key("own-command").grow()
+                scope {
+                    button("Add", variant = ButtonVariant.ACCENT) { add(own.peek()) }.enabled(command(own.value).isNotEmpty())
+                }
+            }
+        }
+        caption("Menus")
+        quickGrid(ButtonShortcuts.menus) { s.addAt(spot, it.command, it.name, it.item) }
+        caption("Warps")
+        quickGrid(ButtonShortcuts.warps) { s.addAt(spot, it.command, it.name, it.item) }
+    }
+
+    private fun KitBuilder.quickGrid(shortcuts: List<ButtonShortcuts.Shortcut>, pick: (ButtonShortcuts.Shortcut) -> Unit) {
+        grid(Track.repeat(2), gap = 3) {
+            for (shortcut in shortcuts) {
+                listRow(shortcut.name, leading = { itemIcon(stackOf(shortcut.item), 14) }) { pick(shortcut) }
+                    .tooltip("/${shortcut.command}").key(shortcut.command)
+            }
+        }
+    }
+
+    private fun KitBuilder.setOverview() {
+        val set = s.draft
+        val buttons = set.buttons
+        val isDefault = set.id == DEFAULT_ID
+        val description = if (isDefault && s.defaultIsFallback()) "Shows wherever no other set does."
+            else s.held(set.id).joinToString(", ").ifEmpty { "Not used anywhere yet" }
+        text("Where ${set.name} shows", Tokens.Type.TITLE, Tokens.Text.STRONG, wrap = true).breakAnywhere = true
+        text(description, Tokens.Type.BODY, Tokens.Text.SECONDARY, wrap = true)
+        if (!isDefault) button("Choose places…") { s.openPlaces() }.alignSelf(Align.START)
+        caption("Buttons · ${buttons.size}")
+        if (buttons.isEmpty()) {
+            text("${set.name} has no buttons yet", Tokens.Type.BODY, Tokens.Text.SECONDARY, wrap = true).breakAnywhere = true
+            val count = s.defaultButtons.size
+            if (!isDefault && count > 0) {
+                button("Copy Default's $count button${if (count == 1) "" else "s"}") { s.copyFromDefault() }.alignSelf(Align.START)
+            }
+            return
+        }
+        val layout = s.spots()
+        val hidden = buttons.count { layout.isHidden(it.spot) }
+        if (hidden > 0) warning("$hidden button${if (hidden == 1) "" else "s"} hidden at GUI scale ${s.guiScale()}", "Place…") { s.tray.show() }
+        column(gap = 1) {
+            for ((index, b) in buttons.withIndex()) {
+                val command = s.command(b)
+                val name = s.buttonName(b)
+                val where = when {
+                    layout.isHidden(b.spot) -> "hidden"
+                    layout.isSwitchedOff(b.spot) -> "off"
+                    else -> null
+                }
+                val detail = where ?: if (command.isEmpty()) "no command" else "/$command"
+                listRow(name, leading = { itemIcon(InventoryButtonIcons.stack(b), 16) }, trailing = {
+                    text(detail, Tokens.Type.SMALL, if (where == null) Tokens.Text.SECONDARY else Tokens.State.WARN).shrinks()
+                }) { s.select(index) }.label("$name, $detail").tooltip("$name · $detail").key("button:$index")
+            }
+        }
+    }
+
+    private class EditField(private val s: InventoryButtonsScreen, private val field: Field, value: String) :
+        TextField(value, { s.editField(field, it) }) {
+        override fun blurred() = s.endField(field)
     }
 }

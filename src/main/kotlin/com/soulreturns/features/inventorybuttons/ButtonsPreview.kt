@@ -1,260 +1,395 @@
 package com.soulreturns.features.inventorybuttons
 
+import com.soulreturns.config.InventoryButton
 import com.soulreturns.features.inventory.EquipmentDisplay
 import com.soulreturns.features.inventory.InventoryPreview
+import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.Direction
 import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.FRAME_HEIGHT
 import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.FRAME_WIDTH
+import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.Layout
 import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.SIZE
-import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.Spot
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.Keys
 import com.soulreturns.soulkit.ui.KitDraw
 import com.soulreturns.soulkit.ui.LayoutContext
 import com.soulreturns.soulkit.ui.Node
+import com.soulreturns.soulkit.ui.NodeState
 import com.soulreturns.soulkit.ui.clipBox
 import net.minecraft.client.Minecraft
 import net.minecraft.world.inventory.Slot
-import kotlin.math.floor
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * The editor's middle: the real screen at the current GUI scale (the player inventory as it looks, every free spot,
- * the set's buttons, the player model), zoomed to the inventory with both rings or to the whole screen. Click a button
- * to select it (drag it after 3 px onto another spot, swapping with a button there, or onto the trash), click a free
- * spot to add a button there, click an inventory item with a button selected to copy its look. Hosts the
- * [HiddenButtonsTray] over the picture.
- */
+/** Live inventory and spot lattice, with a single Tab stop for keyboard placement. */
 internal class ButtonsPreview(private val s: InventoryButtonsScreen) : Node() {
-    // The picture's transform: virtual GUI px (vx, vy) sit at (ox + vx * k, oy + vy * k) in tree px.
+    // GUI px at (vx, vy) sit at (ox + vx * k, oy + vy * k) in tree coordinates.
     private var ox = 0f
     private var oy = 0f
     private var k = 1f
+    private val paintedButtons = ArrayList<InventoryButton>()
+    private val occupied = HashMap<String, InventoryButton>()
+    private val hidden = ArrayList<HiddenButtonsTray.Entry>()
+    private var hiddenLayout: Layout? = null
 
-    // A press on a button arms a drag; past DRAG px it lifts.
-    private var armed = -1
-    private var lifted = false
-    private var fromTray = false
-    private var pressX = 0f
-    private var pressY = 0f
-    private var grabX = 0f
-    private var grabY = 0f
+    private sealed interface Press {
+        class Button(
+            val index: Int,
+            val button: InventoryButton,
+            val fromTray: Boolean,
+            val pressX: Float,
+            val pressY: Float,
+            val grabX: Float,
+            val grabY: Float,
+        ) : Press {
+            var lifted = false
 
-    init {
-        label = "Inventory preview"
+            fun crossedThreshold(px: Float, py: Float): Boolean {
+                val dx = px - pressX
+                val dy = py - pressY
+                return dx * dx + dy * dy >= DRAG * DRAG
+            }
+        }
+
+        class Spot(val id: String) : Press
+        class Item(val slot: Slot) : Press
+        data object Blank : Press
+        data object TrayChrome : Press
     }
 
+    private class PreviewState : NodeState() {
+        var gesture: Press? = null
+        var cursor: String? = null
+        var anchor: String? = null
+        var set: String? = null
+    }
+
+    private val input get() = state as PreviewState
+
+    internal val gestureActive: Boolean get() = (tree != null && input.gesture != null) || s.tray.busy
+
+    override fun newState(): NodeState = PreviewState()
+    override fun accepts(state: NodeState): Boolean = state is PreviewState
+
     override val hoverable: Boolean get() = true
-
-    override val pressable: Boolean get() = true
-
-    override val focusable: Boolean get() = false
-
+    override val pressable: Boolean get() = enabled
+    override val focusable: Boolean get() = enabled
+    override val drawsFocusRing: Boolean get() = false
     override val radius: Float get() = Tokens.Radius.TILE
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(240, 200)
-
     override fun minContentWidth(natural: Int, ctx: LayoutContext): Int = 240
-
     override fun dynamic(now: Long): Boolean = true
 
     private fun vx(px: Float): Double = ((px - ox) / k).toDouble()
-
     private fun vy(py: Float): Double = ((py - oy) / k).toDouble()
 
-    private fun buttonAt(layout: InventoryButtonSpots.Layout, vx: Double, vy: Double): Int {
+    private fun buttonIndex(id: String): Int {
         val buttons = s.buttons
-        for (i in buttons.lastIndex downTo 0) if (layout.at(buttons[i].spot)?.contains(vx, vy) == true) return i
+        for (i in buttons.lastIndex downTo 0) if (buttons[i].spot == id) return i
         return -1
     }
 
-    private fun shown(spot: InventoryButtonSpots.Spot): Boolean = s.showOuter || spot.ring > 0
+    private fun updateOccupancy(buttons: List<InventoryButton>) {
+        if (paintedButtons.size == buttons.size && buttons.indices.all { paintedButtons[it] === buttons[it] }) return
+        paintedButtons.clear()
+        occupied.clear()
+        for (button in buttons) {
+            paintedButtons.add(button)
+            occupied[button.spot] = button
+        }
+        hiddenLayout = null
+    }
 
     private fun slotAt(vx: Double, vy: Double): Slot? {
         val rx = vx - s.invX
         val ry = vy - s.invY
-        return Minecraft.getInstance().player?.inventoryMenu?.slots?.firstOrNull { !it.item.isEmpty && it.isActive && rx >= it.x - 1 && rx < it.x + 17 && ry >= it.y - 1 && ry < it.y + 17 }
+        return Minecraft.getInstance().player?.inventoryMenu?.slots?.firstOrNull {
+            !it.item.isEmpty && it.isActive && rx >= it.x - 1 && rx < it.x + 17 && ry >= it.y - 1 && ry < it.y + 17
+        }
     }
 
-    // ---------------------------------------------------------------- drawing
+    internal fun resetCursor() {
+        if (tree != null) input.cursor = null
+    }
+
+    private fun cursor(layout: Layout, selected: String?): Spot? {
+        val st = input
+        val set = s.setId.peek()
+        if (st.anchor != selected || st.set != set) {
+            st.anchor = selected
+            st.set = set
+            st.cursor = null
+        }
+        return st.cursor?.let(layout::at) ?: selected?.let(layout::at) ?: layout.spots.firstOrNull()
+    }
+
+    override fun narration(): String {
+        val heading = if (s.moving.peek()) "Choose a destination" else "Inventory preview"
+        if (tree?.focusVisible != true) return heading
+        val spot = cursor(s.spots(), s.buttons.getOrNull(s.selectedIndex())?.spot ?: s.selectedSpot()) ?: return heading
+        val name = s.buttons.getOrNull(buttonIndex(spot.id))?.let { b ->
+            b.label.ifBlank { s.command(b).let { if (it.isEmpty()) "New button" else "/$it" } }
+        } ?: "Free spot"
+        return "$heading, $name, ${InventoryButtonSpots.describe(spot.id)}"
+    }
 
     override fun drawSelf(d: KitDraw) {
         val g = d.g
+        val mc = Minecraft.getInstance()
+        if (!mc.isWindowActive) {
+            cancelDrag()
+            if (s.moving.peek()) s.moving.value = false
+        } else if (gestureActive && (!state.pressed || !state.focused)) {
+            cancelDrag()
+        }
+
         val sw = s.width
         val sh = s.height
+        val invX = s.invX
+        val invY = s.invY
+        val whole = s.showOuter
         val layout = s.spots()
         val buttons = s.buttons
-        d.surface(x, y, x + w, y + h, radius, 0x2E000000, 0x0FFFFFFF)
+        val moving = s.moving.peek()
+        val selected = s.selectedIndex()
+        val selectedId = buttons.getOrNull(selected)?.spot ?: s.selectedSpot()
+        updateOccupancy(buttons)
 
-        // The region shown: both rings plus a margin, or the whole screen.
-        val whole = s.showOuter
-        val pad = 47
-        val rx0 = if (whole) 0 else (s.invX - pad).coerceAtLeast(0)
-        val ry0 = if (whole) 0 else (s.invY - pad).coerceAtLeast(0)
-        val rx1 = if (whole) sw else (s.invX + FRAME_WIDTH + pad).coerceAtMost(sw)
-        val ry1 = if (whole) sh else (s.invY + FRAME_HEIGHT + pad).coerceAtMost(sh)
-        val fit = minOf((w - 20f) / (rx1 - rx0), (h - 20f) / (ry1 - ry0))
-        // At 1x and up (in the game's own GUI px) the zoom snaps to half steps, which keeps the pixel art crisp.
-        val f = SoulUi.factor()
-        val v = fit * f
-        k = if (v >= 1f) floor(v * 2f) / 2f / f else fit.coerceAtLeast(0.05f)
-        val pw = ((rx1 - rx0) * k).roundToInt()
-        val ph = ((ry1 - ry0) * k).roundToInt()
-        val bx = x + (w - pw) / 2
-        val by = y + (h - ph) / 2
-        ox = bx - rx0 * k
-        oy = by - ry0 * k
-        d.panel(bx, by, bx + pw, by + ph, 8f, 0x66202631, 0x14FFFFFF)
+        d.panel(x, y, x + w, y + h, radius, 0x700B0F18, 0x12FFFFFF)
+        val rx0 = if (whole) 0 else (invX - STAGE_PAD).coerceAtLeast(0)
+        val ry0 = if (whole) 0 else (invY - STAGE_PAD).coerceAtLeast(0)
+        val rx1 = if (whole) sw else (invX + FRAME_WIDTH + STAGE_PAD).coerceAtMost(sw)
+        val ry1 = if (whole) sh else (invY + FRAME_HEIGHT + STAGE_PAD).coerceAtMost(sh)
+        val regionW = rx1 - rx0
+        val regionH = ry1 - ry0
+        if (regionW <= 0 || regionH <= 0 || w <= 10 || h <= 8) return
+        k = minOf((w - 10f) / regionW, (h - 8f) / regionH)
+        ox = x + (w - regionW * k) / 2f - rx0 * k
+        oy = y + (h - regionH * k) / 2f - ry0 * k
 
-        val pointer = if (d.hasPointer && (state.hovered || armed >= 0 || s.tray.busy)) d.pointerX to d.pointerY else null
-        val pvx = pointer?.let { vx(it.first) } ?: -1e9
-        val pvy = pointer?.let { vy(it.second) } ?: -1e9
-        val moving = if (lifted && !fromTray) armed else -1
-        val placing = lifted
-        val hover = if (pointer != null && !placing && !s.tray.busy) buttonAt(layout, pvx, pvy) else -1
-        val selIndex = s.selectedIndex()
-        val selSpot = s.selectedSpot()
-
-        val clip = d.clipBox(bx, by, pw, ph) ?: return
-        g.scissorStack.push(clip)
+        val clip = d.clipBox(x, y, w, h) ?: return
         val pose = g.pose()
+        val f = abs(pose.m00())
+        val offsetX = pose.m20()
+        val offsetY = pose.m21()
+        val drag = (input.gesture as? Press.Button)?.takeIf { it.lifted }
+        val hasPointer = d.hasPointer && (state.hovered || gestureActive)
+        val px = if (hasPointer) d.pointerX else x + w / 2f
+        val py = if (hasPointer) d.pointerY else y + h / 2f
+        val pvx = vx(px)
+        val pvy = vy(py)
+        val trash = drag != null && hasPointer && s.trashNode?.contains(px, py) == true
+        val cursorId = if (state.focused && d.tree.focusVisible) cursor(layout, selectedId)?.id else null
+        val onTray = !moving && s.tray.containsPointer(px.roundToInt(), py.roundToInt())
+        val over = if (hasPointer && !trash && !s.tray.busy && !onTray) layout.spotAt(pvx, pvy) else null
+        val target = when {
+            drag != null -> if (hasPointer && !trash) dropSpot(layout, drag, pvx, pvy) else null
+            moving && selectedId?.let(layout::at) == null -> over?.takeIf { s.free(it.id) }
+            else -> over
+        }
+        val placing = moving || drag != null
+        val copiedSlot = if (selected >= 0 && hasPointer && over == null && !placing && !s.tray.busy && !onTray) slotAt(pvx, pvy) else null
+
+        g.scissorStack.push(clip)
         pose.pushMatrix()
         pose.translate(ox, oy)
         pose.scale(k, k)
-        for (spot in layout.spots) {
-            if (!shown(spot)) continue
-            val owner = buttons.indexOfFirst { it.spot == spot.id }
-            val over = spot.contains(pvx, pvy)
-            if (placing && (owner < 0 || owner == moving)) {
-                InventoryButtonPainter.spot(g, spot.x, spot.y, if (over) 0x707EE08A else InventoryButtons.DROP_FILL, InventoryButtons.DROP_EDGE)
-            } else if (owner < 0) {
-                if (spot.id == selSpot) InventoryButtonPainter.spot(g, spot.x, spot.y, 0x5A3B82F6, 0xFF3B82F6.toInt())
-                else if (over && hover < 0) InventoryButtonPainter.spot(g, spot.x, spot.y, 0x4034D399, 0xFF34D399.toInt())
-                else InventoryButtonPainter.spot(g, spot.x, spot.y, 0x08FFFFFF, if (spot.ring > 0) 0x2EFFFFFF else 0x1CFFFFFF)
-            }
-        }
-        val copyLook = selIndex >= 0 && pointer != null && !placing && hover < 0
         pose.pushMatrix()
-        pose.translate(s.invX.toFloat(), s.invY.toFloat())
-        val hl = if (copyLook) slotAt(pvx, pvy) else null
-        InventoryPreview.drawFrame(g) { it === hl }
-        if (EquipmentDisplay.occupiedRect(sw, s.invX, s.invY) != null) EquipmentDisplay.drawBackdrop(g, 0, 0)
+        pose.translate(invX.toFloat(), invY.toFloat())
+        InventoryPreview.drawFrame(g) { it === copiedSlot }
+        if (EquipmentDisplay.occupiedRect(sw, invX, invY) != null) EquipmentDisplay.drawBackdrop(g, 0, 0)
         pose.popMatrix()
-        for ((i, b) in buttons.withIndex()) {
-            if (i == moving) continue
-            val spot = layout.at(b.spot) ?: continue
-            if (!shown(spot)) continue
-            InventoryButtonPainter.draw(g, b, spot.x, spot.y, hover == i, selIndex == i)
+
+        for (spot in layout.spots) {
+            val b = occupied[spot.id]
+            val lifted = drag != null && !drag.fromTray && b === drag.button
+            val focused = spot.id == cursorId && drag == null
+            val current = spot.id == selectedId
+            val pointed = spot === target
+            val fill = when {
+                pointed -> 0xFF146757.toInt()
+                current -> 0xFF285394.toInt()
+                b != null -> 0xFF35455D.toInt()
+                placing -> 0x1734D399
+                else -> 0x06FFFFFF
+            }
+            val edge = when {
+                pointed -> 0xFF7AF7BF.toInt()
+                current -> d.theme.accentLight
+                b != null -> 0x9997ACCC.toInt()
+                placing -> 0x8834D399.toInt()
+                else -> 0x33FFFFFF
+            }
+            val opacity = if (lifted) 0.4f else 1f
+            val cx = spot.x
+            val cy = spot.y
+            SoulPanel.draw(g, cx, cy, cx + SIZE, cy + SIZE, SPOT_RADIUS, d.color(fill, opacity), d.color(edge, opacity), scissor = clip)
+            if (b != null && !lifted) {
+                g.fakeItem(InventoryButtonIcons.stack(b), cx + 1, cy + 1)
+            } else if (moving && focused && b == null) {
+                KitIcons.draw(g, KitIcons["plus"], cx + 3f, cy + 3f, 12f, d.color(Tokens.State.OK), scissor = clip)
+            }
+            if (focused) SoulPanel.draw(g, cx, cy, cx + SIZE, cy + SIZE, SPOT_RADIUS, 0, d.color(-1), 1.5f, scissor = clip)
         }
-        if (moving >= 0 && pointer != null) {
-            buttons.getOrNull(moving)?.let { InventoryButtonPainter.draw(g, it, (pvx - grabX).roundToInt(), (pvy - grabY).roundToInt(), false, true, InventoryButtons.DROP_EDGE) }
-        }
-        val trayButton = if (lifted && fromTray) buttons.getOrNull(armed) else null
-        if (trayButton != null && pointer != null) InventoryButtonPainter.draw(g, trayButton, (pvx - SIZE / 2).roundToInt(), (pvy - SIZE / 2).roundToInt(), false, true, InventoryButtons.DROP_EDGE)
         pose.popMatrix()
-        // The player model renders through its own picture-in-picture pass in plain GUI px.
-        if (Minecraft.getInstance().player != null) {
+
+        if (mc.player != null) {
+            // The player pass ignores the pose, including the host's fit-to-window scale.
             pose.pushMatrix()
             pose.identity()
-            val gx = ((ox + s.invX * k) * f).roundToInt()
-            val gy = ((oy + s.invY * k) * f).roundToInt()
-            val mx = (pointer?.first ?: (x + w / 2f)) * f
-            val my = (pointer?.second ?: (y + h / 2f)) * f
-            InventoryPreview.drawPlayer(g, gx, gy, mx.roundToInt(), my.roundToInt(), k * f)
+            val gx = ((ox + invX * k) * f + offsetX).roundToInt()
+            val gy = ((oy + invY * k) * f + offsetY).roundToInt()
+            InventoryPreview.drawPlayer(g, gx, gy, (px * f + offsetX).roundToInt(), (py * f + offsetY).roundToInt(), k * f)
+            pose.popMatrix()
+        }
+        if (drag != null && hasPointer) {
+            val gx = (pvx - drag.grabX).roundToInt()
+            val gy = (pvy - drag.grabY).roundToInt()
+            pose.pushMatrix()
+            pose.translate(ox, oy)
+            pose.scale(k, k)
+            SoulPanel.draw(g, gx, gy, gx + SIZE, gy + SIZE, SPOT_RADIUS, d.color(0xFF164A49.toInt()), d.color(0xFF78F3BA.toInt()), scissor = clip)
+            g.fakeItem(InventoryButtonIcons.stack(drag.button), gx + 1, gy + 1)
             pose.popMatrix()
         }
         g.scissorStack.pop()
 
-        // Hidden buttons: the tray over the picture (Soul px, like the tree).
-        val hidden = buttons.withIndex().filter { layout.isHidden(it.value.spot) }.map { HiddenButtonsTray.Entry(it.index, it.value) }
-        val tmx = pointer?.first?.roundToInt() ?: -10000
-        val tmy = pointer?.second?.roundToInt() ?: -10000
-        if (s.tray.open) s.tray.draw(g, hidden, s.guiScale(), x, x + w, y + 4, y + h - 4, tmx, tmy, selIndex)
+        if (s.tray.open && !moving) {
+            if (hiddenLayout !== layout) {
+                hiddenLayout = layout
+                hidden.clear()
+                for (i in buttons.indices) if (layout.isHidden(buttons[i].spot)) hidden.add(HiddenButtonsTray.Entry(i, buttons[i]))
+            }
+            s.tray.draw(g, hidden, s.guiScale(), x, x + w, y + 4, y + h - 4,
+                if (hasPointer) px.roundToInt() else -10000, if (hasPointer) py.roundToInt() else -10000, selected)
+        }
 
-        // A button's own hover text is the in-game item tooltip, so it stays vanilla.
-        if (hover >= 0 && armed < 0 && pointer != null) {
-            g.setComponentTooltipForNextFrame(Minecraft.getInstance().font, InventoryButtonPainter.tooltip(buttons[hover]), (pointer.first * f).roundToInt(), (pointer.second * f).roundToInt())
+        if (!placing && !gestureActive && over != null) {
+            occupied[over.id]?.let { b ->
+                g.setComponentTooltipForNextFrame(mc.font, InventoryButtonPainter.tooltip(b),
+                    (px * f + offsetX).roundToInt(), (py * f + offsetY).roundToInt())
+            }
         }
     }
 
-    // ---------------------------------------------------------------- input
+    override fun key(key: Int, modifiers: Int): Boolean {
+        if (key == Keys.ESCAPE && cancelDrag()) return true
+        val direction = when (key) {
+            Keys.LEFT -> Direction.LEFT
+            Keys.RIGHT -> Direction.RIGHT
+            Keys.UP -> Direction.UP
+            Keys.DOWN -> Direction.DOWN
+            else -> null
+        }
+        if (direction == null && key != Keys.ENTER && key != Keys.KP_ENTER && key != Keys.SPACE) return false
+        if (gestureActive) return true
+        val layout = s.spots()
+        val selected = s.buttons.getOrNull(s.selectedIndex())?.spot ?: s.selectedSpot()
+        tree?.let { if (!it.focusVisible) it.setFocus(this, true) }
+        val current = cursor(layout, selected) ?: return true
+        if (direction != null) {
+            layout.adjacent(current, direction)?.let { input.cursor = it.id }
+        } else {
+            activateSpot(current.id)
+        }
+        return true
+    }
+
+    private fun activateSpot(id: String) {
+        input.cursor = id
+        if (s.moving.peek()) {
+            s.place(id)
+        } else {
+            val i = buttonIndex(id)
+            if (i >= 0) s.select(i) else s.selectSpot(id)
+        }
+    }
 
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
-        if (button != 0) return false
-        pressX = px
-        pressY = py
-        lifted = false
-        if (s.tray.click(px.roundToInt(), py.roundToInt())) {
-            fromTray = s.tray.dragged >= 0
-            armed = s.tray.dragged
+        if (button != Keys.MOUSE_LEFT) return false
+        val moving = s.moving.peek()
+        if (!moving && s.tray.open && s.tray.click(px.roundToInt(), py.roundToInt())) {
+            val index = s.tray.dragged
+            val b = s.buttons.getOrNull(index)
+            input.gesture = if (b == null) Press.TrayChrome else Press.Button(index, b, true, px, py, SIZE / 2f, SIZE / 2f)
             return true
         }
-        val layout = s.spots()
+
         val vx = vx(px)
         val vy = vy(py)
-        val hit = buttonAt(layout, vx, vy)
-        if (hit >= 0 && layout.at(s.buttons[hit].spot)?.let { shown(it) } == true) {
-            if (hit != s.selectedIndex()) s.select(hit)
-            val spot = layout.at(s.buttons[hit].spot)!!
-            armed = hit
-            fromTray = false
-            grabX = (vx - spot.x).toFloat()
-            grabY = (vy - spot.y).toFloat()
-            return true
-        }
-        if (s.selectedIndex() >= 0) {
-            val slot = slotAt(vx, vy)
-            if (slot != null) {
-                s.updateSelected { InventoryButtonIcons.capture(this, slot.item) }
-                return false
+        val spot = s.spots().spotAt(vx, vy)
+        if (spot != null) {
+            val i = if (moving) -1 else buttonIndex(spot.id)
+            val b = s.buttons.getOrNull(i)
+            input.gesture = if (b == null) {
+                Press.Spot(spot.id)
+            } else {
+                if (i != s.selectedIndex()) s.select(i)
+                input.cursor = spot.id
+                Press.Button(i, b, false, px, py, (vx - spot.x).toFloat(), (vy - spot.y).toFloat())
             }
+        } else if (!moving) {
+            val slot = if (s.selectedIndex() >= 0) slotAt(vx, vy) else null
+            input.gesture = if (slot != null) Press.Item(slot) else Press.Blank
         }
-        val spot = layout.spotAt(vx, vy)?.takeIf { shown(it) && s.free(it.id) }
-        if (spot != null) s.selectSpot(if (s.selectedSpot() == spot.id) null else spot.id) else s.selectSpot(null)
-        return false
+        return true
     }
 
     override fun pointerDrag(px: Float, py: Float) {
-        if (armed < 0 && !s.tray.busy) return
-        if (!lifted && armed >= 0) {
-            val dx = px - pressX
-            val dy = py - pressY
-            if (dx * dx + dy * dy > DRAG * DRAG) {
-                lifted = true
-                s.dragging.value = true
-            }
+        val drag = input.gesture as? Press.Button ?: return
+        if (!drag.lifted && drag.crossedThreshold(px, py)) {
+            drag.lifted = true
+            s.dragging.value = true
         }
     }
 
-    override fun pointerUp(px: Float, py: Float) {
-        val index = armed
-        val wasLifted = lifted
-        val tray = fromTray
-        armed = -1
-        lifted = false
-        fromTray = false
-        if (s.tray.busy) s.tray.release()
+    internal fun cancelDrag(): Boolean {
+        if (!gestureActive) return false
+        if (tree != null) input.gesture = null
+        s.tray.release()
         if (s.dragging.peek()) s.dragging.value = false
-        if (index < 0) return
-        if (!wasLifted) {
-            if (tray) s.select(index)
-            return
-        }
-        val trash = s.trashNode
-        if (trash != null && trash.contains(px, py)) {
-            s.delete(index)
-            return
-        }
+        return true
+    }
+
+    private fun dropSpot(layout: Layout, drag: Press.Button, vx: Double, vy: Double): Spot? =
+        layout.spotAt(vx - drag.grabX + SIZE / 2.0, vy - drag.grabY + SIZE / 2.0)
+            ?.takeIf { (!drag.fromTray && layout.at(drag.button.spot) != null) || s.free(it.id) }
+
+    override fun pointerUp(px: Float, py: Float) {
+        val press = input.gesture
+        cancelDrag()
+        if (press == null || !state.focused || !Minecraft.getInstance().isWindowActive) return
+        val vx = vx(px)
+        val vy = vy(py)
         val layout = s.spots()
-        if (tray) {
-            val target = layout.spotAt(vx(px), vy(py))?.takeIf { shown(it) && s.free(it.id) } ?: return
-            s.moveTo(index, target.id)
-            s.select(index)
-        } else {
-            val target = layout.spotAt(vx(px) - grabX + SIZE / 2.0, vy(py) - grabY + SIZE / 2.0)?.takeIf { shown(it) } ?: return
-            s.moveTo(index, target.id)
+        when (press) {
+            is Press.Button -> {
+                if (s.buttons.getOrNull(press.index) !== press.button) return
+                if (!press.lifted && !press.crossedThreshold(px, py)) {
+                    if (press.fromTray) s.select(press.index)
+                    return
+                }
+                if (s.trashNode?.contains(px, py) == true) {
+                    s.delete(press.index)
+                    return
+                }
+                val spot = dropSpot(layout, press, vx, vy) ?: return
+                s.moveTo(press.index, spot.id)
+                if (press.fromTray) s.select(press.index)
+            }
+            is Press.Spot -> if (layout.spotAt(vx, vy)?.id == press.id) activateSpot(press.id)
+            is Press.Item -> if (slotAt(vx, vy) === press.slot) s.updateSelected { InventoryButtonIcons.capture(this, press.slot.item) }
+            Press.Blank -> if (contains(px, py) && layout.spotAt(vx, vy) == null && !s.moving.peek()) s.selectSpot(null)
+            Press.TrayChrome -> Unit
         }
     }
 
     private companion object {
         const val DRAG = 3f
+        const val STAGE_PAD = 47
+        const val SPOT_RADIUS = 3f
     }
 }

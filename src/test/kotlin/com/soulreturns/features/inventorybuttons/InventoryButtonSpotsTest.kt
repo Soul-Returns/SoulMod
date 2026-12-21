@@ -1,5 +1,6 @@
 package com.soulreturns.features.inventorybuttons
 
+import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.Direction
 import kotlin.math.ceil
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -189,6 +190,32 @@ class InventoryButtonSpotsTest {
         assertEquals(listOf("G:99:99"), spots.filter { off.isHidden(it) })
         assertEquals(listOf("L:0:3", "T:1:99"), spots.filter { off.isSwitchedOff(it) })
         assertTrue(on.spots.none { on.isSwitchedOff(it.id) })
+    }
+
+    @Test
+    fun arrowsStayAlignedAndSkipAnEquipmentBlockedSpot() {
+        val l = InventoryButtonSpots.layout(533, 300, blocked = intArrayOf(178, 47, 179, 48))
+        val corner = assertNotNull(l.at("G:0:0"))
+        assertNull(l.at("G:1:0"))
+        assertEquals("G:2:0", l.adjacent(corner, Direction.RIGHT)?.id)
+        assertEquals("G:0:-1", l.adjacent(corner, Direction.UP)?.id)
+        assertEquals("G:0:1", l.adjacent(corner, Direction.DOWN)?.id)
+    }
+
+    @Test
+    fun arrowsReachFittingScreenEdgesButDoNotWrapOrVisitSwitchedOffSpots() {
+        val on = InventoryButtonSpots.layout(533, 300)
+        val outerRing = assertNotNull(on.at("G:2:-1"))
+        val screenEdge = assertNotNull(on.adjacent(outerRing, Direction.UP))
+        assertEquals("T:0:2", screenEdge.id)
+        assertNull(on.adjacent(screenEdge, Direction.UP))
+        assertEquals(outerRing.id, on.adjacent(screenEdge, Direction.DOWN)?.id)
+
+        val off = InventoryButtonSpots.layout(533, 300, showOuter = false)
+        assertNull(off.adjacent(assertNotNull(off.at(outerRing.id)), Direction.UP))
+        val leftRing = assertNotNull(on.at("G:-1:3"))
+        assertEquals("L:1:3", on.adjacent(leftRing, Direction.LEFT)?.id)
+        assertNull(off.adjacent(assertNotNull(off.at(leftRing.id)), Direction.LEFT))
     }
 
     @Test

@@ -9,7 +9,6 @@ import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.render.SoulRenderPipelines
 import com.soulreturns.soulkit.text.SoulText
-import com.soulreturns.soulkit.scale.SoulUi
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.render.TextureSetup
@@ -19,7 +18,7 @@ import org.joml.Matrix3x2f
 /**
  * The notice and the tray for buttons whose spot does not exist at the current GUI scale. Shared by
  * the live overlay (over the player inventory) and the editor, drawn on the Soul render layer in
- * Soul-logical coordinates (the host pushes [SoulUi.factor]).
+ * Soul-logical coordinates under the host's current pose.
  *
  * Closed, it is a small notice ("N inventory buttons hidden at GUI scale K" + Move…). Move… opens
  * the tray at its default spot (top center of the host's band): a top bar with the title, a 6-dot
@@ -66,6 +65,8 @@ class HiddenButtonsTray {
 
     /** True while the tray takes the mouse: a button or the tray itself is being dragged. */
     val busy: Boolean get() = dragged >= 0 || gripping
+
+    internal fun containsPointer(x: Int, y: Int): Boolean = open && hit(trayRect, x, y)
 
     // Tray top-left; NaN = the default spot. Reset every time it opens.
     private var trayX = Float.NaN
@@ -271,7 +272,7 @@ class HiddenButtonsTray {
             if (tooltip != null) {
                 tooltip(hovered, hoveredRect)
             } else {
-                val f = SoulUi.factor()
+                val f = kotlin.math.abs(g.pose().m00())
                 val lines = InventoryButtonPainter.tooltip(hovered.button) +
                     Component.literal("§8Was: ${InventoryButtonSpots.describe(hovered.button.spot)}")
                 g.setComponentTooltipForNextFrame(Minecraft.getInstance().font, lines, (mx * f).toInt(), (my * f).toInt())

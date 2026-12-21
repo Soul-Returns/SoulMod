@@ -20,41 +20,37 @@ import com.soulreturns.soulkit.ui.DialogAction
 import com.soulreturns.soulkit.ui.DialogRole
 import com.soulreturns.soulkit.ui.Enter
 import com.soulreturns.soulkit.ui.KitBuilder
-import com.soulreturns.soulkit.ui.KitOverlay
+import com.soulreturns.soulkit.ui.KitInput
 import com.soulreturns.soulkit.ui.KitScreen
-import com.soulreturns.soulkit.ui.KitToasts
+import com.soulreturns.soulkit.ui.Keys
 import com.soulreturns.soulkit.ui.Node
-import com.soulreturns.soulkit.ui.Placement
-import com.soulreturns.soulkit.ui.Run
 import com.soulreturns.soulkit.ui.SurfaceStyle
-import com.soulreturns.soulkit.ui.ToastAction
-import com.soulreturns.soulkit.ui.ToastCorner
 import com.soulreturns.soulkit.ui.alignSelf
 import com.soulreturns.soulkit.ui.alert
 import com.soulreturns.soulkit.ui.choiceChip
 import com.soulreturns.soulkit.ui.confirm
+import com.soulreturns.soulkit.ui.contextMenu
 import com.soulreturns.soulkit.ui.dialog
+import com.soulreturns.soulkit.ui.drawerHost
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.enter
 import com.soulreturns.soulkit.ui.fixedHeight
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.flow
+import com.soulreturns.soulkit.ui.formField
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.key
-import com.soulreturns.soulkit.ui.limits
-import com.soulreturns.soulkit.ui.label
-import com.soulreturns.soulkit.ui.openMenu
+import com.soulreturns.soulkit.ui.listRow
 import com.soulreturns.soulkit.ui.pad
-import com.soulreturns.soulkit.ui.railGroup
 import com.soulreturns.soulkit.ui.railItem
 import com.soulreturns.soulkit.ui.segmented
 import com.soulreturns.soulkit.ui.shrinks
 import com.soulreturns.soulkit.ui.sized
 import com.soulreturns.soulkit.ui.state
 import com.soulreturns.soulkit.ui.textField
-import com.soulreturns.soulkit.ui.toastStack
 import com.soulreturns.soulkit.ui.tooltip
+import com.soulreturns.soulkit.ui.validate
 import com.soulreturns.soulkit.ui.windowRail
 import com.soulreturns.util.soulChat
 import net.minecraft.client.Minecraft
@@ -62,29 +58,14 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import java.util.UUID
-import kotlin.math.min
 
-/**
- * The inventory buttons editor (`/soul buttons`, Settings › Inventory buttons, or right-click a button in game). Spec
- * `mocks/inventory-buttons-kit/`, design "Window"; behavior rule://inventory "Inventory buttons".
- *
- * The Settings window family: a rail with the button sets (count, where each is used, a green dot for the set live
- * here, "+ New set"); a page with the set's header (name, Live here, where it shows, the set menu, Inventory / Whole
- * screen = the screen-edge buttons off / on, Revert, Add button, Done), the live inventory with every free spot
- * ([ButtonsPreview]) and the inspector ([ButtonsInspector]): the selected button, a selected free spot's quick picks,
- * or where the set shows plus its button list.
- *
- * Edits go to a working copy of every set and of which set is used where; it is saved when the screen goes away
- * (Done, Escape, or anything that replaces it). Revert puts it back to how it was on opening. Stored names stay
- * "profile" ([ButtonProfile]); every text on screen says "set".
- */
+/** Edits all sets as one working copy, saved on any exit. */
 class InventoryButtonsScreen(
     private val parent: Screen? = null,
     initialProfile: String = InventoryButtons.liveProfileId(),
     initialSelection: Int = -1,
 ) : KitScreen(Component.literal("Inventory buttons")) {
     companion object {
-        /** Open on [profileId] ([DEFAULT_ID] = Default), [selected] button pre-selected. */
         fun open(parent: Screen? = null, profileId: String = InventoryButtons.liveProfileId(), selected: Int = -1) {
             val mc = Minecraft.getInstance()
             mc.execute { mc.setScreenAndShow(InventoryButtonsScreen(parent, profileId, selected)) }
@@ -93,424 +74,472 @@ class InventoryButtonsScreen(
         private const val WIDE = 1160
         private const val TALL = 648
         private const val MARGIN = 12
-        private const val RAIL_W = 210
-        private const val INSPECTOR_W = 300
-        private const val UNDO_MS = 5000
-        internal const val PLACES_KEY = "places"
-        internal const val INSPECTOR_KEY = "inspector"
+        private const val RAIL_W = 196
+        private const val INSPECTOR_W = 280
+        private const val PLACEMENT_KEY = "placement"
 
         internal fun alpha(c: Int, a: Float): Int = ((a * 255f + 0.5f).toInt() shl 24) or (c and 0xFFFFFF)
     }
 
-    /** One set in the working copy; [DEFAULT_ID] is Default. */
-    internal class Draft(val id: String, var name: String, val buttons: MutableList<InventoryButton>) {
-        val isDefault: Boolean get() = id == DEFAULT_ID
+    private enum class Drawer { PLACES, ICON }
+    private data class Location(val area: String?, val dungeon: Boolean)
 
-        fun profile(): ButtonProfile = ButtonProfile(id, name, buttons.toList())
-    }
+    private val edits = InventoryButtonEdits(cfg.inventoryButtons)
+    private val drawer = state<Drawer?>(null)
+    private val here = state(location())
+    private val notice = state("")
+    private val inspector = ButtonsInspector(this)
+    private var preview: ButtonsPreview? = null
 
-    private val original = cfg.inventoryButtons
-    internal val drafts = ArrayList<Draft>()
-    private var everywhere = DEFAULT_ID
-    private val byArea = LinkedHashMap<String, String>()
-    internal var showOuter = original.showOuterButtons
-        private set
+    override val minLayoutWidth: Int get() = 960
 
-    // ---------------------------------------------------------------- state
-
-    /** Bumped on every edit of the working copy: scopes that show it rebuild. */
     internal val rev = state(0)
-
-    /** The set being edited. */
     internal val setId = state(DEFAULT_ID)
-
-    /** The selection: "" none, "b<index>" a button of the set, "s<spot id>" a free spot. */
     internal val sel = state("")
-
-    /** The icon picker is open on the selected button. */
-    internal val iconPick = state(false)
-
-    /** The icon picker's search. */
-    internal val iconQuery = state("")
-
-    /** A button is being dragged: the key row is the trash then. */
+    internal val moving = state(false)
     internal val dragging = state(false)
-
-    /** The trash drop zone while [dragging] (the preview drops onto it). */
+    internal val tray = HiddenButtonsTray()
     internal var trashNode: Node? = null
 
-    internal val tray = HiddenButtonsTray()
-    private val toasts = KitToasts()
-    private var setMenuButton: Node? = null
+    internal val showOuter: Boolean get() = view().showOuterButtons
+    internal val draft: ButtonProfile get() = profile(setId.peek()) ?: defaultProfile()
+    internal val buttons: List<InventoryButton> get() = profile(setId.peek())?.buttons ?: defaultButtons
+    internal val defaultButtons: List<InventoryButton> get() = view().buttons
 
     init {
-        tree.replayIfFresh = true
         InventoryButtons.cancelPick()
-        load()
-        val start = drafts.firstOrNull { it.id == initialProfile } ?: drafts[0]
-        setId.value = start.id
-        if (initialSelection in start.buttons.indices) select(initialSelection)
-    }
-
-    private fun load() {
-        drafts.clear()
-        drafts.add(Draft(DEFAULT_ID, "Default", original.buttons.toMutableList()))
-        for (p in original.profiles) drafts.add(Draft(p.id, p.name, p.buttons.toMutableList()))
-        everywhere = original.activeEverywhere
-        byArea.clear()
-        byArea.putAll(original.activeByArea)
-        showOuter = original.showOuterButtons
+        setId.value = profile(initialProfile)?.id ?: DEFAULT_ID
+        select(initialSelection)
+        tree.onEscape = {
+            when {
+                preview?.cancelDrag() == true -> Unit
+                moving.peek() -> cancelMove()
+                sel.peek().isNotEmpty() -> selectSpot(null)
+                else -> onClose()
+            }
+        }
     }
 
     internal fun changed() = rev.update { it + 1 }
 
-    // ---------------------------------------------------------------- model
+    internal fun view(): InventoryButtonsConfig = edits.value
 
-    /** The working copy as a config, for the pure helpers. */
-    internal fun view(): InventoryButtonsConfig = original.copy(
-        buttons = drafts[0].buttons.toList(),
-        profiles = drafts.drop(1).map { it.profile() },
-        activeEverywhere = everywhere,
-        activeByArea = byArea.toMap(),
-        showOuterButtons = showOuter,
-    )
+    private fun record(next: InventoryButtonsConfig, message: String = "", field: InventoryButtonEdits.Field? = null): Boolean {
+        if (!edits.record(next, InventoryButtonEdits.Position(setId.peek(), sel.peek()), field)) return false
+        notice.value = message
+        changed()
+        return true
+    }
 
-    private fun apply(next: InventoryButtonsConfig) {
-        everywhere = next.activeEverywhere
-        byArea.clear()
-        byArea.putAll(next.activeByArea)
+    private fun recordButtons(next: List<InventoryButton>, message: String = "", field: InventoryButtonEdits.Field? = null): Boolean {
+        val v = view()
+        val id = setId.peek()
+        return record(
+            if (id == DEFAULT_ID) v.copy(buttons = next) else v.copy(profiles = v.profiles.map { if (it.id == id) it.copy(buttons = next) else it }),
+            message, field,
+        )
+    }
+
+    private fun undo() {
+        val before = edits.undo() ?: return
+        resetTransient()
+        setId.value = before.setId
+        sel.value = before.selection
+        preview?.resetCursor()
+        notice.value = "Undone"
         changed()
     }
 
-    internal val draft: Draft get() = drafts.firstOrNull { it.id == setId.peek() } ?: drafts[0]
+    private fun profile(id: String): ButtonProfile? = view().profiles.firstOrNull { it.id == id }
 
-    internal val buttons: MutableList<InventoryButton> get() = draft.buttons
+    private fun defaultProfile(): ButtonProfile = ButtonProfile(DEFAULT_ID, "Default", defaultButtons)
 
-    internal fun liveId(): String = InventoryButtonProfiles.resolve(view(), SkyblockLocation.area, LocationApi.inDungeon)
+    private fun setName(id: String): String = profile(id)?.name ?: "Default"
+
+    internal fun liveId(): String = here.value.let { InventoryButtonProfiles.resolve(view(), it.area, it.dungeon) }
 
     internal fun guiScale(): Int = Minecraft.getInstance().window.guiScale
 
     internal val invX: Int get() = (width - FRAME_WIDTH) / 2
     internal val invY: Int get() = (height - FRAME_HEIGHT) / 2
 
-    /** Every spot of the screen this editor previews: the real window at the current GUI scale. */
     internal fun spots(): InventoryButtonSpots.Layout =
         InventoryButtonSpots.layout(width, height, showOuter = showOuter, blocked = EquipmentDisplay.occupiedRect(width, invX, invY))
 
     internal fun free(spot: String): Boolean = buttons.none { it.spot == spot }
 
-    internal fun selectedIndex(): Int = sel.peek().takeIf { it.startsWith("b") }?.substring(1)?.toIntOrNull()?.takeIf { it in buttons.indices } ?: -1
+    internal fun hasFreeSpot(): Boolean = firstFreeSpot() != null
 
-    internal fun selectedSpot(): String? = sel.peek().takeIf { it.startsWith("s") }?.substring(1)
+    private fun firstFreeSpot(): String? {
+        val buttons = buttons
+        return spots().spots.firstOrNull { spot -> buttons.none { it.spot == spot.id } }?.id
+    }
 
-    /** What [id] holds, as shown: "Everywhere" first, then the dungeon run, then areas. */
+    internal fun selectedIndex(): Int {
+        val key = sel.peek()
+        if (!key.startsWith('b')) return -1
+        return Integer.parseInt(key, 1, key.length, 10).takeIf { it in buttons.indices } ?: -1
+    }
+
+    internal fun selectedSpot(): String? = sel.peek().takeIf { it.startsWith('s') }?.substring(1)
+
     internal fun held(id: String): List<String> {
         val v = view()
         return listOfNotNull("Everywhere".takeIf { InventoryButtonProfiles.everywhere(v) == id }) +
-            InventoryButtonProfiles.slotsOf(v, id).map { InventoryButtonProfiles.slotLabel(it) }
+            InventoryButtonProfiles.slotsOf(v, id).map(InventoryButtonProfiles::slotLabel)
     }
 
-    internal fun whereLine(d: Draft): String = if (d.isDefault) "everywhere else" else held(d.id).joinToString(", ").ifEmpty { "not used" }
+    internal fun defaultIsFallback(): Boolean = InventoryButtonProfiles.everywhere(view()) == DEFAULT_ID
 
-    /** The slot "here" stands for: the dungeon run while in one, else the current area. */
-    internal fun hereSlot(): String? = if (LocationApi.inDungeon) InventoryButtonsConfig.RUN_KEY else SkyblockLocation.area?.takeIf { it.isNotBlank() }
+    private fun whereLine(id: String): String =
+        if (id == DEFAULT_ID && defaultIsFallback()) "everywhere else" else held(id).joinToString(", ").ifEmpty { "Not used anywhere yet" }
 
-    internal fun setName(id: String): String = drafts.firstOrNull { it.id == id }?.name ?: "Default"
+    private fun location(): Location = Location(SkyblockLocation.area, LocationApi.inDungeon)
 
-    // ---------------------------------------------------------------- selection
+    private fun Location.slot(): String? = if (dungeon) InventoryButtonsConfig.RUN_KEY else area?.takeIf { it.isNotBlank() }
 
-    internal fun select(index: Int) {
-        iconPick.value = false
-        iconQuery.value = ""
-        sel.value = if (index in buttons.indices) "b$index" else ""
+    internal fun hereSlot(): String? = here.value.slot()
+
+    override fun tick() {
+        super.tick()
+        if (here.peek().area != SkyblockLocation.area || here.peek().dungeon != LocationApi.inDungeon) here.value = location()
+        if (minecraft?.isWindowActive == false && (moving.peek() || preview?.gestureActive == true)) {
+            preview?.cancelDrag()
+            cancelMove()
+        }
     }
 
-    internal fun selectSpot(id: String?) {
-        iconPick.value = false
-        sel.value = if (id == null) "" else "s$id"
+    internal fun select(index: Int) = select(if (index in buttons.indices) "b$index" else "")
+
+    internal fun selectSpot(id: String?) = select(if (id == null) "" else "s$id")
+
+    private fun select(key: String) {
+        if (sel.peek() == key) return
+        edits.endField()
+        cancelMove()
+        drawer.value = null
+        notice.value = ""
+        sel.value = key
+    }
+
+    private fun resetTransient() {
+        preview?.cancelDrag()
+        cancelMove()
+        drawer.value = null
+        edits.endField()
+        tray.reset()
     }
 
     private fun switchSet(id: String) {
-        if (setId.peek() == id) return
+        resetTransient()
         setId.value = id
-        tray.reset()
-        selectSpot(null)
-        tree.close(PLACES_KEY)
+        sel.value = ""
+        notice.value = ""
+        preview?.resetCursor()
     }
-
-    // ---------------------------------------------------------------- button edits
 
     internal fun updateSelected(block: InventoryButton.() -> InventoryButton) {
-        val i = selectedIndex()
-        if (i < 0) return
-        buttons[i] = buttons[i].block()
-        changed()
+        updateSelected(null, block)
     }
+
+    private fun updateSelected(field: InventoryButtonEdits.Field?, block: InventoryButton.() -> InventoryButton): Boolean {
+        val i = selectedIndex()
+        if (i < 0) return false
+        val prev = buttons[i]
+        val next = prev.block()
+        if (next == prev) return false
+        return recordButtons(buttons.toMutableList().also { it[i] = next }, field = field)
+    }
+
+    internal fun editField(field: InventoryButtonEdits.Field, text: String) {
+        if (field == InventoryButtonEdits.Field.COMMAND) updateSelected(field) { copy(command = text.trimStart().trimStart('/').trimStart()) }
+        else updateSelected(field) { copy(label = text) }
+    }
+
+    internal fun endField(field: InventoryButtonEdits.Field) = edits.endField(field)
 
     private fun noFreeSpot() {
         tree.alert("No free spot", "Every spot at GUI scale ${guiScale()} is taken.")
     }
 
-    /** "+ Add button": a blank button on the first free spot in placement order, selected. */
-    internal fun addButton() {
-        val spot = spots().spots.firstOrNull { free(it.id) }?.id ?: return noFreeSpot()
+    private fun addButton() {
+        val spot = firstFreeSpot() ?: return noFreeSpot()
         insert(InventoryButton(spot = spot))
     }
 
-    /** A free spot's quick pick or own command: a button on [spot] with its name and icon. */
     internal fun addAt(spot: String, command: String, name: String = "", item: String? = null) {
-        if (!free(spot)) return
-        insert(InventoryButton(command = command, label = name, item = item?.let { InventoryButtonIcons.canonicalId(it) } ?: InventoryButton().item, spot = spot))
+        if (spots().at(spot) == null || !free(spot)) return
+        val button = InventoryButton(command = command, label = name, spot = spot)
+        insert(item?.let(InventoryButtonIcons::canonicalId)?.let { button.copy(item = it) } ?: button)
     }
 
-    private fun insert(b: InventoryButton) {
-        buttons.add(b)
-        changed()
+    private fun insert(button: InventoryButton) {
+        recordButtons(buttons + button)
         select(buttons.lastIndex)
     }
 
-    /** A blank button's quick pick: the command, and the name and icon where the button has none of its own. */
-    internal fun applyShortcut(s: ButtonShortcuts.Shortcut) {
-        val i = selectedIndex()
-        if (i < 0) return
-        val b = buttons[i]
-        val plainIcon = b.skin.isEmpty() && b.model.isEmpty() && b.item == InventoryButton().item
-        buttons[i] = b.copy(
-            command = s.command,
-            label = if (b.label.isBlank()) s.name else b.label,
-            item = if (plainIcon) InventoryButtonIcons.canonicalId(s.item) ?: b.item else b.item,
+    internal fun applyShortcut(shortcut: ButtonShortcuts.Shortcut) = updateSelected {
+        val plainIcon = skin.isEmpty() && model.isEmpty() && !glint && item == "minecraft:paper"
+        copy(
+            command = shortcut.command,
+            label = label.ifBlank { shortcut.name },
+            item = if (plainIcon) InventoryButtonIcons.canonicalId(shortcut.item) ?: item else item,
         )
-        changed()
     }
 
-    /** The copy goes next to the original along its row or side ([InventoryButtonSpots.nextTo]) and gets selected. */
     internal fun duplicate() {
         val src = buttons.getOrNull(selectedIndex()) ?: return
         val spot = InventoryButtonSpots.nextTo(spots(), src.spot, ::free) ?: return noFreeSpot()
         insert(src.copy(spot = spot))
     }
 
-    /** Deletes button [index] without asking; the toast's Undo puts it back at its list position and spot, selected. */
     internal fun delete(index: Int = selectedIndex()) {
-        val b = buttons.getOrNull(index) ?: return
-        val set = draft.id
-        buttons.removeAt(index)
+        if (index !in buttons.indices) return
+        val next = buttons.toMutableList().also { it.removeAt(index) }
+        if (!recordButtons(next)) return
         selectSpot(null)
-        changed()
-        toasts.push("Button deleted", b.label.ifBlank { command(b).let { if (it.isEmpty()) "No command" else "/$it" } }, icon("trash"), durationMs = UNDO_MS, action = ToastAction("Undo") { undoDelete(set, index, b) })
+        notice.value = "Button deleted"
     }
 
-    private fun undoDelete(set: String, index: Int, b: InventoryButton) {
-        val d = drafts.firstOrNull { it.id == set } ?: return
-        switchSet(set)
-        var button = b
-        val layout = spots()
-        if (d.buttons.any { it.spot == b.spot } && layout.at(b.spot) != null) {
-            button = b.copy(spot = InventoryButtonSpots.nextTo(layout, b.spot) { s -> d.buttons.none { it.spot == s } } ?: b.spot)
-        }
-        val at = min(index, d.buttons.size)
-        d.buttons.add(at, button)
-        changed()
-        select(at)
-    }
-
-    /** Moves button [index] onto [target]; a button already there takes its old spot. */
     internal fun moveTo(index: Int, target: String) {
         val b = buttons.getOrNull(index) ?: return
         if (b.spot == target) return
         val other = buttons.indexOfFirst { it.spot == target }
-        if (other >= 0) buttons[other] = buttons[other].copy(spot = b.spot)
-        buttons[index] = b.copy(spot = target)
-        changed()
+        val next = buttons.toMutableList()
+        if (other >= 0) next[other] = next[other].copy(spot = b.spot)
+        next[index] = b.copy(spot = target)
+        recordButtons(next, if (other >= 0) "Buttons swapped" else "Button moved")
+    }
+
+    internal fun startMove() {
+        if (selectedIndex() < 0) return
+        edits.endField()
+        tray.reset()
+        notice.value = ""
+        preview?.resetCursor()
+        moving.value = true
+        tree.requestFocus(PLACEMENT_KEY, true)
+    }
+
+    internal fun place(target: String) {
+        if (!moving.peek()) return
+        val index = selectedIndex()
+        val b = buttons.getOrNull(index) ?: return cancelMove()
+        val layout = spots()
+        if (layout.at(target) == null) return
+        if (layout.at(b.spot) == null && !free(target)) {
+            notice.value = "That spot is taken. Choose a free spot."
+            return
+        }
+        moveTo(index, target)
+        moving.value = false
+    }
+
+    private fun cancelMove() {
+        if (!moving.peek()) return
+        moving.value = false
+        notice.value = ""
+    }
+
+    internal fun openIconPicker() {
+        preview?.cancelDrag()
+        cancelMove()
+        edits.endField()
+        drawer.value = Drawer.ICON
     }
 
     internal fun setIcon(item: String) {
         val id = InventoryButtonIcons.canonicalId(item) ?: return
         updateSelected { copy(item = id, skin = "", model = "", glint = false) }
+        closeDrawer()
     }
 
-    /** Leave the editor (which saves the working copy) and arm the middle-click pick in game. */
     internal fun pickFromMenu() {
         val target = selectedIndex()
         if (target < 0) return
-        val set = draft.id
+        val set = setId.peek()
         minecraft?.gui?.setScreen(null)
         InventoryButtons.startPick(set, target)
         soulChat("Middle-click an item in any menu to use its look as the button icon. /soul buttons cancels.")
     }
 
     internal fun setOuter(on: Boolean) {
-        showOuter = on
-        changed()
+        cancelMove()
+        if (!record(view().copy(showOuterButtons = on))) return
+        if (selectedSpot()?.let { spots().at(it) == null } == true) selectSpot(null)
     }
 
-    internal fun command(b: InventoryButton): String = b.command.trim().removePrefix("/").trimStart()
+    internal fun command(b: InventoryButton): String = b.command.trim().trimStart('/').trimStart()
 
-    // ---------------------------------------------------------------- sets
+    internal fun buttonName(b: InventoryButton): String = b.label.ifBlank { command(b).let { if (it.isEmpty()) "New button" else "/$it" } }
 
     private fun newId(): String {
         while (true) {
             val id = UUID.randomUUID().toString().substring(0, 8)
-            if (id != DEFAULT_ID && drafts.none { it.id == id }) return id
+            if (profile(id) == null) return id
         }
     }
 
-    private fun uniqueName(base: String): String {
-        var n = drafts.size
-        while (drafts.any { it.name.equals("$base $n", ignoreCase = true) }) n++
-        return "$base $n"
-    }
+    private fun nameTaken(name: String, except: String? = null): Boolean =
+        name.equals("Default", ignoreCase = true) || view().profiles.any { it.id != except && it.name.equals(name, ignoreCase = true) }
 
-    /** A name prompt: [done] gets the trimmed name; a blank one keeps the dialog open. */
-    private fun prompt(title: String, text: String?, action: String, initial: String, done: (String) -> Unit) {
+    private fun prompt(title: String, action: String, initial: String, except: String? = null, done: (String) -> Unit) {
         val name = state(initial)
+        fun valid(value: String): Boolean = value.isNotEmpty() && !nameTaken(value, except) && (except == null || value != initial)
         tree.dialog(
-            title, text, icon("list"),
+            title, icon = icon("list"),
             actions = listOf(
                 DialogAction("Cancel", DialogRole.CANCEL),
-                DialogAction(action, DialogRole.PRIMARY) {
-                    val n = name.peek().trim()
-                    if (n.isNotEmpty()) done(n)
-                    n.isNotEmpty()
+                DialogAction(action, DialogRole.PRIMARY, enabled = { valid(name.value.trim()) }) {
+                    done(name.peek().trim())
+                    true
                 },
             ),
-        ) { textField(name, "Name") }
-    }
-
-    private fun newSet() {
-        prompt("New button set", "Starts empty; choose where it shows next.", "Create", uniqueName("Set")) { n ->
-            drafts.add(Draft(newId(), n, mutableListOf()))
-            changed()
-            switchSet(drafts.last().id)
-            openPlaces()
+        ) {
+            formField("Name") {
+                textField(name).validate { if (nameTaken(it.trim(), except)) "This name is in use." else null }
+            }
         }
     }
 
-    private fun renameSet() {
-        val d = draft.takeIf { !it.isDefault } ?: return
-        prompt("Rename ${d.name}", null, "Rename", d.name) { n ->
-            d.name = n
-            changed()
-        }
+    private fun newSet() = prompt("New set", "Create", "") { name -> addSet(name, emptyList()) }
+
+    private fun addSet(name: String, buttons: List<InventoryButton>) {
+        val d = ButtonProfile(newId(), name, buttons)
+        val v = view()
+        record(v.copy(profiles = v.profiles + d))
+        openPlaces(d.id)
     }
 
-    private fun duplicateSet() {
-        val src = draft.takeIf { !it.isDefault } ?: return
-        // A copy holds no places: the original keeps them.
-        drafts.add(Draft(newId(), uniqueName(src.name), src.buttons.toMutableList()))
-        changed()
-        switchSet(drafts.last().id)
-        openPlaces()
+    private fun renameSet(d: ButtonProfile) = prompt("Rename ${d.name}", "Rename", d.name, d.id) { name ->
+        val v = view()
+        record(v.copy(profiles = v.profiles.map { if (it.id == d.id) it.copy(name = name) else it }))
     }
 
-    private fun deleteSet() {
-        val d = draft.takeIf { !it.isDefault } ?: return
+    private fun duplicateSet(d: ButtonProfile) {
+        var n = 2
+        while (nameTaken("${d.name} $n")) n++
+        addSet("${d.name} $n", d.buttons)
+    }
+
+    private fun deleteSet(d: ButtonProfile) {
         val count = d.buttons.size
-        val places = held(d.id)
-        val sentences = ArrayList<String>()
-        if (count > 0) sentences.add("Its $count button${if (count == 1) " is" else "s are"} deleted too.")
-        if ("Everywhere" in places) sentences.add("Default takes over everywhere.")
-        else if (places.isNotEmpty()) sentences.add("Default takes over where it showed (${places.joinToString(", ")}).")
-        if (sentences.isEmpty()) sentences.add("It has no buttons and isn't used anywhere.")
-        tree.confirm("Delete ${d.name}?", sentences.joinToString(" "), "Delete", danger = true) {
-            apply(InventoryButtonProfiles.withoutProfile(view(), d.id))
-            drafts.remove(d)
-            switchSet(DEFAULT_ID)
-            changed()
+        val details = buildString {
+            if (count > 0) append("Its $count button${if (count == 1) " will" else "s will"} also be deleted. ")
+            if (InventoryButtonProfiles.everywhere(view()) == d.id) append("Default takes over Everywhere. ")
+            append("Its specific places will follow Everywhere.")
+        }
+        tree.confirm("Delete ${d.name}?", details, "Delete set", danger = true) {
+            record(InventoryButtonProfiles.withoutProfile(view(), d.id))
+            if (setId.peek() == d.id) switchSet(DEFAULT_ID)
+            notice.value = "Set deleted"
         }
     }
 
-    /** Fill the empty selected set with a copy of Default's buttons. */
     internal fun copyFromDefault() {
-        val d = draft
-        if (d.isDefault || d.buttons.isNotEmpty()) return
-        d.buttons.addAll(drafts[0].buttons)
-        selectSpot(null)
-        changed()
+        if (setId.peek() != DEFAULT_ID && buttons.isEmpty()) recordButtons(defaultButtons)
     }
 
-    private fun useEverywhere() = apply(InventoryButtonProfiles.useEverywhere(view(), draft.id))
+    private fun useEverywhere(id: String) {
+        record(InventoryButtonProfiles.useEverywhere(view(), id))
+    }
 
-    /** A places chip: ticked = this set holds the place, so unticking hands it back (Everywhere falls to Default). */
     private fun toggleSlot(slot: String?, id: String) {
-        val c = view()
-        apply(
-            if (slot == null) InventoryButtonProfiles.useEverywhere(c, if (InventoryButtonProfiles.everywhere(c) == id) DEFAULT_ID else id)
-            else if (InventoryButtonProfiles.owner(c, slot) == id) InventoryButtonProfiles.release(c, slot)
-            else InventoryButtonProfiles.useIn(c, slot, id),
+        val v = view()
+        record(
+            if (slot == null) InventoryButtonProfiles.useEverywhere(v, if (InventoryButtonProfiles.everywhere(v) == id) DEFAULT_ID else id)
+            else if (InventoryButtonProfiles.owner(v, slot) == id) InventoryButtonProfiles.release(v, slot)
+            else InventoryButtonProfiles.useIn(v, slot, id),
         )
     }
 
-    private fun revert() {
-        val id = setId.peek()
-        load()
-        setId.value = drafts.firstOrNull { it.id == id }?.id ?: DEFAULT_ID
-        tray.reset()
-        selectSpot(null)
-        changed()
-        toasts.push("Reverted", "Every set is back to how it was when the editor opened", icon("restart"))
-    }
-
-    // ---------------------------------------------------------------- frame
-
-    override fun KitBuilder.build() {
-        val winW = min(WIDE, tree.width - 2 * MARGIN).coerceAtLeast(640)
-        val winH = min(TALL, tree.height - 2 * MARGIN).coerceAtLeast(360)
-        stack {
-            center {
-                surface(SurfaceStyle.WINDOW) {
-                    row(align = Align.STRETCH) {
-                        windowRail(RAIL_W) { scope { rail() }.pad(10, 14, 10, 10).grow() }
-                        column {
-                            scope { header() }
-                            row(gap = 14, align = Align.STRETCH) {
-                                add(ButtonsPreview(this@InventoryButtonsScreen)).grow()
-                                scope { with(ButtonsInspector(this@InventoryButtonsScreen)) { inspector() } }.fixedWidth(INSPECTOR_W).key(INSPECTOR_KEY)
-                            }.grow().pad(0, 12, 0, 0)
-                            scope { keys() }
-                        }.pad(22, 18, 22, 12).grow()
-                    }.grow()
-                }.pad(0).sized(winW, winH).enter(Enter.WINDOW)
+    private fun confirmRevert() {
+        tree.confirm("Revert edits?", "Undo every change since opening, in all sets?", "Revert", danger = true) {
+            val id = setId.peek()
+            if (record(edits.opening)) {
+                switchSet(profile(id)?.id ?: DEFAULT_ID)
+                notice.value = "Reverted"
             }
-            toastStack(toasts, ToastCorner.BOTTOM_RIGHT)
         }
     }
 
-    // ---------------------------------------------------------------- rail
+    override fun KitBuilder.build() {
+        val winW = minOf(WIDE, (tree.width - 2 * MARGIN).coerceAtLeast(0))
+        val winH = minOf(TALL, (tree.height - 2 * MARGIN).coerceAtLeast(0))
+        center {
+            surface(SurfaceStyle.WINDOW) {
+                scope {
+                    val page = drawer.value
+                    drawerHost(page != null, ::closeDrawer, width = 310, inset = 6, drawer = {
+                        if (page == Drawer.ICON) with(inspector) { iconPicker() }
+                        else if (page == Drawer.PLACES) places()
+                    }) {
+                        row(align = Align.STRETCH) {
+                            windowRail(RAIL_W) { scope { rail() }.grow() }
+                            column(gap = 12) {
+                                scope { header() }
+                                row(gap = 14, align = Align.STRETCH) {
+                                    column(gap = 6) {
+                                        add(ButtonsPreview(this@InventoryButtonsScreen).also { preview = it }).grow().key(PLACEMENT_KEY)
+                                        scope { previewFooter() }
+                                    }.grow()
+                                    scope { with(inspector) { inspector() } }.fixedWidth(INSPECTOR_W).key("inspector")
+                                }.grow()
+                            }.pad(14).grow()
+                        }.grow()
+                    }.grow()
+                }.grow()
+            }.pad(0).sized(winW, winH).enter(Enter.WINDOW)
+        }
+    }
 
     private fun KitBuilder.rail() {
         rev.value
         val current = setId.value
         val live = liveId()
-        column(gap = 2) {
-            button("Settings", icon("left"), ButtonVariant.GHOST) { backToSettings() }.label("Back to Settings").alignSelf(Align.START)
-            gap(h = 10)
-            row(gap = 9) {
-                box(Tokens.Radius.ICON_BOX, alpha(Tokens.Accent.BASE, 0.18f)) { icon(icon("grid"), 15, Tokens.Accent.LIGHT) }.sized(30, 30).pad(7)
-                column(gap = 1) {
+        scroll {
+            column(gap = 16) {
+                row(gap = 8) {
+                    icon(icon("grid"), 16, Tokens.Accent.LIGHT)
                     text("Inventory buttons", Tokens.Type.TITLE, Tokens.Text.STRONG).shrinks()
-                    text("Commands around your inventory", Tokens.Type.SMALL, Tokens.Text.DIM).shrinks()
-                }.grow().shrinks()
-            }.pad(4, 0, 4, 0)
-            gap(h = 6)
-            railGroup("Sets")
-            for (d in drafts) {
-                val on = d.id == current
-                railItem(
-                    d.name, null, selected = on, sub = whereLine(d),
-                    leading = {
-                        box(6f, if (on) alpha(Tokens.Accent.BASE, 0.35f) else 0x12FFFFFF) {
-                            spacer()
-                            text("${d.buttons.size}", Tokens.Type.SMALL, if (on) Tokens.Text.STRONG else Tokens.Text.SECONDARY)
-                            spacer()
-                        }.sized(22, 20).pad(0)
-                    },
-                    trailing = { if (d.id == live) dot(Tokens.Tint.GREEN, pulse = false).tooltip("Showing where you are") },
-                ) { switchSet(d.id) }.key("set:${d.id}").label("${d.name}, ${d.buttons.size} buttons, shows ${whereLine(d)}")
-            }
-            railItem("New set", icon("plus")) { newSet() }.key("newset")
-            spacer()
+                }
+                column(gap = 4) {
+                    button("Settings", icon("left"), ButtonVariant.GHOST) { backToSettings() }.alignSelf(Align.START)
+                    caption("Sets").pad(0, 4, 0, 1)
+                    setRow(defaultProfile(), current, live)
+                    for (set in view().profiles) setRow(set, current, live)
+                    railItem("New set", icon("plus")) { newSet() }.key("new-set")
+                }
+                profile(current)?.let { setActions(it) }
+            }.pad(9, 16, 5, 12)
         }.grow()
+    }
+
+    private fun KitBuilder.setRow(d: ButtonProfile, current: String, live: String) {
+        val where = whereLine(d.id)
+        val row = railItem(d.name, icon = null, selected = d.id == current, sub = where,
+            leading = { badge(d.buttons.size, Tokens.Accent.LIGHT, solid = false) },
+            trailing = { if (d.id == live) chip("Live", Tokens.Tint.GREEN) },
+        ) { switchSet(d.id) }.key("set:${d.id}").tooltip(where)
+        if (d.id != DEFAULT_ID) row.contextMenu {
+            item("Use everywhere", icon("map"), checked = InventoryButtonProfiles.everywhere(view()) == d.id) { useEverywhere(d.id) }
+            item("Choose places…", icon("pin")) { openPlaces(d.id) }
+            item("Rename…", icon("page")) { renameSet(d) }
+            item("Duplicate", icon("copy")) { duplicateSet(d) }
+            separator()
+            item("Delete set…", icon("trash"), danger = true) { deleteSet(d) }
+        }
+    }
+
+    private fun KitBuilder.setActions(d: ButtonProfile) {
+        column(gap = 4) {
+            caption(d.name).shrinks()
+            listRow("Use everywhere", icon = icon("map"), selected = InventoryButtonProfiles.everywhere(view()) == d.id) { useEverywhere(d.id) }
+            listRow("Choose places…", icon = icon("pin")) { openPlaces(d.id) }
+            listRow("Rename…", icon = icon("page")) { renameSet(d) }
+            listRow("Duplicate", icon = icon("copy")) { duplicateSet(d) }
+            button("Delete set…", icon("trash"), ButtonVariant.GHOST) { deleteSet(d) }.alignSelf(Align.START)
+        }
     }
 
     private fun backToSettings() {
@@ -518,130 +547,139 @@ class InventoryButtonsScreen(
         minecraft?.setScreenAndShow(if (back is SoulConfigScreen) back else SoulConfigScreen.forFeature(back, "invbuttons"))
     }
 
-    // ---------------------------------------------------------------- page
-
     private fun KitBuilder.header() {
         rev.value
-        val d = drafts.firstOrNull { it.id == setId.value } ?: drafts[0]
-        val sub = if (d.isDefault) "Shows wherever no other set does" else held(d.id).let { if (it.isEmpty()) "Not used anywhere yet: Default shows instead" else "Shows in ${it.joinToString(", ")}" }
-        row(gap = 10) {
-            column(gap = 2) {
-                row(gap = 8) {
-                    text(d.name, Tokens.Type.PAGE_TITLE, Tokens.Text.STRONG).shrinks()
-                    if (d.id == liveId()) chip("Live here", Tokens.Tint.GREEN)
+        val id = setId.value
+        val live = id == liveId()
+        val location = here.value
+        val sub = if (live) location.slot()?.let(InventoryButtonProfiles::slotLabel) ?: whereLine(id) else whereLine(id)
+        row(gap = 9) {
+            column(gap = 1) {
+                row(gap = 6) {
+                    text(setName(id), Tokens.Type.TITLE, Tokens.Text.STRONG).shrinks()
+                    if (live) chip("Live here", Tokens.Tint.GREEN)
                 }
-                text(sub, Tokens.Type.DETAIL, Tokens.Text.DIM).shrinks()
-            }.shrinks()
-            if (!d.isDefault) {
-                setMenuButton = iconButton(icon("more"), "Rename, duplicate, delete") { openSetMenu() }.sized(26, 26).key("setmenu")
-            }
-            spacer()
-            // One switch for the screen-edge spots: off shows (and uses) the inventory's rings only, on the whole screen.
+                text(sub, Tokens.Type.SMALL, Tokens.Text.SECONDARY).shrinks()
+            }.grow().shrinks()
             segmented(listOf("Inventory", "Whole screen"), if (showOuter) 1 else 0, "Screen-edge buttons") { setOuter(it == 1) }
                 .tooltip("Whole screen: buttons may also sit along the screen edges")
-            button("Revert", icon("restart"), ButtonVariant.GHOST) { revert() }.enabled(view() != original)
+            button("Undo", icon("restart")) { undo() }.enabled(edits.canUndo).tooltip("Undo the last edit (Ctrl Z)")
+            button("Revert", variant = ButtonVariant.GHOST) { confirmRevert() }.enabled(view() != edits.opening)
                 .tooltip("Undo every change since opening, in all sets")
-            button("Add button", icon("plus"), ButtonVariant.ACCENT) { addButton() }
+            button("Add button", icon("plus"), ButtonVariant.ACCENT) { addButton() }.enabled(hasFreeSpot())
             button("Done") { onClose() }
-        }
+        }.fixedHeight(34)
     }
 
-    private fun openSetMenu() {
-        val anchor = setMenuButton ?: return
-        tree.openMenu(anchor, "setmenu") {
-            item("Use everywhere", icon("map")) { useEverywhere() }
-            item("Choose places…", icon("pin")) { openPlaces() }
-            item("Rename…") { renameSet() }
-            item("Duplicate", icon("copy")) { duplicateSet() }
-            separator()
-            item("Delete…", icon("trash"), danger = true) { deleteSet() }
-        }
-    }
-
-    private fun KitBuilder.keys() {
+    private fun KitBuilder.previewFooter() {
         if (dragging.value) {
-            trashNode = box(Tokens.Radius.CONTROL, alpha(Tokens.State.DANGER, 0.12f), alpha(Tokens.State.DANGER, 0.45f), gap = 8) {
+            trashNode = box(Tokens.Radius.CONTROL, alpha(Tokens.State.DANGER, 0.24f), alpha(Tokens.State.DANGER, 0.45f), gap = 7) {
                 spacer()
                 icon(icon("trash"), 13, Tokens.State.DANGER)
-                text("Drop here to delete", Tokens.Type.SMALL, Tokens.State.DANGER)
+                text("Drop here to delete", Tokens.Type.SMALL, Tokens.Text.STRONG)
                 spacer()
-            }.fixedHeight(24).pad(0, 6, 0, 0).key("trash")
+            }.fixedHeight(30).pad(0, 6, 0, 0).key("trash")
             return
         }
-        trashNode = null
-        row(gap = 5) {
-            kbd("Drag")
-            text("move", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
-            gap(w = 4)
-            kbd("Click")
-            text("a free spot to add", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
-            gap(w = 4)
-            kbd("Del")
-            text("remove · right-click a button in game to edit it here", Tokens.Type.SMALL, Tokens.Text.SECONDARY).shrinks()
-        }.fixedHeight(24).pad(0, 6, 0, 0)
+        rev.value
+        sel.value
+        val selected = buttons.getOrNull(selectedIndex())
+        val status = notice.value
+        trashNode = row(gap = 6) {
+            if (moving.value && selected != null) {
+                column(gap = 1) {
+                    text("Move ${buttonName(selected)}", Tokens.Type.LABEL, Tokens.Text.STRONG).shrinks()
+                    val help = if (spots().at(selected.spot) != null) "Click a spot to move or swap" else "Choose a free spot"
+                    text(status.ifEmpty { "$help · Arrows + Enter" }, Tokens.Type.SMALL, Tokens.Text.SECONDARY).shrinks()
+                }.grow().shrinks()
+                button("Cancel") { cancelMove() }
+            } else {
+                val help = if (selected == null) "Click a free spot to add a button" else "Drag to move · M to choose a spot · Del to remove"
+                text(status.ifEmpty { help }, Tokens.Type.DETAIL, Tokens.Text.SECONDARY).grow().shrinks()
+                if (status.isEmpty()) {
+                    kbd("Arrows")
+                    text("Browse spots", Tokens.Type.SMALL, Tokens.Text.DIM)
+                }
+            }
+        }.fixedHeight(30)
     }
 
-    // ---------------------------------------------------------------- places palette
-
-    /** "Choose places…": the places palette for the edited set (one set per place). */
-    internal fun openPlaces() {
-        if (draft.isDefault) return
-        tree.open(
-            KitOverlay(PLACES_KEY, Placement.CENTER, modal = true, top = 70) {
-                rev.value
-                val d = draft
-                val v = view()
-                val here = hereSlot()
-                surface(SurfaceStyle.POPUP, gap = 0) {
-                    row(gap = 10) {
-                        icon(icon("pin"), 15, Tokens.Accent.LABEL)
-                        rich(listOf(Run("Where "), Run(d.name, Tokens.Text.STRONG, bold = true), Run(" shows")), Tokens.Type.LABEL, Tokens.Text.DIM, wrap = false).grow().shrinks()
-                        kbd("Esc")
-                    }.fixedHeight(44).pad(14, 0, 14, 0)
-                    scroll {
-                        column(gap = 2) {
-                            fun KitBuilder.chip(label: String, slot: String?) {
-                                val owner = if (slot == null) InventoryButtonProfiles.everywhere(v) else InventoryButtonProfiles.owner(v, slot)
-                                val mine = owner == d.id
-                                val isHere = slot != null && slot == here
-                                val note = if (owner != null && !mine && slot != null) setName(owner) else null
-                                choiceChip(label, mine, if (mine) icon("check") else if (isHere) icon("pin") else null, note) { toggleSlot(slot, d.id) }
-                                    .also { it.marked = isHere }
-                                    .let { if (isHere) it.tooltip("You're here") else it }
-                                    .key("chip:${slot ?: "*"}")
-                            }
-                            caption("Every place").pad(0, 8, 0, 4)
-                            flow(gap = 4) { chip("Everywhere", null) }
-                            val extra = byArea.keys + original.seenAreas + cfg.inventoryButtons.seenAreas
-                            for ((group, areas) in InventoryButtonProfiles.pickerGroups(extra)) {
-                                caption(group).pad(0, 10, 0, 4)
-                                flow(gap = 4) {
-                                    if (group == "Dungeons") chip(InventoryButtonProfiles.DUNGEON_RUN, InventoryButtonsConfig.RUN_KEY)
-                                    for (a in areas) chip(a, a)
-                                }
-                            }
-                            text("A place another set uses shows that set's name; click it to move the place here.", Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true).pad(0, 10, 0, 2)
-                        }.pad(16, 4, 16, 10)
-                    }.limits(maxH = 430)
-                    row(gap = 5) {
-                        val where = if (LocationApi.inDungeon) "a dungeon run" else SkyblockLocation.area
-                        if (where != null) rich(listOf(Run("You're in "), Run(where, Tokens.Text.STRONG, bold = true), Run(" · one set per place, so nothing overlaps")), Tokens.Type.SMALL, Tokens.Text.DIM, wrap = false).shrinks()
-                        else text("One set per place, so nothing overlaps", Tokens.Type.SMALL, Tokens.Text.DIM)
-                    }.fixedHeight(34).pad(16, 0, 16, 0)
-                }.pad(0).fixedWidth(560)
-            },
-        )
+    internal fun openPlaces(id: String = setId.peek()) {
+        if (id == DEFAULT_ID) return
+        if (setId.peek() != id) switchSet(id)
+        preview?.cancelDrag()
+        cancelMove()
+        edits.endField()
+        drawer.value = Drawer.PLACES
     }
 
-    // ---------------------------------------------------------------- input and lifecycle
+    internal fun closeDrawer() {
+        drawer.value = null
+    }
+
+    internal fun KitBuilder.drawerTitle(title: String) {
+        row(gap = 6) {
+            text(title, Tokens.Type.TITLE, Tokens.Text.STRONG).grow().shrinks()
+            button("Preview", icon("left")) { closeDrawer() }
+        }
+    }
+
+    private fun KitBuilder.places() {
+        scope {
+            rev.value
+            val d = draft
+            val v = view()
+            val here = hereSlot()
+            column(gap = 10) {
+                drawerTitle("Where ${d.name} shows")
+                scroll {
+                    column(gap = 6) {
+                        val where = here?.let { "You're in ${InventoryButtonProfiles.slotLabel(it)}. " }.orEmpty()
+                        text("${where}One set per place. Selecting another set's place moves it to ${d.name}.", wrap = true).breakAnywhere = true
+                        fun KitBuilder.placeChip(title: String, slot: String?) {
+                            val owner = if (slot == null) InventoryButtonProfiles.everywhere(v) else InventoryButtonProfiles.owner(v, slot)
+                            val mine = owner == d.id
+                            val isHere = slot != null && slot == here
+                            val note = owner?.takeUnless { mine }?.let(::setName)
+                            choiceChip(title, mine, if (mine) icon("check") else if (isHere) icon("pin") else null, note) { toggleSlot(slot, d.id) }
+                                .also { it.marked = isHere }
+                                .let { if (isHere) it.tooltip("You're here") else it }
+                                .key("chip:${slot ?: "*"}")
+                        }
+                        caption("Every place").pad(0, 5, 0, 0)
+                        flow(gap = 4) { placeChip("Everywhere", null) }
+                        val extra = v.activeByArea.keys + v.seenAreas + cfg.inventoryButtons.seenAreas
+                        for ((group, areas) in InventoryButtonProfiles.pickerGroups(extra)) {
+                            caption(group).pad(0, 5, 0, 0)
+                            flow(gap = 4) {
+                                if (group == "Dungeons") placeChip(InventoryButtonProfiles.DUNGEON_RUN, InventoryButtonsConfig.RUN_KEY)
+                                for (area in areas) placeChip(area, area)
+                            }
+                        }
+                    }.pad(2, 0, 6, 5)
+                }.grow()
+            }.grow().pad(12)
+        }.grow()
+    }
 
     override fun keyPressed(event: KeyEvent): Boolean {
-        val f = tree.focused
-        if (!tree.hasOverlay && f?.takesText != true && f?.capturesKeys != true) {
-            val key = event.key()
-            if ((key == InputConstants.KEY_DELETE || key == InputConstants.KEY_BACKSPACE) && selectedIndex() >= 0) {
-                delete()
-                return true
+        val focus = tree.focused
+        if (!tree.hasOverlay && drawer.peek() == null && preview?.gestureActive != true && focus?.takesText != true && focus?.capturesKeys != true) {
+            val mods = KitInput.mods(event.modifiers())
+            val commandMod = mods and (Keys.CTRL or Keys.SUPER) != 0
+            when (event.key()) {
+                InputConstants.KEY_Z -> if (commandMod && mods and (Keys.SHIFT or Keys.ALT) == 0) {
+                    undo()
+                    return true
+                }
+                InputConstants.KEY_M -> if (mods == 0 && !moving.peek() && selectedIndex() >= 0) {
+                    startMove()
+                    return true
+                }
+                InputConstants.KEY_DELETE, InputConstants.KEY_BACKSPACE -> if (mods == 0 && !moving.peek() && selectedIndex() >= 0) {
+                    delete()
+                    return true
+                }
             }
         }
         return super.keyPressed(event)
@@ -652,17 +690,17 @@ class InventoryButtonsScreen(
         if (back != null) minecraft?.setScreenAndShow(back) else super.onClose()
     }
 
-    /** Persist on every way out: Done, Escape, or a server opening a menu over this screen. */
     override fun removed() {
-        val current = cfg.inventoryButtons
-        val next = current.copy(
-            buttons = drafts[0].buttons.toList(),
-            profiles = drafts.drop(1).map { it.profile() },
-            activeEverywhere = everywhere,
-            activeByArea = byArea.toMap(),
-            showOuterButtons = showOuter,
-        )
-        if (next != current) ConfigManager.update { copy(inventoryButtons = next) }
+        val next = view()
+        if (next != edits.opening) ConfigManager.update {
+            copy(inventoryButtons = inventoryButtons.copy(
+                buttons = next.buttons,
+                profiles = next.profiles,
+                activeEverywhere = next.activeEverywhere,
+                activeByArea = next.activeByArea,
+                showOuterButtons = next.showOuterButtons,
+            ))
+        }
         super.removed()
     }
 }

@@ -41,6 +41,7 @@ object InventoryButtonSpots {
 
     private const val GAP_X = PITCH_X - SIZE
     private const val GAP_Y = PITCH_Y - SIZE
+    private const val NAV_CROSS_PENALTY = 20
 
     /** Ring 1's last lattice index on both axes; ring r spans `1 - r .. LAST - 1 + r`. */
     private const val LAST = 10
@@ -49,6 +50,10 @@ object InventoryButtonSpots {
     /** One spot: its id and its top-left in screen GUI pixels. [ring] is 1 or 2, 0 at a screen edge. */
     class Spot(val id: String, val x: Int, val y: Int, val ring: Int) {
         fun contains(px: Double, py: Double): Boolean = px >= x && px < x + SIZE && py >= y && py < y + SIZE
+    }
+
+    internal enum class Direction(val dx: Int, val dy: Int) {
+        LEFT(-1, 0), RIGHT(1, 0), UP(0, -1), DOWN(0, 1),
     }
 
     /** Every spot that exists for one screen and frame, in placement order (ring 1, ring 2, columns, rows). */
@@ -66,6 +71,23 @@ object InventoryButtonSpots {
         fun at(id: String): Spot? = byId[id]
 
         fun spotAt(px: Double, py: Double): Spot? = spots.firstOrNull { it.contains(px, py) }
+
+        internal fun adjacent(from: Spot, direction: Direction): Spot? {
+            var best: Spot? = null
+            var bestCost = Int.MAX_VALUE
+            for (spot in spots) {
+                val x = spot.x - from.x
+                val y = spot.y - from.y
+                val ahead = x * direction.dx + y * direction.dy
+                if (ahead <= 0) continue
+                val cost = ahead + abs(x * direction.dy - y * direction.dx) * NAV_CROSS_PENALTY
+                if (cost < bestCost) {
+                    bestCost = cost
+                    best = spot
+                }
+            }
+            return best
+        }
 
         /**
          * True when [id] has no spot here and the player should be told: a screen-edge id with the
