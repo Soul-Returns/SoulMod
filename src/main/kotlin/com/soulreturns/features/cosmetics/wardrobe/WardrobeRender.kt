@@ -104,12 +104,8 @@ internal object WardrobeRender {
             showRightPants = player.isModelPartShown(PlayerModelPart.RIGHT_PANTS_LEG)
             showCape = player.isModelPartShown(PlayerModelPart.CAPE)
             CapeCosmetic.previewStatic(this, cape)
-            if (showCape && skin.cape() != null) {
-                bodyRot = 292f
-                yRot = -36f
-            } else {
-                bodyRot = 206f
-            }
+            bodyRot = 180f + 45f
+            yRot = -22.5f
         }
     }
 
