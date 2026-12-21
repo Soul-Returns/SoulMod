@@ -3,6 +3,10 @@ package com.soulreturns.mixin;
 import com.soulreturns.features.darkui.DarkUi;
 import com.soulreturns.features.dungeons.terminals.TerminalSolver;
 import com.soulreturns.features.sacks.SackMenus;
+//? if <26.4 {
+import com.soulreturns.features.storage.StorageOverlayScreen;
+import net.minecraft.world.inventory.ContainerInput;
+//?}
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;
@@ -14,8 +18,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AbstractContainerScreen.class)
 public class AbstractContainerScreenMixin {
-    // From 26.4 slots draw themselves: these two live in SlotWidgetMixin there.
     //? if <26.4 {
+    // Vanilla passes null for outside clicks and quick craft despite the non-null signature Kotlin sees.
+    @Inject(method = "slotClicked(Lnet/minecraft/world/inventory/Slot;IILnet/minecraft/world/inventory/ContainerInput;)V",
+            at = @At("HEAD"), cancellable = true)
+    private void soul$storageClick(Slot slot, int index, int button, ContainerInput input, CallbackInfo ci) {
+        if ((Object) this instanceof StorageOverlayScreen storage && !storage.allowsSlotClick(slot == null ? index : slot.index)) {
+            ci.cancel();
+        }
+    }
+
+    // From 26.4 slots draw themselves: these two live in SlotWidgetMixin there.
     // Dark UI: SkyBlock's filler panes become plain background, frame included.
     // Pose is already translated to (leftPos, topPos) here, so slot.x/slot.y align as-is.
     @Inject(method = "extractSlot", at = @At("HEAD"), cancellable = true)

@@ -4,12 +4,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Sizes of the storage overlay (spec `mocks/storage/`): one glass window holding the page wall, the inventory card
- * centered under it with the settings cog on its left and the search on its right. Chrome is in Soul px; slot cells
- * stay 18 Minecraft GUI px ([slot] = 18 / factor Soul px, factor = Soul scale / GUI scale), so items keep their
- * vanilla size at every Soul scale. The tree lays the parts out at these sizes; this object is the arithmetic.
- */
+/** Fits the wall and dock in Soul px without changing the 18-GUI-px slot pitch. */
 internal object StorageOverlayLayout {
     /** Px kept free along the screen's edges. */
     const val MARGIN = 12
@@ -18,8 +13,20 @@ internal object StorageOverlayLayout {
     const val CARD_GAP = 10
     const val CARD_PAD_X = 10
     const val CARD_PAD_Y = 8
-    /** A card header (names on): 22 px row plus 6 px to the grid. */
-    const val HEADER = 28
+    const val HEADER_ROW = 22
+    const val HEADER_GAP = 6
+    const val CONTROLS_GAP = 6
+    const val TOOLS_WIDTH = 138
+    const val SEARCH_HEIGHT = 32
+    const val SEARCH_SUMMARY_HEIGHT = 20
+    const val INLINE_SEARCH_WIDTH = 212
+    const val NOTE_HEIGHT = 42
+    private const val MIN_SEARCH_WIDTH = 156
+    private const val MIN_DOCK_WIDTH = TOOLS_WIDTH + GROUP_GAP + MIN_SEARCH_WIDTH
+    private const val MIN_WALL_HEIGHT = 48
+    private const val COG_HEIGHT = 34
+    private const val STORAGE_GRID_GUI = 162
+    private const val INVENTORY_GRID_GUI = 75
     /** The window's padding around the wall's scroll box. */
     const val WINDOW_PAD_LEFT = 8
     const val WINDOW_PAD_TOP = 10
@@ -68,6 +75,9 @@ internal object StorageOverlayLayout {
         val dockHeight: Int,
         val inventoryWidth: Int,
         val flank: Int,
+        val searchWidth: Int,
+        val statusHeight: Int,
+        val beside: Boolean,
         val top: Int,
     )
 
@@ -79,9 +89,12 @@ internal object StorageOverlayLayout {
     /** The space above the hotbar row (3 GUI px). */
     fun hotbarGap(slot: Float) = slot / 6
 
+    fun headerWraps(slot: Float) = gridWidth(slot) < 198
+
     /** A card for [rows] of slots (null: a placeholder), with or without its name header. */
     fun cardHeight(rows: Int?, names: Boolean, slot: Float) =
-        CARD_PAD_Y * 2 + (if (names) HEADER else 0) + gridHeight(rows ?: PLACEHOLDER_ROWS, slot)
+        CARD_PAD_Y * 2 + (if (names) HEADER_ROW * (if (headerWraps(slot)) 2 else 1) + HEADER_GAP else 0) +
+            gridHeight(rows ?: PLACEHOLDER_ROWS, slot)
 
     fun windowWidth(columns: Int, slot: Float) = WINDOW_PAD_LEFT + WALL_PAD_LEFT + columns * cardWidth(slot) +
         (columns - 1) * CARD_GAP + SCROLL_GUTTER + WINDOW_PAD_RIGHT
@@ -107,35 +120,72 @@ internal object StorageOverlayLayout {
         return total
     }
 
-    /**
-     * The overlay on a [width] x [height] Soul px screen at [factor]. [content] is the cards' height without a search
-     * ([wallHeight] of the pages shown with no query), so a search never makes the window shorter; capped by the screen.
-     */
-    fun frame(width: Int, height: Int, requestedColumns: Int, factor: Float, content: Int): Frame {
+    /** Caps chrome scale only. The inventory and REI reserve keep their vanilla GUI-pixel sizes. */
+    fun fitFactor(guiWidth: Int, guiHeight: Int, desired: Float): Float {
+        val wallChrome = windowWidth(1, 0f) + MARGIN * 2
+        val widthLimit = minOf(guiWidth.toFloat() / (MIN_DOCK_WIDTH + MARGIN * 2),
+            (guiWidth - STORAGE_GRID_GUI - 1f) / wallChrome)
+        val widthFit = minOf(desired, widthLimit).coerceAtLeast(0.1f)
+        val width = (guiWidth / widthFit).toInt()
+        val inventoryWidth = gridWidth(slot(widthFit)) + 2 * INVENTORY_PAD
+        val beside = (width - 2 * MARGIN - inventoryWidth - 2 * GROUP_GAP) / 2 >= MIN_SEARCH_WIDTH
+        val controlsChrome = if (beside) 0 else SEARCH_HEIGHT + SEARCH_SUMMARY_HEIGHT + CONTROLS_GAP * 2 + NOTE_HEIGHT
+        val heightChrome = MARGIN * 2 + GROUP_GAP + WINDOW_PAD_TOP + WINDOW_PAD_BOTTOM +
+            INVENTORY_PAD * 2 + MIN_WALL_HEIGHT + controlsChrome
+        val heightLimit = (guiHeight - INVENTORY_GRID_GUI - BOTTOM_RESERVE_GUI - 2f) / heightChrome
+        return minOf(widthFit, heightLimit).coerceAtLeast(0.1f)
+    }
+
+    /** [content] is the wall before hiding misses; a search does not shrink the window. */
+    fun frame(width: Int, height: Int, requestedColumns: Int, factor: Float, content: Int, marked: Boolean = false): Frame {
         val slot = slot(factor)
         val columns = columnsFor(width, requestedColumns, slot)
         val windowWidth = windowWidth(columns, slot)
         val inventoryWidth = gridWidth(slot) + INVENTORY_PAD * 2
-        val dockHeight = inventoryGridHeight(slot) + INVENTORY_PAD * 2
-        val reserve = ceil(BOTTOM_RESERVE_GUI / factor).toInt()
-        val available = height - reserve - MARGIN * 2
-        val wallRoom = available - GROUP_GAP - dockHeight - WINDOW_PAD_TOP - WINDOW_PAD_BOTTOM
-        val wall = min(content + WALL_PAD_TOP + WALL_PAD_BOTTOM, max(0, wallRoom))
-        val windowHeight = WINDOW_PAD_TOP + wall + WINDOW_PAD_BOTTOM
-        val group = windowHeight + GROUP_GAP + dockHeight
-        val top = max(MARGIN, (height - reserve - group) / 2)
-        // The dock is as wide as the window, wider when a narrow window leaves no room for the search beside the inventory.
+        val inventoryHeight = inventoryGridHeight(slot) + INVENTORY_PAD * 2
         val wanted = max(windowWidth, inventoryWidth + (GROUP_GAP + SEARCH_WIDTH) * 2)
         val dockWidth = max(inventoryWidth, min(wanted, width - MARGIN * 2))
         val flank = max(0, (dockWidth - inventoryWidth - GROUP_GAP * 2) / 2)
+        val beside = flank >= MIN_SEARCH_WIDTH
+        val searchWidth = min(SEARCH_WIDTH, if (beside) flank else max(0, dockWidth - TOOLS_WIDTH - GROUP_GAP))
+        val searchHeight = SEARCH_HEIGHT + if (searchWidth < INLINE_SEARCH_WIDTH) SEARCH_SUMMARY_HEIGHT else 0
+
+        val reserve = ceil(BOTTOM_RESERVE_GUI / factor).toInt()
+        val available = height - reserve - MARGIN * 2
+        val windowPads = WINDOW_PAD_TOP + WINDOW_PAD_BOTTOM
+        val dockRoom = available - GROUP_GAP - windowPads - min(content + WALL_PAD_TOP + WALL_PAD_BOTTOM, MIN_WALL_HEIGHT)
+        val controlsRoom = dockRoom - if (beside) 0 else inventoryHeight + CONTROLS_GAP
+        // Refusing a page switch must not move either grid while a stack is on the cursor.
+        val status = NOTE_HEIGHT + if (marked) CONTROLS_GAP + 76 else 0
+        val statusHeight = min(status, max(0, controlsRoom - searchHeight - CONTROLS_GAP))
+        val controlsHeight = max(COG_HEIGHT, searchHeight + if (statusHeight > 0) CONTROLS_GAP + statusHeight else 0)
+        val dockHeight = if (beside) max(inventoryHeight, controlsHeight) else controlsHeight + CONTROLS_GAP + inventoryHeight
+        val wallRoom = available - GROUP_GAP - dockHeight - windowPads
+        val wall = min(content + WALL_PAD_TOP + WALL_PAD_BOTTOM, max(0, wallRoom))
+        val windowHeight = windowPads + wall
+        val group = windowHeight + GROUP_GAP + dockHeight
+        val top = max(MARGIN, (height - reserve - group) / 2)
         val window = Rect((width - windowWidth) / 2, top, windowWidth, windowHeight)
-        return Frame(columns, slot, cardWidth(slot), window, wall, dockWidth, dockHeight, inventoryWidth, flank, top)
+        return Frame(columns, slot, cardWidth(slot), window, wall, dockWidth, dockHeight, inventoryWidth, flank, searchWidth, statusHeight, beside, top)
     }
 
     /** Slot [index] of a 9-wide grid whose top-left is at ([x], [y]). */
     fun cell(x: Float, y: Float, index: Int, slot: Float) = Cell(x + index % 9 * slot, y + index / 9 * slot, slot, slot)
 
+    fun gridIndex(x: Float, y: Float, px: Double, py: Double, rows: Int, slot: Float): Int? {
+        if (px < x || px >= x + slot * 9 || py < y || py >= y + slot * rows) return null
+        return ((py - y) / slot).toInt() * 9 + ((px - x) / slot).toInt()
+    }
+
+    fun playerIndex(x: Float, y: Float, px: Double, py: Double, slot: Float): Int? =
+        gridIndex(x, y, px, py, 3, slot) ?: gridIndex(x, hotbarTop(y, slot), px, py, 1, slot)?.plus(27)
+
+    private fun hotbarTop(y: Float, slot: Float) = y + slot * 3 + hotbarGap(slot)
+
+    /** Leave outside-drop and quick-craft sentinel indices to vanilla. */
+    fun allowsNativeSlot(index: Int) = index !in 0..8
+
     /** Player inventory slot [index] (0–26 main, 27–35 hotbar) of the grid at ([x], [y]): the hotbar sits a gap lower. */
     fun playerCell(x: Float, y: Float, index: Int, slot: Float) =
-        Cell(x + index % 9 * slot, y + index / 9 * slot + if (index >= 27) hotbarGap(slot) else 0f, slot, slot)
+        if (index >= 27) cell(x, hotbarTop(y, slot), index - 27, slot) else cell(x, y, index, slot)
 }

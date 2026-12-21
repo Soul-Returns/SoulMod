@@ -24,6 +24,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.event.Event
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.NbtOps
@@ -36,8 +37,10 @@ import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.RegistryOps
+import net.minecraft.util.Util
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.ChestMenu
+import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
 import java.util.UUID
 
@@ -62,10 +65,10 @@ object StorageOverlay {
     private val inputSink = PacketTap.Sink { inbound, packet ->
         if (!inbound && packet is ServerboundContainerClickPacket && Minecraft.getInstance().isSameThread) observeManagementInput(packet)
     }
-    private var pending: StoragePageId? = null
-    private var managing = false
+    private val navigation = StorageNavigation<ChestMenu>()
     private var preservedMenu: ChestMenu? = null
     private var transitionScreen: StorageOverlayScreen? = null
+    private var detachedScreen: StorageOverlayScreen? = null
     private var bucketSeen: StorageBucket? = null
     private var snapshot: List<StoragePageView> = emptyList()
     private var closed: List<StorageClosedSlot> = emptyList()
@@ -109,16 +112,31 @@ object StorageOverlay {
 
     fun scopeKey(): String? = scope.takeIf { validContext() }
     fun pages(): List<StoragePageView> = if (validContext()) snapshot else emptyList()
-    fun pendingPage(): StoragePageId? = pending.takeIf { validContext() }
+    fun pendingPage(): StoragePageId? =
+        (navigation.target as? StorageNavigation.Target.Page)?.id?.takeIf { validContext() }
+
+    internal fun navigationInFlight(): Boolean = navigation.target != null && validContext()
+
+    internal fun canNavigate(screen: StorageOverlayScreen): Boolean {
+        val mc = Minecraft.getInstance()
+        return mc.gui.screen() === screen && (contextReady(screen.menu) ||
+            (navigation.target == null && screen === detachedScreen && validContext() &&
+                mc.player?.containerMenu === mc.player?.inventoryMenu))
+    }
+
+    internal fun cancelNavigation(screen: StorageOverlayScreen) {
+        if (Minecraft.getInstance().gui.screen() !== screen) return
+        navigation.cancel()
+        detachedScreen = null
+    }
     /** Backpack slots the last Storage overview showed empty or locked: the overlay's "Empty & locked pages" cards. */
     fun closedSlots(): List<StorageClosedSlot> = if (validContext()) closed else emptyList()
     fun preservingMenu(menu: ChestMenu): Boolean = menu === preservedMenu
 
     fun interactionReady(menu: ChestMenu): Boolean = contextReady(menu) && observation.description?.page != null
-    fun overviewReady(menu: ChestMenu): Boolean = contextReady(menu) && observation.description?.page == null
 
     private fun contextReady(menu: ChestMenu): Boolean = validContext() && menu === trackedMenu &&
-        Minecraft.getInstance().player?.containerMenu === menu && observation.contents != null && pending == null && !managing
+        Minecraft.getInstance().player?.containerMenu === menu && observation.contents != null && navigation.target == null
 
     @JvmStatic
     fun shouldOverrideSkyblocker(title: String): Boolean {
@@ -132,13 +150,12 @@ object StorageOverlay {
     fun requestOpen(id: StoragePageId): Boolean {
         updateContext()
         val mc = Minecraft.getInstance()
-        val menu = trackedMenu ?: return false
-        if (!contextReady(menu) || !menu.carried.isEmpty || mc.gui.screen() !is StorageOverlayScreen) return false
+        val screen = mc.gui.screen() as? StorageOverlayScreen ?: return false
+        if (!canNavigate(screen) || !screen.menu.carried.isEmpty) return false
         if (observation.description?.page == id || snapshot.none { it.id == id }) return false
         val command = pageCommand(id) ?: return false
         val connection = mc.connection ?: return false
-        pending = id
-        publish()
+        if (!navigation.begin(StorageNavigation.Target.Page(id), trackedMenu, Util.getMillis())) return false
         connection.sendCommand(command)
         return true
     }
@@ -163,25 +180,25 @@ object StorageOverlay {
         if (!validContext() || snapshot.none { it.id == id } || mc.player?.containerMenu !== mc.player?.inventoryMenu) return false
         val command = pageCommand(id) ?: return false
         val connection = mc.connection ?: return false
-        searchMark = SearchMark(id, itemKey, item, count, System.currentTimeMillis())
+        searchMark = SearchMark(id, itemKey, item, count, Util.getMillis())
         connection.sendCommand(command)
         return true
     }
 
-    fun manage() {
+    internal fun manage(): Boolean {
         updateContext()
         val mc = Minecraft.getInstance()
-        val menu = trackedMenu ?: return
-        if (!contextReady(menu) || !menu.carried.isEmpty || mc.gui.screen() !is StorageOverlayScreen) return
+        val menu = trackedMenu ?: return false
+        if (!contextReady(menu) || !menu.carried.isEmpty || mc.gui.screen() !is StorageOverlayScreen) return false
         if (observation.description?.page == null) {
-            managing = true
             swap(ManagementScreen(menu, mc.player!!.inventory, Component.literal("Storage")), menu)
         } else {
-            if (clean(menu.getSlot(1).item.hoverName.string) != "Back") return
-            val gameMode = mc.gameMode ?: return
-            managing = true
-            gameMode.handleContainerInput(menu.containerId, 1, 0, net.minecraft.world.inventory.ContainerInput.PICKUP, mc.player!!)
+            if (clean(menu.getSlot(1).item.hoverName.string) != "Back") return false
+            val gameMode = mc.gameMode ?: return false
+            if (!navigation.begin(StorageNavigation.Target.Management, menu, Util.getMillis())) return false
+            gameMode.handleContainerInput(menu.containerId, 1, 0, ContainerInput.PICKUP, mc.player!!)
         }
+        return true
     }
 
     @JvmStatic
@@ -195,11 +212,11 @@ object StorageOverlay {
         stopWatchingInputs()
         observation.clear()
         trackedMenu = null
+        detachedScreen = null
         bucketSeen = null
         if (!validContext() || screen == null || screen is StorageOverlayScreen || menu == null ||
             menu.containerId != packet.containerId || mc.player?.containerMenu !== menu || description == null) {
-            pending = null
-            managing = false
+            if (navigation.cancel() != null) StorageOverlayScreen.endSearchSession()
             publish()
             return
         }
@@ -207,7 +224,7 @@ object StorageOverlay {
         observation.open(packet.containerId, description)
         if (description.page == null) watchInputs()
         publish()
-        if (!managing && menu.carried.isEmpty) {
+        if (menu.carried.isEmpty) {
             swap(StorageOverlayScreen(menu, mc.player!!.inventory, screen.title), menu)
         }
     }
@@ -227,8 +244,8 @@ object StorageOverlay {
             }
             observation.clear()
             trackedMenu = null
-            pending = null
-            managing = false
+            navigation.cancel()
+            StorageOverlayScreen.endSearchSession()
             stopWatchingInputs()
             bucketSeen = null
             publish()
@@ -236,17 +253,22 @@ object StorageOverlay {
         }
         observation.full(packet.containerId(), packet.items().map { it.copy() })
         observeContents()
-        if (description.page == pending) pending = null
-        val screen = mc.gui.screen() as? ContainerScreen
-        if (screen != null && screen.menu === menu && screen !is StorageOverlayScreen && screen !is ManagementScreen && menu.carried.isEmpty) {
-            if (managing && description.page == null) swap(ManagementScreen(menu, mc.player!!.inventory, screen.title), menu)
-            else {
-                managing = false
-                swap(StorageOverlayScreen(menu, mc.player!!.inventory, screen.title), menu)
-            }
-        }
+        val reply = navigation.reply(menu, description.page)
         bucketSeen = null
         publish()
+        val screen = mc.gui.screen() as? ContainerScreen ?: return
+        if (screen.menu !== menu) return
+        if (reply?.matched == true && reply.target == StorageNavigation.Target.Management && menu.carried.isEmpty) {
+            swap(ManagementScreen(menu, mc.player!!.inventory, screen.title), menu)
+            return
+        }
+        val overlay = if (screen is StorageOverlayScreen) screen else {
+            if (screen is ManagementScreen || !menu.carried.isEmpty) return
+            StorageOverlayScreen(menu, mc.player!!.inventory, screen.title).also { swap(it, menu) }
+        }
+        if (reply != null && (!reply.matched || reply.target == StorageNavigation.Target.Management)) {
+            overlay.navigationFailed(reply.target)
+        }
     }
 
     @JvmStatic
@@ -287,7 +309,7 @@ object StorageOverlay {
     fun beforeClose(packet: ClientboundContainerClosePacket) {
         val mc = Minecraft.getInstance()
         if (!registered || !mc.isSameThread) return
-        transitionScreen = if (validContext() && pending != null && observation.containerId == packet.containerId)
+        transitionScreen = if (navigationInFlight() && observation.containerId == packet.containerId)
             mc.gui.screen() as? StorageOverlayScreen else null
     }
 
@@ -302,7 +324,8 @@ object StorageOverlay {
         trackedMenu = null
         bucketSeen = null
         publish()
-        if (waiting != null && pending != null && validContext() && mc.gui.screen() == null) {
+        if (waiting != null && navigationInFlight() && mc.gui.screen() == null) {
+            detachedScreen = waiting
             swap(waiting, waiting.menu)
         }
     }
@@ -377,7 +400,7 @@ object StorageOverlay {
         if (!loaded || current == null || !validContext()) { snapshot = emptyList(); closed = emptyList(); bucketSeen = null; return }
         val bucket = store.read(current)
         val live = trackedMenu?.takeIf { Minecraft.getInstance().player?.containerMenu === it && observation.contents != null }
-        val active = if (live != null && !managing) observation.description?.page else null
+        val active = if (live != null) observation.description?.page else null
         if (bucket === bucketSeen && snapshot.firstOrNull { it.open }?.id == active) return
         bucketSeen = bucket
         val pages = bucket.pages.associateBy { it.id }
@@ -459,9 +482,10 @@ object StorageOverlay {
     private fun clearSession() {
         observation.clear()
         trackedMenu = null
-        pending = null
+        navigation.cancel()
         transitionScreen = null
-        managing = false
+        detachedScreen = null
+        StorageOverlayScreen.endSearchSession()
         invalidatedApiBackpacks.clear()
         stopWatchingInputs()
         bucketSeen = null
@@ -482,13 +506,15 @@ object StorageOverlay {
             observation.clear()
             trackedMenu = null
             bucketSeen = null
-            if (mc.gui.screen() !is StorageOverlayScreen) { pending = null; managing = false }
         }
-        if (pending != null && mc.gui.screen() !is StorageOverlayScreen) pending = null
+        val overlay = mc.gui.screen() as? StorageOverlayScreen
+        if (overlay !== detachedScreen) detachedScreen = null
+        val now = Util.getMillis()
+        if (overlay != null) navigation.expire(now)?.let(overlay::navigationFailed)
+        else if (navigation.cancel() != null) StorageOverlayScreen.endSearchSession()
         searchMark?.let { mark ->
-            // Lives while the overlay it opened stays up; a page that never opens drops it.
-            if (mc.gui.screen() is StorageOverlayScreen) mark.shown = true
-            else if (mark.shown || System.currentTimeMillis() - mark.at > SEARCH_MARK_TIMEOUT_MS) searchMark = null
+            if (overlay != null && snapshot.any { it.id == mark.page && it.open }) mark.shown = true
+            else if ((mark.shown && overlay == null) || (!mark.shown && now - mark.at >= SEARCH_MARK_TIMEOUT_MS)) searchMark = null
         }
         readUntrackedOverview()
         publish()
@@ -538,7 +564,7 @@ object StorageOverlay {
         val selector = store.read(scope!!).selectors.firstOrNull {
             (it.id.kind == "ender" && slot == it.id.index + 8) || (it.id.kind == "backpack" && slot == it.id.index + 26)
         }
-        val opensPage = packet.containerInput() == net.minecraft.world.inventory.ContainerInput.PICKUP &&
+        val opensPage = packet.containerInput() == ContainerInput.PICKUP &&
             packet.buttonNum().toInt() == 0 && menu.carried.isEmpty && selector?.state == "installed"
         if (opensPage) return
         val affected = if (slot in 27..44) setOf(StoragePageId("backpack", slot - 26)) else null
@@ -550,20 +576,31 @@ object StorageOverlay {
     }
 
     private class ManagementScreen(menu: ChestMenu, inventory: Inventory, title: Component) : ContainerScreen(menu, inventory, title) {
+        private lateinit var returnButton: Button
+        private val heldTooltip = Tooltip.create(Component.literal("Place the held item first."))
+
         override fun init() {
             super.init()
-            addRenderableWidget(Button.builder(Component.literal("Return to overlay")) {
+            returnButton = addRenderableWidget(Button.builder(Component.literal("Return to overlay")) {
                 updateContext()
-                if (interactionReadyForReturn(menu)) {
-                    managing = false
+                if (contextReady(menu) && menu.carried.isEmpty) {
                     swap(StorageOverlayScreen(menu, minecraft.player!!.inventory, title), menu)
-                    publish()
                 }
             }.bounds(leftPos + 56, topPos + 1, 100, 16).build())
+            updateReturn()
         }
+
+        override fun containerTick() {
+            super.containerTick()
+            updateReturn()
+        }
+
+        private fun updateReturn() {
+            val held = !menu.carried.isEmpty
+            returnButton.active = !held && contextReady(menu)
+            returnButton.setTooltip(if (held) heldTooltip else null)
+        }
+
         override fun removed() { if (!preservingMenu(menu)) super.removed() }
     }
-
-    private fun interactionReadyForReturn(menu: ChestMenu): Boolean = validContext() && trackedMenu === menu &&
-        Minecraft.getInstance().player?.containerMenu === menu && menu.carried.isEmpty && observation.contents != null && pending == null
 }

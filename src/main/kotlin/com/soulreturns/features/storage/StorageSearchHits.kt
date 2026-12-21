@@ -8,8 +8,10 @@ package com.soulreturns.features.storage
  */
 internal class StorageSearchHits<K, T> {
     /** One page's hits: [slots] that matched when taken, [count] of them. */
-    class Page(val slots: BooleanArray, val count: Int) {
-        fun lit(slot: Int): Boolean = slot in slots.indices && slots[slot]
+    class Page(private val slots: BooleanArray, val count: Int) {
+        fun hadHit(slot: Int): Boolean = slots.getOrElse(slot) { false }
+
+        fun lit(slot: Int, matchesNow: Boolean): Boolean = matchesNow && hadHit(slot)
     }
 
     var query: String = ""
@@ -39,3 +41,7 @@ internal class StorageSearchHits<K, T> {
     /** Hits of [page] already taken, without taking any. */
     fun peek(page: K): Page? = if (query.isEmpty()) null else pages[page]
 }
+
+/** A page emptied after taking a hit keeps its card until the query changes. */
+internal fun showStoragePage(keep: Boolean, showEmpty: Boolean, knownEmpty: Boolean, hits: Int, hideMisses: Boolean): Boolean =
+    keep || (hits > 0) || (!hideMisses && (showEmpty || !knownEmpty))

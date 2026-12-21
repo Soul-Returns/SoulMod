@@ -3,6 +3,7 @@ package com.soulreturns.features.storage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StorageOverlayLayoutTest {
@@ -79,5 +80,57 @@ class StorageOverlayLayoutTest {
         assertTrue(narrow.dockWidth <= 640 - L.MARGIN * 2)
         assertTrue(narrow.window.width <= 640 - L.MARGIN * 2)
         assertTrue(narrow.flank > 0)
+        assertTrue(wide.beside)
+        assertFalse(narrow.beside)
+        assertTrue(narrow.searchWidth >= 156)
+    }
+
+    @Test
+    fun largeSoulScaleReflowsTheDockAndKeepsTheWallAndHotbarAboveRei() {
+        val guiWidth = 320
+        val guiHeight = 240
+        val factor = L.fitFactor(guiWidth, guiHeight, desired = 6f)
+        val frame = L.frame((guiWidth / factor).toInt(), (guiHeight / factor).toInt(), 6, factor, 5000)
+        assertFalse(frame.beside)
+        assertEquals(1, frame.columns)
+        assertEquals(18f, frame.slot * factor, 0.001f)
+        assertTrue(frame.wallHeight >= 48)
+        assertEquals(L.NOTE_HEIGHT, frame.statusHeight)
+        assertTrue((frame.window.bottom + L.GROUP_GAP + frame.dockHeight + L.MARGIN) * factor <= guiHeight - L.BOTTOM_RESERVE_GUI)
+        assertTrue(maxOf(frame.window.width, frame.dockWidth) * factor <= guiWidth)
+    }
+
+    @Test
+    fun aRefusedPageSwitchFitsBelowSearchWithoutDisplacingSlots() {
+        val frame = L.frame(599, 336, 3, 1.425f, 600)
+        assertTrue(frame.beside)
+        assertTrue(frame.searchWidth < L.INLINE_SEARCH_WIDTH)
+        val searchAndWarning = L.SEARCH_HEIGHT + L.SEARCH_SUMMARY_HEIGHT + L.CONTROLS_GAP + L.NOTE_HEIGHT
+        assertTrue(frame.statusHeight >= L.NOTE_HEIGHT)
+        assertTrue(searchAndWarning <= frame.dockHeight)
+        assertTrue(frame.window.bottom + L.GROUP_GAP + frame.dockHeight <= 336 - L.MARGIN)
+    }
+
+    @Test
+    fun hitTestingUsesTheDisplayedHotbarAndLeavesTheGapUntargetable() {
+        val slot = L.slot(1.37f)
+        val left = 5f
+        val top = 7f
+        for (index in 0 until 36) {
+            val cell = L.playerCell(left, top, index, slot)
+            assertEquals(index, L.playerIndex(left, top, cell.x + slot / 2.0, cell.y + slot / 2.0, slot))
+        }
+        val bar = L.playerCell(left, top, 27, slot)
+        assertNull(L.playerIndex(left, top, bar.x.toDouble(), bar.y - slot / 12.0, slot))
+        assertEquals(27, L.playerIndex(left, top, bar.x.toDouble(), bar.y.toDouble(), slot))
+        assertNull(L.playerIndex(left, top, left - 0.01, bar.y.toDouble(), slot))
+    }
+
+    @Test
+    fun navigationIndicesNeverReachVanillaButQuickCraftAndDropsDo() {
+        assertFalse((0..8).any(L::allowsNativeSlot))
+        assertTrue(L.allowsNativeSlot(9))
+        assertTrue(L.allowsNativeSlot(-999))
+        assertTrue(L.allowsNativeSlot(-1))
     }
 }

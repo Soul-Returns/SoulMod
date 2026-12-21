@@ -44,7 +44,15 @@ public class KitHost(
      */
     public var pixelScale: PixelRounding? = null
 
-    internal var maxFactor: Float = Float.POSITIVE_INFINITY
+    /**
+     * Upper bound on GUI pixels per logical pixel for both drawing and input. Set this before layout to fit a
+     * minimum canvas in a native screen. Positive infinity leaves the UI scale alone; [pixelScale] takes priority.
+     */
+    public var maxFactor: Float = Float.POSITIVE_INFINITY
+        set(value) {
+            require(value > 0f) { "Scale limit must be positive" }
+            field = value
+        }
 
     /** The pose factor for both drawing and input: the fitted UI scale, or [PixelScale.factor] for pixel art. */
     public fun factor(): Float {

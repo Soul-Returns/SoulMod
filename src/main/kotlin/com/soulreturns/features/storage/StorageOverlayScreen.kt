@@ -7,7 +7,6 @@ import com.soulreturns.features.islandchests.groupKey
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.soulkit.motion.Lerp
-import com.soulreturns.soulkit.ui.Spinner
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.scale.SoulUi
@@ -21,21 +20,24 @@ import com.soulreturns.soulkit.ui.Justify
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitDraw
 import com.soulreturns.soulkit.ui.KitHost
+import com.soulreturns.soulkit.ui.KitInput
 import com.soulreturns.soulkit.ui.KitTree
+import com.soulreturns.soulkit.ui.Keys
 import com.soulreturns.soulkit.ui.LayoutContext
 import com.soulreturns.soulkit.ui.Node
 import com.soulreturns.soulkit.ui.Placement
 import com.soulreturns.soulkit.ui.Redraw
 import com.soulreturns.soulkit.ui.Scroll
 import com.soulreturns.soulkit.ui.ScrollState
+import com.soulreturns.soulkit.ui.Spinner
 import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.TextField
-import com.soulreturns.soulkit.ui.Track
 import com.soulreturns.soulkit.ui.fixedHeight
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.key
+import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.listRow
 import com.soulreturns.soulkit.ui.onClick
 import com.soulreturns.soulkit.ui.pad
@@ -53,6 +55,7 @@ import com.soulreturns.util.KeyCombo
 /*import com.soulreturns.soulkit.render.GuiPipelines
 import com.soulreturns.features.darkui.DarkUi
 import net.minecraft.client.gui.components.inventory.SlotWidget
+import net.minecraft.world.inventory.ContainerInput
 *///?}
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
@@ -71,14 +74,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * The storage overlay (spec `mocks/storage/`): the open Ender Chest page or backpack and every remembered page as one
- * wall of cards in a glass window, the inventory card under it with the settings cog and the search beside it. The
- * chrome is a SoulKit tree hosted by this native container screen ([KitHost]), not a `KitScreen`: the real [ChestMenu]
- * and its [Slot]s stay vanilla's, reprojected onto the cells the tree lays out (the open page's grid and the inventory
- * card), so pickup, right click, shift, number keys, quick craft and outside drops are vanilla's own. Only real server
- * slots take native input; the wall's other cards are pictures whose click requests that page.
- */
+/** The wall hosts SoulKit chrome but reprojects only the original [ChestMenu]'s real slots for vanilla input. */
 class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Component) : ContainerScreen(menu, inventory, title) {
     /** What survives a page switch (a new screen for the new menu) and a reopen on the same profile. */
     private class ViewState(val scope: String?) {
@@ -86,6 +82,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         var filter = "all"
         var showEmpty = false
         var scroll = 0f
+        var lastOpen: StoragePageId? = null
         val hits = StorageSearchHits<StoragePageId, ItemStack>()
     }
 
@@ -108,7 +105,6 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         private const val MARK = 0xFF72BBFF.toInt()
         private const val CELL = 0x47000000
         private const val CELL_RING = 0x09FFFFFF
-        private const val CELL_HOVER = 0x1FFFFFFF
         private const val CELL_HOVER_OPEN = 0x2E93C5FD
         private const val DIM = 0xC8121317.toInt()
         private val NAME = TypeStyle(12f, 600, 0f, false, 15f)
@@ -117,13 +113,17 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         private val PLACEHOLDER_NAME = TypeStyle(12.5f, 600, 0f, false, 16f)
         private val CARD_SHADOW = ShadowStyle(20f, 50f, 0x73000000)
 
-        /** The backpack tiers' colors for the page icon (mock `.pic.bp`); unknown names get a leather brown. */
+        internal fun endSearchSession() {
+            remembered?.hits?.clear()
+            remembered?.lastOpen = null
+        }
+
         private fun backpackColor(label: String): Int = when {
-            label.startsWith("Jumbo") -> 0xFFC0843C.toInt()
-            label.startsWith("Greater") -> 0xFF5AA0E0.toInt()
-            label.startsWith("Large") -> 0xFFD4B04A.toInt()
-            label.startsWith("Medium") -> 0xFFA0A0A0.toInt()
-            label.startsWith("Small") -> 0xFF8E7B66.toInt()
+            label.startsWith("Jumbo", ignoreCase = true) -> 0xFFC0843C.toInt()
+            label.startsWith("Greater", ignoreCase = true) -> 0xFF5AA0E0.toInt()
+            label.startsWith("Large", ignoreCase = true) -> 0xFFD4B04A.toInt()
+            label.startsWith("Medium", ignoreCase = true) -> 0xFFA0A0A0.toInt()
+            label.startsWith("Small", ignoreCase = true) -> 0xFF8E7B66.toInt()
             else -> 0xFF9C7A55.toInt()
         }
     }
@@ -165,8 +165,12 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     private var seenPending: StoragePageId? = null
     private var seenMark: StorageOverlay.SearchMark? = null
     private var seenReady = false
-    private var seenOverview = false
-    private var frameKey = ""
+    private var seenCanNavigate = false
+    private var layoutDirty = true
+    private var layoutWidth = 0
+    private var layoutHeight = 0
+    private var layoutFactor = 0f
+    private var layoutColumns = 0
     private var nativeItemScale = 1f
     private var mx = 0.0
     private var my = 0.0
@@ -176,9 +180,9 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     private var revealed = false
     private var toTop = false
     private var pointerInWall = false
-    private var lastButton = InputConstants.MOUSE_BUTTON_LEFT
-    private var nativeGesture = false
-    private var chromeGesture = false
+    private var nativeButton: Int? = null
+    private var chromeButton: Int? = null
+    private var escapeDown = false
     private var suppressSearchSlash = false
     private var searchMark: StorageOverlay.SearchMark? = null
     private var markKey: StorageOverlay.SearchMark? = null
@@ -202,9 +206,9 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     }
 
     private fun coordinateKey(x: Int, y: Int) = (x.toLong() shl 32) xor (y.toLong() and 0xffffffffL)
-    private fun contextReady() = cfg.storageOverlay.enabled && minecraft.player?.containerMenu === menu
-    private fun ready() = contextReady() && StorageOverlay.interactionReady(menu) && StorageOverlay.pendingPage() == null
-    private fun searching() = view.hits.query.isNotEmpty()
+    private fun ready() = StorageOverlay.interactionReady(menu)
+    private fun showingOpen(page: StoragePageView): Boolean =
+        page.open || (seenPending != null && page.id == view.lastOpen)
     private fun searchFocused() = tree.focused?.takesText == true
 
     private fun matches(stack: ItemStack): Boolean {
@@ -227,19 +231,15 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
      * and while [searching] with Hide pages without a match on, only pages with a hit (the open page always stays).
      * Unknown pages are not empty pages.
      */
-    private fun entries(searching: Boolean): List<Entry> {
-        val pending = StorageOverlay.pendingPage()
+    private fun entries(hide: Boolean): List<Entry> {
         val kind = filter.peek()
         val empty = showEmpty.peek()
-        val hide = searching && hideMiss.peek()
         val out = ArrayList<Entry>()
         for (page in StorageOverlay.pages()) {
             if (kind != "all" && page.id.kind != kind) continue
-            val keep = page.open || page.id == pending
-            val items = page.items
-            if (!empty && !keep && items != null && items.all { it.isEmpty }) continue
-            if (hide && !keep && (hitsOf(page)?.count ?: 0) == 0) continue
-            out.add(Entry(page, null))
+            val keep = showingOpen(page) || page.id == seenPending
+            val knownEmpty = page.items?.all { it.isEmpty } == true
+            if (showStoragePage(keep, empty, knownEmpty, hitsOf(page)?.count ?: 0, hide)) out.add(Entry(page, null))
         }
         if (empty && !hide && kind != "ender") {
             for (slot in StorageOverlay.closedSlots()) out.add(Entry(null, slot))
@@ -257,26 +257,31 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         val pending = StorageOverlay.pendingPage()
         val mark = StorageOverlay.searchMark()
         val ready = ready()
-        val overview = StorageOverlay.overviewReady(menu)
-        if (indexedPages !== pages) { searchText.clear(); indexedPages = pages }
-        if (pages !== seenPages || closed !== seenClosed || pending != seenPending || mark !== seenMark || ready != seenReady || overview != seenOverview) {
-            seenPages = pages; seenClosed = closed; seenPending = pending; seenMark = mark; seenReady = ready; seenOverview = overview
+        val canNavigate = StorageOverlay.canNavigate(this)
+        if (indexedPages !== pages) { searchText.clear(); markCache.clear(); indexedPages = pages }
+        if (pages !== seenPages || closed !== seenClosed || pending != seenPending || mark !== seenMark || ready != seenReady || canNavigate != seenCanNavigate) {
+            view.lastOpen = pages.firstOrNull { it.open }?.id ?: view.lastOpen
+            seenPages = pages; seenClosed = closed; seenPending = pending; seenMark = mark; seenReady = ready; seenCanNavigate = canNavigate
+            layoutDirty = true
             rev.update { it + 1 }
         }
         searchMark = mark
-        val factor = SoulUi.factor()
+        val factor = host.factor()
         nativeItemScale = 1f / factor
         val uiWidth = (width / factor).toInt()
         val uiHeight = (height / factor).toInt()
         val columns = cfg.storageOverlay.columns
-        val key = "$uiWidth:$uiHeight:$factor:$columns:${rev.peek()}:${filter.peek()}:${showEmpty.peek()}:${names.peek()}"
-        if (key != frameKey) {
-            frameKey = key
+        if (layoutDirty || uiWidth != layoutWidth || uiHeight != layoutHeight || factor != layoutFactor || columns != layoutColumns) {
+            layoutDirty = false
+            layoutWidth = uiWidth
+            layoutHeight = uiHeight
+            layoutFactor = factor
+            layoutColumns = columns
             val slot = StorageOverlayLayout.slot(factor)
-            val shown = entries(searching = false)
+            val shown = entries(hide = false)
             val heights = IntArray(shown.size) { StorageOverlayLayout.cardHeight(shown[it].rows, names.peek(), slot) }
             val fitting = StorageOverlayLayout.columnsFor(uiWidth, columns, slot)
-            frame.value = StorageOverlayLayout.frame(uiWidth, uiHeight, columns, factor, StorageOverlayLayout.wallHeight(heights, fitting))
+            frame.value = StorageOverlayLayout.frame(uiWidth, uiHeight, columns, factor, StorageOverlayLayout.wallHeight(heights, fitting), mark != null)
         }
     }
 
@@ -292,13 +297,16 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
                 revealed = true
                 val wall = wallScroll!!
                 val top = wall.contentY + scroll.target
-                if (open.y < top || open.y + open.h > top + wall.contentH) wall.reveal(open.y, open.y + open.h)
+                val bottom = top + wall.contentH
+                if (open.h > wall.contentH) {
+                    if (open.y >= bottom || open.y + open.h <= top) scroll.jumpTo((open.y - wall.contentY).toFloat())
+                } else if (open.y < top || open.y + open.h > bottom) {
+                    wall.reveal(open.y, open.y + open.h)
+                }
             }
         }
         pointerInWall = wallBox()?.contains(mx, my) == true && !tree.hasOverlay
     }
-
-    private fun scrollY(): Float = (wallScroll?.state as? ScrollState)?.pos?.value() ?: 0f
 
     /** The wall's scroll box in Soul px (the scroll is not inside another, so its box is where it shows). */
     private fun wallBox(): StorageOverlayLayout.Rect? = wallScroll?.takeIf { it.tree != null }?.let { StorageOverlayLayout.Rect(it.x, it.y, it.w, it.h) }
@@ -319,7 +327,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         val right = max(window.x + window.w, dock.x + dock.w)
         panel = StorageOverlayLayout.Rect(left, window.y, right - left, dock.y + dock.h - window.y)
         val menuBox = menuNode?.parent?.takeIf { it.tree != null && tree.openOverlays.any { o -> o.key == MENU_KEY } }
-        val scale = SoulUi.factor()
+        val scale = host.factor()
         val nextPanel = guiBox(panel.x, panel.y, panel.width, panel.height, scale)
         val boxes = buildList {
             add(guiBox(window.x, window.y, window.w, window.h, scale))
@@ -345,7 +353,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     }
     //?}
 
-    /** Only the blurred world behind the overlay, no dim or tint (owner 2026-12-13: anything darker felt too dark). */
+    /** The world stays blurred without dimming or tinting it. */
     private fun backdrop(g: GuiGraphicsExtractor) {
         if (!tree.overlayBlur) extractBlurredBackground(g)
     }
@@ -355,18 +363,20 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         val g = graphics
         val mouseX = g.mouseX()
         val mouseY = g.mouseY()
-        // Runs vanilla's drag-split preview into the slot widgets; they draw nothing themselves ([drawSlot] does).
-        if (ready()) extractSlots(g)
     *///?} else {
     override fun extractContents(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
     //?}
-        val factor = SoulUi.factor()
+        host.maxFactor = StorageOverlayLayout.fitFactor(width, height, SoulUi.factor())
+        val factor = host.factor()
         this.mouseX = mouseX; this.mouseY = mouseY
         mx = mouseX / factor.toDouble(); my = mouseY / factor.toDouble()
         sync()
         prepare((width / factor).toInt(), (height / factor).toInt())
-        //? if <26.4 {
-        hoveredSlot = if (ready() && !tree.hasOverlay) menu.slots.firstOrNull { it.isActive && isHovering(it.x, it.y, 16, 16, mouseX.toDouble(), mouseY.toDouble()) } else null
+        //? if >=26.4 {
+        /*// Keep vanilla's drag-split preview, now that the slot widgets can hit their laid-out cells.
+        if (ready()) extractSlots(g)
+        *///?} else {
+        hoveredSlot = nativeSlotAt(mx, my)
         //?}
         host.frame(g, width, height, mouseX, mouseY)
         afterFrame()
@@ -385,19 +395,40 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             }.pad(StorageOverlayLayout.WINDOW_PAD_LEFT, StorageOverlayLayout.WINDOW_PAD_TOP,
                 StorageOverlayLayout.WINDOW_PAD_RIGHT, StorageOverlayLayout.WINDOW_PAD_BOTTOM).fixedWidth(f.window.width)
             gap(h = StorageOverlayLayout.GROUP_GAP)
-            dockNode = row(gap = StorageOverlayLayout.GROUP_GAP, align = Align.START, justify = Justify.CENTER) {
-                scope(align = Align.END) { tools() }.fixedWidth(f.flank)
-                add(GlassCard()) {
-                    inventoryNode = custom(StorageOverlayLayout.gridWidth(f.slot), StorageOverlayLayout.inventoryGridHeight(f.slot), Redraw.EVERY_FRAME) { d, n ->
-                        drawInventory(d, n, f.slot)
+            dockNode = if (f.beside) {
+                row(gap = StorageOverlayLayout.GROUP_GAP, align = Align.START, justify = Justify.CENTER) {
+                    scope(align = Align.END) { tools() }.fixedWidth(f.flank)
+                    inventory(f.slot)
+                    searchControls(f, f.flank)
+                }.fixedWidth(f.dockWidth)
+            } else {
+                column(gap = StorageOverlayLayout.CONTROLS_GAP, align = Align.CENTER) {
+                    row(gap = StorageOverlayLayout.GROUP_GAP, align = Align.START) {
+                        scope(align = Align.END) { tools() }.fixedWidth(StorageOverlayLayout.TOOLS_WIDTH)
+                        searchControls(f, f.searchWidth)
                     }
-                }.pad(StorageOverlayLayout.INVENTORY_PAD)
-                column(gap = 8) {
-                    search(min(StorageOverlayLayout.SEARCH_WIDTH, f.flank))
-                    scope(gap = 8) { status(f.flank) }
-                }.fixedWidth(f.flank)
-            }.fixedWidth(f.dockWidth)
+                    inventory(f.slot)
+                }.fixedWidth(f.dockWidth)
+            }
         }.pad(0, f.top, 0, 0)
+    }
+
+    private fun KitBuilder.inventory(slot: Float) {
+        add(GlassCard()) {
+            inventoryNode = custom(StorageOverlayLayout.gridWidth(slot), StorageOverlayLayout.inventoryGridHeight(slot), Redraw.EVERY_FRAME) { d, n ->
+                drawInventory(d, n, slot)
+            }.label("Inventory")
+        }.pad(StorageOverlayLayout.INVENTORY_PAD)
+    }
+
+    private fun KitBuilder.searchControls(f: StorageOverlayLayout.Frame, width: Int) {
+        column(gap = StorageOverlayLayout.CONTROLS_GAP) {
+            search(f.searchWidth)
+            if (f.statusHeight > 0) {
+                scroll { scope(gap = StorageOverlayLayout.CONTROLS_GAP) { status(f.searchWidth) } }
+                    .key("status").sized(f.searchWidth, f.statusHeight)
+            }
+        }.fixedWidth(width)
     }
 
     /** The page wall: one card per entry in a grid of the frame's columns. */
@@ -406,73 +437,95 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         val q = query.value.trim()
         filter.value; showEmpty.value
         val withNames = names.value
-        hideMiss.value
+        val hide = hideMiss.value
         cards.clear()
         openGrid = null
         val searching = q.isNotEmpty()
-        val shown = entries(searching)
+        val shown = entries(searching && hide)
         if (shown.isEmpty()) {
             column(gap = 6, align = Align.CENTER) {
                 text(if (searching) "No remembered matches" else "No pages to show yet", Tokens.Type.LABEL, 0xFFAAAAAA.toInt())
-                text(if (searching) "Unopened pages are not searched." else "Pages you open show up here.", Tokens.Type.SMALL, Tokens.Text.DIM)
+                text(if (searching) "Unopened pages are not searched." else "Pages you open show up here.", Tokens.Type.SMALL, Tokens.Text.SECONDARY, wrap = true)
             }.also { it.justify = Justify.CENTER }.fixedHeight(StorageOverlayLayout.EMPTY_WALL)
             return
         }
-        val pending = StorageOverlay.pendingPage()
-        grid(Track.repeat(f.columns, Track.px(f.cardWidth)), gap = StorageOverlayLayout.CARD_GAP) {
-            for (entry in shown) card(entry, f.slot, withNames, searching, pending)
+        column(gap = StorageOverlayLayout.CARD_GAP, align = Align.START) {
+            for (start in shown.indices step f.columns) {
+                row(gap = StorageOverlayLayout.CARD_GAP, align = Align.START) {
+                    for (i in start until min(start + f.columns, shown.size)) card(shown[i], f, withNames, searching)
+                }.key("row:$start")
+            }
         }
     }
 
-    private fun KitBuilder.card(entry: Entry, slot: Float, withNames: Boolean, searching: Boolean, pending: StoragePageId?) {
+    private fun KitBuilder.card(entry: Entry, f: StorageOverlayLayout.Frame, withNames: Boolean, searching: Boolean) {
+        val slot = f.slot
         val page = entry.page
-        val open = page?.open == true
-        val opening = page != null && page.id == pending
+        val open = page != null && showingOpen(page)
+        val opening = page != null && page.id == seenPending
         val hits = if (searching && page != null) hitsOf(page) else null
         val known = page?.items != null
-        val miss = searching && known && (hits?.count ?: 0) == 0
+        val miss = searching && (hits?.count ?: 0) == 0
         val badge = if (searching && known && !withNames) hits?.count ?: 0 else -1
         val card = PageCard(entry, open, opening, miss, badge)
         add(card) {
             if (withNames) {
-                header(entry, hits, open, opening, miss, searching)
-                gap(h = StorageOverlayLayout.HEADER - 22)
+                header(entry, hits, open, opening, miss, searching, StorageOverlayLayout.headerWraps(slot))
+                gap(h = StorageOverlayLayout.HEADER_GAP)
             }
             if (page != null && page.items != null) {
-                card.grid = add(SlotGrid(page, slot, hits, searching, page.id == searchMark?.page)).also { if (open) openGrid = it }
+                card.grid = add(SlotGrid(page, slot, hits, searching, page.id == searchMark?.page)).also { if (page.open) openGrid = it }
             } else {
                 placeholder(entry, slot, withNames)
             }
         }.pad(StorageOverlayLayout.CARD_PAD_X, StorageOverlayLayout.CARD_PAD_Y, StorageOverlayLayout.CARD_PAD_X, StorageOverlayLayout.CARD_PAD_Y)
-            .key("${entry.id.kind}:${entry.id.index}")
-        if (page != null && !open && !opening) card.onClick = { openPage(page.id) }
+            .fixedWidth(f.cardWidth).key("${entry.id.kind}:${entry.id.index}")
+        card.label = when {
+            opening -> "${entry.label}, opening"
+            open -> "${entry.label}, open"
+            page?.preview == true -> "${entry.label}, API preview"
+            entry.closed != null -> "${entry.label}, ${if (entry.closed.locked) "locked" else "no backpack"}"
+            else -> entry.label
+        }
+        if (page != null && !open && !opening && seenCanNavigate) card.onClick = { openPage(page.id) }
         cards.add(card)
     }
 
-    private fun KitBuilder.header(entry: Entry, hits: StorageSearchHits.Page?, open: Boolean, opening: Boolean, miss: Boolean, searching: Boolean) {
+    private fun KitBuilder.header(entry: Entry, hits: StorageSearchHits.Page?, open: Boolean, opening: Boolean, miss: Boolean, searching: Boolean, wrap: Boolean) {
+        val fade = if (miss && !open && !opening) 0.65f else 1f
         val page = entry.page
-        val fade = if (miss) 0.4f else 1f
-        row(gap = 7) {
+        val title: KitBuilder.() -> Unit = {
             val ender = entry.id.kind == "ender"
-            val tint = if (ender) 0 else backpackColor(entry.label)
-            custom(16, 16, Redraw.ON_CHANGE) { d, n -> pageIcon(d, n, ender, tint, fade) }
-            text(entry.label, NAME, alpha(Tokens.Text.STRONG, fade)).shrinks()
+            val tint = if (ender) 0xFF65D6BE.toInt() else backpackColor(entry.label)
+            icon(icon(if (ender) "chest" else "box"), 15, alpha(tint, fade))
+            text(entry.label, NAME, alpha(Tokens.Text.STRONG, fade)).grow().shrinks()
+        }
+        val state: KitBuilder.() -> Unit = {
             when {
                 opening -> chip("Opening…", ACCENT, textColor = Tokens.Accent.LIGHT)
                 open -> chip("Open", ACCENT, textColor = Tokens.Accent.LIGHT)
                 page?.preview == true -> chip("API", 0xFFAAB0BB.toInt()).tooltip("From the SkyBlock API, not opened yet")
             }
-            spacer()
+            if (wrap) spacer().grow()
             val items = page?.items
             if (items != null) {
                 if (searching) {
                     val count = hits?.count ?: 0
                     if (count > 0) badge(count).also { it.enter = null } else text("0", COUNT, Tokens.Text.FAINT)
                 } else {
-                    text("${items.count { !it.isEmpty }}/${page.rows * 9}", Tokens.Type.SMALL, alpha(Tokens.Text.DIM, fade))
+                    text("${items.count { !it.isEmpty }}/${page.rows * 9}", Tokens.Type.SMALL, alpha(Tokens.Text.SECONDARY, fade))
                 }
             }
-        }.fixedHeight(22)
+        }
+        if (wrap) {
+            row(gap = 4, block = title).fixedHeight(StorageOverlayLayout.HEADER_ROW)
+            row(gap = 4, block = state).fixedHeight(StorageOverlayLayout.HEADER_ROW)
+        } else {
+            row(gap = 4) {
+                title()
+                state()
+            }.fixedHeight(StorageOverlayLayout.HEADER_ROW)
+        }
     }
 
     private fun KitBuilder.placeholder(entry: Entry, slot: Float, withNames: Boolean) {
@@ -482,11 +535,11 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             locked -> "Locked" to "Unlock it in Manage storage"
             else -> "No backpack" to "Put one in through Manage storage"
         }
-        box(6f, 0x06FFFFFF, 0x0FFFFFFF, horizontal = false, gap = 4) {
-            if (!withNames) text(entry.label, PLACEHOLDER_NAME, 0xFFDDDDDD.toInt())
-            text(title, PLACEHOLDER, if (entry.closed != null) 0xFF777777.toInt() else 0xFFAAAAAA.toInt())
-            text(sub, Tokens.Type.SMALL, Tokens.Text.DIM)
-        }.also { it.justify = Justify.CENTER; it.align = Align.CENTER }
+        column(gap = 3, align = Align.CENTER) {
+            if (!withNames) text(entry.label, PLACEHOLDER_NAME, Tokens.Text.SECONDARY).shrinks()
+            text(title, PLACEHOLDER, Tokens.Text.STRONG)
+            text(sub, Tokens.Type.SMALL, if (entry.closed == null) Tokens.Accent.LABEL else Tokens.Text.SECONDARY, wrap = true, maxLines = 2)
+        }.also { it.justify = Justify.CENTER }
             .sized(StorageOverlayLayout.gridWidth(slot), StorageOverlayLayout.gridHeight(StorageOverlayLayout.PLACEHOLDER_ROWS, slot))
     }
 
@@ -499,53 +552,70 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
                     .tooltip("Show all pages").onClick { setFilter("all") }
             }
             iconButton(icon("gear"), "Storage settings") {}.also { it.filled = true; it.tooltip = null }
-                .popover(Placement.ABOVE_END, MENU_KEY) { settingsMenu() }
+                .sized(34, 34).popover(Placement.ABOVE_END, MENU_KEY) { settingsMenu() }
         }
     }
 
     private fun KitBuilder.settingsMenu() {
-        menuNode = column(gap = 2) {
-            caption("Show").pad(4, 0, 4, 4)
-            segmented(FILTER_LABELS, FILTER_IDS.indexOf(filter.value).coerceAtLeast(0), "Pages") { setFilter(FILTER_IDS[it]) }
-            gap(h = 4)
-            listRow("Empty & locked pages", icon = icon("eye"), trailing = { toggle(showEmpty, "Empty & locked pages") { setEmpty(it) } }) {
-                setEmpty(!showEmpty.peek())
-            }
-            listRow("Page names", icon = icon("tag"), trailing = { toggle(names, "Page names") { setNames(it) } }) {
-                setNames(!names.peek())
-            }
-            listRow("Hide pages without a match", icon = icon("search"), trailing = { toggle(hideMiss, "Hide pages without a match") { setHide(it) } }) {
-                setHide(!hideMiss.peek())
-            }
-            separator()
-            listRow("Manage storage", icon = icon("box"), trailing = { text("Hypixel's menu", Tokens.Type.SMALL, Tokens.Text.DIM) }) {
-                tree.close(MENU_KEY)
-                if (menu.carried.isEmpty) StorageOverlay.manage() else message.value = "Place the held item before managing storage."
-            }
-        }.fixedWidth(246)
+        menuNode = scroll {
+            column(gap = 2) {
+                caption("Show").pad(4, 0, 4, 4)
+                segmented(FILTER_LABELS, FILTER_IDS.indexOf(filter.value), "Pages") { setFilter(FILTER_IDS[it]) }
+                gap(h = 4)
+                listRow("Empty & locked pages", icon = icon("eye"), trailing = { toggle(showEmpty, "Empty & locked pages") { setEmpty(it) } }) {
+                    setEmpty(!showEmpty.peek())
+                }
+                listRow("Page names", icon = icon("tag"), trailing = { toggle(names, "Page names") { setNames(it) } }) {
+                    setNames(!names.peek())
+                }
+                listRow("Hide pages without a match", icon = icon("search"), trailing = { toggle(hideMiss, "Hide pages without a match") { setHide(it) } }) {
+                    setHide(!hideMiss.peek())
+                }
+                separator()
+                listRow("Manage storage", icon = icon("box"), trailing = { text("Hypixel's menu", Tokens.Type.SMALL, Tokens.Text.SECONDARY) }) {
+                    tree.close(MENU_KEY)
+                    message.value = when {
+                        !menu.carried.isEmpty -> "Place the held item before managing storage."
+                        nativeButton != null -> "Finish moving the item first."
+                        StorageOverlay.manage() -> ""
+                        else -> "Storage management is not available here."
+                    }
+                }
+            }.pad(0, 0, 9, 0)
+        }.fixedWidth(256)
     }
 
     private fun KitBuilder.search(width: Int) {
+        val inline = width >= StorageOverlayLayout.INLINE_SEARCH_WIDTH
         add(SearchPill()) {
-            icon(icon("search"), 14, Tokens.Text.DIM)
-            searchField = textField(query, "Search all storage…") { onQuery(it) }
-                .also { it.bare = true; it.clearable = false }.grow().shrinks()
-            scope {
-                rev.value
-                if (query.value.isBlank()) kbd("Ctrl F")
-                else {
-                    var items = 0
-                    var pages = 0
-                    for (page in StorageOverlay.pages()) {
-                        if (filter.value != "all" && page.id.kind != filter.value) continue
-                        val count = hitsOf(page)?.count ?: 0
-                        items += count
-                        if (count > 0) pages++
-                    }
-                    text("$items ${if (items == 1) "item" else "items"} · $pages ${if (pages == 1) "page" else "pages"}", Tokens.Type.SMALL, Tokens.Accent.LABEL)
+            row(gap = 6) {
+                icon(icon("search"), 14, Tokens.Text.SECONDARY)
+                searchField = textField(query, if (inline) "Search all storage…" else "Search…") { onQuery(it) }
+                    .also { it.bare = true; it.clearable = false }.label("Search all storage").grow().shrinks()
+                if (inline) searchSummary()
+            }.pad(10, 0, 8, 0).fixedHeight(StorageOverlayLayout.SEARCH_HEIGHT)
+            if (!inline) row { searchSummary() }.pad(10, 0, 8, 0).fixedHeight(StorageOverlayLayout.SEARCH_SUMMARY_HEIGHT)
+        }.fixedWidth(width).onClick { searchField?.let { tree.setFocus(it, false) } }
+    }
+
+    private fun KitBuilder.searchSummary() {
+        scope {
+            rev.value
+            if (query.value.isBlank()) {
+                kbd("Ctrl F")
+            } else {
+                var items = 0
+                var pages = 0
+                val kind = filter.value
+                for (page in StorageOverlay.pages()) {
+                    if (kind != "all" && page.id.kind != kind) continue
+                    val count = hitsOf(page)?.count ?: 0
+                    items += count
+                    if (count > 0) pages++
                 }
+                text("$items ${if (items == 1) "item" else "items"} · $pages ${if (pages == 1) "page" else "pages"}", Tokens.Type.SMALL, Tokens.Accent.LABEL)
             }
-        }.pad(10, 0, 8, 0).fixedHeight(32).fixedWidth(width).onClick { searchField?.let { tree.setFocus(it, false) } }
+        }
     }
 
     /** Under the search: where Search everywhere landed, and what the overlay refused (a page being opened shows a spinner on its card instead). */
@@ -553,8 +623,12 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         rev.value
         val note = message.value
         val mark = searchMark
+        if (note.isNotEmpty()) {
+            surface(SurfaceStyle.POPUP) {
+                text(note, Tokens.Type.SMALL, Tokens.Text.PRIMARY, wrap = true)
+            }.pad(7).fixedWidth(width)
+        }
         if (mark != null) markCard(mark, width)
-        if (note.isNotEmpty()) text(note, Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true).fixedWidth(width).pad(4, 0, 4, 0)
     }
 
     private fun KitBuilder.markCard(mark: StorageOverlay.SearchMark, width: Int) {
@@ -580,20 +654,24 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         view.query = text
         view.hits.query(text.trim())
         toTop = true
+        message.value = ""
     }
 
     private fun setFilter(kind: String) {
+        layoutDirty = true
         filter.value = kind
         view.filter = kind
         toTop = true
     }
 
     private fun setEmpty(on: Boolean) {
+        layoutDirty = true
         showEmpty.value = on
         view.showEmpty = on
     }
 
     private fun setNames(on: Boolean) {
+        layoutDirty = true
         names.value = on
         ConfigManager.update { copy(storageOverlay = storageOverlay.copy(pageNames = on)) }
     }
@@ -605,11 +683,19 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
 
     /** A card's click: the first click only asks for that page; switching needs an empty cursor. */
     private fun openPage(id: StoragePageId) {
-        if (lastButton != InputConstants.MOUSE_BUTTON_LEFT) return
-        if (StorageOverlay.pendingPage() != null || !contextReady()) return
+        if (!StorageOverlay.canNavigate(this) || nativeButton != null) return
         if (!menu.carried.isEmpty) { message.value = "Place the held item before switching pages."; return }
-        message.value = ""
-        StorageOverlay.requestOpen(id)
+        if (StorageOverlay.requestOpen(id)) message.value = "" else navigationFailed(StorageNavigation.Target.Page(id))
+    }
+
+    internal fun navigationFailed(target: StorageNavigation.Target) {
+        message.value = when (target) {
+            is StorageNavigation.Target.Page -> {
+                val label = StorageOverlay.pages().firstOrNull { it.id == target.id }?.label
+                if (label == null) "Couldn't open that page. Try again." else "Couldn't open $label. Try again."
+            }
+            StorageNavigation.Target.Management -> "Couldn't open the storage menu. Try again."
+        }
     }
 
     // ---------------------------------------------------------------- search mark
@@ -650,16 +736,8 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         /** The cell at ([px], [py]) Soul px on screen, or null. */
         fun indexAt(px: Double, py: Double): Int? {
             if (tree == null) return null
-            val top = y - (this@StorageOverlayScreen.tree.scrollAbove(this))
-            val col = floor((px - x) / slot).toInt()
-            val row = floor((py - top) / slot).toInt()
-            if (col !in 0 until 9 || row !in 0 until page.rows) return null
-            return row * 9 + col
+            return StorageOverlayLayout.gridIndex(x.toFloat(), y - this@StorageOverlayScreen.tree.scrollAbove(this), px, py, page.rows, slot)
         }
-
-        /** Cell [index] on screen (Soul px). */
-        fun cell(index: Int): StorageOverlayLayout.Cell =
-            StorageOverlayLayout.cell(x.toFloat(), y - this@StorageOverlayScreen.tree.scrollAbove(this), index, slot)
     }
 
     private fun drawGrid(d: KitDraw, n: SlotGrid) {
@@ -676,10 +754,10 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         val hits = n.hits
         // Lit cells glow onto their neighbours: glows first, then every cell over them.
         if (hits != null && hits.count > 0) {
-            for (i in 0 until page.rows * 9) if (hits.lit(i) && matches(stackAt(items, live, i))) {
+            for (i in 0 until page.rows * 9) if (hits.hadHit(i)) {
                 val cx = n.x + i % 9 * slot
                 val cy = n.y + i / 9 * slot
-                if (cy + slot < d.viewTop || cy > d.viewBottom) continue
+                if (cy + slot <= d.viewTop || cy >= d.viewBottom || !matches(stackAt(items, live, i))) continue
                 cellPose(g, cx, cy)
                 d.glow(0, 0, 18, 18, 0f, 6f, d.color(ACCENT, 0.45f))
                 g.pose().popMatrix()
@@ -688,16 +766,16 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         for (i in 0 until page.rows * 9) {
             val cx = n.x + i % 9 * slot
             val cy = n.y + i / 9 * slot
-            if (cy + slot < d.viewTop || cy > d.viewBottom) continue
+            if (cy + slot <= d.viewTop || cy >= d.viewBottom) continue
             val real = if (live) menu.slots.getOrNull(9 + i) else null
             val stack = stackAt(items, live, i)
             // A hit taken out just turns back into a plain cell; the page itself stays on the wall (fixed hits).
-            val lit = hits?.lit(i) == true && matches(stack)
-            val hovered = pointer && px >= cx && px < cx + slot && py >= cy && py < cy + slot
+            val lit = hits != null && hits.hadHit(i) && hits.lit(i, matches(stack))
+            val hovered = live && pointer && px >= cx && px < cx + slot && py >= cy && py < cy + slot
             cellPose(g, cx, cy)
             when {
                 lit -> SoulPanel.draw(g, 0, 0, 18, 18, 0f, if (hovered) 0x523B82F6 else 0x383B82F6, HIT_RING, 0.75f, scissor)
-                else -> SoulPanel.draw(g, 0, 0, 18, 18, 0f, if (hovered) (if (page.open) CELL_HOVER_OPEN else CELL_HOVER) else CELL, CELL_RING, 0.5f, scissor)
+                else -> SoulPanel.draw(g, 0, 0, 18, 18, 0f, if (hovered) CELL_HOVER_OPEN else CELL, CELL_RING, 0.5f, scissor)
             }
             // Search everywhere's match: the island chest locator's mark, behind the item.
             if (n.marked && markMatches(stack)) SlotMark.draw(g, 1, 1, MARK)
@@ -744,23 +822,12 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             val c = StorageOverlayLayout.playerCell(n.x.toFloat(), n.y.toFloat(), i, slot)
             val real = menu.slots.getOrNull(menu.rowCount * 9 + i)
             val stack = (if (interactive) real?.item else minecraft.player?.inventory?.getItem(if (i < 27) i + 9 else i - 27)) ?: ItemStack.EMPTY
-            val hovered = d.hasPointer && !overlay && c.contains(d.pointerX.toDouble(), d.pointerY.toDouble())
+            val hovered = interactive && d.hasPointer && !overlay && c.contains(d.pointerX.toDouble(), d.pointerY.toDouble())
             cellPose(g, c.x, c.y)
             SoulPanel.draw(g, 0, 0, 18, 18, 0f, if (hovered) CELL_HOVER_OPEN else CELL, CELL_RING, 0.5f)
             if (interactive && real != null) drawRealSlot(g, real)
             else if (!stack.isEmpty) item(g, stack)
             g.pose().popMatrix()
-        }
-    }
-
-    private fun pageIcon(d: KitDraw, n: Node, ender: Boolean, tint: Int, fade: Float) {
-        val x0 = n.x; val y0 = n.y; val x1 = n.x + 16; val y1 = n.y + 16
-        if (ender) {
-            d.panel(x0, y0, x1, y1, 4f, d.color(0xFF175048.toInt(), fade), d.color(0xFF2A8F80.toInt(), fade), 1.5f)
-            d.panel(x0 + 2, y1 - 6, x1 - 2, y1 - 2, 1f, d.color(0xFF0B2A26.toInt(), fade))
-        } else {
-            d.panel(x0, y0, x1, y1, 5f, d.color(tint, fade), d.color(0x26FFFFFF, fade), 1.5f)
-            d.panel(x0 + 2, y1 - 6, x1 - 2, y1 - 2, 1f, d.color(0x40000000, fade))
         }
     }
 
@@ -806,24 +873,21 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     // Vanilla's private getHoveredSlot delegates here for clicks, drags and releases. Keep the original Slot
     // instances/indices and map the whole displayed cell, not its 16 px item icon.
     override fun isHovering(x: Int, y: Int, width: Int, height: Int, mouseX: Double, mouseY: Double): Boolean {
-        if (!ready() || tree.hasOverlay) return false
         val index = nativeCoordinates[coordinateKey(x, y)] ?: return false
-        val factor = SoulUi.factor()
-        val px = mouseX / factor; val py = mouseY / factor
-        val player = index - menu.rowCount * 9
-        if (player >= 0) {
-            val n = inventoryNode?.takeIf { it.tree != null } ?: return false
-            return player < 36 && StorageOverlayLayout.playerCell(n.x.toFloat(), n.y.toFloat(), player, StorageOverlayLayout.slot(factor)).contains(px, py)
-        }
-        val grid = openGrid?.takeIf { it.tree != null } ?: return false
-        val slot = index - 9
-        if (slot < 0 || slot >= grid.page.rows * 9) return false
-        if (wallBox()?.contains(px, py) != true) return false
-        return grid.cell(slot).contains(px, py)
+        if (!StorageOverlayLayout.allowsNativeSlot(index)) return false
+        val factor = host.factor()
+        return nativeSlotAt(mouseX / factor, mouseY / factor)?.index == index
     }
 
+    // Shift-double-click can reach slots that were never hovered, including the hidden navigation row.
+    fun allowsSlotClick(index: Int): Boolean = ready() && !tree.hasOverlay && StorageOverlayLayout.allowsNativeSlot(index)
+
     //? if >=26.4 {
-    /*// 26.4 finds the hovered slot through slot widgets: theirs follows [isHovering], so clicks, drags and keys hit the
+    /*override fun slotClicked(slot: SlotWidget?, index: Int, button: Int, input: ContainerInput) {
+        if (allowsSlotClick(slot?.slot()?.index ?: index)) super.slotClicked(slot, index, button, input)
+    }
+
+    // 26.4 finds the hovered slot through slot widgets: theirs follows [isHovering], so clicks, drags and keys hit the
     // cell Soul draws. They draw nothing; they only carry vanilla's drag-split preview to [drawSlot].
     private inner class StorageSlotWidget(slot: Slot) : SlotWidget(slot, minecraft, imageWidth, leftPos, topPos, SlotWidget.defaultTooltip(minecraft)) {
         var shown: ItemStack? = null
@@ -875,48 +939,57 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     *///?} else {
     override fun hasClickedOutside(mouseX: Double, mouseY: Double, left: Int, top: Int): Boolean =
     //?}
-        !panel.contains(mouseX / SoulUi.factor(), mouseY / SoulUi.factor())
+        !panel.contains(mouseX / host.factor(), mouseY / host.factor())
 
     // ---------------------------------------------------------------- input
 
-    /** Whether ([x], [y]) Soul px is on a cell real slots answer to: the open page's (in the wall's view) or the inventory's. */
-    private fun overNativeCell(x: Double, y: Double): Boolean {
-        val factor = SoulUi.factor()
-        val n = inventoryNode?.takeIf { it.tree != null }
-        if (n != null && (0 until 36).any { StorageOverlayLayout.playerCell(n.x.toFloat(), n.y.toFloat(), it, StorageOverlayLayout.slot(factor)).contains(x, y) }) return true
-        val grid = openGrid?.takeIf { it.tree != null } ?: return false
-        return wallBox()?.contains(x, y) == true && grid.indexAt(x, y) != null
+    private fun nativeSlotAt(x: Double, y: Double): Slot? {
+        if (!ready() || tree.hasOverlay) return null
+        inventoryNode?.takeIf { it.tree != null }?.let { n ->
+            val index = StorageOverlayLayout.playerIndex(n.x.toFloat(), n.y.toFloat(), x, y, frame.peek().slot)
+            if (index != null) return menu.getSlot(menu.rowCount * 9 + index).takeIf { it.isActive }
+        }
+        if (wallBox()?.contains(x, y) != true) return null
+        val index = openGrid?.indexAt(x, y) ?: return null
+        return menu.getSlot(9 + index).takeIf { it.isActive }
     }
 
     override fun mouseClicked(click: MouseButtonEvent, doubleClick: Boolean): Boolean {
-        nativeGesture = false
-        chromeGesture = false
-        lastButton = click.button()
-        if (host.mouseClicked(click)) { chromeGesture = true; return true }
-        if (StorageOverlay.pendingPage() != null || !contextReady() || !ready()) return true
-        val x = click.x() / SoulUi.factor(); val y = click.y() / SoulUi.factor()
-        // Inside the overlay only real cells take native input; outside it is vanilla's outside click (a drop).
-        if (panel.contains(x, y) && !overNativeCell(x, y)) return true
+        val button = click.button()
+        if (chromeButton != null) return true
+        if (nativeButton == null && host.mouseClicked(click)) { chromeButton = button; return true }
+        if (!ready() || panel.width == 0) return true
+        val x = click.x() / host.factor(); val y = click.y() / host.factor()
+        // The gaps and cached cards are never outside-drop targets.
+        if (panel.contains(x, y) && nativeSlotAt(x, y) == null) return true
         message.value = ""
-        nativeGesture = true
+        if (nativeButton == null) nativeButton = button
         return super.mouseClicked(click, doubleClick)
     }
 
     override fun mouseDragged(click: MouseButtonEvent, dragX: Double, dragY: Double): Boolean {
-        if (chromeGesture) { host.mouseDragged(click); return true }
-        if (!ready() || !nativeGesture) return true
+        if (chromeButton != null) { host.mouseDragged(click); return true }
+        if (!ready() || nativeButton != click.button()) return true
         return super.mouseDragged(click, dragX, dragY)
     }
 
     override fun mouseReleased(click: MouseButtonEvent): Boolean {
-        if (chromeGesture) { chromeGesture = false; host.mouseReleased(click); return true }
-        if (!nativeGesture || !ready()) { nativeGesture = false; return true }
-        nativeGesture = false
-        return super.mouseReleased(click)
+        val button = click.button()
+        if (chromeButton != null) {
+            if (chromeButton == button) { chromeButton = null; host.mouseReleased(click) }
+            return true
+        }
+        if (nativeButton == null) return true
+        if (nativeButton == button) nativeButton = null
+        return if (ready()) super.mouseReleased(click) else true
     }
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
-        if (ready() && !tree.hasOverlay && super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true
+        val slot = nativeSlotAt(mouseX / host.factor(), mouseY / host.factor())
+        //? if <26.4 {
+        hoveredSlot = slot
+        //?}
+        if (slot != null && super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true
         return host.mouseScrolled(mouseX, mouseY, scrollX, scrollY, minecraft.hasShiftDown())
     }
 
@@ -924,34 +997,48 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         suppressSearchSlash = false
         val key = event.key()
         if (key == InputConstants.KEY_ESCAPE) {
-            if (tree.hasOverlay) { tree.closeTop(); return true }
+            if (escapeDown) return true
+            escapeDown = true
+            if (tree.hasOverlay) { tree.closeTop(); host.syncTextInput(); return true }
             if (query.peek().isNotEmpty()) {
                 query.value = ""
                 onQuery("")
                 tree.setFocus(null, false)
+                host.syncTextInput()
                 return true
             }
             onClose(); return true
         }
         if (!cfg.storageOverlay.enabled) return true
-        // The settings menu and the search field take every key while open or focused (E types, it does not close).
-        if (tree.hasOverlay || searchFocused()) { host.keyPressed(event); return true }
         val ctrl = (event.modifiers() and InputConstants.MOD_CONTROL) != 0
-        if (key == InputConstants.KEY_SLASH || (ctrl && key == InputConstants.KEY_F)) {
+        if (tree.hasOverlay) { host.keyPressed(event); return true }
+        if ((key == InputConstants.KEY_SLASH && !searchFocused()) || (ctrl && key == InputConstants.KEY_F)) {
             searchField?.takeIf { it.tree != null }?.let { tree.setFocus(it, false); host.syncTextInput() }
             suppressSearchSlash = key == InputConstants.KEY_SLASH
             return true
         }
+        if (searchFocused()) { host.keyPressed(event); return true }
         if (searchMark != null && SearchEverywhere.matchesBinding(event)) {
             onClose()
             if (minecraft.player?.containerMenu !== menu) SearchEverywhere.requestFromScreen()
             return true
         }
+        if (minecraft.options.keyInventory.matches(event)) { onClose(); return true }
+        when (KitInput.key(key)) {
+            Keys.TAB, Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.ENTER, Keys.KP_ENTER, Keys.SPACE ->
+                if (host.keyPressed(event)) return true
+        }
         if (!ready()) return true
+        //? if <26.4 {
+        val factor = host.factor()
+        hoveredSlot = nativeSlotAt(minecraft.mouseHandler.getScaledXPos(minecraft.window) / factor,
+            minecraft.mouseHandler.getScaledYPos(minecraft.window) / factor)
+        //?}
         return super.keyPressed(event)
     }
 
     override fun keyReleased(event: KeyEvent): Boolean {
+        if (event.key() == InputConstants.KEY_ESCAPE) escapeDown = false
         val taken = host.keyReleased(event)
         return taken || tree.hasOverlay || searchFocused() || super.keyReleased(event)
     }
@@ -966,25 +1053,29 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     }
 
     override fun onClose() {
-        if (minecraft.player?.containerMenu !== menu) { minecraft.gui.setScreen(null); return }
-        if (!menu.carried.isEmpty) { message.value = "Place the held item first."; return }
-        // Closing ends the search's fixed hits; a page switch (a new screen) keeps them.
-        view.hits.clear()
-        super.onClose()
+        val bound = minecraft.player?.containerMenu === menu
+        if (bound && !menu.carried.isEmpty) { message.value = "Place the held item first."; return }
+        StorageOverlay.cancelNavigation(this)
+        endSearchSession()
+        if (bound) super.onClose() else minecraft.gui.setScreen(null)
     }
 
     override fun removed() {
         host.removed()
+        nativeButton = null
+        chromeButton = null
+        escapeDown = false
+        if (!StorageOverlay.navigationInFlight()) endSearchSession()
         if (!StorageOverlay.preservingMenu(menu) && minecraft.player?.containerMenu === menu) super.removed()
     }
 
     // ---------------------------------------------------------------- nodes
 
-    /** A page card (mock `.card`): tile surface; the open page and the page being opened get the accent ring, and the page being opened a spinner over its slots until the server sends it. */
+    /** Highlights the open page and covers the pending page with a spinner until it is confirmed. */
     private class PageCard(val entry: Entry, val open: Boolean, val opening: Boolean, val miss: Boolean, val badge: Int) : Flex(false, 0) {
         var grid: SlotGrid? = null
 
-        override val hoverable: Boolean get() = true
+        override val hoverable: Boolean get() = onClick != null
 
         override val radius: Float get() = Tokens.Radius.TILE
 
@@ -996,37 +1087,38 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             val r = radius
             val a = if (miss) 0.4f else 1f
             if (open || opening) {
-                d.glow(x, y, x1, y1, r, 26f, d.color(ACCENT, 0.14f * a))
-                d.panel(x, y, x1, y1, r, d.color(ACCENT, 0.09f * a), d.color(ACCENT, 0.55f * a))
+                val accent = d.theme.accent
+                d.glow(x, y, x1, y1, r, 12f, d.color(accent, 0.16f))
+                d.panel(x, y, x1, y1, r, d.color(accent, 0.10f * a), accent, 1.5f)
+                SoulPanel.slice(d.g, x + 1, y + 1, x1 - 1, y1 - 1, SoulPanel.inner(r, 1f),
+                    x + 1, y + 1, x + 4, y1 - 1, d.color(accent), d.scissor)
             } else {
-                val hv = if (onClick != null) state.hover.value(d.now) else 0f
+                val hv = if (onClick == null) 0f else max(state.hover.value(d.now), state.press.value(d.now))
                 d.shadow(x, y, x1, y1, r, Tokens.Shadow.TILE_HOVER, hv * a)
-                d.panel(x, y, x1, y1, r, d.color(Lerp.color(Tokens.Surface.TILE, 0x0EFFFFFF, hv), a), d.color(Lerp.color(Tokens.Border.TILE, 0x17FFFFFF, hv), a))
+                d.panel(x, y, x1, y1, r, d.color(Lerp.color(d.theme.surfaceTile, Tokens.Surface.ROW_HOVER, hv), a),
+                    d.color(Lerp.color(d.theme.borderTile, 0x17FFFFFF, hv), a))
             }
         }
 
         /** The opening page's scrim and spinner; with page names off, the search's match count as a badge in the top-right corner. */
         override fun drawOver(d: KitDraw) {
-            if (opening) {
-                d.panel(x, y, x + w, y + h, radius, 0x66000000)
-                Spinner.draw(d, x + w / 2f, y + h / 2f, 28, ACCENT)
+            if (badge >= 0) {
+                val text = badge.toString()
+                val tw = d.textWidth(text, COUNT)
+                val bw = max(18, ceil(tw).toInt() + 10)
+                val bx = x + w - 12 - bw
+                val by = y - 2
+                d.panel(bx, by, bx + bw, by + 14, SoulPanel.PILL, if (badge == 0) d.theme.surfacePopup else d.theme.accent)
+                d.text(text, bx + (bw - tw) / 2f, by + 1.5f, COUNT, if (badge == 0) Tokens.Text.SECONDARY else Tokens.Text.STRONG)
             }
-            if (badge < 0) return
-            val text = badge.toString()
-            val tw = d.textWidth(text, COUNT)
-            val bw = max(18, ceil(tw).toInt() + 10)
-            val bx = x + w - 8 - bw
-            val by = y + 6
-            if (badge == 0) {
-                d.text(text, bx + (bw - tw) / 2f, by + 2.5f, COUNT, Tokens.Text.FAINT)
-            } else {
-                d.panel(bx, by, bx + bw, by + 18, SoulPanel.PILL, ACCENT)
-                d.text(text, bx + (bw - tw) / 2f, by + 2.5f, COUNT, Tokens.Text.STRONG)
+            if (opening) {
+                d.panel(x + 1, y + 1, x + w - 1, y + h - 1, SoulPanel.inner(radius, 1f), 0x88000000.toInt())
+                Spinner.draw(d, x + w / 2f, y + h / 2f, 28, d.theme.accent)
             }
         }
     }
 
-    /** The inventory card and the search mark's card (mock `.inv.solo`): glass like the window, a lighter shadow. */
+    /** Glass like the window, with a lighter shadow. */
     private class GlassCard : Flex(false, 0) {
         override val radius: Float get() = Tokens.Radius.TILE
 
@@ -1037,9 +1129,10 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
         }
     }
 
-    /** The search pill (mock `.spill`): the cog button's glass fill and ring, an accent ring and halo while searching or focused. */
-    private inner class SearchPill : Flex(true, 8) {
-        override val radius: Float get() = 10f
+    private inner class SearchPill : Flex(false, 0) {
+        override val radius: Float get() = Tokens.Radius.CONTROL
+
+        override val focusable: Boolean get() = false
 
         override fun dynamic(now: Long): Boolean = true
 

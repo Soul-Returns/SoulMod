@@ -19,14 +19,16 @@ class StorageSearchHitsTest {
         // The player takes the first sword out: the page keeps its count (it stays on the wall).
         val after = hits.of(1, listOf("", "", "bow", "sword"), matcher(hits))!!
         assertEquals(2, after.count)
-        assertFalse(after.lit(2))
+        assertFalse(after.lit(0, matchesNow = false), "a removed item must not leave a glowing slot")
+        assertFalse(after.lit(2, matchesNow = true), "a new match in a previously unmatched slot is not part of this query")
+        assertTrue(after.lit(3, matchesNow = true))
 
         hits.query("sword")
         assertEquals(2, hits.of(1, listOf("", "", "bow", "sword"), matcher(hits))!!.count, "the same query keeps the hits")
         hits.query("bow")
         val bow = hits.of(1, listOf("", "", "bow", "sword"), matcher(hits))!!
         assertEquals(1, bow.count)
-        assertTrue(bow.lit(2))
+        assertTrue(bow.lit(2, matchesNow = true))
     }
 
     @Test
@@ -42,6 +44,20 @@ class StorageSearchHitsTest {
         hits.clear()
         assertNull(hits.peek(1))
         assertEquals(0, hits.of(1, listOf("bow"), matcher(hits))!!.count)
-        assertFalse(hits.of(1, listOf("bow"), matcher(hits))!!.lit(5), "slots past the page are never lit")
+        assertFalse(hits.of(1, listOf("bow"), matcher(hits))!!.lit(5, matchesNow = true), "slots past the page are never lit")
+    }
+
+    @Test
+    fun anEmptiedPageStaysInSearchWhileAnUnknownPageIsNotTreatedAsEmpty() {
+        val hits = hits()
+        hits.query("sword")
+        hits.of(1, listOf("sword"), matcher(hits))
+        val emptied = hits.of(1, listOf(""), matcher(hits))!!
+        assertTrue(showStoragePage(keep = false, showEmpty = false, knownEmpty = true, hits = emptied.count, hideMisses = true))
+        hits.query("")
+        assertFalse(showStoragePage(keep = false, showEmpty = false, knownEmpty = true, hits = hits.peek(1)?.count ?: 0, hideMisses = false))
+        assertTrue(showStoragePage(keep = false, showEmpty = false, knownEmpty = false, hits = 0, hideMisses = false))
+        assertFalse(showStoragePage(keep = false, showEmpty = true, knownEmpty = false, hits = 0, hideMisses = true))
+        assertTrue(showStoragePage(keep = true, showEmpty = false, knownEmpty = true, hits = 0, hideMisses = true))
     }
 }
