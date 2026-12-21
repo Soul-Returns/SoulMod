@@ -4,6 +4,7 @@ import com.soulreturns.config.cfg
 import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.ui.AUTO
+import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitDraw
 import com.soulreturns.soulkit.ui.Redraw
@@ -36,10 +37,12 @@ internal fun KitBuilder.chatWindowPreview(typing: Boolean, lines: Int, onTyping:
     val chatWidth = if (soul) general.chatWidth.coerceIn(ChatHud.MIN_WIDTH, ChatHud.MAX_WIDTH) else 320
     val first = SAMPLE.size - lines.coerceIn(0, SAMPLE.size)
 
-    box(radius = Tokens.Radius.TILE, fill = 0x246079DA, ring = 0x14FFFFFF, horizontal = false, gap = 8) {
+    box(radius = Tokens.Radius.TILE, fill = 0x246079DA, ring = 0x14FFFFFF, horizontal = false, gap = 6) {
         row(gap = 8) {
-            caption("Preview")
-            text("Up to $lines lines", Tokens.Type.DETAIL)
+            row(gap = 6, align = Align.CENTER) {
+                caption("Preview")
+                text("Up to $lines ${if (lines == 1) "line" else "lines"}", Tokens.Type.DETAIL)
+            }
             spacer()
             segmented(MODES, if (typing) 1 else 0, label = "Preview chat") { onTyping(it == 1) }
         }.fixedHeight(28)

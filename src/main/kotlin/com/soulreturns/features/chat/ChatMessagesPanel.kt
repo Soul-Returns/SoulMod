@@ -16,6 +16,7 @@ import com.soulreturns.soulkit.ui.SurfaceStyle
 import com.soulreturns.soulkit.ui.dialog
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.icon
+import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.listRow
 import com.soulreturns.soulkit.ui.pad
@@ -149,6 +150,7 @@ internal class ChatMessagesPanel(private val tree: KitTree) {
                                 closePrompt(p)
                             } else {
                                 p.error.value = error
+                                if (action != PinAction.REMOVE) tree.requestFocus(p)
                             }
                         }
                         when {
@@ -166,6 +168,7 @@ internal class ChatMessagesPanel(private val tree: KitTree) {
                 passwordField(p.pin, "4 to 8 digits") { p.error.value = null }
                     .also { it.revealable = false }
                     .label("Messages PIN")
+                    .key(p)
                     .enabled(!working.value)
             }
             scope {
