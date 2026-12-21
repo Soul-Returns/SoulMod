@@ -1,8 +1,11 @@
 package com.soulreturns.features.pets
 
+import com.soulreturns.config.PetHudConfig
 import com.soulreturns.data.skyblock.SkyblockRarity.LEGENDARY
 import com.soulreturns.data.skyblock.SkyblockRarity.MYTHIC
 import com.soulreturns.data.skyblock.TabPet
+import com.soulreturns.util.toLegacyText
+import net.minecraft.network.chat.Component
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -26,6 +29,24 @@ class PetTrackerTest {
         assertNull(tracker.view(0))
         tracker.onTab(null, 0)
         assertEquals(PetTracker.NONE, tracker.state)
+    }
+
+    @Test
+    fun autopetPreservesHeldItemRarityFromRgbHoverSpans() {
+        fun equip(pet: String, item: Component? = null): PetHudModel.Run? {
+            val hover = Component.literal("Autopet Rule\n\nEquip: $pet")
+            if (item != null) hover.append(Component.literal("\nHeld Item: ").withColor(0x55FF55)).append(item)
+            val line = PetChat.parse("Autopet equipped your $pet! VIEW RULE", listOf(hover.toLegacyText()))!!
+            tracker.onChat(line, 1_000)
+            val card = PetHudModel.card(tracker.view(1_000), tracker.state, PetHudConfig())
+            return card.rows.singleOrNull { it.id == "held" }?.left?.last()
+        }
+
+        val relic = Component.literal("Hephaestus Relic").withColor(0xFFAA00)
+        assertEquals(PetHudModel.Run("Hephaestus Relic", 0xFFFFAA00.toInt()), equip("[Lvl 100] §9Scatha§6 ✦", relic))
+        assertNull(equip("[Lvl 72] §dBaby Yeti"))
+        val plushie = Component.literal("Crochet Tiger Plushie").withColor(0xAA00AA)
+        assertEquals(PetHudModel.Run("Crochet Tiger Plushie", 0xFFAA00AA.toInt()), equip("[Lvl 85] §dGriffin", plushie))
     }
 
     @Test
