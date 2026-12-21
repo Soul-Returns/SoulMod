@@ -35,6 +35,12 @@ class SearchItem(
     var score = 0.0
 }
 
+/** A deduplicated result can name a different variant of the same row than the one currently shown. */
+internal fun SearchItem.visibleOption(section: List<ConfigOption>): ConfigOption? {
+    val indexed = option ?: return null
+    return if (indexed.visible()) indexed else section.firstOrNull { it.label == indexed.label && it.visible() }
+}
+
 class SearchGroup(val title: String, val items: List<SearchItem>)
 
 object MenuSearch {

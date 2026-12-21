@@ -1494,7 +1494,7 @@ object ConfigRegistry {
                             SliderOption(
                                 UI_SCALE, "Applies with the Apply button so the menu does not jump while you drag",
                                 { SoulUi.scale.toDouble() }, { v -> SoulKitSettings.update { it.copy(uiScale = v.toFloat()) } }, AutoUiScale.forCurrentMonitor().toDouble(),
-                                SoulUi.MIN_SCALE.toDouble(), SoulUi.MAX_SCALE.toDouble(), 0.1, applyImmediately = false,
+                                SoulUi.MIN_SCALE.toDouble(), SoulUi.MAX_SCALE.toDouble(), 0.05, applyImmediately = false,
                             ).syn("gui scale", "size", "zoom", "bigger", "smaller"),
                             action(
                                 "Auto size", "Picks the size that fits this monitor from its resolution and saves it. It stays that size until you change it",

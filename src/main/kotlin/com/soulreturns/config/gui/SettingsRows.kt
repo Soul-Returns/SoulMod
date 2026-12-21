@@ -12,29 +12,33 @@ import com.soulreturns.config.gui.model.SoundOption
 import com.soulreturns.config.gui.model.TextOption
 import com.soulreturns.config.gui.model.ToggleOption
 import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.KitBuilder
 import com.soulreturns.soulkit.ui.KitInput
 import com.soulreturns.soulkit.ui.KitKeyCombo
 import com.soulreturns.soulkit.ui.KitState
 import com.soulreturns.soulkit.ui.KitText
 import com.soulreturns.soulkit.ui.Keys
+import com.soulreturns.soulkit.ui.Node
+import com.soulreturns.soulkit.ui.SurfaceStyle
+import com.soulreturns.soulkit.ui.checkbox
 import com.soulreturns.soulkit.ui.colorButton
 import com.soulreturns.soulkit.ui.dropdown
 import com.soulreturns.soulkit.ui.enabled
-import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.flash
 import com.soulreturns.soulkit.ui.flow
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
+import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.keyCapture
 import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.listRow
+import com.soulreturns.soulkit.ui.onClick
 import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.segmented
 import com.soulreturns.soulkit.ui.shrinks
 import com.soulreturns.soulkit.ui.sized
 import com.soulreturns.soulkit.ui.slider
-import com.soulreturns.soulkit.ui.checkbox
 import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.tooltip
 import com.soulreturns.sound.SoulSounds
@@ -59,97 +63,113 @@ internal interface RowHost {
 
     /** The flash token of [target] (an option), or null when it is not the one pointed at. */
     fun flashOf(target: Any): Any?
+
+    fun focusOption(opt: ConfigOption)
 }
 
-/** The visible rows of [options], each a label with its description and its control. */
-internal fun KitBuilder.optionRows(options: List<ConfigOption>, host: RowHost) {
-    for (opt in options) if (opt.visible()) optionRow(opt, host)
+/** The visible rows of [options], with controls below their text unless a short switch or action fits beside it. */
+internal fun KitBuilder.optionRows(options: List<ConfigOption>, host: RowHost, framed: Boolean = true) {
+    for (opt in options) if (opt.visible()) {
+        flash(host.flashOf(opt), radius = Tokens.Radius.ROW) {
+            if (framed) {
+                surface(SurfaceStyle.TILE) { optionRow(opt, host) }.pad(3, 0, 3, 0)
+            } else {
+                column { optionRow(opt, host) }
+            }
+        }.key(opt)
+    }
 }
 
-/**
- * One option: label and description at the left, the control (and a reset button while changed) at the right; a
- * checkbox group lists its boxes below. A disabled option shows its control greyed out.
- */
-internal fun KitBuilder.optionRow(opt: ConfigOption, host: RowHost) {
+private fun KitBuilder.optionRow(opt: ConfigOption, host: RowHost) {
     val off = opt.disabled()
-    flash(host.flashOf(opt), radius = Tokens.Radius.ROW) {
-        column(gap = 2) {
-            val toggle = opt as? ToggleOption
-            listRow(
-                opt.label, opt.description, wrap = true,
-                trailing = {
-                    row(gap = 6) {
-                        if (opt in ConfigRegistry.hudTagged) chip("HUD", Tokens.Tint.VIOLET)
-                        if (opt.isModified && !off && opt !is ActionOption) {
-                            iconButton(icon("restart"), "Reset to default") {
-                                opt.reset()
-                                if (opt is SliderOption) host.pending.update { it - opt }
-                            }.sized(24, 24)
-                        }
-                        control(opt, off, host)
+    val pendingValue = if (opt is SliderOption && !opt.applyImmediately) host.pending.value[opt] else null
+    val changed = if (opt is SliderOption && pendingValue != null) pendingValue != opt.default else opt.isModified
+    val inline = opt is ToggleOption || opt is ActionOption
+    val hud = opt in ConfigRegistry.hudTagged
+
+    listRow(
+        opt.label, opt.description, wrap = true,
+        trailing = if (inline || hud) {
+            {
+                row(gap = 6) {
+                    if (hud) chip("HUD", Tokens.Tint.VIOLET)
+                    if (inline) {
+                        if (changed && !off) resetControl(opt, host)
+                        control(opt, null, off, host).key(opt).enabled(!off)
                     }
-                },
-                onClick = if (toggle != null && !off) ({ toggle.toggle() }) else null,
-            ).label(opt.label)
-            if (opt is CheckboxGroupOption) {
-                flow(gap = 6, rowGap = 4, align = com.soulreturns.soulkit.ui.Align.CENTER) {
-                    for (item in opt.items) checkbox(item.get(), item.label) { item.set(it) }.enabled(!off)
-                }.pad(10, 0, 10, 6)
+                }
+            }
+        } else null,
+    )
+
+    if (!inline) {
+        row(gap = 6) {
+            control(opt, pendingValue, off, host).key(opt).enabled(!off)
+            if (changed && !off) resetControl(opt, host)
+            else if (opt is SliderOption || opt is TextOption) gap(w = 24)
+        }.pad(8, 0, 8, 6)
+    }
+}
+
+private fun KitBuilder.resetControl(opt: ConfigOption, host: RowHost) {
+    iconButton(icon("restart"), "Reset ${opt.label} to default") {
+        if (opt is SliderOption && !opt.applyImmediately) host.preview(opt, opt.default) else opt.reset()
+        host.focusOption(opt)
+    }.sized(24, 24)
+}
+
+private fun RowHost.preview(opt: SliderOption, value: Double) {
+    val unchanged = abs(value - opt.get()) < 1e-6
+    pending.update { if (unchanged) it - opt else it + (opt to value) }
+}
+
+private fun KitBuilder.control(opt: ConfigOption, pendingValue: Double?, off: Boolean, host: RowHost): Node =
+    when (opt) {
+        is ToggleOption -> toggle(opt.get(), opt.label, opt.set)
+        is TextOption -> textField(opt.get(), onChange = opt.set).label(opt.label).grow().shrinks()
+        is SliderOption -> {
+            val value = pendingValue ?: opt.get()
+            slider(value, opt.min, opt.max, opt.step, opt.label, ticks = true, applyOnRelease = !opt.applyImmediately, format = { formatSlider(opt, it) }) { v ->
+                if (opt.applyImmediately) opt.set(v) else host.preview(opt, v)
+            }.grow().shrinks()
+        }
+        is CycleOption -> {
+            if (segmented(opt.labels)) {
+                segmented(opt.labels, opt.get(), opt.label, opt.set)
+            } else {
+                dropdown(opt.display, opt.labels, opt.label) { s -> opt.labels.indexOf(s).takeIf { it >= 0 }?.let(opt.set) }
             }
         }
+        is ColorOption -> colorButton(opt.get(), alpha = opt.hasAlpha, note = CHROMA_NOTE, onChange = opt.set).label(opt.label)
+        is ActionOption -> button(opt.buttonLabel) { host.action(opt) }.label("${opt.label}: ${opt.buttonLabel}")
+        is KeybindOption -> keyCapture(SoulKeys.toKit(opt.get()), opt.label) { SoulKeys.write(opt, it) }
+        is SoundOption -> soundField(opt, off, host)
+        is CheckboxGroupOption -> flow(gap = 6, rowGap = 4, align = Align.CENTER) {
+            for ((i, item) in opt.items.withIndex()) {
+                checkbox(item.get(), item.label, item.set).key(if (i == 0) opt else item).enabled(!off)
+            }
+        }.grow().shrinks()
     }
-}
-
-private fun KitBuilder.control(opt: ConfigOption, off: Boolean, host: RowHost) {
-    if (opt is ToggleOption) {
-        toggle(opt.get(), opt.label) { opt.set(it) }.enabled(!off)
-    } else if (opt is TextOption) {
-        textField(opt.get()) { opt.set(it) }.label(opt.label).fixedWidth(TEXT_W).enabled(!off)
-    } else if (opt is SliderOption) {
-        val value = host.pending.value[opt] ?: opt.get()
-        slider(value, opt.min, opt.max, opt.step, opt.label, ticks = true, applyOnRelease = !opt.applyImmediately, format = { formatSlider(opt, it) }) { v ->
-            if (opt.applyImmediately) opt.set(v)
-            else if (abs(v - opt.get()) < 1e-9) host.pending.update { it - opt }
-            else host.pending.update { it + (opt to v) }
-        }.fixedWidth(SLIDER_W).enabled(!off)
-    } else if (opt is CycleOption) {
-        if (segmented(opt.labels)) {
-            segmented(opt.labels, opt.get(), opt.label) { opt.set(it) }.enabled(!off)
-        } else {
-            dropdown(opt.display, opt.labels, opt.label) { s -> opt.labels.indexOf(s).takeIf { it >= 0 }?.let(opt.set) }.enabled(!off)
-        }
-    } else if (opt is ColorOption) {
-        colorButton(opt.get(), alpha = opt.hasAlpha, note = CHROMA_NOTE) { opt.set(it) }.label(opt.label).enabled(!off)
-    } else if (opt is ActionOption) {
-        button(opt.buttonLabel) { host.action(opt) }.enabled(!off)
-    } else if (opt is KeybindOption) {
-        keyCapture(SoulKeys.toKit(opt.get()), opt.label) { SoulKeys.write(opt, it) }.enabled(!off)
-    } else if (opt is SoundOption) {
-        soundField(opt, off, host)
-    }
-}
 
 /** The sound field: a play button for the stored sound, its name, and a click anywhere else opens the picker. */
-private fun KitBuilder.soundField(opt: SoundOption, off: Boolean, host: RowHost) {
+private fun KitBuilder.soundField(opt: SoundOption, off: Boolean, host: RowHost): Node {
     val ref = opt.get()
-    box(
+    val name = if (ref == null) "None" else SoundNames.title(ref)
+    return box(
         Tokens.Radius.CONTROL, Tokens.Surface.CONTROL, Tokens.Border.CONTROL,
         hoverFill = Tokens.Surface.CONTROL_HOVER, gap = 4,
     ) {
         if (ref != null) {
             iconButton(icon("play"), "Play") {
                 if (SoulSounds.isPreviewing()) SoulSounds.stopPreview() else SoulSounds.preview(ref)
-            }.sized(22, 22)
+            }.sized(22, 22).enabled(!off)
         }
-        val name = if (ref == null) "None" else SoundNames.title(ref)
         val color = if (ref == null) Tokens.Text.FAINT else if (SoulSounds.canPlay(ref)) Tokens.Text.BODY else Tokens.State.DANGER
         text(name, Tokens.Type.LABEL, color).grow().shrinks()
         icon(icon("expand"), 12)
-    }.sized(SOUND_W, 28).pad(if (ref == null) 9 else 3, 0, 8, 0).onClickIf(!off) { host.pickSound(opt) }
-        .label("${opt.label}: ${if (ref == null) "None" else SoundNames.title(ref)}").tooltip("Pick a sound").enabled(!off)
+    }.sized(SOUND_W, 28).pad(if (ref == null) 9 else 3, 0, 8, 0).onClick { host.pickSound(opt) }
+        .label("${opt.label}: $name").tooltip("Pick a sound")
 }
-
-private fun <T : com.soulreturns.soulkit.ui.Node> T.onClickIf(on: Boolean, action: () -> Unit): T = apply { if (on) onClick = action }
 
 /**
  * Short choices (2-3 labels that fit 170 px) show as segmented buttons, longer lists as a dropdown (the old menu's
@@ -171,8 +191,6 @@ internal fun formatSlider(opt: SliderOption, value: Double): String =
 internal const val CHROMA_NOTE = "Speed and motion: Settings › Interface › Chroma"
 
 private const val SEG_MAX_W = 170
-private const val TEXT_W = 170
-private const val SLIDER_W = 150
 private const val SOUND_W = 150
 private const val SEG_PAD = 10
 

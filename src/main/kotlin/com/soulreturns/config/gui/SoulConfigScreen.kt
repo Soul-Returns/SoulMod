@@ -10,6 +10,7 @@ import com.soulreturns.config.gui.menu.NowContext
 import com.soulreturns.config.gui.menu.NowGroup
 import com.soulreturns.config.gui.menu.RightNow
 import com.soulreturns.config.gui.menu.SearchItem
+import com.soulreturns.config.gui.menu.visibleOption
 import com.soulreturns.config.gui.model.ActionOption
 import com.soulreturns.config.gui.model.ConfigOption
 import com.soulreturns.config.gui.model.FeatureCard
@@ -77,6 +78,7 @@ import com.soulreturns.soulkit.ui.flash
 import com.soulreturns.soulkit.ui.flow
 import com.soulreturns.soulkit.ui.grow
 import com.soulreturns.soulkit.ui.icon
+import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.link
 import com.soulreturns.soulkit.ui.onClick
@@ -84,16 +86,17 @@ import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.passwordField
 import com.soulreturns.soulkit.ui.railGroup
 import com.soulreturns.soulkit.ui.railItem
-import com.soulreturns.soulkit.ui.windowRail
 import com.soulreturns.soulkit.ui.segmentedItems
+import com.soulreturns.soulkit.ui.separator
 import com.soulreturns.soulkit.ui.shrinks
 import com.soulreturns.soulkit.ui.sized
-import com.soulreturns.soulkit.ui.sortable
+import com.soulreturns.soulkit.ui.sortableList
 import com.soulreturns.soulkit.ui.span
 import com.soulreturns.soulkit.ui.spinner
 import com.soulreturns.soulkit.ui.state
 import com.soulreturns.soulkit.ui.toastStack
 import com.soulreturns.soulkit.ui.tooltip
+import com.soulreturns.soulkit.ui.windowRail
 import com.soulreturns.sound.gui.SoundLibraryScreen
 import com.soulreturns.sound.gui.SoundPick
 import com.soulreturns.sound.gui.SoundPickerScreen
@@ -106,34 +109,22 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import kotlin.math.min
 
-/**
- * Soul's settings menu (spec `mocks/settings/`, design a): the dashboard's glass window with a rail at the left (Home,
- * search, Pinned, the activities under "Features" with on/total counts and a here-dot, Soul's own Settings tabs) and a
- * page at the right. An activity page shows its tabs and a grid of feature tiles; a tile opens its drawer (switch, pin,
- * description, when it matters, options, the Advanced fold). Settings tabs show their sections as tiles; UI Scale
- * waits for the Apply bar. The first start asks "What do you play?". Ctrl K opens the shared search palette
- * ([SoulSearch]). Esc closes the top overlay, then the drawer, then the menu (back to [parent]).
- *
- * [target] opens on a card (`f:<card>`), a Settings tab (`s:<tab>[:<section>]`) or an activity (`a:<id>`).
- */
+/** Soul's settings, optionally opened on a feature (`f:<id>`), a Settings tab (`s:<tab>[:<section>]`) or an activity (`a:<id>`). */
 class SoulConfigScreen(
     private val parent: Screen? = null,
-    private val target: String? = null,
+    target: String? = null,
 ) : KitScreen(Component.literal("Soul Config")), RowHost {
     companion object {
         private const val WIDE = 1000
         private const val TALL = 640
         private const val MARGIN = 12
-        private const val RAIL_W = 208
-        private const val RAIL_NARROW = 52
-
-        /** Below this window width the rail shows icons only. */
-        private const val NARROW = 760
-        private const val DRAWER_W = 380
-        private const val TWO_COLUMNS = 440
+        private const val RAIL_W = 200
+        private const val DRAWER_W = 382
         private const val PICK_W = 180
         private const val START = "start"
         private const val SETTINGS = "s:"
+        private const val DRAWER_DONE = "drawer-done"
+        private const val DRAWER_MASTER = "drawer-master"
 
         // The hidden developer unlock: this many clicks on the version in About, each within the gap of the previous one.
         private const val VERSION_CLICKS = 7
@@ -144,7 +135,6 @@ class SoulConfigScreen(
         private const val UPD_RED = 0xFFE05252.toInt()
         private const val RAIL_FILL = 0x08FFFFFF
         private const val RAIL_EDGE = 0x0FFFFFFF
-        private const val NOTE_FILL = 0x0DFFFFFF
         private val COUNT = TypeStyle(10f, 600, 0f, false, 12f)
 
         private class Tip(val kind: String, val text: String, val button: String, val action: String)
@@ -194,12 +184,17 @@ class SoulConfigScreen(
     /** The tab each activity shows. */
     private val tabs = state<Map<String, String>>(emptyMap())
 
-    /** The card whose drawer is open. */
-    private val sel = state<String?>(null)
+    private enum class Origin { GRID, PINNED, RECENT }
 
-    /** Open Advanced folds: card ids and `set:<section>`. */
-    private val advOpen = state<Set<String>>(emptySet())
+    private data class DrawerTarget(val id: String, val origin: Origin)
 
+    private val drawerTarget = state<DrawerTarget?>(null)
+
+    private data class Fold(val open: Boolean = false, val reveal: Int = 0)
+
+    private val folds = state<Map<String, Fold>>(emptyMap())
+
+    override val minLayoutWidth: Int get() = WIDE + 2 * MARGIN
     override val pending: KitState<Map<SliderOption, Double>> = state(emptyMap())
 
     private val onboarding = state(false)
@@ -214,6 +209,7 @@ class SoulConfigScreen(
     private var flashCount = 0
 
     private val toasts = KitToasts()
+    private var pendingTarget = target
     private var pendingSearch: SearchItem? = null
     private var started = false
 
@@ -240,9 +236,13 @@ class SoulConfigScreen(
         started = true
         tip.value = opens++ % TIPS.size
         refreshNow()
-        if (!cfg.menu.onboardingDone) onboarding.value = true
-        target?.let { jump(it) }
+        if (!cfg.menu.onboardingDone) onboarding.value = true else openInitialTarget()
+    }
+
+    private fun openInitialTarget() {
+        pendingTarget?.let { jump(it) }
         pendingSearch?.let { choose(it) }
+        pendingTarget = null
         pendingSearch = null
     }
 
@@ -299,28 +299,50 @@ class SoulConfigScreen(
 
     // ---------------------------------------------------------------- navigation
 
-    private fun openStart() {
-        page.value = START
-        sel.value = null
+    private fun navKey(page: String) = "nav:$page"
+    private fun tabsKey(activity: String) = "tabs:$activity"
+
+    private fun navigate(id: String) {
+        page.value = id
+        drawerTarget.value = null
+        flashTarget = null
+        tree.requestFocus(navKey(id))
     }
 
-    private fun openActivity(id: String, tab: String? = null, select: String? = null) {
+    private fun openStart() = navigate(START)
+
+    private fun openActivity(id: String, tab: String? = null) {
         val t = tab ?: RightNow.tabFor(id, ConfigRegistry.cards, now) ?: tabs.peek()[id] ?: ConfigRegistry.tabsOf(id).firstOrNull()?.id ?: ""
         tabs.update { it + (id to t) }
-        page.value = id
-        sel.value = select
-        if (select != null) MenuState.markSeen("f:$select")
+        navigate(id)
     }
 
     private fun openSettings(tab: String) {
-        page.value = SETTINGS + tab
-        sel.value = null
-        if (MenuState.isNew("s:$tab")) MenuState.markSeen("s:$tab")
+        navigate(SETTINGS + tab)
+        MenuState.markSeen("s:$tab")
     }
 
-    private fun select(card: FeatureCard) {
-        sel.value = if (sel.peek() == card.id) null else card.id
-        if (sel.peek() != null) MenuState.markSeen("f:${card.id}")
+    private fun openDrawer(target: DrawerTarget, reveal: Boolean = false) {
+        drawerTarget.value = target
+        MenuState.markSeen("f:${target.id}")
+        tree.requestFocus(DRAWER_DONE, reveal || tree.focusVisible)
+    }
+
+    private fun openFeature(card: FeatureCard, reveal: Boolean = false) {
+        openActivity(card.activity, card.tab)
+        openDrawer(DrawerTarget(card.id, Origin.GRID), reveal)
+        setFlash(card)
+    }
+
+    private fun closeDrawer() {
+        val target = drawerTarget.peek() ?: return
+        drawerTarget.value = null
+        val openerPresent = ConfigRegistry.card(target.id) != null && when (target.origin) {
+            Origin.GRID -> true
+            Origin.PINNED -> target.id in cfg.menu.pins
+            Origin.RECENT -> target.id in cfg.menu.recent
+        }
+        tree.requestFocus(if (openerPresent) target else navKey(page.peek()))
     }
 
     /** `f:<card>` opens and points at a card; `s:<tab>[:<section>]` a Settings tab (and section); `a:<activity>` an activity. */
@@ -328,13 +350,16 @@ class SoulConfigScreen(
         val parts = target.split(":")
         if (parts[0] == "f") {
             val card = ConfigRegistry.card(parts.getOrNull(1) ?: return) ?: return
-            openActivity(card.activity, card.tab, card.id)
-            setFlash(card)
+            openFeature(card)
         } else if (parts[0] == "s") {
-            val tab = parts.getOrNull(1) ?: return
-            if (ConfigRegistry.visibleSettingsTabs().none { it.id == tab }) return
-            openSettings(tab)
-            parts.getOrNull(2)?.let { setFlash("sec:$it") }
+            val id = parts.getOrNull(1) ?: return
+            val tab = ConfigRegistry.visibleSettingsTabs().find { it.id == id } ?: return
+            openSettings(id)
+            tab.sections.find { it.id == parts.getOrNull(2) }?.let { section ->
+                setFlash("sec:${section.id}")
+                val first = section.simple.firstOrNull { it.visible() && !it.disabled() }
+                if (first != null) tree.requestFocus(first)
+            }
         } else if (parts[0] == "a") {
             val id = parts.getOrNull(1) ?: return
             if (ConfigRegistry.activity(id) != null) openActivity(id)
@@ -349,22 +374,46 @@ class SoulConfigScreen(
 
     override fun flashOf(target: Any): Any? = if (flashTarget == target) flashCount else null
 
-    private fun choose(it: SearchItem) {
-        val card = it.card
-        if (it.kind == SearchItem.Kind.FEATURE && card != null) {
-            jump("f:${card.id}")
-        } else if (it.kind == SearchItem.Kind.PAGE) {
-            val st = it.settingsTab
-            if (st != null) openSettings(st) else openActivity(it.activity ?: return, it.tab)
+    override fun focusOption(opt: ConfigOption) = tree.requestFocus(opt)
+
+    private fun choose(item: SearchItem) {
+        val card = item.card
+        if (item.kind == SearchItem.Kind.FEATURE && card != null) {
+            openFeature(card, reveal = true)
+        } else if (item.kind == SearchItem.Kind.PAGE) {
+            val tab = item.settingsTab
+            if (tab != null) {
+                openSettings(tab)
+                tree.requestFocus(navKey(SETTINGS + tab), visible = true)
+            } else {
+                val activity = item.activity ?: return
+                openActivity(activity, item.tab)
+                val hasStrip = item.tab != null && ConfigRegistry.tabsOf(activity).size > 1
+                tree.requestFocus(if (hasStrip) tabsKey(activity) else navKey(activity), visible = true)
+            }
         } else if (card != null) {
-            openActivity(card.activity, card.tab, card.id)
-            if (it.advanced && !cfg.menu.alwaysAdvanced) advOpen.update { s -> s + card.id }
-            it.option?.let { o -> setFlash(o) }
+            openFeature(card, reveal = true)
+            val opt = item.visibleOption(if (item.advanced) card.advanced else card.simple)
+            revealOption(opt, foldId = card.id, advanced = item.advanced, fallback = DRAWER_DONE)
         } else {
-            openSettings(it.settingsTab ?: return)
-            if (it.advanced && !cfg.menu.alwaysAdvanced) advOpen.update { s -> s + "set:${it.section}" }
-            it.option?.let { o -> setFlash(o) }
+            val tab = ConfigRegistry.visibleSettingsTabs().find { it.id == item.settingsTab } ?: return
+            val section = tab.sections.find { it.id == item.section } ?: return
+            openSettings(tab.id)
+            val opt = item.visibleOption(if (item.advanced) section.advanced else section.simple)
+            if (opt == null) setFlash("sec:${section.id}")
+            revealOption(opt, foldId = "set:${section.id}", advanced = item.advanced, fallback = navKey(SETTINGS + tab.id))
         }
+    }
+
+    private fun revealOption(opt: ConfigOption?, foldId: String, advanced: Boolean, fallback: String) {
+        if (opt != null) {
+            if (advanced && !cfg.menu.alwaysAdvanced) {
+                // A fresh open fold is fully laid out before focus and scroll reveal the destination.
+                folds.update { it + (foldId to Fold(true, (it[foldId]?.reveal ?: 0) + 1)) }
+            }
+            setFlash(opt)
+        }
+        tree.requestFocus(if (opt != null && !opt.disabled()) opt else fallback, visible = true)
     }
 
     private fun openSearch() {
@@ -374,7 +423,7 @@ class SoulConfigScreen(
     private fun run(e: SearchEntry) {
         val card = e.card
         if (e.kind == SearchEntry.FEATURE && card != null) {
-            jump("f:${card.id}")
+            openFeature(card, reveal = true)
         } else if (e.kind == SearchEntry.JUMP) {
             choose(e.item ?: return)
         } else if (e.kind == SearchEntry.LOOKUP) {
@@ -390,10 +439,8 @@ class SoulConfigScreen(
     // ---------------------------------------------------------------- frame
 
     override fun KitBuilder.build() {
-        val winW = min(WIDE, tree.width - 2 * MARGIN).coerceAtLeast(280)
-        val winH = min(TALL, tree.height - 2 * MARGIN).coerceAtLeast(240)
-        val narrow = winW < NARROW
-        val railW = if (narrow) RAIL_NARROW else RAIL_W
+        val winW = (tree.width - 2 * MARGIN).coerceIn(1, WIDE)
+        val winH = (tree.height - 2 * MARGIN).coerceIn(1, TALL)
         stack {
             center {
                 surface(SurfaceStyle.WINDOW) {
@@ -402,8 +449,11 @@ class SoulConfigScreen(
                             onboardingPage(winW)
                         } else {
                             row(align = Align.STRETCH) {
-                                rail(narrow, railW)
-                                scope { pageArea(winW - railW) }.pad(22, 18, 22, 14).grow()
+                                rail()
+                                column {
+                                    scope { pageArea() }.grow()
+                                    scope { applyBar() }
+                                }.pad(17, 17, 17, 12).grow()
                             }.grow()
                         }
                     }.grow()
@@ -415,117 +465,106 @@ class SoulConfigScreen(
 
     // ---------------------------------------------------------------- rail
 
-    private fun KitBuilder.rail(narrow: Boolean, railW: Int) {
-        windowRail(railW, RAIL_FILL, RAIL_EDGE) {
-            scope {
-                rev.value
-                val current = page.value
-                if (narrow) railNarrow(current) else railWide(current)
-            }
+    private fun KitBuilder.rail() {
+        windowRail(RAIL_W, RAIL_FILL, RAIL_EDGE) {
+            column(gap = 7) {
+                row(gap = 5) {
+                    button("Home", icon("left"), ButtonVariant.GHOST, ::goHome)
+                    spacer()
+                    button("Done", variant = ButtonVariant.GHOST, onClick = ::onClose)
+                }
+                box(
+                    Tokens.Radius.ICON_BOX, Tokens.Surface.ROW_HOVER, Tokens.Border.CONTROL,
+                    hoverFill = Tokens.Surface.CONTROL, hoverRing = alpha(Tokens.Accent.BASE, 0.65f),
+                    halo = alpha(Tokens.Accent.BASE, 0.16f), gap = 7,
+                ) {
+                    spacer()
+                    icon(icon("search"), 14)
+                    text("Search", Tokens.Type.LABEL, Tokens.Text.BODY)
+                    kbd("Ctrl K")
+                    spacer()
+                }.fixedHeight(28).label("Search features and settings (Ctrl K)").onClick(::openSearch)
+                scroll {
+                    scope(gap = 2) { railItems() }.pad(0, 0, 4, 6)
+                }.grow()
+            }.pad(9, 10, 9, 10)
         }
     }
 
-    private fun activities() = ConfigRegistry.activities.filter { a -> ConfigRegistry.cards.any { it.activity == a.id } }
-
-    private fun activityNew(id: String) = ConfigRegistry.cards.any { it.activity == id && MenuState.isNew("f:${it.id}") }
-
-    private fun here(activity: String, tab: String? = null) = nowGroups.any { g -> g.cards.any { it.activity == activity && (tab == null || it.tab == tab) } }
-
-    private fun KitBuilder.railWide(current: String) {
-        column {
-            button("Home", icon("left"), ButtonVariant.GHOST) { goHome() }.label("Home").alignSelf(Align.START)
-            gap(h = 8)
-            box(
-                Tokens.Radius.ICON_BOX, Tokens.Surface.ROW_HOVER, Tokens.Border.CONTROL,
-                hoverFill = Tokens.Surface.CONTROL, hoverRing = alpha(Tokens.Accent.BASE, 0.65f), halo = alpha(Tokens.Accent.BASE, 0.16f), gap = 7,
-            ) {
-                icon(icon("search"), 14)
-                text("Search", Tokens.Type.LABEL, Tokens.Text.DIM).grow().shrinks()
-                kbd("Ctrl K")
-            }.fixedHeight(30).pad(10, 0, 7, 0).label("Search features and settings (Ctrl K)").onClick { openSearch() }
-            gap(h = 8)
-            scroll {
-                column(gap = 1) {
-                    railItem("Pinned", icon("pushpin"), selected = current == START, trailing = {
-                        val n = cfg.menu.pins.count { ConfigRegistry.card(it) != null }
-                        if (n > 0) text("$n", COUNT, Tokens.Text.DIM)
-                    }) { openStart() }
-                    railGroup("Features")
-                    for (a in activities()) {
-                        val cards = ConfigRegistry.cards.filter { it.activity == a.id }
-                        val total = cards.count { it.master != null }
-                        val on = cards.count { it.master?.get() == true }
-                        val why = RightNow.why(a.id, null, nowGroups)
-                        railItem(a.name, ic(a.icon), selected = current == a.id, trailing = {
-                            row(gap = 5) {
-                                if (activityNew(a.id)) dot(Tokens.Accent.BASE, pulse = false).tooltip("New features")
-                                if (why.isNotEmpty()) dot(Tokens.Tint.GREEN, pulse = false).tooltip("Matters now: $why")
-                                if (total > 0) text("$on/$total", COUNT, Tokens.Text.SECONDARY)
-                            }
-                        }) { openActivity(a.id) }.label("${a.name}, $on of $total on" + if (why.isNotEmpty()) ", matters now" else "")
-                    }
-                    railGroup("Soul")
-                    for (t in ConfigRegistry.visibleSettingsTabs()) {
-                        val dotColor = settingsDot(t)
-                        railItem(t.name, ic(t.icon), selected = current == SETTINGS + t.id, trailing = {
-                            if (dotColor != null) dot(dotColor.first, pulse = false).tooltip(dotColor.second)
-                        }) { openSettings(t.id) }
-                    }
-                }.pad(0, 0, 4, 6)
-            }.grow()
-        }.pad(10, 12, 10, 10)
-    }
-
-    private fun KitBuilder.railNarrow(current: String) {
-        column(gap = 4, align = Align.CENTER) {
-            iconButton(icon("left"), "Home") { goHome() }
-            iconButton(icon("search"), "Search (Ctrl K)") { openSearch() }
-            gap(h = 4)
-            scroll {
-                column(gap = 2, align = Align.CENTER) {
-                    railItem("", icon("pushpin"), selected = current == START) { openStart() }.sized(40, 32).tooltip("Pinned").label("Pinned")
-                    for (a in activities()) {
-                        railItem("", ic(a.icon), selected = current == a.id) { openActivity(a.id) }.sized(40, 32).tooltip(a.name).label(a.name)
-                    }
-                    gap(h = 6)
-                    for (t in ConfigRegistry.visibleSettingsTabs()) {
-                        railItem("", ic(t.icon), selected = current == SETTINGS + t.id) { openSettings(t.id) }.sized(40, 32).tooltip(t.name).label(t.name)
-                    }
+    private fun KitBuilder.railItems() {
+        rev.value
+        val current = page.value
+        val pins = cfg.menu.pins.count { ConfigRegistry.card(it) != null }
+        railItem("Pinned", icon("pushpin"), selected = current == START, trailing = {
+            if (pins > 0) text("$pins", COUNT, Tokens.Text.DIM)
+        }, onClick = ::openStart).key(navKey(START)).label("Pinned, ${plural(pins, "feature")}")
+        railGroup("Features")
+        val cardsByActivity = ConfigRegistry.cards.groupBy { it.activity }
+        for (a in ConfigRegistry.activities) {
+            val cards = cardsByActivity[a.id] ?: continue
+            val total = cards.count { it.master != null }
+            val on = cards.count { it.master?.get() == true }
+            val fresh = cards.any { MenuState.isNew("f:${it.id}") }
+            val why = RightNow.why(a.id, null, nowGroups)
+            val title = buildString {
+                append(a.name)
+                if (total > 0) append(", $on of $total on")
+                if (fresh) append(", new features")
+                if (why.isNotEmpty()) append(", matters now: $why")
+            }
+            railItem(a.name, ic(a.icon), selected = current == a.id, trailing = {
+                row(gap = 5) {
+                    if (fresh) dot(Tokens.Accent.BASE, pulse = false).tooltip("New features")
+                    if (why.isNotEmpty()) dot(Tokens.Tint.GREEN, pulse = false).tooltip("Matters now: $why")
+                    if (total > 0) text("$on/$total", COUNT, Tokens.Text.SECONDARY)
                 }
-            }.grow()
-        }.pad(6, 10, 6, 10)
-    }
-
-    /** A Settings tab's rail dot: About's update state, else NEW. */
-    private fun settingsDot(t: SettingsTab): Pair<Int, String>? {
-        if (t.id == "about") updateDot(UpdateService.snapshot)?.let { return it }
-        return if (MenuState.isNew("s:${t.id}")) Tokens.Accent.BASE to "New" else null
+            }) { openActivity(a.id) }.key(navKey(a.id)).tooltip(title)
+        }
+        railGroup("Soul")
+        for (t in ConfigRegistry.visibleSettingsTabs()) {
+            val id = SETTINGS + t.id
+            val fresh = MenuState.isNew(id)
+            val update = if (t.id == "about") updateDot(UpdateService.snapshot) else null
+            railItem(t.name, ic(t.icon), selected = current == id, trailing = {
+                if (update != null) dot(update.first, pulse = false).tooltip(update.second)
+                else if (fresh) chip("NEW", Tokens.Tint.BLUE, textColor = Tokens.Accent.LIGHT)
+            }) { openSettings(t.id) }.key(navKey(id)).label(
+                t.name + when {
+                    update != null -> ", ${update.second}"
+                    fresh -> ", new"
+                    else -> ""
+                },
+            )
+        }
     }
 
     // ---------------------------------------------------------------- page
 
-    private fun KitBuilder.pageArea(pageW: Int) {
+    private fun KitBuilder.pageArea() {
         rev.value
         val p = page.value
+        val selected = drawerTarget.value?.let { ConfigRegistry.card(it.id) }
         urgentBanner()
-        val inner = pageW - 44
-        val cols = if (inner >= TWO_COLUMNS) 2 else 1
-        if (p.startsWith(SETTINGS)) {
-            val tab = ConfigRegistry.visibleSettingsTabs().firstOrNull { it.id == p.removePrefix(SETTINGS) }
-            if (tab != null) settingsPage(tab, cols) else pinnedPage(cols)
-        } else if (p != START && ConfigRegistry.activity(p) != null) {
-            activityPage(p, cols)
-        } else {
-            pinnedPage(cols)
-        }
-        applyBar()
+        drawerHost(
+            open = selected != null, onClose = ::closeDrawer, width = DRAWER_W, inset = 0,
+            drawer = { if (selected != null) drawer(selected) },
+        ) {
+            if (p.startsWith(SETTINGS)) {
+                val tab = ConfigRegistry.visibleSettingsTabs().find { it.id == p.removePrefix(SETTINGS) }
+                if (tab != null) settingsPage(tab) else pinnedPage()
+            } else if (p != START && ConfigRegistry.activity(p) != null) {
+                activityPage(p, selected)
+            } else {
+                pinnedPage()
+            }
+        }.grow()
     }
 
     private fun KitBuilder.header(title: String, sub: String?, advanced: Boolean) {
-        row(gap = 12) {
-            column(gap = 2) {
-                text(title, Tokens.Type.PAGE_TITLE, Tokens.Text.STRONG).shrinks()
-                if (sub != null) text(sub, Tokens.Type.DETAIL, Tokens.Text.DIM).shrinks()
+        row(gap = 8) {
+            column {
+                text(title, Tokens.Type.PAGE_TITLE, Tokens.Text.STRONG, wrap = true)
+                if (sub != null) text(sub, Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = true)
             }.grow().shrinks()
             if (advanced) {
                 row(gap = 8) {
@@ -556,39 +595,37 @@ class SoulConfigScreen(
 
     // ---------------------------------------------------------------- activity page
 
-    private fun KitBuilder.activityPage(id: String, cols: Int) {
+    private fun KitBuilder.activityPage(id: String, selected: FeatureCard?) {
         val a = ConfigRegistry.activity(id) ?: return
-        val tabList = ConfigRegistry.tabsOf(id)
-        val tab = tabs.value[id]?.takeIf { t -> tabList.any { it.id == t } } ?: tabList.firstOrNull()?.id ?: ""
-        val all = ConfigRegistry.cards.filter { it.activity == id }
-        val total = all.count { it.master != null }
-        val on = all.count { it.master?.get() == true }
-        val matter = nowGroups.flatMap { it.cards }.distinct().count { it.activity == id }
-        val cards = ConfigRegistry.cardsIn(id, tab)
-        val selected = cards.firstOrNull { it.id == sel.value }
-        drawerHost(
-            open = selected != null, onClose = { sel.value = null }, width = DRAWER_W,
-            drawer = { if (selected != null) drawer(selected) },
-        ) {
-            header(a.name, "$on of $total on" + if (matter > 0) " · $matter matter right now" else "", true)
-            if (tabList.size > 1) {
-                gap(h = 12)
-                val items = tabList.map { t ->
-                    val fresh = ConfigRegistry.cardsIn(id, t.id).any { MenuState.isNew("f:${it.id}") }
-                    StripItem(t.name, dot = if (here(id, t.id)) Tokens.Tint.GREEN else 0, tag = if (fresh) "NEW" else null)
-                }
-                segmentedItems(items, tabList.indexOfFirst { it.id == tab }.coerceAtLeast(0), "${a.name} tabs") { i ->
-                    tabs.update { it + (id to tabList[i].id) }
-                    sel.value = null
-                }.alignSelf(Align.START)
+        val cardsByTab = ConfigRegistry.cards.filter { it.activity == id }.groupBy { it.tab }
+        val tabList = a.tabs.filter { it.id in cardsByTab }
+        val tab = tabs.value[id]?.takeIf { it in cardsByTab } ?: tabList.firstOrNull()?.id.orEmpty()
+        val total = cardsByTab.values.sumOf { cards -> cards.count { it.master != null } }
+        val on = cardsByTab.values.sumOf { cards -> cards.count { it.master?.get() == true } }
+        val matter = nowGroups.asSequence().flatMap { it.cards.asSequence() }.filter { it.activity == id }.distinct().count()
+
+        header(a.name, "$on of $total on" + if (matter > 0) " · $matter matter right now" else "", true)
+        if (tabList.size > 1) {
+            gap(h = 9)
+            val items = tabList.map { t ->
+                val fresh = cardsByTab.getValue(t.id).any { MenuState.isNew("f:${it.id}") }
+                val why = RightNow.why(id, t.id, nowGroups)
+                StripItem(
+                    t.name, dot = if (why.isNotEmpty()) Tokens.Tint.GREEN else 0, tag = if (fresh) "NEW" else null,
+                    dotLabel = why.takeIf { it.isNotEmpty() }?.let { "Matters now: $it" },
+                )
             }
-            gap(h = 14)
-            scroll {
-                grid(Track.repeat(cols), gap = 10) {
-                    for (c in cards) cardTile(c, c === selected)
-                }.pad(0, 0, 6, 8)
-            }.grow()
-        }.grow()
+            segmentedItems(items, tabList.indexOfFirst { it.id == tab }.coerceAtLeast(0), "${a.name} tabs") { i ->
+                flashTarget = null
+                tabs.update { it + (id to tabList[i].id) }
+            }.alignSelf(Align.START).key(tabsKey(id))
+        }
+        gap(h = 9)
+        scroll {
+            grid(Track.repeat(2), gap = 8) {
+                for (c in cardsByTab[tab].orEmpty()) cardTile(c, c === selected)
+            }.pad(0, 0, 4, 6)
+        }.grow().key("activity:$id:$tab")
     }
 
     private fun KitBuilder.cardTile(c: FeatureCard, selected: Boolean) {
@@ -596,43 +633,40 @@ class SoulConfigScreen(
         val blocked = c.blockedBy()
         val line = if (blocked != null && !on) blocked else c.line
         val n = c.simple.count { it.visible() } + c.advanced.count { it.visible() }
+        val details = if (n == 0) "Details" else plural(n, "option")
+        val target = DrawerTarget(c.id, Origin.GRID)
         flash(flashOf(c), Tokens.Radius.TILE) {
             tile(
                 if (on || c.master == null) Tokens.Tint.BLUE else OFF_TINT, ic(c.icon), c.name, line,
-                arrow = false, selected = selected, chip = { masterControl(c) }, onClick = { select(c) },
+                arrow = false, selected = selected, chip = { masterControl(c) },
             ) {
+                gap(h = 4)
                 row(gap = 5) {
                     cardChips(c)
                     spacer()
-                    text(if (n == 0) "No options" else plural(n, "option") + " ›", Tokens.Type.SMALL, if (selected) Tokens.Accent.LABEL else Tokens.Text.DIM)
-                }.pad(0, 10, 0, 0)
-            }.label("${c.name}, ${if (c.master == null) "" else if (on) "on, " else "off, "}$line").enter(Enter.RISE)
-        }
+                    button("$details ›", variant = ButtonVariant.GHOST) { openDrawer(target) }
+                        .key(target).label("$details for ${c.name}").tooltip(line)
+                }
+            }.pad(14, 14, 14, 10).enter(Enter.RISE)
+        }.key(c.id)
     }
 
     private fun KitBuilder.cardChips(c: FeatureCard) {
-        if (c.secret) chip("SECRET", Tokens.Tint.PINK)
+        if (c.hud) chip("HUD", Tokens.Tint.VIOLET)
         if (MenuState.isNew("f:${c.id}")) chip("NEW", Tokens.Tint.BLUE, textColor = Tokens.Accent.LIGHT)
         if (c.beta) chip("BETA", Tokens.Tint.AMBER)
-        if (c.hud) chip("HUD", Tokens.Tint.VIOLET)
+        if (c.secret) chip("SECRET", Tokens.Tint.PINK)
     }
 
     /** The card's switch, or Open for a switchless card with a screen. */
-    private fun KitBuilder.masterControl(c: FeatureCard) {
+    private fun KitBuilder.masterControl(c: FeatureCard): Node? {
         val m = c.master
-        if (m != null) {
+        return if (m != null) {
             val on = m.get()
-            toggle(on, c.name) { m.set(it) }.enabled(on || c.blockedBy() == null)
+            toggle(on, c.name, m.set).enabled(on || c.blockedBy() == null)
         } else {
-            val open = c.openAction ?: return
-            button("Open") { action(open) }
+            c.openAction?.let { open -> button("Open") { action(open) }.label("Open ${c.name}") }
         }
-    }
-
-    private fun togglePin(c: FeatureCard) {
-        val pinned = c.id in cfg.menu.pins
-        MenuState.togglePin(c.id)
-        toast(if (pinned) "${c.name} unpinned from Start" else "${c.name} pinned to Start")
     }
 
     // ---------------------------------------------------------------- drawer
@@ -640,21 +674,27 @@ class SoulConfigScreen(
     private fun KitBuilder.drawer(c: FeatureCard) {
         val on = c.master?.get() == true
         val pinned = c.id in cfg.menu.pins
-        row(gap = 10) {
-            box(Tokens.Radius.ICON_BOX, if (on || c.master == null) alpha(Tokens.Accent.BASE, 0.18f) else Tokens.Surface.ICON_NEUTRAL) {
-                icon(ic(c.icon), 17, if (on || c.master == null) Tokens.Accent.LIGHT else null)
-            }.sized(34, 34).pad(8, 8, 8, 8)
-            column(gap = 1) {
-                row(gap = 6) {
-                    text(c.name, Tokens.Type.TITLE, Tokens.Text.STRONG).shrinks()
-                    cardChips(c)
-                }
-                text(ConfigRegistry.pathOf(c), Tokens.Type.SMALL, Tokens.Text.DIM).shrinks()
-            }.grow().shrinks()
-            masterControl(c)
-            iconButton(icon(if (pinned) "pushpin_on" else "pushpin"), if (pinned) "Unpin from Start" else "Pin to Start") { togglePin(c) }
-            iconButton(icon("close"), "Close", spin = true) { sel.value = null }
-        }.pad(16, 14, 12, 10)
+        column(gap = 5) {
+            row(gap = 8) {
+                column(gap = 2) {
+                    text(c.name, Tokens.Type.TITLE, Tokens.Text.STRONG, wrap = true)
+                    text(ConfigRegistry.pathOf(c), Tokens.Type.SMALL, Tokens.Text.SECONDARY, wrap = true)
+                }.grow().shrinks()
+                button("Done", variant = ButtonVariant.GHOST, onClick = ::closeDrawer)
+                    .key(DRAWER_DONE).label("Done with ${c.name}")
+            }
+            row(gap = 7) {
+                masterControl(c)?.key(DRAWER_MASTER)
+                if (c.master != null) text(if (on) "On" else "Off", Tokens.Type.LABEL, Tokens.Text.SECONDARY)
+                spacer()
+                val action = if (pinned) "Unpin" else "Pin"
+                button(action, icon(if (pinned) "pushpin_on" else "pushpin")) {
+                    MenuState.togglePin(c.id)
+                    toast(if (pinned) "${c.name} unpinned" else "${c.name} pinned")
+                }.key("drawer-pin").label("$action ${c.name}")
+            }
+        }.pad(12, 9, 12, 9)
+        separator()
         scroll {
             column(gap = 10) {
                 text(c.description, Tokens.Type.BODY, Tokens.Text.SECONDARY, wrap = true)
@@ -679,29 +719,34 @@ class SoulConfigScreen(
                     note("Needs Clean up inventory on with the crafting grid, recipe book and off-hand slot hidden.", "Hide all three") {
                         ConfigManager.update { copy(general = general.copy(cleanUpInventory = true, hideCraftingGrid = true, hideRecipeBook = true, hideOffhandSlot = true)) }
                         toast("Clean up inventory on: crafting grid, recipe book and off-hand slot hidden")
+                        tree.requestFocus(DRAWER_DONE)
                     }
                 } else if (master != null && !on && (simple.isNotEmpty() || adv.isNotEmpty())) {
-                    note("Off while ${c.name} is off. These keep their values and apply once you switch it on.", "Turn on") { master.set(true) }
+                    note("Off while ${c.name} is off. These keep their values and apply once you switch it on.", "Turn on") {
+                        master.set(true)
+                        tree.requestFocus(DRAWER_MASTER)
+                    }
                 }
                 if (simple.isNotEmpty()) {
                     rowsBox(simple)
                 } else if (adv.isEmpty()) {
-                    text("Nothing to set: the switch is all there is.", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
+                    val message = if (master != null) "Nothing to set: the switch is all there is." else "No additional settings."
+                    text(message, Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = true)
                 }
                 advancedFold(c.id, adv)
-            }.pad(16, 2, 16, 16)
-        }.grow()
+            }.pad(12, 9, 12, 12)
+        }.grow().key("drawer-options:${c.id}")
     }
 
     private fun KitBuilder.note(text: String, button: String, onClick: () -> Unit) {
-        box(Tokens.Radius.CONTROL, NOTE_FILL, Tokens.Border.CONTROL, gap = 10) {
-            text(text, Tokens.Type.SMALL, Tokens.Text.SECONDARY, wrap = true).grow().shrinks()
-            button(button, onClick = onClick)
-        }.pad(10, 8, 8, 8)
+        surface(SurfaceStyle.FIELD, gap = 6) {
+            text(text, Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = true)
+            button(button, variant = ButtonVariant.ACCENT, onClick = onClick).alignSelf(Align.START)
+        }.pad(8)
     }
 
     private fun KitBuilder.rowsBox(options: List<ConfigOption>) {
-        surface(SurfaceStyle.TILE) { optionRows(options, this@SoulConfigScreen) }.pad(4)
+        column(gap = 6) { optionRows(options, this@SoulConfigScreen) }
     }
 
     /** "Advanced · n more settings": a fold, or always open while Advanced is on everywhere. */
@@ -715,41 +760,41 @@ class SoulConfigScreen(
             }.pad(2, 4, 2, 0)
             rowsBox(adv)
         } else {
+            val fold = folds.value[id] ?: Fold()
             collapsible(
-                "Advanced", open = id in advOpen.value,
-                onToggle = { o -> advOpen.update { if (o) it + id else it - id } },
+                "Advanced", open = fold.open,
+                onToggle = { open -> folds.update { it + (id to fold.copy(open = open)) } },
                 trailing = { text(more, Tokens.Type.SMALL, Tokens.Text.DIM) },
-            ) { rowsBox(adv) }
+            ) { rowsBox(adv) }.key("advanced:$id:${fold.reveal}")
         }
     }
 
     // ---------------------------------------------------------------- settings pages
 
-    private fun KitBuilder.settingsPage(tab: SettingsTab, cols: Int) {
+    private fun KitBuilder.settingsPage(tab: SettingsTab) {
         val sub = if (tab.id == "about") "Version, updates and the software Soul builds on" else tab.sections.joinToString(" · ") { it.title }
         header(tab.name, sub, true)
         gap(h = 14)
         scroll {
             column(gap = 10) {
                 if (tab.id == "about") aboutCard()
-                grid(Track.repeat(cols), gap = 10) {
+                grid(Track.repeat(2), gap = 8) {
                     for (sec in tab.sections) {
                         val rows = sec.simple.count { it.visible() } + sec.advanced.count { it.visible() }
                         if (rows == 0) continue
                         flash(flashOf("sec:${sec.id}"), Tokens.Radius.TILE) { sectionTile(sec) }
-                            .span(cols = if (cols == 2 && rows > 8) 2 else 1)
+                            .span(cols = if (tab.id == "interface" || rows > 8) 2 else 1).key(sec.id)
                     }
                 }
-            }.pad(0, 0, 6, 8)
-        }.grow()
+            }.pad(0, 0, 4, 6)
+        }.grow().key("settings-page:${tab.id}")
     }
 
     private fun KitBuilder.sectionTile(sec: SettingsSection) {
-        surface(SurfaceStyle.TILE, gap = 2) {
+        surface(SurfaceStyle.TILE, gap = 5) {
             caption(sec.title)
             sec.subtitle?.let { text(it, Tokens.Type.SMALL, Tokens.Text.DIM, wrap = true) }
-            gap(h = 4)
-            optionRows(sec.simple, this@SoulConfigScreen)
+            optionRows(sec.simple, this@SoulConfigScreen, framed = false)
             advancedFold("set:${sec.id}", sec.advanced.filter { it.visible() })
         }.pad(10, 12, 10, 10).enter(Enter.RISE)
     }
@@ -769,15 +814,28 @@ class SoulConfigScreen(
         box(Tokens.Radius.CONTROL, alpha(Tokens.Accent.BASE, 0.12f), alpha(Tokens.Accent.BASE, 0.35f), gap = 8) {
             icon(icon("info"), 14, Tokens.Accent.LIGHT)
             text(text, Tokens.Type.LABEL, Tokens.Text.BODY).grow().shrinks()
-            button("Undo", variant = ButtonVariant.GHOST) { pending.value = emptyMap() }
-            button("Apply", variant = ButtonVariant.ACCENT) { applyPending() }
+            button("Undo", variant = ButtonVariant.GHOST) { finishPending(apply = false) }
+            button("Apply", variant = ButtonVariant.ACCENT) { finishPending(apply = true) }
         }.pad(12, 7, 7, 7).label(text).enter(Enter(dy = 8f, durationMs = Tokens.Motion.FADE))
     }
 
-    private fun applyPending() {
+    private fun finishPending(apply: Boolean) {
         val p = pending.peek()
+        if (apply) for ((opt, v) in p) opt.set(v)
         pending.value = emptyMap()
-        for ((opt, v) in p) opt.set(v)
+
+        val current = page.peek()
+        val tab = if (current.startsWith(SETTINGS)) {
+            ConfigRegistry.visibleSettingsTabs().find { it.id == current.removePrefix(SETTINGS) }
+        } else null
+        val option = p.keys.firstOrNull { opt -> tab?.sections?.any { opt in it.simple } == true && opt.visible() && !opt.disabled() }
+        tree.requestFocus(
+            when {
+                drawerTarget.peek() != null -> DRAWER_DONE
+                option != null -> option
+                else -> navKey(current)
+            },
+        )
     }
 
     // ---------------------------------------------------------------- About
@@ -865,45 +923,51 @@ class SoulConfigScreen(
 
     // ---------------------------------------------------------------- Pinned page
 
-    /** The landing page: the tip, pinned features (drag to reorder) and recently changed ones. */
-    private fun KitBuilder.pinnedPage(cols: Int) {
+    private fun KitBuilder.pinnedPage() {
         header("Pinned", "Your pinned features and what you changed last", false)
-        gap(h = 14)
-        val pins = cfg.menu.pins.mapNotNull { ConfigRegistry.card(it) }
-        val recent = cfg.menu.recent.mapNotNull { ConfigRegistry.card(it) }
+        gap(h = 9)
+        val pins = cfg.menu.pins.mapNotNull(ConfigRegistry::card)
+        val recent = cfg.menu.recent.mapNotNull(ConfigRegistry::card)
         scroll {
             column(gap = 10) {
                 scope { tipCard() }
                 row(gap = 8) {
                     caption("Pinned")
                     spacer()
-                    if (pins.size > 1) text("drag to reorder", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
+                    if (pins.size > 1) text("Drag the handle or use its Up and Down keys", Tokens.Type.SMALL, Tokens.Text.SECONDARY)
                 }.pad(2, 6, 2, 0)
                 if (pins.isEmpty()) {
-                    text("Pin features from their card to keep them here.", Tokens.Type.DETAIL, Tokens.Text.DIM).pad(2, 0, 2, 0)
+                    text("Pin features from their details to keep them here.", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
                 } else {
-                    sortable(onMove = { from, to -> MenuState.movePin(pins[from].id, to) }) {
-                        grid(Track.repeat(cols), gap = 10) { for (c in pins) miniTile(c) }
+                    sortableList(
+                        pins, "Pinned features", height = 44, key = { it.id }, itemLabel = { it.name },
+                        onMove = { from, to ->
+                            val index = cfg.menu.pins.indexOf(pins[to].id)
+                            if (index >= 0) MenuState.movePin(pins[from].id, index)
+                        },
+                    ) { miniControls(it, Origin.PINNED) }
+                }
+                caption("Recently changed").pad(2, 8, 2, 0)
+                if (recent.isEmpty()) {
+                    text("Features you change show up here.", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
+                } else {
+                    column(gap = 4) {
+                        for (c in recent) {
+                            surface(SurfaceStyle.TILE) {
+                                row(gap = 6) { miniControls(c, Origin.RECENT) }
+                            }.pad(6, 2, 6, 2).key(c.id)
+                        }
                     }
                 }
-                if (recent.isNotEmpty()) {
-                    caption("Recently changed").pad(2, 8, 2, 0)
-                    grid(Track.repeat(cols), gap = 10) { for (c in recent) miniTile(c) }
-                }
-            }.pad(0, 0, 6, 8)
-        }.grow()
+            }.pad(0, 0, 4, 6)
+        }.grow().key(START)
     }
 
-    private fun KitBuilder.miniTile(c: FeatureCard) {
-        val on = c.master?.get() == true
-        tile(
-            if (on || c.master == null) Tokens.Tint.BLUE else OFF_TINT, ic(c.icon), c.name, ConfigRegistry.pathOf(c),
-            compact = true, arrow = false, chip = { masterControl(c) },
-            onClick = {
-                openActivity(c.activity, c.tab, c.id)
-                setFlash(c)
-            },
-        ).label("${c.name}, ${ConfigRegistry.pathOf(c)}").enter(Enter.RISE)
+    private fun KitBuilder.miniControls(c: FeatureCard, origin: Origin) {
+        val target = DrawerTarget(c.id, origin)
+        railItem(c.name, ic(c.icon), sub = ConfigRegistry.pathOf(c)) { openDrawer(target) }
+            .grow().shrinks().key(target)
+        masterControl(c)
     }
 
     private fun KitBuilder.tipCard() {
@@ -933,9 +997,8 @@ class SoulConfigScreen(
         val chosen = picks.value
         val cardIds = ConfigRegistry.onboardingPicks.filter { it.id in chosen }.flatMap { it.cards }.distinct()
         val names = cardIds.mapNotNull { ConfigRegistry.card(it)?.name }
-        val inner = winW - 56
-        val cols = if (inner >= 3 * PICK_W + 20) 3 else if (inner >= 2 * PICK_W + 10) 2 else 1
-        val w = cols * PICK_W + (cols - 1) * 10
+        val cols = 3
+        val w = min(winW - 56, cols * PICK_W + (cols - 1) * 10)
         scroll {
             column(align = Align.CENTER) {
                 column(gap = 12) {
@@ -947,7 +1010,7 @@ class SoulConfigScreen(
                         "Pick everything that fits. We switch on a few features for each; everything else stays off. Change anything later.",
                         Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = true,
                     )
-                    grid(Track.repeat(cols, Track.px(PICK_W)), gap = 10) {
+                    grid(Track.repeat(cols), gap = 10) {
                         for (p in ConfigRegistry.onboardingPicks) {
                             val on = p.id in chosen
                             val flip = { picks.update { if (p.id in it) it - p.id else it + p.id } }
@@ -980,8 +1043,9 @@ class SoulConfigScreen(
         MenuState.set { copy(onboardingDone = true) }
         onboarding.value = false
         picks.value = emptySet()
-        page.value = START
-        if (cardIds.isNotEmpty()) toast("$n features on. The Start page lists what is active.")
+        openStart()
+        openInitialTarget()
+        if (cardIds.isNotEmpty()) toast("${plural(n, "feature")} on")
     }
 
     // ---------------------------------------------------------------- actions

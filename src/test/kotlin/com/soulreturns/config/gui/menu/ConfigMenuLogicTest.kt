@@ -3,9 +3,14 @@ package com.soulreturns.config.gui.menu
 import com.soulreturns.config.ConfigMenuState
 import com.soulreturns.config.SeenNew
 import com.soulreturns.config.gui.ConfigRegistry
+import com.soulreturns.config.gui.model.SettingsSection
+import com.soulreturns.config.gui.model.SettingsTab
+import com.soulreturns.config.gui.model.ToggleOption
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -67,6 +72,25 @@ class ConfigMenuLogicTest {
         val groups = search("ui scale")
         val flat = groups.flatMap { it.items }
         assertEquals("UI Scale", flat[MenuSearch.bestIndex(groups)].name)
+    }
+
+    @Test
+    fun deduplicatedAdvancedResultsRevealTheLiveVariantWithoutEditingIt() {
+        var visible: String? = "test"
+        val doNotEdit: (Boolean) -> Unit = { error("Searching must not change the setting") }
+        val normal = ToggleOption("Sample channel", get = { false }, set = doNotEdit, default = false, visible = { visible == "normal" })
+        val test = ToggleOption("Sample channel", get = { false }, set = doNotEdit, default = false, visible = { visible == "test" })
+        val section = SettingsSection("updates", "Updates", null, emptyList(), advanced = listOf(normal, test))
+        val tab = SettingsTab("about", "About", "info", listOf(section))
+        val index = MenuSearch.index(emptyList(), listOf(tab))
+        val result = MenuSearch.results(index, "sample channel", emptyList()).single().items.single()
+
+        assertTrue(result.advanced)
+        assertSame(test, result.visibleOption(section.advanced))
+        visible = "normal"
+        assertSame(normal, result.visibleOption(section.advanced))
+        visible = null
+        assertNull(result.visibleOption(section.advanced))
     }
 
     // ---------------------------------------------------------------- right now
