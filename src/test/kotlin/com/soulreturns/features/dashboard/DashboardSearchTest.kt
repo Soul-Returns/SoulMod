@@ -26,6 +26,15 @@ class DashboardSearchTest {
     }
 
     @Test
+    fun toolsAndContestsRemainDirectlySearchableWithoutOpeningASubmenu() {
+        for (title in listOf("More tools", "Scoreboard", "Sounds", "Search everywhere", "Chat settings", "Dragon loot", "Sound replacer", "Wardrobe", "Contests")) {
+            val result = search(title).first()
+            assertEquals(title, result.title)
+            assertEquals(SearchEntry.OPEN, result.kind)
+        }
+    }
+
+    @Test
     fun aStrongToolMatchLeadsAFeatureMatchOpensItsCard() {
         val keys = search("keybinds")
         assertEquals("Keybinds", keys.first().title)

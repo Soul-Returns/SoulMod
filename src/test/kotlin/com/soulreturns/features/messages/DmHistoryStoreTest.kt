@@ -47,7 +47,9 @@ class DmHistoryStoreTest {
         store.record(alice, "Bramble", null, LocalDm(false, "a", 1), unread = true)
         store.record(alice, "Bramble", null, LocalDm(false, "b", 2), unread = true)
         assertEquals(2, store.read(alice).conversations.getValue("bramble").unread)
-        store.markRead(alice, "BRAMBLE")
+        assertTrue(store.markRead(alice, "BRAMBLE"))
+        assertFalse(store.markRead(alice, "Bramble"))
+        assertFalse(store.markRead(bob, "Bramble"))
         assertEquals(0, store.read(alice).conversations.getValue("bramble").unread)
     }
 

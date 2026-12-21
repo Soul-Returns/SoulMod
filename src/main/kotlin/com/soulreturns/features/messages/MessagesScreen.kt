@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
  * [lockOnly]: opened from the chat's lock hint with the window switched off: only the PIN screen, closed once unlocked.
  */
 class MessagesScreen private constructor(
-    initialName: String?,
+    private val initialName: String?,
     private val lockOnly: Boolean,
     /** Where Esc returns (the dashboard), or null for the game. */
     private val parent: Screen? = null,
@@ -64,7 +64,6 @@ class MessagesScreen private constructor(
         val display: String,
         val preview: String,
         val unread: Int,
-        val lastAt: Long,
     )
 
     private class Word(val text: String, val url: String?)
@@ -85,8 +84,7 @@ class MessagesScreen private constructor(
         var head: Boolean = false,
     )
 
-    private var selectedKey: String? = null
-    private var wantName: String? = initialName
+    private var selectedKey: String? = initialName?.let(DmMerge::key)
     private var markedKey: String? = null
     private val compose = SoulTextField().apply { focused = true }
     private val pin = SoulTextField().apply { masked = true; focused = true }
@@ -136,12 +134,7 @@ class MessagesScreen private constructor(
     // ---------------------------------------------------------------- model
 
     private fun convos(): List<Convo> =
-        DmMerge.partners(
-            SoulMessages.conversations,
-            SoulMessages.hypixelConversations(),
-            nameOf = { c -> c.player.name.ifEmpty { SoulMessages.name(c.player.uuid) ?: c.player.uuid } },
-            uuidOf = SoulMessages::uuidOf,
-        ).map { p ->
+        SoulMessages.partners(recipient = initialName).map { p ->
             Convo(
                 p.key,
                 p.uuid,
@@ -151,7 +144,6 @@ class MessagesScreen private constructor(
                 SoulMessages.display(p.name),
                 DmMerge.preview(p),
                 p.unread,
-                DmMerge.lastAt(p),
             )
         }
 
@@ -210,9 +202,6 @@ class MessagesScreen private constructor(
             drawLock(g, x0, y0, x1, y1)
         } else {
             val list = convos()
-            wantName?.let { name ->
-                list.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { select(it.key); wantName = null }
-            }
             if (selectedKey == null || list.none { it.key == selectedKey }) list.firstOrNull()?.let { select(it.key) }
             val current = list.firstOrNull { it.key == selectedKey }
             SoulMessages.viewing = current?.let { SoulMessages.Viewing(it.uuid ?: it.soulUuid, it.name) }
@@ -301,6 +290,7 @@ class MessagesScreen private constructor(
         if (friend != null) {
             val p = friend.presence
             if (p.online) {
+                if (p.areaHidden) return "Online" to true
                 val place = listOfNotNull(p.area, p.subLocation).filter(String::isNotBlank).joinToString(" · ")
                 return (place.ifEmpty { "Online" }) to true
             }

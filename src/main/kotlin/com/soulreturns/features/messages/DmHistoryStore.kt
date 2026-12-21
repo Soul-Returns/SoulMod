@@ -109,12 +109,12 @@ internal class DmHistoryStore(
     }
 
     @Synchronized
-    fun markRead(account: String, name: String) {
-        update(account) { stored ->
-            val key = name.lowercase(Locale.ROOT)
-            val old = stored.conversations[key] ?: return@update stored
-            if (old.unread == 0) stored else LocalAccount(stored.conversations + (key to old.copy(unread = 0)))
-        }
+    fun markRead(account: String, name: String): Boolean {
+        val key = name.lowercase(Locale.ROOT)
+        val old = read(account).conversations[key] ?: return false
+        if (old.unread == 0) return false
+        update(account) { stored -> LocalAccount(stored.conversations + (key to old.copy(unread = 0))) }
+        return true
     }
 
     private fun update(account: String, change: (LocalAccount) -> LocalAccount) {

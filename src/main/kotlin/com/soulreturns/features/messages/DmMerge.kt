@@ -12,6 +12,9 @@ internal object DmMerge {
     class Partner(val uuid: String?, val name: String, val soul: DmConversation?, val local: LocalConversation?) {
         val key: String get() = key(name)
         val unread: Int get() = (soul?.unread ?: 0) + (local?.unread ?: 0)
+        private val soulAt = soul?.lastMessage?.let { epoch(it.sentAt) } ?: 0L
+        val lastAt: Long = maxOf(soulAt, local?.lastAt ?: 0L)
+        val latestIsSoul: Boolean = soul?.lastMessage != null && (local?.messages.isNullOrEmpty() || soulAt >= lastAt)
     }
 
     /** One message of a merged thread. [soul] = it travelled through the Soul backend. */
@@ -42,6 +45,7 @@ internal object DmMerge {
         local: List<LocalConversation>,
         nameOf: (DmConversation) -> String,
         uuidOf: (String) -> String?,
+        recipient: String? = null,
     ): List<Partner> {
         val byUuid = HashMap<String, DmConversation>()
         val byName = HashMap<String, DmConversation>()
@@ -62,20 +66,21 @@ internal object DmMerge {
             }
         }
         for (c in soul) if (c !in used) out += Partner(c.player.uuid.ifEmpty { null }, nameOf(c), c, null)
-        return out.sortedByDescending(::lastAt)
+        out.sortByDescending { it.lastAt }
+        // Keep a first-time recipient selectable without persisting an empty conversation.
+        if (recipient != null && DmCommands.validName(recipient) && out.none { it.name.equals(recipient, ignoreCase = true) }) {
+            out += Partner(uuidOf(recipient), recipient, null, null)
+        }
+        return out
     }
-
-    fun lastAt(p: Partner): Long = maxOf(p.soul?.lastMessage?.let { epoch(it.sentAt) } ?: 0L, p.local?.lastAt ?: 0L)
 
     /** The preview line: the text of whichever side has the newest message. */
     fun preview(p: Partner): String {
         val soulMessage = p.soul?.lastMessage
-        val soulAt = soulMessage?.let { epoch(it.sentAt) } ?: 0L
-        val localLast = p.local?.messages?.lastOrNull()
-        if (soulMessage != null && (localLast == null || soulAt >= localLast.at)) {
+        if (soulMessage != null && p.latestIsSoul) {
             return soulMessage.text?.takeIf { it.isNotBlank() }?.replace('\n', ' ') ?: if (soulMessage.attachments.isNotEmpty()) "Image" else ""
         }
-        return localLast?.text?.replace('\n', ' ') ?: ""
+        return p.local?.messages?.lastOrNull()?.text?.replace('\n', ' ') ?: ""
     }
 
     /**

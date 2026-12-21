@@ -22,6 +22,8 @@ object DmCommands {
     private val TO_VERBS = setOf("msg", "w", "tell", "message")
     private val NAME = Regex("[A-Za-z0-9_]{1,16}")
 
+    internal fun validName(name: String): Boolean = NAME.matches(name)
+
     /** [command] as `ClientPacketListener.sendCommand` gets it (no leading slash; one is tolerated). */
     fun parse(command: String): DmCommand? {
         val line = command.removePrefix("/")
@@ -34,7 +36,7 @@ object DmCommands {
         val nameEnd = rest.indexOf(' ')
         if (nameEnd <= 0) return null
         val name = rest.substring(0, nameEnd)
-        if (!NAME.matches(name)) return null
+        if (!validName(name)) return null
         val text = rest.substring(nameEnd + 1).trim()
         return if (text.isEmpty()) null else DmCommand.To(name, text)
     }

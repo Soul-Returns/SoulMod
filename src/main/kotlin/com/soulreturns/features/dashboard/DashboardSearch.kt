@@ -18,6 +18,7 @@ internal class Destination(
     val group: String = DashboardSearch.JUMP,
     /** Developer-only: listed only while developer access is unlocked. */
     val dev: Boolean = false,
+    val detail: String? = null,
 )
 
 /** One palette row: what it does ([kind]) and what it points at. */
@@ -67,35 +68,37 @@ internal object DashboardSearch {
     /** Minecraft names: 1-16 letters, digits and underscores. */
     private val NAME = Regex("[A-Za-z0-9_]{1,16}")
 
-    /** Every place the dashboard links to, in the order an empty query lists them. */
-    val DESTINATIONS: List<Destination> = listOf(
+    val DOCK = listOf(
+        Destination("hud", "Edit HUD", "layout", "/soul gui", "move gui huds place"),
+        Destination("buttons", "Inventory Buttons", "grid", "/soul buttons", "inventory shortcuts"),
+        Destination("keys", "Keybinds", "keys", "/soul keybinds", "keys shortcuts commands"),
+        Destination("sp", "Profile Viewer", "user", "/sp", "profile stats player lookup"),
+        Destination("map", "Dungeon map", "map", "/soul map", "dungeons map settings"),
+        Destination("more", "More tools", "more", null, "other tools"),
+    )
+
+    val MORE_TOOLS = listOf(
+        Destination("scoreboard", "Scoreboard", "list", "/soul scoreboard", "sidebar", detail = "Customize your sidebar"),
+        Destination("sounds", "Sounds", "sound", "/soul sounds", "sound library audio", detail = "Browse game sounds"),
+        Destination("search", "Search everywhere", "chest", "/soul search", "items storage chests find forge", detail = "Find any item you own"),
+        Destination("chat", "Chat settings", "chat", null, "chat tabs timestamps", detail = "Tabs, timestamps and filters"),
+        Destination("dragons", "Dragon loot", "chart", "/soul dragons", "dragon profit session", detail = "Track dragon loot and profit"),
+        Destination("replacer", "Sound replacer", "music", "/soul sounds replacer", "replace sounds audio", detail = "Swap any game sound"),
+    )
+
+    val DESTINATIONS = listOf(
         Destination("features", "Features & Settings", "sliders", "/soul config", "settings options config menu"),
         Destination("contests", "Contests", "trophy", "/soul contests", "race leaderboard"),
         Destination("friends", "Friends", "users", "/soul friends", "players requests"),
         Destination("messages", "Messages", "chat", "/soul messages", "dm msg direct"),
-        Destination("hud", "Edit HUD", "layout", "/soul gui", "move gui huds place"),
-        Destination("buttons", "Inventory Buttons", "grid", "/soul buttons", "inventory shortcuts"),
-        Destination("keys", "Keybinds", "keys", "/soul keybinds", "keys shortcuts commands"),
         Destination("wardrobe", "Wardrobe", "cape", "/soul cosmetics", "cosmetics cape badge glint companion"),
-        Destination("sp", "Profile Viewer", "user", "/sp", "profile stats player lookup"),
-        Destination("scoreboard", "Scoreboard", "list", "/soul scoreboard", "sidebar"),
-        Destination("sounds", "Sounds", "sound", "/soul sounds", "sound library audio"),
-        Destination("replacer", "Sound replacer", "music", "/soul sounds replacer", "replace sounds audio"),
-        Destination("search", "Search everywhere", "chest", "/soul search", "items storage chests find forge"),
-        Destination("map", "Dungeon map", "map", "/soul map", "dungeons map settings"),
-        Destination("dragons", "Dragon loot", "chart", "/soul dragons", "dragon profit session"),
-        Destination("chat", "Chat settings", "chat", null, "chat tabs timestamps"),
+    ) + DOCK + MORE_TOOLS + listOf(
         Destination("news", "What's new", "spark", null, "changelog release notes"),
         Destination("update", "Check for updates", "download", "/soul update check", "update version", COMMANDS),
         Destination("reload", "Reload settings from disk", "refresh", "/soul reload", "reload config", COMMANDS),
         Destination("dev", "Developer commands", "tools", "/soul dev", "debug", DEV, dev = true),
         Destination("devbackend", "Backend diagnostics", "cloud", "/soul dev backend", "debug realtime", DEV, dev = true),
     )
-
-    /** The tool tiles under the bento grid, in order. */
-    val TOOL_IDS: List<String> = listOf("hud", "buttons", "keys", "wardrobe", "sp", "scoreboard", "sounds", "search", "map", "dragons", "chat", "replacer")
-
-    fun destination(id: String): Destination = DESTINATIONS.first { it.id == id }
 
     /**
      * The palette's rows for [query], in the order they show (groups in order, best first in each). [index] is

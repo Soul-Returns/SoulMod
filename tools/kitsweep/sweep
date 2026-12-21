@@ -662,6 +662,26 @@ def sweep_dashboard():
     v = open_dashboard()
     if not check(a, "/soul opens the dashboard", v.cls == "DashboardScreen", str(v.cls)):
         return
+    width, height = map(int, subprocess.check_output([C, "size"], cwd=ROOT, text=True).split())
+    controls = v.all(layer=0, live=True)
+    clipped = [n["text"] for n in controls if not n["visible"] or n["x"] < 0 or n["y"] < 0
+               or n["x"] + n["w"] > width or n["y"] + n["h"] > height]
+    check(a, "All dashboard actions fit without scrolling", bool(controls) and not clipped, str(clipped))
+    positions = [(n["x"], n["y"]) for n in v.all("Button", layer=0)]
+    c("wheel", width // 2, height // 2, "down", 4)
+    pause()
+    check(a, "Wheel keeps the main screen still", positions == [(n["x"], n["y"]) for n in snap().all("Button", layer=0)])
+    setup = v.one("ListRow", r"^Pick what you play", 0)
+    if setup:
+        click(setup)
+        ok, v = poll(lambda v: v.cls == "SoulConfigScreen" and v.one("Button", r"^Skip\b"), 3)
+        if not check(a, "First visit opens activity selection", ok):
+            return
+        click(v.one("Button", r"^Skip\b"))
+        ok, _ = poll(lambda v: v.one("Button", r"^Skip\b") is None)
+        if not check(a, "Skip leaves activity selection", ok):
+            return
+        back_to_dashboard()
     # Search palette: Ctrl+K, typing, a jump.
     c("key", "ctrl+k")
     ok, v = poll(lambda v: v.top >= 1 and (v.one("TextField", None, v.top) or {}).get("focused"))
@@ -675,24 +695,17 @@ def sweep_dashboard():
             ok, v = poll(lambda v: v.cls not in (None, "DashboardScreen"), 3)
             check(a, "Palette Enter jumps to the setting", ok, str(v.cls))
     v = back_to_dashboard()
-    # The palette's switch rows flip and stay open.
     c("key", "ctrl+k")
     poll(lambda v: v.top >= 1)
     c("type", "toggle sprint")
     ok, v = poll(lambda v: v.one("PaletteRow", r"^Toggle sprint", v.top) is not None)
     if check(a, "Palette lists Toggle sprint", ok):
-        row = v.one("PaletteRow", r"^Toggle sprint", v.top)
-        before = row["text"]
-        click(row)
-        ok, v = poll(lambda v: (v.one("PaletteRow", r"^Toggle sprint", v.top) or {}).get("text") not in (None, before))
-        check(a, "Palette switch row flips", ok, f"{before} -> {(v.one('PaletteRow', r'^Toggle sprint', v.top) or {}).get('text')}")
-        if ok:
-            click(v.one("PaletteRow", r"^Toggle sprint", v.top))
-            pause(0.4)
+        click(v.one("PaletteRow", r"^Toggle sprint", v.top))
+        ok, v = poll(lambda v: v.cls == "SoulConfigScreen" and v.one(text=r"^Toggle sprint") is not None, 3)
+        check(a, "Feature search opens its settings", ok, str(v.cls))
     v = back_to_dashboard()
-    # The search box opens the palette too.
     box = v.one("Box", r"^Search features", 0)
-    if box:
+    if check(a, "Search box available", box is not None):
         click(box)
         ok, _ = poll(lambda v: v.top >= 1)
         check(a, "Search box opens the palette", ok)
@@ -707,37 +720,50 @@ def sweep_dashboard():
         if ok:
             click(v.one("Toggle", None, 0))
             pause(0.5)
-    # Tiles, a category square and a tool open their screens; Esc comes back.
-    for kind, pattern in [("Tile", r"^Features and Settings"), ("Tile", r"^Contests"), ("Tile", r"^Friends"), ("Tile", r"^Keybinds"),
-                          ("Tile", r"^Edit HUD"), ("IconSquare", r"^Mining$")]:
+    for kind, pattern in [("Button", r"^All features"), ("Button", r"^(All friends|Add friend)"),
+                          ("Button", r"^Keybinds"), ("Button", r"^Edit HUD"), ("ListRow", r"^Mining\b"),
+                          ("WardrobeCard", r"^(Explore|Customize) Wardrobe"), ("Button", r"^Inventory Buttons"),
+                          ("Button", r"^Dungeon map")]:
         v = back_to_dashboard()
         n = v.one(kind, pattern, 0)
-        if not n:
-            R.add(a, f"{kind} {pattern}", "skip", "not shown")
+        if not check(a, f"{pattern} available", n is not None):
             continue
-        click(n, 0.3, 0.3)
+        click(n)
         ok, v2 = poll(lambda v: v.cls not in (None, "DashboardScreen"), 3)
-        check(a, f"{kind} '{pattern.strip('^$')}' opens", ok, str(v2.cls))
-        c("key", "Escape")
-        ok, _ = poll(lambda v: v.cls == "DashboardScreen", 3)
-        check(a, f"Esc from '{pattern.strip('^$')}' returns", ok)
+        if check(a, f"{pattern} opens", ok, str(v2.cls)):
+            c("key", "Escape")
+            ok, _ = poll(lambda v: v.cls == "DashboardScreen", 3)
+            check(a, f"Esc from {pattern} returns", ok)
     v = back_to_dashboard()
-    more = v.one("Tile", r"^More tools", 0)
-    if more:
-        click(more, 0.3, 0.3)
-        ok, v2 = poll(lambda v: v.top >= 1 and v.all("MenuList", layer=v.top))
-        if check(a, "More tools opens its menu", ok):
-            item = v2.one("MenuList", r"^Chat settings", v2.top)
-            if item:
+    profile = v.one("Button", r"^Profile Viewer", 0)
+    if check(a, "Profile Viewer available", profile is not None):
+        click(profile)
+        ok, v = poll(lambda v: v.top >= 1 and v.one("TextField", None, v.top) is not None)
+        check(a, "Profile Viewer asks for a player", ok)
+    v = back_to_dashboard()
+    more = v.one("Button", r"^More tools", 0)
+    if check(a, "More tools available", more is not None):
+        click(more)
+        ok, v = poll(lambda v: v.top >= 1 and len(v.all("Tile", layer=v.top)) == 6)
+        if check(a, "More tools opens six shortcuts", ok):
+            for title in ("Scoreboard", "Sounds", "Search everywhere", "Chat settings", "Dragon loot", "Sound replacer"):
+                item = v.one("Tile", "^" + title, v.top)
+                if not check(a, title + " in More tools", item is not None):
+                    continue
                 click(item)
-                ok, v3 = poll(lambda v: v.cls not in (None, "DashboardScreen"), 3)
-                check(a, "More tools item opens its screen", ok, str(v3.cls))
+                ok, v = poll(lambda v: v.cls not in (None, "DashboardScreen"), 3)
+                if not check(a, title + " opens", ok, str(v.cls)):
+                    break
+                c("key", "Escape")
+                ok, v = poll(lambda v: v.cls == "DashboardScreen" and v.top >= 1 and len(v.all("Tile", layer=v.top)) == 6, 3)
+                if not check(a, "Esc returns to More tools from " + title, ok, str(v.cls)):
+                    break
     v = back_to_dashboard()
-    tick = v.one("Ticker", None, 0)
-    if tick:
-        click(tick, 0.2)
-        ok, _ = poll(lambda v: v.top >= 1)
-        check(a, "What's new ticker opens the notes", ok)
+    news = v.one("Button", r"^What's new", 0)
+    if check(a, "What's new available", news is not None):
+        click(news)
+        ok, _ = poll(lambda v: v.top >= 1 and v.one("ListRow", None, v.top) is not None)
+        check(a, "What's new opens the release notes", ok)
     back_to_dashboard()
     c("key", "Escape")
 

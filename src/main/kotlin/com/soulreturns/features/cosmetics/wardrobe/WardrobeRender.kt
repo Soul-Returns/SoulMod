@@ -15,12 +15,16 @@ import com.soulreturns.features.cosmetics.name.NameSpan
 import com.soulreturns.features.cosmetics.name.StyledChars
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.client.renderer.entity.state.EntityRenderState
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.minecraft.util.FormattedCharSequence
+import net.minecraft.util.Util
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.player.PlayerModelPart
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.joml.Quaternionf
@@ -57,9 +61,6 @@ internal object WardrobeRender {
         state.isInvisible = false
         state.setData(HeadChainCompanion.KEY, companion)
         if (state is AvatarRenderState) CapeCosmetic.preview(state, cape)
-        val rotation = Quaternionf().rotateZ(Math.PI.toFloat())
-        val camera = Quaternionf().rotateX(-tilt * DEG)
-        rotation.mul(camera)
         if (state is LivingEntityRenderState) {
             // Positive yaw turns the face toward the viewer's left.
             state.bodyRot = 180f + yaw
@@ -70,6 +71,56 @@ internal object WardrobeRender {
             state.scale = 1f
         }
         if (state is AvatarRenderState) com.soulreturns.features.cosmetics.cape.CapeLab.drive(state)
+        val camera = camera(tilt)
+        submitFigure(g, state, x0, y0, x1, y1, scale, feetY, camera, rotation(camera))
+    }
+
+    /** A resting, skin-only loadout portrait. It never extracts the player's live items, pose or animations. */
+    class Portrait(private val cape: Cosmetic?) {
+        private var shown: AvatarRenderState? = null
+        private var refreshAt = 0L
+
+        fun draw(g: GuiGraphicsExtractor, player: LocalPlayer, x0: Int, y0: Int, x1: Int, y1: Int, scale: Float, feetY: Float) {
+            val now = Util.getMillis()
+            val old = shown
+            val state = if (old != null && now < refreshAt) old else standing(player).also {
+                shown = it
+                refreshAt = now + 1_000L
+            }
+            submitFigure(g, state, x0, y0, x1, y1, scale, feetY, PORTRAIT_CAMERA, PORTRAIT_ROTATION)
+        }
+
+        private fun standing(player: LocalPlayer): AvatarRenderState = AvatarRenderState().apply {
+            entityType = player.type
+            id = PORTRAIT_ID
+            skin = player.skin
+            boundingBoxWidth = 0.6f
+            boundingBoxHeight = 1.8f
+            showHat = player.isModelPartShown(PlayerModelPart.HAT)
+            showJacket = player.isModelPartShown(PlayerModelPart.JACKET)
+            showLeftSleeve = player.isModelPartShown(PlayerModelPart.LEFT_SLEEVE)
+            showRightSleeve = player.isModelPartShown(PlayerModelPart.RIGHT_SLEEVE)
+            showLeftPants = player.isModelPartShown(PlayerModelPart.LEFT_PANTS_LEG)
+            showRightPants = player.isModelPartShown(PlayerModelPart.RIGHT_PANTS_LEG)
+            showCape = player.isModelPartShown(PlayerModelPart.CAPE)
+            CapeCosmetic.previewStatic(this, cape)
+            if (showCape && skin.cape() != null) {
+                bodyRot = 292f
+                yRot = -36f
+            } else {
+                bodyRot = 206f
+            }
+        }
+    }
+
+    private fun camera(tilt: Float) = Quaternionf().rotateX(-tilt * DEG)
+
+    private fun rotation(camera: Quaternionf) = Quaternionf().rotateZ(Math.PI.toFloat()).mul(camera)
+
+    private fun submitFigure(
+        g: GuiGraphicsExtractor, state: EntityRenderState, x0: Int, y0: Int, x1: Int, y1: Int,
+        scale: Float, feetY: Float, camera: Quaternionf, rotation: Quaternionf,
+    ) {
         val translation = Vector3f(0f, (feetY - (y1 - y0) / 2f) / scale, 0f)
         g.entity(state, scale, translation, rotation, camera, x0, y0, x1, y1)
     }
@@ -137,4 +188,8 @@ internal object WardrobeRender {
     fun width(seq: FormattedCharSequence): Int = Minecraft.getInstance().font.width(seq)
 
     private const val DEG = (Math.PI / 180.0).toFloat()
+    // A separate GUI mesh, so the portrait cannot reset the wardrobe turntable's cloth.
+    private const val PORTRAIT_ID = -0x5_07C0
+    private val PORTRAIT_CAMERA = camera(9.98f)
+    private val PORTRAIT_ROTATION = rotation(PORTRAIT_CAMERA)
 }

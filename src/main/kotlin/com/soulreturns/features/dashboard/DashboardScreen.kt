@@ -5,163 +5,67 @@ import com.soulreturns.Soul
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.ConfigRegistry
 import com.soulreturns.config.gui.SoulConfigScreen
+import com.soulreturns.config.gui.menu.MenuRules
 import com.soulreturns.config.gui.menu.MenuState
 import com.soulreturns.config.gui.menu.Releases
-import com.soulreturns.features.contests.ContestsStore
-import com.soulreturns.features.contests.gui.ContestsFormat
-import com.soulreturns.features.contests.gui.ContestsNavState
-import com.soulreturns.features.contests.gui.ContestsScreen
-import com.soulreturns.features.messages.MessagesScreen
 import com.soulreturns.features.profileviewer.gui.ProfileFigure
 import com.soulreturns.features.profileviewer.gui.ProfileViewerScreen
 import com.soulreturns.features.updater.UpdateScreen
 import com.soulreturns.platform.updater.UpdateService
-import com.soulreturns.soulkit.hud.editor.HudEditor
-import com.soulreturns.soulkit.icon.KitIcon
-import com.soulreturns.soulkit.icon.KitIcons
-import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.theme.Tokens
-import com.soulreturns.soulkit.theme.TypeStyle
-import com.soulreturns.soulkit.ui.Align
-import com.soulreturns.soulkit.ui.ButtonVariant
-import com.soulreturns.soulkit.ui.ChipStyle
-import com.soulreturns.soulkit.ui.DialogAction
-import com.soulreturns.soulkit.ui.DialogRole
-import com.soulreturns.soulkit.ui.Enter
-import com.soulreturns.soulkit.ui.Insets
-import com.soulreturns.soulkit.ui.Justify
-import com.soulreturns.soulkit.ui.KitBuilder
-import com.soulreturns.soulkit.ui.KitNumbers
-import com.soulreturns.soulkit.ui.KitScreen
-import com.soulreturns.soulkit.ui.Presence
-import com.soulreturns.soulkit.ui.Run
-import com.soulreturns.soulkit.ui.TickerLine
-import com.soulreturns.soulkit.ui.Track
-import com.soulreturns.soulkit.ui.banner
-import com.soulreturns.soulkit.ui.countNumber
-import com.soulreturns.soulkit.ui.countdown
-import com.soulreturns.soulkit.ui.emptyState
-import com.soulreturns.soulkit.ui.enabled
-import com.soulreturns.soulkit.ui.enter
-import com.soulreturns.soulkit.ui.face
-import com.soulreturns.soulkit.ui.faceStack
-import com.soulreturns.soulkit.ui.fixedHeight
-import com.soulreturns.soulkit.ui.fixedWidth
-import com.soulreturns.soulkit.ui.grow
-import com.soulreturns.soulkit.ui.icon
-import com.soulreturns.soulkit.ui.iconSquare
-import com.soulreturns.soulkit.ui.key
-import com.soulreturns.soulkit.ui.keyHint
-import com.soulreturns.soulkit.ui.label
-import com.soulreturns.soulkit.ui.dialog
-import com.soulreturns.soulkit.ui.limits
-import com.soulreturns.soulkit.ui.listRow
-import com.soulreturns.soulkit.ui.Node
-import com.soulreturns.soulkit.ui.onClick
-import com.soulreturns.soulkit.ui.openMenu
-import com.soulreturns.soulkit.ui.pad
-import com.soulreturns.soulkit.ui.padHV
-import com.soulreturns.soulkit.ui.profileOf
-import com.soulreturns.soulkit.ui.rankRow
-import com.soulreturns.soulkit.ui.shrinks
-import com.soulreturns.soulkit.ui.sized
-import com.soulreturns.soulkit.ui.skeleton
-import com.soulreturns.soulkit.ui.skeletonCircle
-import com.soulreturns.soulkit.ui.span
-import com.soulreturns.soulkit.ui.state
-import com.soulreturns.soulkit.ui.ticker
-import com.soulreturns.soulkit.ui.tooltip
+import com.soulreturns.soulkit.ui.*
+import com.soulreturns.util.SoulLogger
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.component.ResolvableProfile
 import java.time.LocalTime
+import java.util.Locale
 
-/**
- * What `/soul` opens (spec `mocks/dashboard/`, design a, the Bento window): a greeting, the Features tile with what
- * matters right now, Contests, Friends and Messages from Soul's backend, the tools, the update banner and the What's-new
- * ticker. Every tile has a loading, empty, offline and error state ([DashboardRules]); the data comes from
- * [DashboardData]. Screens it opens come back here on Esc, without replaying the entrance; Esc here returns to [back]
- * (the menu it was opened over, or the game). Ctrl K or the search pill opens the palette ([DashboardSearch]).
- */
+/** A single desktop canvas. Child screens return to the same tree, including the open More tools dialog. */
 class DashboardScreen private constructor(private val back: Screen?) : KitScreen(Component.literal("Soul")) {
     companion object {
-        /** The dashboard over [back] (a menu it returns to on Esc; null = the game). */
         fun screen(back: Screen?): Screen = DashboardScreen(back)
 
-        /** Opens it from a command, once the chat screen the command was typed into has closed. */
         fun open() {
             val mc = Minecraft.getInstance()
             mc.execute { mc.setScreenAndShow(DashboardScreen(null)) }
         }
 
-        /** The window's natural width (`.win` 1000 px); narrower, it reflows. */
-        private const val WIDE = 1000
-        private const val MID = 600
-        private const val MARGIN = 12
-        private const val PILL_W = 300
-        private const val PILL_NARROW_W = 240
-
-        /** Below this Features-tile width the activity squares and "All features" no longer fit one row. */
-        private const val NARROW_TILE = 340
-
-        private val P11 = TypeStyle(11f, 400, 0f, false, 14f)
-        private val P11B = TypeStyle(11.5f, 600, 0f, false, 14f)
-        private val SUP = TypeStyle(14f, 600, 0f, false, 18f)
-        private val TINY = TypeStyle(10f, 400, 0f, false, 12.5f)
-        private val NOTE = TypeStyle(11f, 400, 0f, false, 15.5f)
-        private val STATUS = TypeStyle(10f, 600, 0f, false, 12f)
-        private const val TOOLS_CAPTION = 0xFF666A73.toInt()
-        private const val UNREAD = 0xFFC9CCD3.toInt()
-        private const val VALUE = 0xFFDDDDDD.toInt()
-        private val URGENT = 0xFFE05252.toInt()
-
-        private const val CONTEST_PITCH = "Race your friends for the most loot value from Crystal Nucleus runs."
-
-        private fun alpha(c: Int, a: Float): Int = ((a * 255f + 0.5f).toInt() shl 24) or (c and 0xFFFFFF)
-
-        private fun ic(name: String): KitIcon = KitIcons.find(name) ?: icon("sliders")
-        private val LOG = com.soulreturns.util.SoulLogger("Soul/Dashboard")
+        private const val WIDTH = 1060
+        private const val HEIGHT = 552
+        private val LOG = SoulLogger("Soul/Dashboard")
     }
 
-    /** The Features tile is too narrow for the full activity row (set by each build from the window width). */
-    private var narrow = false
-
+    override val minLayoutWidth get() = WIDTH + 32
+    override val minLayoutHeight get() = HEIGHT + 32
     private val data = DashboardData(back)
-    private val snap get() = data.snap
-
-    /** The welcome scene: decided once, so the first visit keeps it while the player goes in and out of its screens. */
+    internal val snapshot get() = data.snap
+    internal fun previewed(chat: ChatRow) = data.previewed(chat)
     private val fresh = DashboardRules.fresh(cfg.menu.onboardingDone, cfg.menu.dashboardUsed)
-    private val name: String = Minecraft.getInstance().gameProfile.name()
-    private val you: ResolvableProfile = profileOf(Minecraft.getInstance().gameProfile)
+    private val name = Minecraft.getInstance().gameProfile.name()
+    private val you = profileOf(Minecraft.getInstance().gameProfile)
     private val profiles = HashMap<String, ResolvableProfile>()
-    private var started = false
+    private var lastFrameLog = 0L
 
     override fun init() {
         super.init()
-        // Back from a screen it opened: the same tree, so nothing replays.
-        if (started) return
-        started = true
-        data.opened()
+        data.read()
         if (!cfg.menu.dashboardUsed) MenuState.set { copy(dashboardUsed = true) }
     }
 
+    override fun beforeFrame() = data.beforeFrame()
+
     override fun tick() {
         data.tick()
-        if (cfg.dev.debugMode) logFrameCost()
-    }
-
-    private var lastFrameLog = 0L
-
-    /** With `dev.debugMode`: the library frame cost every 5 s, for checking the idle cost. */
-    private fun logFrameCost() {
+        if (!cfg.dev.debugMode) return
         val now = System.currentTimeMillis()
         if (now - lastFrameLog < 5000 || stats.windowFrames < 60) return
         lastFrameLog = now
         LOG.info(
             String.format(
-                java.util.Locale.ROOT, "frame avg %.3f ms (max %.3f) · %.0f B/frame avg · %d of %d frames allocation-free",
+                Locale.ROOT, "frame avg %.3f ms (max %.3f) · %.0f B/frame avg · %d of %d frames allocation-free",
                 stats.averageMs, stats.maxMs, stats.averageBytes, stats.zeroAllocFrames, stats.windowFrames,
             ),
         )
@@ -178,8 +82,7 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
     }
 
     override fun onClose() {
-        val target = back
-        if (target != null) minecraft?.setScreenAndShow(target) else super.onClose()
+        if (back != null) go(back) else super.onClose()
     }
 
     private fun go(screen: Screen) {
@@ -187,184 +90,100 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
     }
 
     private fun profile(uuid: String?, name: String): ResolvableProfile =
-        if (uuid == null) profiles.getOrPut("n:$name") { ResolvableProfile.createUnresolved(name) } else profiles.getOrPut(uuid) { ProfileFigure.profile(uuid) }
-
-    // ------------------------------------------------------------------ layout
+        if (uuid == null) profiles.getOrPut("n:$name") { ResolvableProfile.createUnresolved(name) }
+        else profiles.getOrPut(uuid) { ProfileFigure.profile(uuid) }
 
     override fun KitBuilder.build() {
-        val w = tree.width
-        val winW = if (w >= WIDE + 2 * MARGIN) WIDE else (w - 2 * MARGIN).coerceAtLeast(260)
-        scroll {
-            column(align = Align.CENTER, justify = Justify.CENTER) {
-                window(winW)
-            }.pad(MARGIN, 12, MARGIN, 12).limits(minH = tree.height)
-        }
-    }
-
-    /** The window (`.win.a`): top row, update banner, the four tiles, the tools, the footer. */
-    private fun KitBuilder.window(winW: Int) {
-        val inner = winW - 44
-        val cols = if (winW >= WIDE) 3 else if (inner >= MID - 44) 2 else 1
-        val featuresW = if (cols == 3) 372 else if (cols == 2) (inner - 10) / 2 else inner
-        narrow = featuresW < NARROW_TILE
-        surface {
-            top(cols)
-            scope {
-                val b = snap.select { it.update }
-                if (b != null) {
-                    gap(h = 14)
-                    updateBanner(b)
-                }
-            }.key("banner")
-            gap(h = 16)
-            tiles(cols).key("tiles")
-            caption("Tools", TOOLS_CAPTION).pad(2, 14, 2, 6)
-            scope { tools(if (cols == 3 || (inner - 30) / 4 >= 200) 4 else if (cols == 2) 2 else 1) }.key("tools")
-            footer(cols)
-        }.pad(22, 22, 22, 14).fixedWidth(winW).enter(Enter.WINDOW)
-    }
-
-    // ------------------------------------------------------------------ top
-
-    private fun KitBuilder.top(cols: Int) {
-        row(gap = 10) {
-            row(gap = 12) {
-                scope {
-                    val link = snap.select { it.link }
-                    face(you, 40, presence = if (link == Link.OFFLINE) Presence.AWAY else if (link == Link.LIVE) Presence.ONLINE else null).label(name)
-                }
-                column(gap = 2) {
-                    val hello = if (fresh) "Welcome to Soul, " else DashboardRules.greeting(LocalTime.now().hour) + ", "
-                    // Narrow: only the name fits beside the search and close buttons.
-                    val runs = if (narrow) listOf(Run(name, Tokens.Text.STRONG, bold = true)) else listOf(Run(hello), Run(name, Tokens.Text.STRONG, bold = true))
-                    rich(runs, Tokens.Type.HEADING, wrap = false).shrinks()
-                    scope {
-                        val off = snap.select { it.link == Link.OFFLINE }
-                        if (fresh) {
-                            text("Everything Soul can do starts here. Begin with what you play.", P11, Tokens.Text.DIM, wrap = true, maxLines = 2)
-                        } else if (off) {
-                            text("Features and tools work as usual. Friends, contests and messages wait for the connection.", P11, Tokens.Text.DIM, wrap = true, maxLines = 2)
-                        } else {
-                            val where = snap.select { it.location }
-                            row(gap = 5) {
-                                icon(icon("pin"), 12)
-                                text(where, P11, Tokens.Text.DIM).shrinks()
-                            }.label(where)
+        center {
+            surface(gap = 10) {
+                top()
+                column(gap = 12) {
+                    row(gap = 14, align = Align.STRETCH) {
+                        scope { featuresTile(snapshot.select { it.features }) }.fixedWidth(328).enter(Enter.RISE)
+                        column(gap = 10) {
+                            scope { friendsTile(this@DashboardScreen, snapshot.select { it.friends }, ::profile) }.fixedHeight(132)
+                            row(gap = 12, align = Align.STRETCH) {
+                                scope { messagesTile(this@DashboardScreen, snapshot.select { it.messages }, ::profile) }.grow()
+                                scope { wardrobeTile(this@DashboardScreen, snapshot.select { it.wardrobe }, snapshot.select { it.link }) }.fixedWidth(282)
+                            }.grow()
+                        }.grow().enter(Enter.RISE)
+                    }.grow()
+                    grid(Track.repeat(6), gap = 8) {
+                        for (tool in DashboardSearch.DOCK) {
+                            button(tool.title, SoulSearch.ic(tool.icon)) { openDestination(tool.id) }.key(tool.id).fixedHeight(38)
                         }
                     }
-                }.grow().shrinks()
-            }.grow().shrinks().enter(Enter.SLIDE)
-            if (cols == 1) {
-                iconButton(icon("search"), "Search (Ctrl K)") { openSearch() }
-            } else {
-                box(
-                    Tokens.Radius.ICON_BOX, Tokens.Surface.ROW_HOVER, Tokens.Border.CONTROL,
-                    hoverFill = Tokens.Surface.CONTROL, hoverRing = alpha(Tokens.Accent.BASE, 0.65f), halo = alpha(Tokens.Accent.BASE, 0.16f), gap = 8,
-                ) {
-                    icon(icon("search"), 15)
-                    text("Search features, settings, players…", Tokens.Type.LABEL, Tokens.Text.DIM).grow().shrinks()
-                    kbd("Ctrl K")
-                }.sized(if (cols == 3) PILL_W else PILL_NARROW_W, 34).also { it.padding = Insets(11, 0, 9, 0) }.label("Search features, settings, players (Ctrl K)").onClick { openSearch() }
-            }
-            iconButton(icon("close"), "Close", spin = true) { onClose() }
-        }.limits(minH = 44)
-    }
-
-    // ------------------------------------------------------------------ update banner
-
-    private fun KitBuilder.updateBanner(b: UpdateBanner) {
-        val s = UpdateService.snapshot
-        val urgent = b.kind == UpdateBannerKind.URGENT
-        val tint = if (urgent) URGENT else 0
-        val iconName = if (b.kind == UpdateBannerKind.RESTART) "restart" else if (b.kind == UpdateBannerKind.FAILED || b.kind == UpdateBannerKind.CANT_INSTALL || urgent) "warn" else if (b.kind == UpdateBannerKind.UPDATED) "spark" else "download"
-        val dismiss: (() -> Unit)? = if (b.kind == UpdateBannerKind.UPDATED) ({ UpdateService.dismissUpdated() }) else null
-        banner(b.title, b.text, icon(iconName), tint = tint, tint2 = if (urgent) Tokens.State.WARN else 0, onDismiss = dismiss) {
-            val install = {
-                if (s.canInstall) UpdateService.install() else go(UpdateScreen(this@DashboardScreen, UpdateScreen.OFFER))
-            }
-            if (b.kind == UpdateBannerKind.AVAILABLE || urgent) {
-                button("What's new") { go(UpdateScreen(this@DashboardScreen, UpdateScreen.OFFER)) }
-                button("Update now", variant = ButtonVariant.ACCENT) { install() }
-            } else if (b.kind == UpdateBannerKind.DOWNLOADING) {
-                button("Details") { go(UpdateScreen(this@DashboardScreen, UpdateScreen.PROGRESS)) }
-            } else if (b.kind == UpdateBannerKind.RESTART) {
-                button("Close game now", variant = ButtonVariant.ACCENT) { UpdateService.closeGame() }
-            } else if (b.kind == UpdateBannerKind.FAILED) {
-                button("Details") { go(UpdateScreen(this@DashboardScreen, UpdateScreen.PROGRESS)) }
-                button("Try again", variant = ButtonVariant.ACCENT) { install() }
-            } else if (b.kind == UpdateBannerKind.CANT_INSTALL) {
-                button("Details") { go(UpdateScreen(this@DashboardScreen, UpdateScreen.OFFER)) }
-            } else if (b.kind == UpdateBannerKind.UPDATED) {
-                button("What's new") { go(UpdateScreen(this@DashboardScreen, UpdateScreen.WHATS_NEW)) }
-            }
-        }.label(b.title + ". " + b.text).enter(Enter(dy = 14f, scale = 0.98f, durationMs = 500, delayMs = 100))
-    }
-
-    // ------------------------------------------------------------------ tiles
-
-    private fun KitBuilder.tiles(cols: Int): com.soulreturns.soulkit.ui.Node {
-        val rows = if (cols == 3) listOf(Track.px(112), Track.px(112)) else if (cols == 2) List(3) { Track.px(112) } else listOf(Track.px(224), Track.px(224), Track.px(112), Track.px(112))
-        val columns = if (cols == 3) listOf(Track.px(372), Track.fr(), Track.fr()) else Track.repeat(cols)
-        return grid(columns, rows, gap = 10) {
-            scope { featuresTile() }.span(rows = if (cols == 1) 1 else 2).enter(Enter.RISE)
-            scope { contestsTile() }.span(rows = if (cols == 1) 1 else 2).enter(Enter.RISE)
-            scope { friendsTile() }.enter(Enter.RISE)
-            scope { messagesTile() }.enter(Enter.RISE)
+                }.grow()
+                separator()
+                footer()
+            }.sized(WIDTH, HEIGHT).pad(18, 16, 18, 10).enter(Enter.WINDOW)
         }
     }
 
-    private data class FeaturesPart(val on: Int, val total: Int, val label: String?, val now: List<NowRow>, val pins: List<NowRow>, val onSkyblock: Boolean)
+    private fun KitBuilder.top() {
+        row(gap = 12) {
+            scope {
+                val link = snapshot.select { it.link }
+                face(you, 38, presence = if (link == Link.LIVE) Presence.ONLINE else if (link == Link.OFFLINE) Presence.AWAY else null).label(name)
+            }
+            column {
+                val hello = if (fresh) "Welcome to Soul" else DashboardRules.greeting(LocalTime.now().hour)
+                text("$hello, $name", Tokens.Type.HEADING, Tokens.Text.STRONG)
+                scope {
+                    text(if (fresh) "Start with what you play." else snapshot.select { it.location }, Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
+                }
+            }.grow()
+            box(Tokens.Radius.ICON_BOX, Tokens.Surface.CONTROL, hoverFill = Tokens.Surface.ROW_HOVER, hoverRing = Tokens.Border.CONTROL, gap = 10) {
+                icon(icon("search"), 15)
+                text("Search features, settings, players…", Tokens.Type.LABEL, Tokens.Text.SECONDARY).grow()
+                kbd("Ctrl K")
+            }.sized(316, 34).padHV(11, 0).label("Search features, settings, players (Ctrl K)").onClick { openSearch() }
+            iconButton(icon("close"), "Close", spin = true) { onClose() }
+        }.fixedHeight(42)
+    }
 
-    private fun KitBuilder.featuresTile() {
-        val f = snap.select { FeaturesPart(it.featuresOn, it.featuresTotal, it.nowLabel, it.now, it.pins, it.location != "Not on SkyBlock") }
-        val sub = DashboardRules.featuresSub(f.on, f.total)
-        tile(Tokens.Tint.BLUE, icon("sliders"), "Features & Settings", sub, onClick = { go(SoulConfigScreen(this@DashboardScreen)) }) {
-            if (fresh) {
-                caption("Start here").pad(0, 12, 0, 4)
-                val steps = listOf(
-                    Triple("Pick what you play", "Turns on the basics for it") { go(SoulConfigScreen(this@DashboardScreen)) },
-                    Triple("Place your HUDs", "Drag them where you like") { HudEditor.open(this@DashboardScreen) },
-                    Triple("Add a friend", "Race them in a contest") { ContestsScreen.open(ContestsNavState.FRIENDS, parent = this@DashboardScreen) },
-                )
-                for ((i, step) in steps.withIndex()) {
+    private fun KitBuilder.featuresTile(view: FeaturesView) {
+        tile(Tokens.Tint.BLUE, icon("sliders"), "Features & Settings", view.sub, arrow = false, chip = {
+            button("All features", variant = ButtonVariant.ACCENT) { openDestination("features") }
+        }) {
+            column(gap = 4) {
+                caption(if (fresh) "Start here" else view.caption, Tokens.Text.SECONDARY)
+                if (fresh) {
+                    step(1, "Pick what you play", "features")
+                    step(2, "Place your HUDs", "hud")
+                    step(3, "Set up your shortcuts", "keys")
+                } else if (view.rows.isEmpty()) {
+                    text("Features for where you play appear here. Pin favorites in settings to keep them handy.", Tokens.Type.BODY, Tokens.Text.SECONDARY, wrap = true).pad(2, 6, 2, 0)
+                } else for (r in view.rows) {
                     listRow(
-                        step.first, step.second,
-                        leading = { badge(i + 1, Tokens.Accent.BASE, solid = false) },
-                        trailing = { icon(icon("right"), 12) },
-                        onClick = step.third,
-                    ).limits(minH = 34).label("Step ${i + 1}: ${step.first}. ${step.second}")
+                        r.name, icon = SoulSearch.ic(r.icon),
+                        trailing = { toggle(r.on, r.name) { value -> flip(r.cardId, value) }.enabled(r.blocked == null) },
+                        onClick = {
+                            if (r.blocked == null) flip(r.cardId, !r.on)
+                            else go(SoulConfigScreen.forFeature(this@DashboardScreen, r.cardId))
+                        },
+                    ).key(r.cardId).fixedHeight(32)
+                        .label(r.name + if (r.blocked != null) ", needs ${r.blocked}" else if (r.on) ", on" else ", off")
+                        .also { if (r.blocked != null) it.tooltip("Needs ${r.blocked}") }
                 }
-            } else {
-                val rows = if (f.now.isNotEmpty()) f.now else f.pins
-                val caption = if (f.now.isNotEmpty()) f.label ?: "Right now" else if (f.pins.isNotEmpty()) "Pinned" else "Right now"
-                caption(caption).pad(0, 12, 0, 4)
-                if (rows.isEmpty()) {
-                    val hint = if (f.onSkyblock) "Nothing here needs a switch. Features for where you play show up as you go." else "On SkyBlock, the features for where you are show here."
-                    text(hint, NOTE, Tokens.Text.DIM, wrap = true).pad(2, 4, 2, 0)
-                }
-                for (r in rows) {
-                    listRow(
-                        r.name, icon = ic(r.icon),
-                        trailing = { toggle(r.on, r.name) { v -> flip(r.cardId, v) }.enabled(r.blocked == null) },
-                        onClick = { if (r.blocked == null) flip(r.cardId, !r.on) else go(SoulConfigScreen.forFeature(this@DashboardScreen, r.cardId)) },
-                    ).label(r.name + if (r.blocked != null) ", needs ${r.blocked}" else if (r.on) ", on" else ", off").also { if (r.blocked != null) it.tooltip("Needs ${r.blocked}") }
+            }.fixedHeight(122)
+            separator()
+            column(gap = 6) {
+                caption("Activities", Tokens.Text.SECONDARY)
+                grid(Track.repeat(2), gap = 4) {
+                    for (activity in ConfigRegistry.activities) {
+                        listRow(activity.name, icon = SoulSearch.ic(activity.icon), onClick = {
+                            go(SoulConfigScreen(this@DashboardScreen, "a:${activity.id}"))
+                        }).padHV(4, 0).fixedHeight(28)
+                    }
                 }
             }
-            spacer()
-            row(gap = 5) {
-                // Narrow: smaller squares and no "All features" link (the tile itself opens Features & Settings).
-                for (a in ConfigRegistry.activities) {
-                    iconSquare(ic(a.icon), a.name, size = if (narrow) 24 else 28) { go(SoulConfigScreen(this@DashboardScreen, "a:${a.id}")) }.tooltip(a.name)
-                }
-                if (!narrow) {
-                    spacer()
-                    row(gap = 3) {
-                        text("All features", Tokens.Type.DETAIL, Tokens.Accent.LABEL)
-                        icon(icon("right"), 11, Tokens.Accent.LABEL)
-                    }.onClick { go(SoulConfigScreen(this@DashboardScreen)) }.label("All features")
-                }
-            }.pad(0, 10, 0, 0)
-        }.label("Features and Settings, $sub").grow().pad(16)
+        }.grow().pad(16).also { it.justify = Justify.SPACE_BETWEEN }
+    }
+
+    private fun KitBuilder.step(number: Int, title: String, destination: String) {
+        listRow(title, leading = { badge(number, solid = false) }, onClick = { openDestination(destination) })
+            .fixedHeight(32).label("Step $number: $title")
     }
 
     private fun flip(cardId: String, on: Boolean) {
@@ -376,283 +195,90 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
         data.read()
     }
 
-    private fun KitBuilder.contestsTile() {
-        val c = snap.select { it.contests }
-        val chip: (KitBuilder.() -> Unit)? = if (c.kind == TileKind.READY && c.live) {
-            { chip("LIVE", Tokens.Tint.AMBER, dot = true) }
-        } else if (c.kind == TileKind.EMPTY && c.invites > 0) {
-            { chip(if (c.invites == 1) "1 INVITE" else "${c.invites} INVITES", Tokens.Tint.AMBER) }
-        } else {
-            null
-        }
-        val open = { ContestsScreen.open(if (c.id != null) ContestsNavState.CONTEST else ContestsNavState.HOME, c.id, this@DashboardScreen) }
-        tile(Tokens.Tint.AMBER, icon("trophy"), "Contests", c.sub, chip = chip, onClick = open) {
-            if (c.kind == TileKind.LOADING) {
-                row(gap = 12) {
-                    skeleton(30, 30)
-                    column(gap = 6) {
-                        skeleton(h = 9, fraction = 0.8f)
-                        skeleton(h = 8, fraction = 0.6f)
-                    }.grow()
-                }.pad(0, 14, 0, 0)
-                spacer()
-                column(gap = 8) { repeat(3) { skeleton(h = 14, fraction = 1f - it * 0.15f) } }.pad(0, 6, 0, 0)
-            } else if (c.kind == TileKind.AWAY) {
-                away(c.message, "Contests", Tokens.Tint.AMBER)
-            } else if (c.kind == TileKind.ERROR) {
-                emptyState(icon("warn"), "Couldn't load contests", c.message, Tokens.Tint.AMBER, "Try again", icon("refresh")) { ContestsStore.refreshContests() }.grow()
-            } else if (c.kind == TileKind.EMPTY) {
-                emptyState(icon("trophy"), "No contest running.", CONTEST_PITCH, Tokens.Tint.AMBER, "New contest", icon("plus")) {
-                    ContestsScreen.open(ContestsNavState.CREATE, parent = this@DashboardScreen)
-                }.grow()
-            } else {
-                running(c)
-            }
-        }.label(contestLabel(c)).grow().pad(16)
-    }
-
-    private fun contestLabel(c: ContestView): String {
-        if (c.kind != TileKind.READY) return "Contests, ${c.sub}"
-        val place = if (c.place > 0) ContestsFormat.ord(c.place) else if (c.watching) "watching" else "not placed yet"
-        return "Contests, ${c.sub}: $place, ${c.line1}, ${c.line2}"
-    }
-
-    private fun KitBuilder.running(c: ContestView) {
-        val type = ContestsStore.contests.value?.active?.firstOrNull { it.id == c.id }?.type
-        val descriptor = ContestsStore.types.value?.firstOrNull { it.id == type }
-        val fmt: (Long) -> String = { v -> if (descriptor != null) ContestsFormat.metric(descriptor, v) else KitNumbers.compact(v) }
-        row(gap = 12) {
-            row(gap = 1, align = Align.START) {
-                if (c.place > 0) {
-                    countNumber(c.place.toLong(), Tokens.Type.DISPLAY, format = { it.toString() })
-                    text(ContestsFormat.ord(c.place).removePrefix(c.place.toString()), SUP, Tokens.Tint.AMBER)
-                } else if (c.watching) {
-                    icon(icon("eye"), 30, Tokens.Tint.AMBER)
-                } else {
-                    text("–", Tokens.Type.DISPLAY)
+    private fun KitBuilder.footer() {
+        row(gap = 10) {
+            button("What's new", icon("spark"), ButtonVariant.GHOST) { openNews() }
+            scope {
+                val update = snapshot.select { it.update }
+                if (update != null) updateActions(update) else {
+                    val offline = snapshot.select { it.link == Link.OFFLINE }
+                    text(if (offline) "Features and tools still work offline." else "Soul ${Soul.modVersion}", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
+                }
+            }.grow()
+            scope {
+                when (snapshot.select { it.link }) {
+                    Link.LIVE -> chip("Connected", Tokens.State.OK, dot = true, style = ChipStyle.PLAIN)
+                    Link.OFFLINE -> {
+                        val retry = snapshot.select { it.retryIn }
+                        chip(if (retry > 0) "Offline · retrying in $retry s" else "Offline", Tokens.State.WARN, style = ChipStyle.PLAIN)
+                    }
+                    Link.STALE -> chip("Reconnecting", Tokens.State.WARN, style = ChipStyle.PLAIN)
+                    Link.CONNECTING -> chip("Connecting", Tokens.Text.SECONDARY, style = ChipStyle.PLAIN)
+                    else -> chip("Connects on Hypixel", Tokens.Text.SECONDARY, style = ChipStyle.PLAIN)
                 }
             }
-            column(gap = 2) {
-                text(c.line1, Tokens.Type.BODY, Tokens.Text.BODY).shrinks()
-                text(c.line2, Tokens.Type.DETAIL).shrinks()
-            }.shrinks()
-        }.pad(0, 14, 0, 0)
-        spacer()
-        for ((i, r) in c.board.withIndex()) {
-            rankRow(i, r.rank, if (r.you) you else profile(r.uuid, r.name), r.name, r.total, r.fraction, highlight = r.you, format = fmt).key("rank-${r.uuid}")
-        }
-        val ends = c.endsAt
-        if (ends != null) {
-            row(gap = 5) {
-                icon(icon("clock"), 12)
-                text("Ends in", Tokens.Type.DETAIL)
-                countdown(ends, color = VALUE)
-            }.pad(0, 8, 0, 0)
-        }
+            keyHint("Esc", action = "Close")
+        }.fixedHeight(30)
     }
 
-    private fun KitBuilder.friendsTile() {
-        val f = snap.select { it.friends }
-        val chip: (KitBuilder.() -> Unit)? = if (f.requests > 0) ({ chip(if (f.requests == 1) "1 REQUEST" else "${f.requests} REQUESTS", Tokens.Tint.GREEN) }) else null
-        tile(
-            Tokens.Tint.GREEN, icon("users"), "Friends", f.sub, subDot = if (f.online > 0) Tokens.Tint.GREEN else 0, chip = chip,
-            onClick = { ContestsScreen.open(ContestsNavState.FRIENDS, parent = this@DashboardScreen) },
-        ) {
-            if (f.kind == TileKind.LOADING) {
-                row(gap = 10) {
-                    row(gap = -6) { repeat(3) { skeletonCircle(26) } }
-                    column(gap = 6) {
-                        skeleton(h = 9, fraction = 0.7f)
-                        skeleton(h = 8, fraction = 0.5f)
-                    }.grow()
-                }.pad(0, 8, 0, 0)
-            } else if (f.kind == TileKind.READY) {
-                row(gap = 10) {
-                    faceStack(f.faces.map { profile(it.uuid, it.name) }, 26, max = 4, presenceOf = { if (f.faces.getOrNull(it)?.online == true) Presence.ONLINE else null })
-                    column {
-                        text(f.headline, P11B, Tokens.Text.STRONG).shrinks()
-                        if (f.line.isNotEmpty()) text(f.line, TINY, Tokens.Text.DIM, wrap = true, maxLines = 2)
-                    }.grow().shrinks()
-                }.pad(0, 8, 0, 0)
-            } else if (f.kind == TileKind.ERROR) {
-                note("Couldn't load your friends: ${f.message}")
+    private fun KitBuilder.updateActions(b: UpdateBanner) {
+        val urgent = b.kind == UpdateBannerKind.URGENT
+        row(gap = 10) {
+            if (urgent) icon(icon("warn"), 15, Tokens.State.DANGER)
+            text(b.title, Tokens.Type.LABEL, if (urgent) Tokens.State.DANGER else Tokens.Accent.LIGHT).shrinks().tooltip(b.text)
+            if (b.kind == UpdateBannerKind.DOWNLOADING) progressBar(b.progress, showValue = true).fixedWidth(112)
+            if (b.kind == UpdateBannerKind.RESTART) {
+                button("Close game…") {
+                    tree.confirm("Close Minecraft?", "Soul is ready to update when you restart Minecraft.",
+                        confirm = "Close game now", danger = true, icon = icon("restart")) { UpdateService.closeGame() }
+                }.key("restart")
             } else {
-                note(f.message)
+                val mode = when (b.kind) {
+                    UpdateBannerKind.DOWNLOADING, UpdateBannerKind.FAILED -> UpdateScreen.PROGRESS
+                    UpdateBannerKind.UPDATED -> UpdateScreen.WHATS_NEW
+                    else -> UpdateScreen.OFFER
+                }
+                button("Details") { go(UpdateScreen(this@DashboardScreen, mode)) }.key("update-details")
+                if (b.kind == UpdateBannerKind.AVAILABLE || b.kind == UpdateBannerKind.FAILED || urgent) {
+                    button(if (b.kind == UpdateBannerKind.FAILED) "Try again" else "Update now", variant = ButtonVariant.ACCENT) {
+                        if (UpdateService.snapshot.canInstall) UpdateService.install() else go(UpdateScreen(this@DashboardScreen, UpdateScreen.OFFER))
+                    }.key("update-install")
+                } else if (b.kind == UpdateBannerKind.UPDATED) {
+                    iconButton(icon("close"), "Dismiss update notice") { UpdateService.dismissUpdated() }
+                }
             }
-        }.label("Friends, ${f.sub}" + (if (f.headline.isNotEmpty()) ", ${f.headline}" else "") + (if (f.requests > 0) ", ${f.requests} requests" else "")).grow()
+        }.label("${b.title}. ${b.text}")
     }
 
-    private fun KitBuilder.messagesTile() {
-        val m = snap.select { it.messages }
-        val chip: (KitBuilder.() -> Unit)? = if (m.unread > 0) ({ badge(m.unread, Tokens.Tint.VIOLET) }) else null
-        val open = {
-            if (m.state == MessagesView.OFF) {
-                go(SoulConfigScreen.forFeature(this@DashboardScreen, "messages"))
-            } else if (m.state == MessagesView.LOCKED) {
-                MessagesScreen.openUnlock(this@DashboardScreen)
-            } else {
-                MessagesScreen.open(m.name.ifEmpty { null }, this@DashboardScreen)
-            }
-        }
-        tile(Tokens.Tint.VIOLET, icon("chat"), "Messages", m.sub, chip = chip, onClick = open) {
-            if (m.kind == TileKind.LOADING) {
-                row(gap = 9) {
-                    skeleton(22, 22)
-                    column(gap = 6) {
-                        skeleton(h = 9, fraction = 0.5f)
-                        skeleton(h = 8, fraction = 0.8f)
-                    }.grow()
-                }.pad(0, 8, 0, 0)
-            } else if (m.kind == TileKind.READY) {
-                row(gap = 9) {
-                    face(profile(m.uuid, m.name), 22)
-                    column {
-                        text(m.name, P11B, Tokens.Text.STRONG).shrinks()
-                        text(m.preview, TINY, if (m.unread > 0) UNREAD else Tokens.Text.DIM).shrinks()
-                    }.grow().shrinks()
-                    if (m.ago.isNotEmpty()) text(m.ago, TINY, Tokens.Text.SECONDARY)
-                }.fixedHeight(34).pad(0, 8, 0, 0)
-            } else if (m.state == MessagesView.OFF) {
-                note("The Messages window is off. Turn it on to read Soul and Hypixel messages here.")
-            } else if (m.state == MessagesView.LOCKED) {
-                note("Locked with your PIN. Enter it once on this computer to read them here.")
-            } else {
-                note(m.message)
-            }
-        }.label("Messages, ${m.sub}" + (if (m.kind == TileKind.READY) ", newest from ${m.name}: ${m.preview}" else ", ${m.message}")).grow()
-    }
-
-    /** A tile's note (`.note`): a dim paragraph under the header. */
-    private fun KitBuilder.note(text: String) {
-        text(text, NOTE, Tokens.Text.DIM, wrap = true).pad(0, 10, 0, 0)
-    }
-
-    /** The mock's `away()`: Soul is unreachable (with the dashboard's own retry counting down), or not connected here. */
-    private fun KitBuilder.away(message: String, what: String, tint: Int) {
-        if (message.isNotEmpty()) {
-            emptyState(icon("offline"), "Not connected here", message, tint).grow()
-            return
-        }
-        scope {
-            val retry = snap.select { it.retryIn }
-            emptyState(icon("offline"), "Can't reach Soul", "$what come back by themselves. Retrying in $retry s.", tint).grow()
-        }.grow()
-    }
-
-    // ------------------------------------------------------------------ tools
-
-    private fun KitBuilder.tools(cols: Int) {
-        val lines = snap.select { it.tools }
-        val ids = DashboardSearch.TOOL_IDS
-        // Wide: two rows, the rest behind "More tools", so the window fits a 1708x960 screen at UI scale 1.5 with the
-        // update banner. Narrower layouts scroll anyway and list every tool.
-        val shown = if (cols == 4 && ids.size > 2 * cols) ids.take(2 * cols - 1) else ids
-        grid(Track.repeat(cols), gap = 10) {
-            for (id in shown) {
-                val d = DashboardSearch.destination(id)
-                val line = toolLine(id, lines)
-                tile(Tokens.Tint.BLUE, ic(d.icon), d.title, line, compact = true, onClick = { openDestination(id) })
-                    .label("${d.title}, $line").enter(Enter.RISE)
-            }
-            if (shown.size < ids.size) {
-                val rest = ids.drop(shown.size).map(DashboardSearch::destination)
-                val names = rest.joinToString(", ") { it.title }
-                var more: Node? = null
-                more = tile(Tokens.Tint.BLUE, icon("grid"), "More tools", names, compact = true, onClick = {
-                    more?.let { anchor -> tree.openMenu(anchor, "tools") { for (d in rest) item(d.title, ic(d.icon)) { openDestination(d.id) } } }
-                }).label("More tools: $names").enter(Enter.RISE)
-            }
-        }
-    }
-
-    private fun toolLine(id: String, t: ToolLines): String = when (id) {
-        "hud" -> "Drag your HUDs into place"
-        "buttons" -> if (t.buttons > 0) DashboardRules.plural(t.buttons, "button") + " set up" else "Shortcuts beside your inventory"
-        "keys" -> if (t.keys > 0) DashboardRules.plural(t.keys, "command") + " on keys" else "Run any command with a key"
-        "wardrobe" -> "Capes, badges, name effects"
-        "sp" -> "Look up any player"
-        "scoreboard" -> "Your own sidebar"
-        "sounds" -> "Browse and play every sound"
-        "replacer" -> "Swap any game sound"
-        "search" -> "Find any item you own"
-        "map" -> "Dungeon map look and settings"
-        "dragons" -> "Dragon loot and profit"
-        "chat" -> "Tabs, timestamps, hiders"
-        else -> ""
-    }
-
-    /** Opens what [id] ([DashboardSearch.DESTINATIONS]) names, with this dashboard as the way back. */
     private fun openDestination(id: String) {
         if (id == "features") go(SoulConfigScreen(this))
         else if (id == "news") openNews()
         else SoulSearch.openDestination(id, this, tree)
     }
 
-    // ------------------------------------------------------------------ what's new
-
     private fun openNews() {
         val version = Releases.shownVersion(Soul.modVersion)
-        tree.dialog(
-            "New in Soul $version", null, icon("spark"), width = 420, key = "news",
-            actions = listOf(DialogAction("Close", DialogRole.CANCEL)),
-        ) {
-            val lines = snap.select { it.news }
-            if (lines.isEmpty()) text("No notes for this version.", Tokens.Type.BODY, Tokens.Text.DIM)
-            for (n in lines) {
+        tree.dialog("New in Soul $version", icon = icon("spark"), width = 432, key = "news",
+            actions = listOf(DialogAction("Close", DialogRole.CANCEL))) {
+            val notes = Releases.of(version)
+            if (notes.isEmpty()) text("No notes for this version.", Tokens.Type.BODY, Tokens.Text.SECONDARY)
+            for (note in notes) {
+                val (lead, rest) = DashboardRules.noteParts(note.text)
+                val target = MenuRules.noteTarget(cfg.menu, version, note)
+                val unread = MenuRules.isNoteNew(cfg.menu, version, note)
                 listRow(
-                    if (n.lead.isEmpty()) n.rest else n.lead,
-                    if (n.lead.isEmpty()) null else n.rest.removePrefix(": ").replaceFirstChar { it.uppercaseChar() },
-                    icon = icon(if (n.fresh) "spark" else "check"),
-                    trailing = { if (n.fresh) chip("NEW", Tokens.Tint.BLUE, textColor = Tokens.Accent.LIGHT) },
+                    lead.ifEmpty { rest }, if (lead.isEmpty()) null else rest.removePrefix(": ").replaceFirstChar { it.uppercaseChar() },
+                    icon = icon(if (unread) "spark" else "check"), wrap = true,
+                    trailing = { if (unread) chip("NEW", Tokens.Tint.BLUE, textColor = Tokens.Accent.LIGHT) },
                     onClick = {
                         tree.close("news")
-                        MenuState.markSeen(n.target)
-                        go(SoulConfigScreen(this@DashboardScreen, n.target))
+                        MenuState.markSeen(target)
+                        go(SoulConfigScreen(this@DashboardScreen, target))
                     },
-                ).label((if (n.fresh) "New: " else "") + n.lead + n.rest)
+                ).label((if (unread) "New: " else "") + note.text)
             }
         }
     }
-
-    // ------------------------------------------------------------------ footer
-
-    private fun KitBuilder.footer(cols: Int) {
-        gap(h = 12)
-        row(gap = 12) {
-            scope {
-                val news = snap.select { it.news }
-                if (news.isNotEmpty()) {
-                    row(gap = 12) {
-                        chip("NEW", Tokens.Tint.BLUE, textColor = Tokens.Accent.LIGHT)
-                        ticker(news.map { TickerLine(it.lead, it.rest) }) { openNews() }
-                            .label("What's new: " + news.joinToString(". ") { it.lead + it.rest }).grow()
-                    }
-                }
-            }.grow()
-            scope {
-                val link = snap.select { it.link }
-                val retry = snap.select { it.retryIn }
-                if (link == Link.OFFLINE) {
-                    box(SoulPanel.PILL, alpha(Tokens.State.WARN, 0.15f), gap = 5) {
-                        icon(icon("offline"), 11, Tokens.State.WARN)
-                        text("Offline · retrying in $retry s", STATUS, Tokens.State.WARN)
-                    }.padHV(7, 0).fixedHeight(18)
-                } else if (link == Link.LIVE) {
-                    chip("Connected", Tokens.State.OK, dot = true, style = ChipStyle.PLAIN)
-                } else if (link == Link.STALE) {
-                    chip("Reconnecting", Tokens.State.WARN, dot = true, style = ChipStyle.PLAIN)
-                } else if (link == Link.CONNECTING) {
-                    chip("Connecting", Tokens.Text.DIM, style = ChipStyle.PLAIN)
-                } else {
-                    chip("Connects on Hypixel", Tokens.Text.DIM, style = ChipStyle.PLAIN)
-                }
-            }
-            if (cols > 1) text("Soul ${Soul.modVersion}", Tokens.Type.DETAIL)
-            keyHint("Esc", action = "close")
-        }.fixedHeight(28).enter(Enter.FADE)
-    }
-
-    // ------------------------------------------------------------------ palette
 
     private fun openSearch() {
         SoulSearch.open(tree, back, ::run)
@@ -660,15 +286,9 @@ class DashboardScreen private constructor(private val back: Screen?) : KitScreen
 
     private fun run(e: SearchEntry) {
         val card = e.card
-        if (e.kind == SearchEntry.FEATURE && card != null) {
-            go(SoulConfigScreen.forFeature(this, card.id))
-        } else if (e.kind == SearchEntry.JUMP) {
-            val item = e.item ?: return
-            go(SoulConfigScreen.forSearch(this, item))
-        } else if (e.kind == SearchEntry.LOOKUP) {
-            ProfileViewerScreen.lookup(e.player ?: return, this)
-        } else {
-            openDestination(e.destination?.id ?: return)
-        }
+        if (e.kind == SearchEntry.FEATURE && card != null) go(SoulConfigScreen.forFeature(this, card.id))
+        else if (e.kind == SearchEntry.JUMP) go(SoulConfigScreen.forSearch(this, e.item ?: return))
+        else if (e.kind == SearchEntry.LOOKUP) ProfileViewerScreen.lookup(e.player ?: return, this)
+        else openDestination(e.destination?.id ?: return)
     }
 }

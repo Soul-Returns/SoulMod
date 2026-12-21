@@ -13,6 +13,15 @@ class LayerInputTest {
     }
 
     @Test
+    fun `a fixed desktop layout fits both short widescreens and narrow windows`() {
+        assertEquals(0.75f, layoutScaleLimit(1600, 450, 1000, 600))
+        assertEquals(0.8f, layoutScaleLimit(800, 900, 1000, 600))
+        assertEquals(1.6f, layoutScaleLimit(1600, 450, 1000, 0))
+        assertEquals(Float.POSITIVE_INFINITY, layoutScaleLimit(1600, 450, 0, 0))
+        assertEquals(Float.POSITIVE_INFINITY, layoutScaleLimit(0, 0, 1000, 600))
+    }
+
+    @Test
     fun `one physical press can dismiss or activate only one layer but arrow navigation repeats`() {
         val keys = ActivationKeys()
         for (key in listOf(Keys.ENTER, Keys.KP_ENTER, Keys.SPACE, Keys.ESCAPE)) {

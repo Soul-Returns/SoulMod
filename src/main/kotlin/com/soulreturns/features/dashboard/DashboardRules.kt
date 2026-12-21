@@ -1,25 +1,18 @@
 package com.soulreturns.features.dashboard
 
 import com.soulreturns.features.contests.ContestConnection
-import com.soulreturns.features.contests.model.ContestSnapshot
-import com.soulreturns.features.contests.model.ContestStates
-import com.soulreturns.features.contests.model.ContestSummary
 import com.soulreturns.features.contests.model.Friend
+import com.soulreturns.features.contests.model.FriendRequestRow
 import com.soulreturns.features.contests.model.FriendsBody
-import com.soulreturns.features.contests.model.Roles
-import com.soulreturns.features.contests.model.SummaryMe
-import com.soulreturns.features.contests.model.TopRow
+import com.soulreturns.features.messages.DmMerge
 import com.soulreturns.platform.updater.UpdateError
 import com.soulreturns.platform.updater.UpdateNotice
 import com.soulreturns.platform.updater.UpdatePhase
 import com.soulreturns.platform.updater.UpdateSnapshot
 import java.util.Locale
 
-/*
- * The dashboard's pure rules (spec `mocks/dashboard/`, design a): what each tile shows for the state the live sources
- * are in. No Minecraft and no live state here; [DashboardData] reads the sources and calls these, the tests call them
- * with fixtures. Every tile has the same kinds: loading, empty, ready, away (Soul unreachable), error.
- */
+internal const val FRIEND_SLOTS = 6
+internal const val CHAT_SLOTS = 4
 
 /** A tile's state. */
 internal object TileKind {
@@ -43,63 +36,35 @@ internal object Link {
     const val UNAVAILABLE = 4
 }
 
-/** The scene the window is in (the mock's scenes); the update banner shows in any of them. */
-internal object Scene {
-    const val HOME = "home"
-    const val FIRST = "first"
-    const val OFFLINE = "offline"
-}
+internal data class FriendFace(val uuid: String, val name: String, val online: Boolean, val status: String)
 
-/** One leaderboard row of the contest tile. */
-internal data class BoardLine(val uuid: String, val name: String, val rank: Int, val total: Long, val fraction: Float, val you: Boolean)
-
-/** The contests tile. */
-internal data class ContestView(
-    val kind: Int,
-    /** The header's sub line. */
-    val sub: String,
-    val id: Long? = null,
-    /** Your place, 0 = not ranked yet. */
-    val place: Int = 0,
-    val line1: String = "",
-    val line2: String = "",
-    val board: List<BoardLine> = emptyList(),
-    val endsAt: Long? = null,
-    /** Contests you are invited to (the chip while none runs). */
-    val invites: Int = 0,
-    val live: Boolean = false,
-    val message: String = "",
-    /** You spectate this contest: no place of your own. */
-    val watching: Boolean = false,
-)
-
-/** One friend's face in the friends tile. */
-internal data class FriendFace(val uuid: String, val name: String, val online: Boolean)
-
-/** The friends tile. */
 internal data class FriendsView(
     val kind: Int,
     val sub: String,
-    val online: Int = 0,
     val requests: Int = 0,
+    val request: FriendRequestRow? = null,
     val faces: List<FriendFace> = emptyList(),
-    val headline: String = "",
-    val line: String = "",
     val message: String = "",
+    val stale: Boolean = false,
 )
 
-/** The messages tile. [state] says why it has nothing to show when not ready. */
+internal data class ChatRow(
+    val uuid: String?,
+    val name: String,
+    val preview: String,
+    val unread: Int,
+    val ago: String,
+    val source: String,
+)
+
 internal data class MessagesView(
     val kind: Int,
     val sub: String,
     val unread: Int = 0,
-    val uuid: String? = null,
-    val name: String = "",
-    val preview: String = "",
-    val ago: String = "",
+    val rows: List<ChatRow> = emptyList(),
     val message: String = "",
-    /** [MessagesView.OFF] / [MessagesView.LOCKED] / null. */
     val state: String? = null,
+    val offline: Boolean = false,
 ) {
     companion object {
         const val OFF = "off"
@@ -107,7 +72,7 @@ internal data class MessagesView(
     }
 }
 
-/** The update banner: [kind] picks icon, colors and buttons ([UpdateBannerKind]). */
+/** Update status and actions in the dashboard footer. */
 internal data class UpdateBanner(val kind: String, val title: String, val text: String, val progress: Float = -1f)
 
 internal object UpdateBannerKind {
@@ -127,8 +92,6 @@ internal object DashboardRules {
     /** The welcome scene shows on a fresh config (the menu's first-launch question not answered) until the dashboard was opened once. */
     fun fresh(onboardingDone: Boolean, dashboardUsed: Boolean): Boolean = !onboardingDone && !dashboardUsed
 
-    fun scene(fresh: Boolean, link: Int): String = if (fresh) Scene.FIRST else if (link == Link.OFFLINE) Scene.OFFLINE else Scene.HOME
-
     /** The location line under the greeting: area · sublocation, or why there is none. */
     fun location(onSkyblock: Boolean, area: String?, sub: String?): String {
         if (!onSkyblock) return "Not on SkyBlock"
@@ -143,174 +106,88 @@ internal object DashboardRules {
      * whether Soul connects here at all ([available]: the production dataset is confirmed or a test backend is set).
      */
     fun link(connection: ContestConnection, loadedOnce: Boolean, loading: Boolean, available: Boolean): Int {
+        if (!available && !loadedOnce && !loading) return Link.UNAVAILABLE
         if (connection == ContestConnection.OFFLINE) return Link.OFFLINE
         if (connection == ContestConnection.LIVE) return Link.LIVE
-        if (!available && !loadedOnce && !loading) return Link.UNAVAILABLE
         return if (loadedOnce) Link.STALE else Link.CONNECTING
     }
 
-    // ------------------------------------------------------------------ contests
-
-    /**
-     * The contests tile from the store's list ([body] null = never loaded), the link, the player's undashed uuid, the
-     * unit names of a contest type ([units]: type id -> singular/plural) and [now]. [held] gives the store's live
-     * snapshot of a contest when it holds one: realtime runs update that snapshot, not the list, so its standings win.
-     */
-    fun contests(
-        body: com.soulreturns.features.contests.model.ContestsBody?,
-        loading: Boolean,
-        error: String?,
-        link: Int,
-        self: String?,
-        units: (String) -> Pair<String, String>,
-        format: (String, Long) -> String,
-        now: Long,
-        held: (Long) -> ContestSnapshot? = { null },
-    ): ContestView {
-        val idle = "Race your Soul friends"
-        if (link == Link.OFFLINE) return ContestView(TileKind.AWAY, idle)
-        if (link == Link.UNAVAILABLE) return ContestView(TileKind.AWAY, idle, message = UNAVAILABLE_TEXT)
-        if (body == null) {
-            if (error != null && !loading) return ContestView(TileKind.ERROR, idle, message = error)
-            return ContestView(TileKind.LOADING, idle)
+    private val friendOrder = Comparator<Friend> { a, b ->
+        val pa = a.presence
+        val pb = b.presence
+        when {
+            pa.online != pb.online -> pb.online.compareTo(pa.online)
+            pa.online -> a.name.compareTo(b.name, ignoreCase = true)
+            else -> (pb.lastOnlineAt ?: 0L).compareTo(pa.lastOnlineAt ?: 0L)
         }
-        val running = body.active.filter { it.state == ContestStates.RUNNING }.sortedBy { it.endsAt ?: Long.MAX_VALUE }
-        val c = running.firstOrNull() ?: return ContestView(TileKind.EMPTY, idle, invites = body.invitations.size)
-        val live = held(c.id)?.takeIf { it.rev >= c.rev && it.contest.state == ContestStates.RUNNING }
-        return running(if (live == null) c else overlay(c, live, self), link, self, units(c.type), format, now)
     }
 
-    /** [c] with the standings and your own row of its newer [snap]. */
-    fun overlay(c: ContestSummary, snap: ContestSnapshot, self: String?): ContestSummary {
-        val mine = snap.standings.firstOrNull { it.uuid == self }
-        val me = SummaryMe(
-            role = snap.me.role.ifBlank { c.me.role },
-            status = snap.me.status.ifBlank { c.me.status },
-            rank = mine?.rank,
-            shared = mine?.shared ?: c.me.shared,
-            units = mine?.units ?: 0,
-            total = mine?.total ?: 0L,
-        )
-        val top = snap.standings.map { TopRow(it.uuid, it.name, it.rank, it.shared, it.units, it.total) }
-        return c.copy(rev = snap.rev, me = me, top = top)
-    }
+    private fun lastSync(at: Long?, now: Long) = if (at == null) "Reconnecting" else "Last synced ${ago(at, now)}"
 
-    private fun running(c: ContestSummary, link: Int, self: String?, unit: Pair<String, String>, format: (String, Long) -> String, now: Long): ContestView {
-        val goal = c.goal.units
-        val title = c.name.ifBlank { c.typeTitle }
-        val sub = if (goal != null && goal > 0) "$title · $goal ${if (goal == 1) unit.first else unit.second}" else title
-        val me = c.me
-        val place = me.rank ?: 0
-        val ranked = c.top.filter { it.rank != null }.sortedBy { it.rank }
-        val leader = ranked.firstOrNull()
-        val players = "${c.players} player${if (c.players == 1) "" else "s"}"
-        val line1: String
-        val line2: String
-        if (me.role == Roles.SPECTATOR) {
-            line1 = "Watching · $players"
-            line2 = if (leader == null || leader.total <= 0L) "No run yet" else "${leader.name} leads with ${format(c.type, leader.total)}"
-        } else {
-            val unitsDone = if (goal != null && goal > 0) "${me.units}/$goal ${unit.second}" else "${me.units} ${if (me.units == 1) unit.first else unit.second}"
-            line1 = "of $players · $unitsDone"
-            line2 = if (place == 0) {
-                "No run yet"
-            } else if (place == 1) {
-                val second = ranked.firstOrNull { it.uuid != self }
-                if (second == null) format(c.type, me.total) else "${format(c.type, me.total)} · ${format(c.type, me.total - second.total)} ahead of ${second.name}"
-            } else if (leader != null) {
-                "${format(c.type, me.total)} · ${format(c.type, leader.total - me.total)} behind ${leader.name}"
-            } else {
-                format(c.type, me.total)
+    fun friends(body: FriendsBody?, loading: Boolean, error: String?, link: Int, now: Long, syncedAt: Long? = null): FriendsView {
+        if (link == Link.OFFLINE) return FriendsView(TileKind.AWAY, "Offline", message = "Friends will return when Soul reconnects.")
+        if (link == Link.UNAVAILABLE) return FriendsView(TileKind.AWAY, "Soul friends", message = "Connect to Hypixel to see your Soul friends.")
+        if (body == null) {
+            if (error != null && !loading) return FriendsView(TileKind.ERROR, "Soul friends", message = error)
+            return FriendsView(TileKind.LOADING, "Connecting")
+        }
+        val stale = link != Link.LIVE
+        val requests = if (stale) emptyList() else body.incoming
+        val online = body.friends.count { it.presence.online }
+        val sub = when {
+            stale -> lastSync(syncedAt, now)
+            online > 0 -> "$online online"
+            else -> plural(body.friends.size, "friend")
+        }
+        val faces = body.friends.sortedWith(friendOrder).take(FRIEND_SLOTS).map { friend ->
+            val p = friend.presence
+            val status = when {
+                !p.online -> p.lastOnlineAt?.let { ago(it, now) } ?: "Offline"
+                !p.areaHidden && !p.area.isNullOrBlank() -> p.area
+                stale -> "Area not shared"
+                else -> "Online"
             }
+            FriendFace(friend.uuid, friend.name, p.online, status)
         }
-        val board = board(ranked.map { BoardLine(it.uuid, it.name, it.rank ?: 0, it.total, 0f, it.uuid == self) }, self, me.total, place)
-        return ContestView(
-            TileKind.READY, sub, id = c.id, place = place, line1 = line1, line2 = line2, board = board,
-            endsAt = c.endsAt?.takeIf { it > now }, live = link == Link.LIVE, watching = me.role == Roles.SPECTATOR,
+        val message = when {
+            faces.isNotEmpty() -> ""
+            requests.isNotEmpty() -> "${plural(requests.size, "friend request")} waiting. Open Friends to answer."
+            else -> "Add a friend by Minecraft name to see them here."
+        }
+        return FriendsView(
+            if (faces.isEmpty()) TileKind.EMPTY else TileKind.READY, sub,
+            requests.size, requests.firstOrNull(), faces, message, stale,
         )
     }
 
-    /**
-     * Three leaderboard rows: the top three, or the top two and you when you are further down. Bars are each total's
-     * share of the leader's (at least a sliver for a non-zero total).
-     */
-    fun board(ranked: List<BoardLine>, self: String?, myTotal: Long, myPlace: Int): List<BoardLine> {
-        val top = ranked.take(3)
-        val rows = if (self == null || top.any { it.you } || myPlace == 0) top else ranked.take(2) + BoardLine(self, "You", myPlace, myTotal, 0f, true)
-        val max = rows.maxOfOrNull { it.total } ?: 0L
-        return rows.map { r ->
-            val f = if (max <= 0L) 0f else (r.total.toFloat() / max).coerceIn(if (r.total > 0) 0.04f else 0f, 1f)
-            r.copy(name = if (r.you) "You" else r.name, fraction = f)
+    fun localOnly(link: Int): Boolean = link == Link.OFFLINE || link == Link.UNAVAILABLE
+
+    /** [chats] are merged newest first, excluding the Soul channel when [localOnly]. */
+    fun messages(
+        windowOn: Boolean, locked: Boolean, loaded: Boolean, link: Int,
+        chats: List<DmMerge.Partner>, now: Long, syncedAt: Long? = null, failed: Boolean = false,
+    ): MessagesView {
+        if (!windowOn) return MessagesView(TileKind.EMPTY, "Off", state = MessagesView.OFF, message = "Turn on the Messages window in settings.")
+        if (locked) return MessagesView(TileKind.EMPTY, "Private", state = MessagesView.LOCKED, message = "Enter your PIN to see your conversations.")
+        val offline = localOnly(link)
+        if (chats.isEmpty()) {
+            if (offline) return MessagesView(TileKind.AWAY, "Paused", message = "Your local Hypixel /msg history will appear here.", offline = true)
+            if (failed) return MessagesView(TileKind.ERROR, "Unavailable", message = "Open Messages to try again.")
+            if (!loaded) return MessagesView(TileKind.LOADING, "Connecting")
+            return MessagesView(TileKind.EMPTY, "Soul and Hypixel /msg", message = "Your recent chats will appear here.")
         }
-    }
-
-    // ------------------------------------------------------------------ friends
-
-    /** The friends tile from the store's friends list, the running contest's id and [now] (for "last online"). */
-    fun friends(body: FriendsBody?, loading: Boolean, error: String?, link: Int, contestId: Long?, now: Long): FriendsView {
-        if (link == Link.OFFLINE) return FriendsView(TileKind.AWAY, "Offline", message = "Friends show again once Soul is reachable.")
-        if (link == Link.UNAVAILABLE) return FriendsView(TileKind.AWAY, "Soul friends, not Hypixel friends", message = UNAVAILABLE_TEXT)
-        if (body == null) {
-            if (error != null && !loading) return FriendsView(TileKind.ERROR, "Soul friends, not Hypixel friends", message = error)
-            return FriendsView(TileKind.LOADING, "Soul friends, not Hypixel friends")
-        }
-        val requests = body.incoming.size
-        if (body.friends.isEmpty()) {
-            val text = if (requests > 0) "${plural(requests, "friend request")} waiting. Open Friends to answer." else "No Soul friends yet. Add one by Minecraft name and race them in a contest."
-            return FriendsView(TileKind.EMPTY, "Soul friends, not Hypixel friends", requests = requests, message = text)
-        }
-        val online = body.friends.filter { it.presence.online }.sortedBy { it.name.lowercase(Locale.ROOT) }
-        val offline = body.friends.filter { !it.presence.online }.sortedByDescending { it.presence.lastOnlineAt ?: 0L }
-        val faces = (online + offline).map { FriendFace(it.uuid, it.name, it.presence.online) }
-        // Nobody online: the subtitle counts the friends and the headline says it once.
-        val sub = if (online.isEmpty()) plural(body.friends.size, "friend") else "${online.size} online"
-        val inContest = if (contestId == null) emptyList() else online.filter { f -> f.contests.any { it.id == contestId } }
-        val headline: String
-        val line: String
-        if (online.isEmpty()) {
-            val last = offline.firstOrNull()
-            headline = "Nobody online"
-            line = if (last?.presence?.lastOnlineAt != null) "${last.name} was online ${ago(last.presence.lastOnlineAt, now)}" else ""
-        } else if (inContest.isNotEmpty()) {
-            headline = "${inContest.size} in your contest"
-            val others = online.filter { it !in inContest }
-            line = inContest.joinToString(", ") { it.name } + (if (others.isEmpty()) "" else " · " + others.joinToString(", ") { place(it) })
-        } else {
-            headline = online.first().let { place(it) }
-            line = online.drop(1).joinToString(", ") { place(it) }
-        }
-        return FriendsView(TileKind.READY, sub, online.size, requests, faces, headline, line)
-    }
-
-    /** "Kibo_ in Crystal Hollows", or the bare name when the area is hidden or unknown. */
-    fun place(f: Friend): String {
-        val p = f.presence
-        if (p.areaHidden || p.area.isNullOrBlank()) return f.name
-        return "${f.name} in ${p.area}"
-    }
-
-    // ------------------------------------------------------------------ messages
-
-    /** One conversation as the tile needs it. */
-    class Chat(val uuid: String?, val name: String, val preview: String, val unread: Int, val at: Long)
-
-    /**
-     * The messages tile: [chats] newest first (Soul and Hypixel merged). [windowOn] = the Messages window setting,
-     * [locked] = a PIN locks Soul messages here, [loaded] = the Soul side has loaded (the Hypixel side is local).
-     */
-    fun messages(windowOn: Boolean, locked: Boolean, loaded: Boolean, link: Int, chats: List<Chat>, now: Long): MessagesView {
-        val sub = if (link == Link.OFFLINE) "Paused" else "Soul and Hypixel /msg in one place"
-        if (!windowOn) return MessagesView(TileKind.EMPTY, sub, state = MessagesView.OFF, message = "The Messages window is off.")
-        if (locked) return MessagesView(TileKind.EMPTY, sub, state = MessagesView.LOCKED, message = "Your Soul messages are locked with a PIN.")
         val unread = chats.sumOf { it.unread }
-        val top = chats.firstOrNull { it.unread > 0 } ?: chats.firstOrNull()
-        if (top == null) {
-            if (link == Link.OFFLINE) return MessagesView(TileKind.AWAY, sub, message = "Soul messages are paused until the connection is back.")
-            if (!loaded && link != Link.UNAVAILABLE) return MessagesView(TileKind.LOADING, sub)
-            return MessagesView(TileKind.EMPTY, sub, message = "No messages yet. /msg a player to start.")
+        val sub = when {
+            offline -> "Hypixel /msg history"
+            link == Link.STALE -> lastSync(syncedAt, now)
+            unread > 0 -> "$unread unread"
+            else -> "All read"
         }
-        val ready = if (link == Link.OFFLINE) "Paused" else if (unread > 0) "${unread} unread" else "All read"
-        return MessagesView(TileKind.READY, ready, unread, top.uuid, top.name, top.preview, if (top.at > 0) short(now - top.at) else "")
+        val rows = chats.take(CHAT_SLOTS).map { chat ->
+            val time = if (chat.lastAt > 0) short(now - chat.lastAt) else ""
+            ChatRow(chat.uuid, chat.name, DmMerge.preview(chat), chat.unread, time, if (chat.latestIsSoul) "Soul" else "Hypixel /msg")
+        }
+        return MessagesView(TileKind.READY, sub, unread, rows, offline = offline)
     }
 
     // ------------------------------------------------------------------ update
@@ -328,7 +205,7 @@ internal object DashboardRules {
             return UpdateBanner(UpdateBannerKind.DOWNLOADING, if (s.verifying) "Checking Soul ${r.version}" else "Downloading Soul ${r.version}", if (s.verifying) "Making sure the file is really from Soul" else "${(s.progress * 100).toInt()} %", if (s.verifying) 1f else s.progress)
         }
         if (s.phase == UpdatePhase.READY_RESTART && r != null) {
-            return UpdateBanner(UpdateBannerKind.RESTART, "Soul ${r.version} is ready", "Restart Minecraft to use it · you are on $running")
+            return UpdateBanner(UpdateBannerKind.RESTART, "Restart to use Soul ${r.version}", "You are on $running")
         }
         if (s.phase == UpdatePhase.ERROR && r != null) {
             if (s.errorKind == UpdateError.INCOMPATIBLE) return UpdateBanner(UpdateBannerKind.CANT_INSTALL, "Can't install Soul ${r.version}", "${s.error}. Update it in your launcher.")
@@ -339,7 +216,7 @@ internal object DashboardRules {
             val inc = s.incompatible
             if (inc != null) return UpdateBanner(UpdateBannerKind.CANT_INSTALL, "Can't install Soul ${r.version}", "$inc. Update it in your launcher.")
             val summary = summary(r.notes.mapNotNull { it.changelog })
-            return UpdateBanner(UpdateBannerKind.AVAILABLE, "Soul ${r.version} is ready", (if (summary.isEmpty()) "" else "$summary · ") + "you are on $running")
+            return UpdateBanner(UpdateBannerKind.AVAILABLE, "Soul ${r.version} is available", (if (summary.isEmpty()) "" else "$summary · ") + "you are on $running")
         }
         val u = s.updated
         if (u != null) return UpdateBanner(UpdateBannerKind.UPDATED, "Updated to Soul ${u.to}", "from ${u.from}")
@@ -383,8 +260,8 @@ internal object DashboardRules {
 
     // ------------------------------------------------------------------ text
 
-    /** A What's-new line split for the ticker: the name before ": " and the rest (empty lead when there is none). */
-    fun tickerParts(text: String): Pair<String, String> {
+    /** Name and description of a What's-new entry, with an empty name for free-form notes. */
+    fun noteParts(text: String): Pair<String, String> {
         val i = text.indexOf(": ")
         if (i <= 0 || i > 40) return "" to text
         return text.substring(0, i) to text.substring(i)
@@ -406,8 +283,6 @@ internal object DashboardRules {
         val s = short(now - at)
         return if (s == "now") "just now" else "$s ago"
     }
-
-    const val UNAVAILABLE_TEXT = "Friends, contests and messages connect on Hypixel."
 
     private val BOLD = Regex("\\*\\*([^*]+)\\*\\*")
 }

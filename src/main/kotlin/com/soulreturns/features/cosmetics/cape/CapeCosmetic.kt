@@ -43,6 +43,8 @@ object CapeCosmetic {
     @JvmField
     val BASE_SKIN: RenderStateDataKey<PlayerSkin> = RenderStateDataKey.create { "soul:cape_base_skin" }
 
+    private val STATIC_GUI: RenderStateDataKey<Boolean> = RenderStateDataKey.create { "soul:static_gui_cape" }
+
     /** At most this many capes simulate at once, the nearest; the others hang at rest. */
     const val MAX_SIMULATED = 24
 
@@ -122,6 +124,12 @@ object CapeCosmetic {
         wear(state, CapeTextures.look(cosmetic) ?: return)
     }
 
+    /** Shows a cape's resting shape and first texture frame in a non-interactive GUI portrait. */
+    internal fun previewStatic(state: AvatarRenderState, cosmetic: Cosmetic?) {
+        preview(state, cosmetic)
+        if (state.getData(KEY) != null) state.setData(STATIC_GUI, true)
+    }
+
     private fun wear(state: AvatarRenderState, look: CapeLook) {
         state.setData(BASE_SKIN, state.skin)
         state.skin = look.skinFor(state.skin)
@@ -191,9 +199,10 @@ object CapeCosmetic {
         val wearers = if (inGui) gui else world
         val w = wearers.getOrPut(state.id) { CapeWearer(phase = (state.id * 0.61803f) % 1f * 6.2831855f) }
         w.lastSeenMs = Util.getMillis()
-        val cloth = CapeLab.clothFor(state, look.spec.cloth)
-        var simulate = true
-        var fine = true
+        val still = inGui && state.getData(STATIC_GUI) == true
+        val cloth = if (still) look.spec.cloth else CapeLab.clothFor(state, look.spec.cloth)
+        var simulate = !still
+        var fine = !still
         if (!inGui) {
             val d = state.distanceToCameraSq
             candidate(state.id, d)
@@ -218,8 +227,8 @@ object CapeCosmetic {
             w.static()
         }
 
-        val animation = look.spec.animation
-        val now = System.currentTimeMillis()
+        val animation = if (still) null else look.spec.animation
+        val now = if (animation == null) 0L else System.currentTimeMillis()
         val frame = animation?.frame(now) ?: 0
         val frames = look.spec.frames
         w.solid.frame = frame

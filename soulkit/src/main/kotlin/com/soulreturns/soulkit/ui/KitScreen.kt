@@ -15,6 +15,11 @@ import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import java.lang.management.ManagementFactory
 
+internal fun layoutScaleLimit(width: Int, height: Int, minWidth: Int, minHeight: Int): Float = minOf(
+    if (minWidth > 0 && width > 0) width.toFloat() / minWidth else Float.POSITIVE_INFINITY,
+    if (minHeight > 0 && height > 0) height.toFloat() / minHeight else Float.POSITIVE_INFINITY,
+)
+
 /**
  * A screen hosting a [KitTree] at the SoulKit UI scale: declare the content in [build]; the screen measures, lays out,
  * draws and routes mouse, keyboard and wheel input, shows the world blurred behind (or the title panorama when there is
@@ -49,6 +54,9 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
      * screens using [pixelScale] always keep their whole-pixel scale.
      */
     protected open val minLayoutWidth: Int get() = 0
+
+    /** Minimum logical height including margins. Like [minLayoutWidth], fits without stretching or changing settings. */
+    protected open val minLayoutHeight: Int get() = 0
 
     /** Minecraft GUI pixels per logical pixel, including whole-pixel rounding or fitting to the current window. */
     public val layoutFactor: Float get() = host.factor()
@@ -99,10 +107,13 @@ public abstract class KitScreen(title: Component, theme: KitTheme = KitTheme.DEF
     }
     //?}
 
+    /** Synchronize time-sensitive state before layout and drawing, including frames between client ticks. */
+    protected open fun beforeFrame() {}
+
     private fun frame(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+        beforeFrame()
         host.pixelScale = pixelScale
-        val minimum = minLayoutWidth
-        host.maxFactor = if (minimum > 0 && width > 0) width.toFloat() / minimum else Float.POSITIVE_INFINITY
+        host.maxFactor = layoutScaleLimit(width, height, minLayoutWidth, minLayoutHeight)
         val s = layoutFactor
         val w = (width / s).toInt()
         val h = (height / s).toInt()

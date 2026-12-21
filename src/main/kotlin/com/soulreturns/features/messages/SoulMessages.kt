@@ -64,6 +64,8 @@ object SoulMessages {
         private set
     var conversationsLoaded = false
         private set
+    internal var conversationsFailed = false
+        private set
     private var conversationsJob: Job? = null
 
     private val threads = HashMap<String, Thread>()
@@ -340,8 +342,9 @@ object SoulMessages {
             ?: HypixelDmLines.plainDisplay(name)
     }
 
-    private fun remember(uuid: String, name: String) {
-        if (name.isEmpty()) return
+    /** Friends already supply a UUID, including when there is no conversation or tab-list entry yet. */
+    internal fun remember(uuid: String, name: String) {
+        if (name.isEmpty() || !MojangUuid.isUndashed(uuid)) return
         names[uuid] = name
         uuidsByName[name.lowercase(Locale.ROOT)] = uuid
     }
@@ -652,12 +655,14 @@ object SoulMessages {
 
     fun refreshConversations() {
         if (conversationsJob?.isActive == true) return
+        conversationsFailed = false
         conversationsJob = SoulScope.io.launch {
             val reply = MessagesApi.conversations()
             onClient {
                 val body = reply.value
                 if (body == null) {
                     if (reply.locked) setStatus(DmStatus(pinSet = true, unlocked = false))
+                    else conversationsFailed = true
                     revision++
                     return@onClient
                 }
@@ -732,6 +737,15 @@ object SoulMessages {
 
     // ---------------------------------------------------------------- Hypixel /msg (read only)
 
+    internal fun partners(localOnly: Boolean = false, recipient: String? = null): List<DmMerge.Partner> =
+        DmMerge.partners(
+            if (localOnly) emptyList() else conversations,
+            hypixelConversations(),
+            nameOf = { c -> c.player.name.ifEmpty { name(c.player.uuid) ?: c.player.uuid } },
+            uuidOf = ::uuidOf,
+            recipient = recipient,
+        )
+
     /** The Hypixel conversations of the signed-in account, newest first. */
     fun hypixelConversations(): List<LocalConversation> {
         if (!historyLoaded) return emptyList()
@@ -741,7 +755,7 @@ object SoulMessages {
 
     fun markHypixelRead(name: String) {
         val self = selfUuid() ?: return
-        if (historyLoaded) history.markRead(self, name)
+        if (historyLoaded && history.markRead(self, name)) revision++
     }
 
     private fun onChat(message: ChatMessage) {

@@ -110,6 +110,28 @@ class DmMergeTest {
     }
 
     @Test
+    fun firstContactIsSelectableWithoutChangingAnExistingThread() {
+        val inbox = listOf(conv("Alice", crime, "2026-12-01T10:00:00Z", unread = 2))
+        fun open(name: String) = DmMerge.partners(inbox, emptyList(), nameOf, { null }, recipient = name)
+        val partners = open("New_Player")
+        val target = partners.single { it.key == DmMerge.key("New_Player") }
+        assertEquals("", DmMerge.preview(target))
+        assertEquals(0, target.unread)
+        assertEquals(2, partners.single { it.name == "Alice" }.unread)
+        assertEquals(crime, open("ALICE").single().uuid)
+        assertEquals("Alice", open("not a name").single().name)
+    }
+
+    @Test
+    fun previewAndSourceAgreeWhenBothChannelsArriveAtTheSameTime() {
+        val at = "2026-12-01T10:00:00Z"
+        val p = DmMerge.Partner(crime, "Crime", conv("Crime", crime, at), local("Crime", 0, LocalDm(true, "local", DmMerge.epoch(at))))
+        assertTrue(p.latestIsSoul)
+        assertEquals("s1", DmMerge.preview(p))
+        assertEquals(DmMerge.epoch(at), p.lastAt)
+    }
+
+    @Test
     fun thePreviewIsTheNewestSide() {
         val p = DmMerge.partners(
             soul = listOf(conv("Crime", crime, "2026-12-01T10:00:00Z")),
@@ -118,5 +140,6 @@ class DmMergeTest {
             uuidOf = { null },
         ).single()
         assertEquals("later hypixel line", DmMerge.preview(p))
+        assertFalse(p.latestIsSoul)
     }
 }

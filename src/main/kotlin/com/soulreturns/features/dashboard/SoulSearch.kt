@@ -35,8 +35,11 @@ import com.soulreturns.soulkit.ui.PaletteItem
 import com.soulreturns.soulkit.ui.PaletteRanker
 import com.soulreturns.soulkit.ui.PaletteState
 import com.soulreturns.soulkit.ui.Redraw
+import com.soulreturns.soulkit.ui.Track
+import com.soulreturns.soulkit.ui.confirm
 import com.soulreturns.soulkit.ui.dialog
 import com.soulreturns.soulkit.ui.icon
+import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.openPalette
 import com.soulreturns.soulkit.ui.state
@@ -121,6 +124,17 @@ internal object SoulSearch {
             "keys" -> CommandKeybindScreen.open(me)
             "wardrobe" -> WardrobeScreen.open(me)
             "sp" -> lookupPrompt(tree, me)
+            "more" -> tree.dialog(
+                "More tools", icon = icon("tools"), width = 524, key = "more-tools",
+                actions = listOf(DialogAction("Close", DialogRole.CANCEL)),
+            ) {
+                grid(Track.repeat(2), gap = 8) {
+                    for (tool in DashboardSearch.MORE_TOOLS) {
+                        tile(Tokens.Tint.BLUE, ic(tool.icon), tool.title, tool.detail, arrow = false,
+                            onClick = { openDestination(tool.id, me, tree) }).key(tool.id)
+                    }
+                }
+            }
             "scoreboard" -> ScoreboardSetupScreen.open(me)
             "sounds" -> SoundLibraryScreen.open(me)
             "replacer" -> SoundReplacerScreen.open(me)
@@ -132,7 +146,10 @@ internal object SoulSearch {
                 UpdateService.checkNow()
                 go(UpdateScreen(me, UpdateScreen.AUTO))
             }
-            "reload" -> command(me, "soul reload")
+            "reload" -> tree.confirm(
+                "Reload settings from disk?", "In-game changes that are not on disk would be replaced.",
+                confirm = "Reload", danger = true, icon = icon("refresh"),
+            ) { command(me, "soul reload") }
             "dev" -> command(me, "soul dev")
             "devbackend" -> command(me, "soul dev backend")
             else -> return false
