@@ -30,6 +30,8 @@ data class PetItem(
     val held: PetHeld?,
     /** petInfo `active`: the summoned pet. */
     val active: Boolean,
+    /** A real inventory item, not the menu preview that vanilla may move during click prediction. */
+    val addable: Boolean = false,
 )
 
 object PetItems {
@@ -53,6 +55,7 @@ object PetItems {
             heldId = info?.str("heldItem"),
             held = legacyLore.firstNotNullOfOrNull(PetChat::heldIn),
             active = info?.get("active")?.jsonPrimitive?.booleanOrNull ?: false,
+            addable = legacyLore.any { it.endsWith("Right-click to add this pet to your pet menu!") },
         )
     }
 

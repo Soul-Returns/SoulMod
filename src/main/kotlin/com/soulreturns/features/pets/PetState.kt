@@ -129,7 +129,8 @@ object PetState {
         if (!plain.contains("Autopet") && !plain.contains("your ") && !plain.contains("Your ")) return
         val hovers = if (component != null && plain.startsWith("Autopet")) hoverTexts(component) else emptyList()
         val line = PetChat.parse(legacy, hovers) ?: return
-        tracker.onChat(line, System.currentTimeMillis())
+        val hand = if (line is PetChat.Added) Minecraft.getInstance().player?.mainHandItem?.let(::readPet) else null
+        tracker.onChat(line, System.currentTimeMillis(), hand)
     }
 
     private fun hoverTexts(component: Component): List<String> {
@@ -152,12 +153,13 @@ object PetState {
         if (!snapshot.profileName.equals(SkyblockProfileState.current, ignoreCase = true)) return
         val pets = apiPets(snapshot.member)
         if (pets.isEmpty()) return
-        tracker.onApi(pets, snapshot.loadedAt.toEpochMilli())
+        tracker.onApi(pets, snapshot.loadedAt.toEpochMilli(), complete = pets.size == petArray(snapshot.member)?.size)
     }
 
+    private fun petArray(member: SkyblockProfileMember) = (member.raw["pets_data"] as? JsonObject)?.get("pets") as? JsonArray
+
     fun apiPets(member: SkyblockProfileMember): List<ApiPet> {
-        val data = member.raw["pets_data"] as? JsonObject ?: return emptyList()
-        val list = data["pets"] as? JsonArray ?: return emptyList()
+        val list = petArray(member) ?: return emptyList()
         return list.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             val type = o.str("type") ?: return@mapNotNull null
@@ -192,17 +194,23 @@ object PetState {
         }
         if (screen == null) return
         val title = MessageDetector.stripColorCodes(screen.title.string).trim()
-        val pets = isPetsMenu(title) || isLoadoutsMenu(title)
-        val equipment = !pets && isEquipmentMenu(title)
-        if (!pets && !equipment) return
+        val pets = isPetsMenu(title)
+        val equipment = isEquipmentMenu(title)
+        if (!pets && !equipment && !isLoadoutsMenu(title)) return
         val now = System.currentTimeMillis()
         for (slot in screen.menu.slots) {
-            if (slot.container is Inventory) continue
+            val inventory = slot.container is Inventory
+            if (inventory && !pets) continue
             if (equipment && slot.index != EQUIPMENT_PET_SLOT) continue
             val stack = slot.item
             if (parsedFrom[slot.index] === stack) continue
             parsedFrom[slot.index] = stack
             val item = readPet(stack) ?: continue
+            if (inventory) {
+                tracker.onInventoryPet(item, now)
+                continue
+            }
+            if (item.addable) continue
             val look = InventoryButtonIcons.look(stack)
             tracker.onMenuPet(item, PetIconLook(look.item, look.skin, look.model), equipment, now)
         }

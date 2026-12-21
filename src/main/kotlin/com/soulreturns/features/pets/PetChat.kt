@@ -29,11 +29,14 @@ object PetChat {
     /** `Your pet is now holding Hephaestus Relic.` */
     data class Holding(val held: PetHeld) : Line
 
+    data class Added(val name: String) : Line
+
     private val AUTOPET = Regex("Autopet equipped your \\[Lvl ([\\d,]+)] (?:\\[\\d+(✦)] )?(.+?)( ✦)?! VIEW RULE")
     private val SUMMON = Regex("You summoned your (?:\\[Lvl ([\\d,]+)] )?(?:\\[\\d+(✦)] )?(.+?)( ✦)?!")
     private val DESPAWN = Regex("You despawned your (?:\\[Lvl [\\d,]+] )?(?:\\[\\d+✦] )?(.+?)( ✦)?!")
     private val LEVEL_UP = Regex("Your (.+?) leveled up to level ([\\d,]+)!")
     private val HOLDING = Regex("Your pet is now holding (.+)\\.")
+    private val ADDED = Regex("Successfully added (.+?) to your pet menu!")
     private val HELD_ITEM = Regex("Held Item: (.+)")
 
     fun parse(legacy: String, hovers: List<String> = emptyList()): Line? {
@@ -58,6 +61,7 @@ object PetChat {
             )
         }
         DESPAWN.matchEntire(plain)?.let { return Despawn(it.groupValues[1]) }
+        ADDED.matchEntire(plain)?.let { return Added(it.groupValues[1]) }
         LEVEL_UP.matchEntire(plain)?.let { m ->
             return LevelUp(m.groupValues[1], m.groupValues[2].replace(",", "").toIntOrNull() ?: return null)
         }

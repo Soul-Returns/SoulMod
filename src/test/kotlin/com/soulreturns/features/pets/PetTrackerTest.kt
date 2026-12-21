@@ -5,6 +5,7 @@ import com.soulreturns.data.skyblock.SkyblockRarity.LEGENDARY
 import com.soulreturns.data.skyblock.SkyblockRarity.MYTHIC
 import com.soulreturns.data.skyblock.TabPet
 import com.soulreturns.util.toLegacyText
+import kotlinx.serialization.json.Json
 import net.minecraft.network.chat.Component
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,6 +48,168 @@ class PetTrackerTest {
         assertNull(equip("[Lvl 72] §dBaby Yeti"))
         val plushie = Component.literal("Crochet Tiger Plushie").withColor(0xAA00AA)
         assertEquals(PetHudModel.Run("Crochet Tiger Plushie", 0xFFAA00AA.toInt()), equip("[Lvl 85] §dGriffin", plushie))
+    }
+
+    private fun overflowText(now: Long) =
+        PetHudModel.card(tracker.view(now), tracker.state, PetHudConfig()).xpRow?.right?.singleOrNull()?.text
+
+    @Test
+    fun autopetMatchesTheHeldItemNotTheOldApiActiveFlagOrLastPageVisited() {
+        val old = ApiPet("old", "MOLE", 125_653_230.0, "LEGENDARY", "DWARF_TURTLE_SHELMET", null, true)
+        val target = old.copy(uuid = "target", exp = 40_553_230.0, heldItem = "PET_ITEM_QUICK_CLAW", active = false)
+        val pageOne = PetItem("old", "MOLE", "Mole", 100, LEGENDARY, false, old.exp, old.heldItem, null, false)
+        val pageThree = pageOne.copy(uuid = "target", exp = target.exp, heldId = target.heldItem, active = true)
+        tracker.onApi(listOf(old, target), 100)
+        assertEquals("+100.3M XP", overflowText(100))
+        tracker.onChat(autopet("Mole", 100, PetHeld("Quick Claw", '9'), LEGENDARY), 1_000)
+        assertEquals("+15.2M XP", overflowText(1_000))
+        tracker.onMenuPet(pageOne, null, false, 2_000)
+        assertEquals("+15.2M XP", overflowText(2_000))
+        tracker.onMenuPet(pageThree, null, false, 3_000)
+        tracker.onMenuPet(pageOne, null, false, 4_000)
+        assertEquals("+15.2M XP", overflowText(4_000))
+        assertEquals("Dwarf Turtle Shelmet", tracker.record("old")?.held?.name)
+    }
+
+    @Test
+    fun identicalPetsWaitForLiveProgressWithoutOverwritingEitherUuid() {
+        val old = ApiPet("old", "MOLE", 125_653_230.0, "LEGENDARY", null, null, true)
+        val target = old.copy(uuid = "target", exp = 40_553_230.0, active = false)
+        tracker.onApi(listOf(old, target), 100)
+        val swap = autopet("Mole", 100, rarity = LEGENDARY)
+        tracker.onChat(swap, 1_000)
+        assertNull(overflowText(1_000))
+        tracker.onTab(tab("Mole", 100, 15_200_001.0, maxed = true), 1_500)
+        assertEquals(15_200_001.0, tracker.view(1_500)!!.overflow)
+        assertEquals(old.exp, tracker.record("old")?.exp)
+        assertEquals(target.exp, tracker.record("target")?.exp)
+        tracker.onChat(swap, 2_000)
+        assertNull(overflowText(2_000))
+        tracker.onMenuPet(PetItem("target", "MOLE", "Mole", 100, LEGENDARY, false, target.exp, null, null, true), null, false, 3_000)
+        tracker.restore()
+        assertEquals("+15.2M XP", overflowText(3_100))
+    }
+
+    @Test
+    fun inactivePageDoesNotClaimTheLivePetBeforeItsUuidIsKnown() {
+        tracker.onChat(autopet("Jellyfish", 100, rarity = LEGENDARY), 100)
+        tracker.onTab(tab("Jellyfish", 100, 15_200_000.0, maxed = true), 200)
+        tracker.onMenuPet(jellyfish.copy(uuid = "other", exp = 125_653_230.0, active = false), null, false, 300)
+        assertEquals("+15.2M XP", overflowText(300))
+        tracker.onMenuPet(jellyfish.copy(exp = 40_553_230.0), null, false, 400)
+        tracker.restore()
+        assertEquals(jellyfish.uuid, data.active)
+        assertEquals("+15.2M XP", overflowText(500))
+    }
+
+    @Test
+    fun splitTabUpdateDoesNotSaveThePreviousPetsOverflow() {
+        tracker.onTab(tab("Griffin", 100, 100_300_000.0, maxed = true), 1_000)
+        tracker.onChat(autopet("Mole", 100, rarity = LEGENDARY), 2_000)
+        tracker.onTab(tab("Mole", 100, 100_300_000.0, maxed = true), 2_500)
+        assertNull(overflowText(2_500))
+        tracker.onTab(tab("Mole", 100, 15_200_000.0, maxed = true), 2_700)
+        tracker.onTab(tab("Mole", 100, null, maxed = true), 3_000)
+        assertEquals("+15.2M XP", overflowText(3_000))
+        tracker.restore()
+        assertEquals("+15.2M XP", overflowText(4_000))
+    }
+
+    @Test
+    fun maxLevelWithoutANumberDoesNotMakeAnOldApiTotalLive() {
+        val mole = ApiPet("m", "MOLE", 125_653_230.0, "LEGENDARY", null, null, true)
+        tracker.onApi(listOf(mole), 100)
+        tracker.onChat(autopet("Mole", 100, rarity = LEGENDARY), 200)
+        assertEquals("+100.3M XP", overflowText(200))
+        tracker.onTab(tab("Mole", 100, null, maxed = true), 300)
+        tracker.onApi(listOf(mole.copy(exp = 40_553_230.0)), 400)
+        assertEquals("+15.2M XP", overflowText(400))
+    }
+
+    @Test
+    fun conversionAndReadditionUseTheItemUuidEvenWithAnIdenticalPetOnAnotherPage() {
+        val old = jellyfish.copy(uuid = "old", active = false, exp = 125_653_230.0)
+        val target = old.copy(uuid = "target", exp = 40_553_230.0)
+        val swap = autopet("Jellyfish", 100, rarity = LEGENDARY)
+        tracker.onMenuPet(old, null, false, 1_000)
+        tracker.onMenuPet(target, null, false, 1_100)
+        tracker.onInventoryPet(old, 1_200) // Vanilla moved the preview, not a confirmed conversion.
+        tracker.onChat(swap, 1_300)
+        assertNull(overflowText(1_300))
+        val converted = PetItems.parse(
+            "§r§7[Lvl 100] §r§6Jellyfish",
+            listOf("§r§eRight-click to add this pet to your pet menu!", "§r§6§lLEGENDARY PET"),
+            """{"type":"JELLYFISH","active":false,"exp":125653230.0,"tier":"LEGENDARY","uuid":"old"}""",
+        )!!
+        tracker.onInventoryPet(converted, 2_000)
+        tracker.restore()
+        tracker.onApi(listOf(ApiPet("old", "JELLYFISH", old.exp!!, "LEGENDARY", null, null, true)), 2_500)
+        tracker.onChat(swap, 3_000)
+        assertEquals("+15.2M XP", overflowText(3_000))
+        assertEquals(old.exp, tracker.record("old")?.exp)
+        tracker.onChat(PetChat.parse("§r§aSuccessfully added §r§6Silverfish §r§ato your pet menu!")!!, 4_000, converted)
+        tracker.onChat(swap, 4_100)
+        assertEquals("+15.2M XP", overflowText(4_100))
+        val added = PetChat.parse("§r§aSuccessfully added §r§6Jellyfish §r§ato your pet menu!")!!
+        tracker.onChat(added, 5_000, converted)
+        assertEquals("+15.2M XP", overflowText(5_000))
+        tracker.onChat(swap, 5_100)
+        assertNull(overflowText(5_100))
+        tracker.onInventoryPet(target.copy(addable = true), 6_000)
+        tracker.onChat(swap, 6_100)
+        assertEquals("+100.3M XP", overflowText(6_100))
+    }
+
+    @Test
+    fun removingTheEquippedUuidClearsTheOldHudAcrossRelogWithoutLosingItsHistory() {
+        data = Json.decodeFromString(
+            """{"active":"old","pets":{"old":{"uuid":"old","name":"Jellyfish","level":100,"rarity":"LEGENDARY","exp":125653230.0}}}""",
+        )
+        tracker.restore()
+        assertEquals("+100.3M XP", overflowText(100))
+        tracker.onInventoryPet(jellyfish.copy(uuid = "old", active = false, addable = true), 1_000)
+        assertNull(tracker.view(1_000))
+        data = Json.decodeFromString(Json.encodeToString(data))
+        tracker.restore()
+        assertEquals(PetTracker.NONE, tracker.state)
+        assertEquals(125_653_230.0, tracker.record("old")?.exp)
+        tracker.onChat(autopet("Jellyfish", 100, rarity = LEGENDARY), 2_000)
+        assertNull(overflowText(2_000))
+    }
+
+    @Test
+    fun aLaggingLowerLevelOfTheSamePetTypeDoesNotReplaceTheAutopetChoice() {
+        tracker.onMenuPet(jellyfish.copy(uuid = "max", exp = 40_553_230.0, active = false), null, false, 1_000)
+        tracker.onMenuPet(jellyfish.copy(uuid = "other", level = 90, exp = null), null, false, 2_000)
+        tracker.onChat(autopet("Jellyfish", 100, rarity = LEGENDARY), 10_000)
+        tracker.onTab(tab("Jellyfish", 90, 50.0), 11_000)
+        assertEquals("+15.2M XP", overflowText(11_000))
+        tracker.onTab(tab("Jellyfish", 100, 15_200_001.0, maxed = true), 12_000)
+        tracker.tick(16_000)
+        assertEquals(15_200_001.0, tracker.view(16_000)!!.overflow)
+        assertEquals("max", data.active)
+    }
+
+    @Test
+    fun onlyACompleteFreshRosterRetiresAnOldSameNamePetWithoutAnObservedConversion() {
+        val old = jellyfish.copy(uuid = "old", exp = 125_653_230.0)
+        val other = ApiPet("target", "JELLYFISH", 40_553_230.0, "LEGENDARY", null, null, false)
+        val swap = autopet("Jellyfish", 100, rarity = LEGENDARY)
+        tracker.onMenuPet(old, null, false, 100)
+        tracker.restore()
+        val now = PetTracker.API_STALE_MS + 200
+        tracker.onApi(listOf(other), now, complete = false)
+        tracker.onChat(swap, now + 1)
+        assertNull(overflowText(now + 1))
+        tracker.onApi(listOf(other, other.copy(uuid = null)), now + 2)
+        tracker.onChat(swap, now + 3)
+        assertNull(overflowText(now + 3))
+        tracker.onApi(listOf(other), now + 4)
+        tracker.onChat(swap, now + 5)
+        assertEquals("+15.2M XP", overflowText(now + 5))
+        assertEquals(old.exp, tracker.record("old")?.exp)
+        tracker.onMenuPet(old, null, false, now + 6)
+        assertEquals("+100.3M XP", overflowText(now + 6))
     }
 
     @Test
