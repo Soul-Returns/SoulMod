@@ -1,6 +1,9 @@
 package com.soulreturns.features.cosmetics.wardrobe
 
 import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.ui.KitDraw
+import com.soulreturns.soulkit.ui.Node
+import com.soulreturns.soulkit.ui.entityPreview
 import com.soulreturns.features.cosmetics.Cosmetic
 import com.soulreturns.features.cosmetics.cape.CapeCosmetic
 import com.soulreturns.features.cosmetics.cape.CapeTextures
@@ -16,7 +19,6 @@ import com.soulreturns.features.cosmetics.name.StyledChars
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.player.LocalPlayer
-import net.minecraft.client.renderer.entity.state.EntityRenderState
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
@@ -72,7 +74,8 @@ internal object WardrobeRender {
         }
         if (state is AvatarRenderState) com.soulreturns.features.cosmetics.cape.CapeLab.drive(state)
         val camera = camera(tilt)
-        submitFigure(g, state, x0, y0, x1, y1, scale, feetY, camera, rotation(camera))
+        val translation = Vector3f(0f, (feetY - (y1 - y0) / 2f) / scale, 0f)
+        g.entity(state, scale, translation, rotation(camera), camera, x0, y0, x1, y1)
     }
 
     /** A resting, skin-only loadout portrait. It never extracts the player's live items, pose or animations. */
@@ -80,14 +83,14 @@ internal object WardrobeRender {
         private var shown: AvatarRenderState? = null
         private var refreshAt = 0L
 
-        fun draw(g: GuiGraphicsExtractor, player: LocalPlayer, x0: Int, y0: Int, x1: Int, y1: Int, scale: Float, feetY: Float) {
+        fun draw(d: KitDraw, node: Node, player: LocalPlayer, scale: Float, feetY: Float) {
             val now = Util.getMillis()
             val old = shown
             val state = if (old != null && now < refreshAt) old else standing(player).also {
                 shown = it
                 refreshAt = now + 1_000L
             }
-            submitFigure(g, state, x0, y0, x1, y1, scale, feetY, PORTRAIT_CAMERA, PORTRAIT_ROTATION)
+            d.entityPreview(node, state, scale, feetY, PORTRAIT_ROTATION, PORTRAIT_CAMERA)
         }
 
         private fun standing(player: LocalPlayer): AvatarRenderState = AvatarRenderState().apply {
@@ -112,14 +115,6 @@ internal object WardrobeRender {
     private fun camera(tilt: Float) = Quaternionf().rotateX(-tilt * DEG)
 
     private fun rotation(camera: Quaternionf) = Quaternionf().rotateZ(Math.PI.toFloat()).mul(camera)
-
-    private fun submitFigure(
-        g: GuiGraphicsExtractor, state: EntityRenderState, x0: Int, y0: Int, x1: Int, y1: Int,
-        scale: Float, feetY: Float, camera: Quaternionf, rotation: Quaternionf,
-    ) {
-        val translation = Vector3f(0f, (feetY - (y1 - y0) / 2f) / scale, 0f)
-        g.entity(state, scale, translation, rotation, camera, x0, y0, x1, y1)
-    }
 
     /**
      * The back face of cape [cosmetic] ([h] units tall, 10:16) with its top-left at ([x], [y]), the current frame of an

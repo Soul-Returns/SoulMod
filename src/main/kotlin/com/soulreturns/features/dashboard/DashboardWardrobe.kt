@@ -141,34 +141,7 @@ private class WardrobeCard : Flex(horizontal = true, gap = 8, align = Align.CENT
 private fun KitBuilder.wardrobeFigure(cape: Cosmetic?) {
     val portrait = WardrobeRender.Portrait(cape)
     custom(FIGURE_W, FIGURE_H, Redraw.EVERY_FRAME) { d, n ->
-        // Vanilla's entity pass does not inherit opacity. Wait until the entrance has nearly settled.
-        if (d.alpha < 0.94f) return@custom
         val player = Minecraft.getInstance().player ?: return@custom
-        // The entity pass also ignores the pose: carry the fitted scale and entrance offset into its GUI coordinates.
-        val g = d.g
-        val pose = g.pose()
-        val sx = pose.m00()
-        val sy = pose.m11()
-        val left = (n.x * sx + pose.m20()).roundToInt()
-        val top = (n.y * sy + pose.m21()).roundToInt()
-        val right = ((n.x + n.w) * sx + pose.m20()).roundToInt()
-        val bottom = ((n.y + n.h) * sy + pose.m21()).roundToInt()
-        val clip = d.scissor
-        val clipLeft = if (clip == null) left else maxOf(left, clip.left())
-        val clipTop = if (clip == null) top else maxOf(top, clip.top())
-        val clipRight = if (clip == null) right else minOf(right, clip.right())
-        val clipBottom = if (clip == null) bottom else minOf(bottom, clip.bottom())
-        if (clipLeft >= clipRight || clipTop >= clipBottom) return@custom
-
-        pose.pushMatrix()
-        pose.identity()
-        g.enableScissor(clipLeft, clipTop, clipRight, clipBottom)
-        try {
-            val height = bottom - top
-            portrait.draw(g, player, left, top, right, bottom, height * 0.44f, height * 0.90f)
-        } finally {
-            g.disableScissor()
-            pose.popMatrix()
-        }
+        portrait.draw(d, n, player, scale = 0.44f, feetY = 0.90f)
     }
 }

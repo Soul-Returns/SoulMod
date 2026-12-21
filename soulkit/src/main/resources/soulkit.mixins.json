@@ -5,7 +5,8 @@
   "client": [
     "GuiDrawAccessor",
     "GuiRendererMixin",
-    "GuiRenderStateMixin"
+    "GuiRenderStateMixin",
+    "PictureInPictureRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1
