@@ -96,6 +96,23 @@ class KitTreeTest {
     }
 
     @Test
+    fun `six cards fill two aligned rows when three columns split an uneven width`() {
+        val cards = ArrayList<Node>()
+        val t = tree {
+            grid(Track.repeat(3), gap = 8) {
+                repeat(6) { cards += column { gap(h = 90) } }
+            }
+        }
+        t.update(762, 188)
+        val top = cards.take(3)
+        val bottom = cards.drop(3)
+        assertTrue(top.all { it.y == 0 } && bottom.all { it.y == 98 })
+        assertEquals(top.map { it.x to it.w }, bottom.map { it.x to it.w })
+        assertTrue(top.zipWithNext().all { (left, right) -> right.x == left.x + left.w + 8 })
+        assertEquals(762, top.last().x + top.last().w)
+    }
+
+    @Test
     fun `text wraps at spaces and cuts long words`() {
         val lines = Wrap.lines("one two three fourfivesix", 60, Tokens.Type.BODY, metrics)
         assertEquals(listOf("one two", "three", "fourfivesi", "x"), lines)

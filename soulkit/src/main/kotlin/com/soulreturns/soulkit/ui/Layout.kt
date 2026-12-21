@@ -277,7 +277,15 @@ public class Grid(
         }
         if (fr > 0f) {
             val free = (if (avail >= UNBOUNDED) 0 else avail - fixed).coerceAtLeast(0)
-            for (i in 0 until cols) if (columns[i].fr > 0f) colW[i] = (free * columns[i].fr / fr).toInt()
+            // Round shared edges, not individual widths, so fractional tracks use every pixel.
+            var weight = 0f
+            var previous = 0
+            for (i in 0 until cols) if (columns[i].fr > 0f) {
+                weight += columns[i].fr
+                val edge = (free * (weight / fr)).toInt()
+                colW[i] = edge - previous
+                previous = edge
+            }
         }
     }
 

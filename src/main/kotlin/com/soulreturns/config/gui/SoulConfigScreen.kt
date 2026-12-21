@@ -614,11 +614,11 @@ class SoulConfigScreen(
         }
         gap(h = 3)
         scroll {
-            featureGrid(cardsByTab[tab].orEmpty(), Origin.GRID).pad(0, 6, 4, 6)
+            featureGrid(cardsByTab[tab].orEmpty(), Origin.GRID, columns = 2).pad(0, 6, 4, 6)
         }.grow().key("activity:$id:$tab")
     }
 
-    private fun KitBuilder.featureGrid(cards: List<FeatureCard>, origin: Origin) = grid(Track.repeat(2), gap = 8) {
+    private fun KitBuilder.featureGrid(cards: List<FeatureCard>, origin: Origin, columns: Int) = grid(Track.repeat(columns), gap = 8) {
         val selected = drawerTarget.value
         for (c in cards) {
             val target = DrawerTarget(c.id, origin)
@@ -954,7 +954,7 @@ class SoulConfigScreen(
                 if (recent.isEmpty()) {
                     text("Features you change show up here.", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
                 } else {
-                    featureGrid(recent, Origin.RECENT)
+                    featureGrid(recent, Origin.RECENT, columns = 3)
                 }
             }.pad(0, 0, 4, 6).grow()
         }.grow().key(START)
