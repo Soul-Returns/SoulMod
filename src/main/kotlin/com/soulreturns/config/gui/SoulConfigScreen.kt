@@ -46,7 +46,6 @@ import com.soulreturns.soulkit.scale.AutoUiScale
 import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.settings.SoulKitSettings
 import com.soulreturns.soulkit.theme.Tokens
-import com.soulreturns.soulkit.theme.TypeStyle
 import com.soulreturns.soulkit.ui.Align
 import com.soulreturns.soulkit.ui.ButtonVariant
 import com.soulreturns.soulkit.ui.DialogAction
@@ -135,7 +134,6 @@ class SoulConfigScreen(
         private const val UPD_RED = 0xFFE05252.toInt()
         private const val RAIL_FILL = 0x08FFFFFF
         private const val RAIL_EDGE = 0x0FFFFFFF
-        private val COUNT = TypeStyle(10f, 600, 0f, false, 12f)
 
         private class Tip(val kind: String, val text: String, val button: String, val action: String)
 
@@ -494,29 +492,22 @@ class SoulConfigScreen(
     private fun KitBuilder.railItems() {
         rev.value
         val current = page.value
-        val pins = cfg.menu.pins.count { ConfigRegistry.card(it) != null }
-        railItem("Pinned", icon("pushpin"), selected = current == START, trailing = {
-            if (pins > 0) text("$pins", COUNT, Tokens.Text.DIM)
-        }, onClick = ::openStart).key(navKey(START)).label("Pinned, ${plural(pins, "feature")}")
+        railItem("Pinned", icon("pushpin"), selected = current == START, onClick = ::openStart).key(navKey(START))
         railGroup("Features")
         val cardsByActivity = ConfigRegistry.cards.groupBy { it.activity }
         for (a in ConfigRegistry.activities) {
             val cards = cardsByActivity[a.id] ?: continue
-            val total = cards.count { it.master != null }
-            val on = cards.count { it.master?.get() == true }
             val fresh = cards.any { MenuState.isNew("f:${it.id}") }
             val why = RightNow.why(a.id, null, nowGroups)
             val label = buildString {
                 append(a.name)
-                if (total > 0) append(", $on of $total on")
                 if (fresh) append(", new features")
                 if (why.isNotEmpty()) append(", matters now: $why")
             }
             railItem(a.name, ic(a.icon), selected = current == a.id, trailing = {
-                row(gap = 5) {
+                if (fresh || why.isNotEmpty()) row(gap = 5) {
                     if (fresh) dot(Tokens.Accent.BASE, pulse = false)
                     if (why.isNotEmpty()) dot(Tokens.Tint.GREEN, pulse = false)
-                    if (total > 0) text("$on/$total", COUNT, Tokens.Text.SECONDARY)
                 }
             }) { openActivity(a.id) }.key(navKey(a.id)).label(label)
         }
