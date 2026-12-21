@@ -122,7 +122,7 @@ class SoulConfigScreen(
         private const val PICK_W = 180
         private const val START = "start"
         private const val SETTINGS = "s:"
-        private const val DRAWER_DONE = "drawer-done"
+        private const val DRAWER_CLOSE = "drawer-close"
         private const val DRAWER_MASTER = "drawer-master"
 
         // The hidden developer unlock: this many clicks on the version in About, each within the gap of the previous one.
@@ -323,7 +323,7 @@ class SoulConfigScreen(
     private fun openDrawer(target: DrawerTarget, reveal: Boolean = false) {
         drawerTarget.value = target
         MenuState.markSeen("f:${target.id}")
-        tree.requestFocus(DRAWER_DONE, reveal || tree.focusVisible)
+        tree.requestFocus(DRAWER_CLOSE, reveal || tree.focusVisible)
     }
 
     private fun openFeature(card: FeatureCard, reveal: Boolean = false) {
@@ -392,7 +392,7 @@ class SoulConfigScreen(
         } else if (card != null) {
             openFeature(card, reveal = true)
             val opt = item.visibleOption(if (item.advanced) card.advanced else card.simple)
-            revealOption(opt, foldId = card.id, advanced = item.advanced, fallback = DRAWER_DONE)
+            revealOption(opt, foldId = card.id, advanced = item.advanced, fallback = DRAWER_CLOSE)
         } else {
             val tab = ConfigRegistry.visibleSettingsTabs().find { it.id == item.settingsTab } ?: return
             val section = tab.sections.find { it.id == item.section } ?: return
@@ -560,12 +560,8 @@ class SoulConfigScreen(
                     toggle(cfg.menu.alwaysAdvanced, "Advanced everywhere") { v -> MenuState.set { copy(alwaysAdvanced = v) } }
                 }.tooltip("Opens every Advanced fold")
             }
-            closeSettingsButton()
+            iconButton(icon("close"), "Close settings", spin = true) { super@SoulConfigScreen.onClose() }
         }.enter(Enter.SLIDE)
-    }
-
-    private fun KitBuilder.closeSettingsButton() {
-        iconButton(icon("close"), "Close settings", spin = true) { super@SoulConfigScreen.onClose() }
     }
 
     /** The red strip on every page while this version is withdrawn or below the minimum; it stays until Soul is updated. */
@@ -678,9 +674,8 @@ class SoulConfigScreen(
                     text(c.name, Tokens.Type.TITLE, Tokens.Text.STRONG, wrap = true)
                     text(ConfigRegistry.pathOf(c), Tokens.Type.SMALL, Tokens.Text.SECONDARY, wrap = true)
                 }.grow().shrinks()
-                button("Done", variant = ButtonVariant.GHOST, onClick = ::closeDrawer)
-                    .key(DRAWER_DONE).label("Done with ${c.name}")
-                closeSettingsButton()
+                iconButton(icon("close"), "Close ${c.name} settings", spin = true, onClick = ::closeDrawer)
+                    .key(DRAWER_CLOSE)
             }
             row(gap = 7) {
                 masterControl(c)?.key(DRAWER_MASTER)
@@ -718,7 +713,7 @@ class SoulConfigScreen(
                     note("Needs Clean up inventory on with the crafting grid, recipe book and off-hand slot hidden.", "Hide all three") {
                         ConfigManager.update { copy(general = general.copy(cleanUpInventory = true, hideCraftingGrid = true, hideRecipeBook = true, hideOffhandSlot = true)) }
                         toast("Clean up inventory on: crafting grid, recipe book and off-hand slot hidden")
-                        tree.requestFocus(DRAWER_DONE)
+                        tree.requestFocus(DRAWER_CLOSE)
                     }
                 } else if (master != null && !on && (simple.isNotEmpty() || adv.isNotEmpty())) {
                     note("Off while ${c.name} is off. These keep their values and apply once you switch it on.", "Turn on") {
@@ -830,7 +825,7 @@ class SoulConfigScreen(
         val option = p.keys.firstOrNull { opt -> tab?.sections?.any { opt in it.simple } == true && opt.visible() && !opt.disabled() }
         tree.requestFocus(
             when {
-                drawerTarget.peek() != null -> DRAWER_DONE
+                drawerTarget.peek() != null -> DRAWER_CLOSE
                 option != null -> option
                 else -> navKey(current)
             },
