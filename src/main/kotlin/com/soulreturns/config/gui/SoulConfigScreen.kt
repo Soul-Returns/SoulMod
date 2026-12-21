@@ -506,7 +506,7 @@ class SoulConfigScreen(
             val on = cards.count { it.master?.get() == true }
             val fresh = cards.any { MenuState.isNew("f:${it.id}") }
             val why = RightNow.why(a.id, null, nowGroups)
-            val title = buildString {
+            val label = buildString {
                 append(a.name)
                 if (total > 0) append(", $on of $total on")
                 if (fresh) append(", new features")
@@ -514,11 +514,11 @@ class SoulConfigScreen(
             }
             railItem(a.name, ic(a.icon), selected = current == a.id, trailing = {
                 row(gap = 5) {
-                    if (fresh) dot(Tokens.Accent.BASE, pulse = false).tooltip("New features")
-                    if (why.isNotEmpty()) dot(Tokens.Tint.GREEN, pulse = false).tooltip("Matters now: $why")
+                    if (fresh) dot(Tokens.Accent.BASE, pulse = false)
+                    if (why.isNotEmpty()) dot(Tokens.Tint.GREEN, pulse = false)
                     if (total > 0) text("$on/$total", COUNT, Tokens.Text.SECONDARY)
                 }
-            }) { openActivity(a.id) }.key(navKey(a.id)).tooltip(title)
+            }) { openActivity(a.id) }.key(navKey(a.id)).label(label)
         }
         railGroup("Soul")
         for (t in ConfigRegistry.visibleSettingsTabs()) {
@@ -526,7 +526,7 @@ class SoulConfigScreen(
             val fresh = MenuState.isNew(id)
             val update = if (t.id == "about") updateDot(UpdateService.snapshot) else null
             railItem(t.name, ic(t.icon), selected = current == id, trailing = {
-                if (update != null) dot(update.first, pulse = false).tooltip(update.second)
+                if (update != null) dot(update.first, pulse = false)
                 else if (fresh) chip("NEW", Tokens.Tint.BLUE, textColor = Tokens.Accent.LIGHT)
             }) { openSettings(t.id) }.key(navKey(id)).label(
                 t.name + when {
@@ -912,7 +912,7 @@ class SoulConfigScreen(
         return if (min < 1) "just now" else if (min < 60) "$min min ago" else "${min / 60} h ago"
     }
 
-    /** About's rail dot: restart pending (accent) or withdrawn (red), with its tooltip. */
+    /** About's rail dot and its narration. */
     private fun updateDot(s: UpdateSnapshot): Pair<Int, String>? {
         val urgent = s.urgent
         if (urgent != null) return UPD_RED to (if (urgent.kind == UpdateNotice.REVOKED) "This version was withdrawn" else "This version is below the minimum")
