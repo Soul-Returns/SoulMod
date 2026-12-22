@@ -28,12 +28,16 @@ class IslandChestObservationTest {
         assertNull(model.slot(context, 1, 0, null, 1200, "Observer"))
         assertNull(model.full(context, 1, emptyList(), 1200, "Observer"))
         assertNull(model.menu(context, 1, List(27) { null }, 1200, "Observer"))
+        assertNull(model.observedKey(context, 1))
         model.close()
         assertNull(model.full(context, 1, contents(), 1300, "Observer"))
         open(model)
         val empty = assertNotNull(model.full(context, 1, contents(), 1400, "Observer"))
         assertEquals(27, empty.slots.size)
         assertTrue(empty.slots.all { it == null })
+        assertEquals(empty.key, model.observedKey(context, 1))
+        assertNull(model.observedKey(context, 2))
+        assertNull(model.observedKey(context.copy(generation = 2), 1))
     }
 
     @Test
@@ -78,6 +82,10 @@ class IslandChestObservationTest {
         val secondHalfOpen = assertNotNull(model.full(context, 2, contents(54, 0 to vine(2), 27 to vine(7)), 1300, "Observer"))
         assertEquals(result.key, secondHalfOpen.key)
         assertEquals(result.slots, secondHalfOpen.slots)
+        assertEquals(result.key, model.observedKey(context, 2))
+        model.select(vine(1).groupKey())
+        assertNull(model.locatingSlots(context, 2, setOf(result.key)))
+        assertTrue(model.locatingSlots(context, 2)!![27])
     }
 
     @Test

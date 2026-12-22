@@ -49,6 +49,36 @@ class IslandChestStoreTest {
     }
 
     @Test
+    fun exclusionSurvivesReloadAndCoopUpdatesWithoutHidingOtherChestsOrProfiles() = temporary { file ->
+        val store = IslandChestStore(file).also { it.load() }
+        val obs = observation()
+        val key = obs.chest.key
+        val other = obs.chest.copy(key = "9,64,2", blocks = listOf(ChestPos(9, 64, 2)), revision = 1)
+        val index = IslandChestSearchIndex()
+        val initial = store.update(account, profile) { it.reconcile(1, listOf(other)).observe(obs) }!!
+        assertEquals(2L, index.search(initial.visible(false), "fish").single().count)
+
+        val excluded = store.update(account, profile) { it.withExclusion(key, true) }!!
+        assertEquals(other.key, index.search(excluded.visible(false), "fish").single().matches.single().chest.key)
+        assertEquals(obs, excluded.local.single())
+        store.update(otherAccount, profile) { it.observe(obs) }
+        store.update(account, otherProfile) { it.observe(obs) }
+        store.flush()
+
+        val reloaded = IslandChestStore(file).also { it.load() }
+        assertEquals(key, reloaded.read(otherAccount, profile).visible(false).single().key)
+        assertEquals(key, reloaded.read(account, otherProfile).visible(false).single().key)
+        val newer = obs.chest.copy(revision = 3, slots = obs.chest.slots.map { it?.copy(count = 5) })
+        val synced = reloaded.update(account, profile) { it.acknowledge(obs, 2).reconcile(3, listOf(other, newer)) }!!
+        assertEquals(1L, index.search(synced.visible(true), "fish").single().count)
+        val included = reloaded.update(account, profile) { it.withExclusion(key, false) }!!
+        assertEquals(6L, index.search(included.visible(true), "fish").single().count)
+        reloaded.flush()
+        val reopened = IslandChestStore(file).also { it.load() }
+        assertEquals(6L, index.search(reopened.read(account, profile).visible(false), "fish").single().count)
+    }
+
+    @Test
     fun legacyCacheIsPreservedUntilEveryPageOfANewRevisionArrives() = temporary { file ->
         val obs = observation()
         val legacy = IslandChestBucket(5, listOf(obs.chest.copy(revision = 5)), listOf(obs))

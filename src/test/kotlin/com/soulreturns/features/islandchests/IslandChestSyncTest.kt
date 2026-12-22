@@ -48,6 +48,17 @@ class IslandChestSyncTest {
     }
 
     @Test
+    fun excludingADoubleChestDoesNotBringBackAnOlderSingleHalf() {
+        val oldHalf = chest(x = 2, revision = 2)
+        val double = chest().copy(blocks = chest().blocks + oldHalf.blocks, slots = chest().slots + oldHalf.slots)
+        val hidden = IslandChestBucket(2, listOf(oldHalf)).observe(local(double, base = 2)).withExclusion(double.key, true)
+        assertTrue(hidden.visible(true).isEmpty())
+        val edited = hidden.observe(local(double.copy(slots = List(54) { if (it == 27) item(3) else null }), base = 2))
+        assertTrue(edited.visible(false).isEmpty())
+        assertEquals(3, edited.withExclusion(double.key, false).visible(false).single().slots[27]!!.count)
+    }
+
+    @Test
     fun staleGetOrDelayedIdempotentAckCannotReplaceNewerContentsOrTopology() {
         val sent = local()
         val otherHalf = ChestPos(2, 64, 2)

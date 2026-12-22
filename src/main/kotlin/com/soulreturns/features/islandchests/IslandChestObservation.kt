@@ -17,6 +17,7 @@ internal class IslandChestObservation {
         @Volatile var confirmed = false
     }
     private class Open(val context: ChestObservationContext, val topology: ChestTopology, val container: Int) {
+        val key = chestKey(topology.blocks)
         var slots: List<StoredChestItem?>? = null
         var locatingSlots: BooleanArray? = null
     }
@@ -37,7 +38,11 @@ internal class IslandChestObservation {
 
     fun menuSlots(context: ChestObservationContext?, container: Int): List<StoredChestItem?>? = valid(context, container)?.slots
 
-    fun locatingSlots(context: ChestObservationContext?, container: Int): BooleanArray? = valid(context, container)?.locatingSlots
+    fun observedKey(context: ChestObservationContext?, container: Int): String? =
+        valid(context, container)?.takeIf { it.slots != null }?.key
+
+    fun locatingSlots(context: ChestObservationContext?, container: Int, excludedKeys: Set<String> = emptySet()): BooleanArray? =
+        valid(context, container)?.takeUnless { it.key in excludedKeys }?.locatingSlots
 
     fun pendingExpired(now: Long): Boolean = pending?.let { now - it.at > 1500 } == true
     fun arm(context: ChestObservationContext, topology: ChestTopology?, now: Long, position: ChestPos? = topology?.menuOrder?.firstOrNull()) {
@@ -99,7 +104,7 @@ internal class IslandChestObservation {
     }
 
     private fun snapshot(current: Open, now: Long, observerName: String?): StoredIslandChest = StoredIslandChest(
-        key = chestKey(current.topology.blocks), blocks = current.topology.blocks, blockId = current.topology.blockId,
+        key = current.key, blocks = current.topology.blocks, blockId = current.topology.blockId,
         slots = current.topology.canonicalSlots(current.slots!!), observerUuid = current.context.account,
         observerName = observerName, observedAt = now,
     )

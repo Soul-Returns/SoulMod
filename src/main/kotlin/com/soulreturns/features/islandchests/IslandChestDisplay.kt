@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.gizmos.GizmoStyle
@@ -74,7 +75,15 @@ object IslandChestDisplay {
         LevelRenderEvents.BEFORE_GIZMOS.register { renderWorld() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*>) {
-                VanillaGui.afterBackground(screen) { _, g, _, _, _ -> highlightSlots(screen, g) }
+                var checkbox: IslandChestCheckbox? = null
+                VanillaGui.afterBackground(screen) { _, g, mouseX, mouseY, _ ->
+                    highlightSlots(screen, g)
+                    if (screen is ContainerScreen) {
+                        val excluded = IslandChests.excluded(screen.menu) ?: return@afterBackground
+                        val control = checkbox ?: IslandChestCheckbox(screen, excluded).also { checkbox = it }
+                        control.draw(g, mouseX, mouseY, excluded)
+                    }
+                }
             }
         }
         SoulKitHud.add(LocatorHud)

@@ -17,8 +17,8 @@ internal object IslandChestSource : SearchSource {
     override val color = 0xFFD9A95F.toInt()
     override val badgeText = 0xFF9DB4D1.toInt()
     override val badgeBack = 0xFF293443.toInt()
-    override val emptyTitle = "No island chests remembered yet"
-    override val emptyText = "Open chests on your private island once.\nAfter that they are searchable from anywhere."
+    override val emptyTitle = "No searchable island chests"
+    override val emptyText = "Open a chest on your private island and leave\n“Exclude from island search” unchecked."
 
     class Place(val chest: StoredIslandChest) : SearchPlace {
         override val key: String get() = chest.key
@@ -43,7 +43,7 @@ internal object IslandChestSource : SearchSource {
         val view = IslandChests.view()
         if (view.profileId == null) return SourceCoverage("island chests locked", "Waiting for your profile · remembered chests stay hidden until it is known", true)
         val count = view.chests.size
-        if (count == 0) return SourceCoverage("no island chests yet", "No chests remembered yet · open chests on your private island", true)
+        if (count == 0) return SourceCoverage("no searchable chests", "Open a chest on your private island · excluded chests don't count", true)
         return SourceCoverage(plural(count, "island chest"), "${plural(count, "chest")} remembered · ${coopText(view.sharingEnabled, view.syncState)}", false)
     }
 

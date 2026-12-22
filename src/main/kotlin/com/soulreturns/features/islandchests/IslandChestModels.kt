@@ -205,7 +205,12 @@ internal data class IslandChestBucket(
     val shared: List<StoredIslandChest> = emptyList(),
     val local: List<LocalChestObservation> = emptyList(),
     val snapshotRevision: Long? = null,
+    val excludedKeys: Set<String> = emptySet(),
 ) {
+    fun withExclusion(key: String, excluded: Boolean): IslandChestBucket = copy(
+        excludedKeys = if (excluded) excludedKeys + key else excludedKeys - key,
+    )
+
     fun observe(observation: LocalChestObservation): IslandChestBucket = copy(
         local = local.filterNot { overlaps(it.chest, observation.chest) } + observation,
     )
@@ -220,7 +225,10 @@ internal data class IslandChestBucket(
             val state = if (observation.blocked) observation.rejection ?: "conflict" else if (sharing) "pending" else "local"
             result += if (observation.chest.syncState == state) observation.chest else observation.chest.copy(syncState = state)
         }
-        return result.sortedBy { it.key }
+        // Filter after resolving overlaps so an excluded observation cannot uncover an older shared chest.
+        if (excludedKeys.isNotEmpty()) result.removeAll { it.key in excludedKeys }
+        result.sortBy { it.key }
+        return result
     }
 
     fun reconcile(revision: Long, chests: List<StoredIslandChest>): IslandChestBucket {

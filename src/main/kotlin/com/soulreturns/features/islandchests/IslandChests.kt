@@ -165,11 +165,30 @@ object IslandChests {
         locatingKey = null
         observation.select(null)
     }
+
+    private fun openChestKey(menu: AbstractContainerMenu): String? {
+        if (menu !== trackedMenu || Minecraft.getInstance().player?.containerMenu !== menu) return null
+        return observation.observedKey(captureContext(), menu.containerId)
+    }
+
+    internal fun excluded(menu: AbstractContainerMenu): Boolean? {
+        val key = openChestKey(menu) ?: return null
+        return lastBucket?.excludedKeys?.contains(key)
+    }
+
+    internal fun setExcluded(menu: AbstractContainerMenu, excluded: Boolean) {
+        val key = openChestKey(menu) ?: return
+        val context = identity ?: return
+        store.update(context.account, context.profile) { it.withExclusion(key, excluded) }
+        publish()
+        if (excluded && locatingKey != null && locating() == null) clearLocating()
+    }
+
     internal fun locatingSlots(containerId: Int): BooleanArray? {
         val mc = Minecraft.getInstance()
         if (!registered || !mc.isSameThread || locatingKey == null || trackedMenu == null ||
             mc.player?.containerMenu !== trackedMenu || trackedMenu?.containerId != containerId) return null
-        return observation.locatingSlots(captureContext(), containerId)
+        return observation.locatingSlots(captureContext(), containerId, lastBucket?.excludedKeys.orEmpty())
     }
     fun locating(): ChestSearchResult? {
         if (captureContext() == null) return null
