@@ -177,6 +177,12 @@ public class Table internal constructor(
 
     internal lateinit var header: TableHeader
 
+    /**
+     * Optional ARGB wash by row index, or null for an ordinary row. Set at build time; evaluated as rows mount.
+     * The selection replaces the wash, while hover and press feedback remain visible over it.
+     */
+    public var rowTint: ((Int) -> Int?)? = null
+
     private var reserved = 0
     private var revealed: Node? = null
     private val ts: TableState get() = state as TableState
@@ -546,6 +552,7 @@ internal class TableRow(
     private val spec: TableSpec,
     private val rowHeight: Int,
     private val selected: Boolean,
+    val tint: Int?,
 ) : Container() {
     init {
         padding = Insets(0, 0, Table.GUTTER, 0)
@@ -598,6 +605,9 @@ internal class TableRow(
 
     override fun drawSelf(d: KitDraw) {
         if (contentW <= 0) return
+        if (tint != null && h > 2) {
+            SoulPanel.draw(d.g, x, y + 1, contentX + contentW, y + h - 1, radius, d.color(tint, 0.09f), scissor = d.scissor)
+        }
         val t = d.theme
         val hover = state.hover.value(d.now)
         val press = state.press.value(d.now)
@@ -665,7 +675,7 @@ public fun KitBuilder.table(
     }
     table.kids.add(header)
     val list = VirtualList(count, rowHeight, key) { i ->
-        val r = TableRow(spec, rowHeight, i == selected)
+        val r = TableRow(spec, rowHeight, i == selected, if (i == selected) null else table.rowTint?.invoke(i))
         for (c in columns.indices) {
             val box = Stack(columns[c].align, Align.CENTER)
             KitBuilder(box.kids).cell(i, c)

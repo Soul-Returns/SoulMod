@@ -19,6 +19,30 @@ class TableNavigationTest {
     }
 
     @Test
+    fun `row washes follow sorted data and never cover selection`() {
+        val rows = state(listOf("A", "B", "C"))
+        val tint = 0xffc28f10.toInt()
+        lateinit var grid: Table
+        val t = tree {
+            val data = rows.value
+            column {
+                grid = table(listOf(TableColumn("Name")), data.size, key = { data[it] }, selected = data.indexOf("B")) { r, _ ->
+                    text(data[r])
+                }.fixedHeight(140)
+                grid.rowTint = { if (data[it] == "C") null else tint }
+            }
+        }
+        fun wash(index: Int) = (grid.list.builtRow(index)!!.children.single() as TableRow).tint
+        assertEquals(tint, wash(0))
+        assertNull(wash(1))
+        rows.value = listOf("B", "C", "A")
+        t.update(320, 240)
+        assertNull(wash(0))
+        assertNull(wash(1))
+        assertEquals(tint, wash(2))
+    }
+
+    @Test
     fun `keyboard sorts a distant column and enters the selected row without moving selection`() {
         val columns = List(5) { TableColumn("C$it", Track.px(100), align = Align.END, sortable = it % 2 == 0) }
         val sort = state<TableSort?>(null)

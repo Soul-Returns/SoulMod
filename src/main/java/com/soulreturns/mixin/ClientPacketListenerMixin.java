@@ -6,6 +6,7 @@ import com.soulreturns.features.dungeons.boss.F7Boss;
 import com.soulreturns.features.dungeons.boss.ProfessorFireFreeze;
 import com.soulreturns.features.dungeons.devices.GoldorPhase;
 import com.soulreturns.features.dungeons.devices.SimonSays;
+import com.soulreturns.features.dungeons.partyfinder.PartyFinder;
 import com.soulreturns.features.dungeons.terminals.TerminalSolver;
 import com.soulreturns.features.experiments.Experiments;
 import com.soulreturns.features.qol.ImplosionHider;
@@ -19,6 +20,7 @@ import com.soulreturns.platform.ServerTime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -26,6 +28,7 @@ import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
+import net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
@@ -113,11 +116,23 @@ public abstract class ClientPacketListenerMixin {
         MetalDetector.onBlockUpdate(packet);
     }
 
+    @Inject(method = "handleBlockEntityData", at = @At("RETURN"))
+    private void soul$finderSignData(ClientboundBlockEntityDataPacket packet, CallbackInfo ci) {
+        PartyFinder.onBlockEntity(packet);
+    }
+
+    // Replacing an already-open vanilla sign would submit it from removed().
+    @Inject(method = "handleOpenSignEditor", at = @At("HEAD"), cancellable = true)
+    private void soul$finderSign(ClientboundOpenSignEditorPacket packet, CallbackInfo ci) {
+        if (Minecraft.getInstance().isSameThread() && PartyFinder.onSign(packet)) ci.cancel();
+    }
+
     @Inject(method = "handleOpenScreen", at = @At("RETURN"))
     private void soul$islandChestOpen(ClientboundOpenScreenPacket packet, CallbackInfo ci) {
         IslandChests.onOpen(packet);
         StorageOverlay.onOpen(packet);
         Experiments.onOpen(packet);
+        PartyFinder.onOpen(packet);
     }
 
     @Inject(method = "handleContainerContent", at = @At("RETURN"))
@@ -125,6 +140,7 @@ public abstract class ClientPacketListenerMixin {
         IslandChests.onContents(packet);
         StorageOverlay.onContents(packet);
         Experiments.onContents(packet);
+        PartyFinder.onContents(packet);
     }
 
     @Inject(method = "handleContainerSetSlot", at = @At("RETURN"))
@@ -132,6 +148,7 @@ public abstract class ClientPacketListenerMixin {
         IslandChests.onSlot(packet);
         StorageOverlay.onSlot(packet);
         Experiments.onSlot(packet);
+        PartyFinder.onSlot(packet);
     }
 
     @Inject(method = "handleContainerClose", at = @At("HEAD"))
@@ -144,5 +161,6 @@ public abstract class ClientPacketListenerMixin {
         IslandChests.onClose(packet);
         StorageOverlay.onClose(packet);
         Experiments.onClose(packet);
+        PartyFinder.onClose(packet);
     }
 }

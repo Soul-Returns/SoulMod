@@ -204,6 +204,13 @@ public class NumberField(
     }
 
     override fun edited(text: String) {
+        val draft = source
+        if (draft != null) {
+            echo(text)
+            draft.value = text
+            if (currentError() == null) onValue(text.toInt().toDouble())
+            return
+        }
         if (gridError != null) return
         val v = valid(text) ?: return
         val rounded = KitNumber.round(v, decimals)
@@ -219,20 +226,25 @@ public class NumberField(
     }
 
     override fun problem(text: String): String? {
+        if (source != null) {
+            val n = text.toIntOrNull()
+            return error ?: validator?.invoke(text) ?: if (n != null && n.toDouble() in min..max) null
+            else "Enter a whole number from ${min.toInt()} to ${max.toInt()}."
+        }
         val issue = if (gridError == null) KitNumber.problem(text, min, max, decimals)
         else if (numeric.showProblem && valid(text) == null) gridError else null
         return error ?: issue ?: validator?.invoke(text)
     }
 
     override fun recoveryLabel(): String? =
-        if (model.text == numeric.formatted || valid(numeric.formatted) == null) null else "Use ${numeric.formatted}$unit"
+        if (source != null || model.text == numeric.formatted || valid(numeric.formatted) == null) null else "Use ${numeric.formatted}$unit"
 
     override fun recover() {
         numeric.showProblem = false
         applyEdit { it.replaceAll(numeric.formatted) }
     }
 
-    override val capturesKeys: Boolean get() = enabled && model.text != numeric.formatted
+    override val capturesKeys: Boolean get() = enabled && source == null && model.text != numeric.formatted
 
     override fun key(key: Int, modifiers: Int): Boolean {
         if (key == Keys.TAB) return false
@@ -241,7 +253,8 @@ public class NumberField(
         return true
     }
 
-    private fun current(): Double = valid(model.text) ?: numeric.applied
+    private fun current(): Double = if (source == null) valid(model.text) ?: numeric.applied
+    else model.text.toIntOrNull()?.toDouble()?.coerceIn(min, max) ?: min
 
     private fun applyNumber(v: Double) {
         numeric.showProblem = false
@@ -251,6 +264,7 @@ public class NumberField(
     }
 
     private fun commit() {
+        if (source != null) return
         val v = valid(model.text)
         if (v == null) {
             if (gridError != null && !numeric.showProblem) {
@@ -266,7 +280,7 @@ public class NumberField(
         val delta = dir * step * if (modifiers and Keys.SHIFT != 0) 10 else 1
         val v = if (gridError == null) KitNumber.step(current(), delta, min, max, decimals)
         else SliderMath.moved(current(), delta, min, max, step)
-        applyNumber(v)
+        if (source == null) applyNumber(v) else applyEdit { it.replaceAll(v.toInt().toString()) }
     }
 
     override fun blurred() {
@@ -275,6 +289,7 @@ public class NumberField(
     }
 
     override fun submitted(): Boolean {
+        if (source != null) return false
         commit()
         return true
     }
@@ -302,7 +317,7 @@ public class NumberField(
 
     override fun layoutContent(ctx: LayoutContext) {
         super.layoutContent(ctx)
-        if (gridError == null) return
+        if (gridError == null && source == null) return
         val room = w - (if (bare) 0 else TextField.PAD_X * 2) - 4
         suffix = if (unit.isEmpty()) "" else Wrap.ellipsize(unit, room - STEPPER - 24, style, ctx)
         suffixWidth = if (suffix.isEmpty()) 0 else ceil(ctx.textWidth(suffix, style)).toInt() + 6
@@ -417,6 +432,26 @@ public fun KitBuilder.numberField(
     decimals: Int = 0,
     onChange: (Double) -> Unit,
 ): NumberField = add(NumberField(value, min, max, step, decimals, onChange).also { it.width = 120 })
+
+/**
+ * An integer stepper bound to the exact [draft], including blank and invalid input. [onValue] hears valid edits
+ * only. Nothing is rounded or committed on blur; [TextField.onSubmit] gets valid text on Enter, and Escape passes
+ * to the enclosing dialog. Steps stay in [min]..[max] and replace a malformed draft starting from [min].
+ */
+public fun KitBuilder.integerField(
+    draft: KitState<String>,
+    min: Int,
+    max: Int,
+    onValue: ((Int) -> Unit)? = null,
+): NumberField {
+    require(min <= max)
+    val start = draft.peek().toIntOrNull()?.coerceIn(min, max) ?: min
+    val field = NumberField(start.toDouble(), min.toDouble(), max.toDouble(), 1.0, 0) { onValue?.invoke(it.toInt()) }
+    field.allow = null
+    field.source = draft
+    field.bindState(draft)
+    return add(field)
+}
 
 private fun places(v: Double): Int = if (v == Math.rint(v)) 0 else BigDecimal.valueOf(v).stripTrailingZeros().scale()
 

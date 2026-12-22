@@ -62,6 +62,18 @@ public class Button(
     /** For [ButtonVariant.ICON]: a control fill and hairline ring at rest, for icon buttons that stand alone over the game. */
     public var filled: Boolean = false
 
+    /** Optional secondary action on right-button release inside this button. An attached context menu takes precedence. */
+    public var onRightClick: (() -> Unit)? = null
+
+    override fun acceptsButton(button: Int): Boolean =
+        super.acceptsButton(button) || (button == Keys.MOUSE_RIGHT && onRightClick != null && enabled)
+
+    override fun pointerDown(px: Float, py: Float, button: Int): Boolean = button == Keys.MOUSE_RIGHT
+
+    override fun pointerUp(px: Float, py: Float) {
+        if (enabled && contains(px, py)) onRightClick?.invoke()
+    }
+
     /** Wrap long action labels to the available width instead of overflowing the control. */
     public var wrap: Boolean = false
     private var lines: List<String>? = null

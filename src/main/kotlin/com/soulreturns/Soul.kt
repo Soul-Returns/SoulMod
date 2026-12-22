@@ -30,6 +30,7 @@ import com.soulreturns.features.dungeons.sync.SecretSyncHandler
 import com.soulreturns.features.dungeons.sync.SoulBackendChannel
 import com.soulreturns.features.dungeons.terminals.TerminalSolver
 import com.soulreturns.features.dungeons.leap.LeapMenu
+import com.soulreturns.features.dungeons.partyfinder.PartyFinder
 import com.soulreturns.features.dungeons.devices.DeviceSolvers
 import com.soulreturns.features.dungeons.boss.DragonCountdown
 import com.soulreturns.features.dungeons.boss.ProfessorFireFreeze
@@ -317,6 +318,7 @@ object Soul : ClientModInitializer {
         CeilingHashMatcher.register()
         TerminalSolver.register()
         LeapMenu.register()
+        PartyFinder.register()
         com.soulreturns.features.experiments.Experiments.register()
         DeviceSolvers.register()
         ServerTime.register()

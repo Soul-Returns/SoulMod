@@ -13,6 +13,35 @@ class LayerInputTest {
     }
 
     @Test
+    fun `a button's secondary click requires release inside and never replaces normal activation`() {
+        val actions = mutableListOf<String>()
+        lateinit var button: Button
+        val t = KitTree {
+            column {
+                button = button("Options") { actions.add("open") }
+                button.onRightClick = { actions.add("reset") }
+            }
+        }
+        t.metrics = metrics
+        t.update(340, 220)
+        fun click(which: Int, releaseY: Float = 5f) {
+            t.pointerDown(5f, 5f, which)
+            t.pointerUp(5f, releaseY, which)
+        }
+
+        click(Keys.MOUSE_RIGHT, 100f)
+        click(Keys.MOUSE_MIDDLE)
+        assertTrue(actions.isEmpty())
+        click(Keys.MOUSE_RIGHT)
+        click(Keys.MOUSE_LEFT)
+        t.key(Keys.ENTER, 0)
+        button.enabled = false
+        click(Keys.MOUSE_RIGHT)
+        click(Keys.MOUSE_LEFT)
+        assertEquals(listOf("reset", "open", "open"), actions)
+    }
+
+    @Test
     fun `a fixed desktop layout fits both short widescreens and narrow windows`() {
         assertEquals(0.75f, layoutScaleLimit(1600, 450, 1000, 600))
         assertEquals(0.8f, layoutScaleLimit(800, 900, 1000, 600))

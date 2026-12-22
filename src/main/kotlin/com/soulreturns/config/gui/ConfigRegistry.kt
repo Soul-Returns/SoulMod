@@ -283,6 +283,22 @@ object ConfigRegistry {
                     synonyms = listOf("soulweaver", "gloves", "haunted skull", "skulls", "floating heads", "heads", "clutter"),
                 )
             },
+            card("partyfinder") {
+                fun finder(block: com.soulreturns.config.PartyFinderConfig.() -> com.soulreturns.config.PartyFinderConfig) =
+                    ConfigManager.update { copy(dungeons = dungeons.copy(partyFinder = dungeons.partyFinder.block())) }
+                val defaults = d.dungeons.partyFinder
+                FeatureCard(
+                    "partyfinder", "Party Finder", "Compare dungeon parties, check requirements and list your group", "dungeons", "runs", "users",
+                    "Replaces the Catacombs Party Finder and its search and queue menus. Select a party to inspect its members, then choose Join. Filtering this page leaves your Hypixel search settings alone.",
+                    master = toggle("Party Finder", null, { cfg.dungeons.partyFinder.enabled }, { v -> finder { copy(enabled = v) } }, defaults.enabled),
+                    simple = listOf(
+                        toggle("Highlight my class", "Mark parties that already have your selected dungeon class without hiding them",
+                            { cfg.dungeons.partyFinder.highlightClass }, { v -> finder { copy(highlightClass = v) } }, defaults.highlightClass),
+                    ),
+                    where = listOf("Dungeon Hub"),
+                    synonyms = listOf("group finder", "party search", "catacombs", "group builder", "queue", "duplicate class"),
+                )
+            },
             card("leapmenu") {
                 val l = { cfg.dungeons.leap }
                 fun leap(block: com.soulreturns.config.LeapMenuConfig.() -> com.soulreturns.config.LeapMenuConfig) = ConfigManager.update { copy(dungeons = dungeons.copy(leap = dungeons.leap.block())) }

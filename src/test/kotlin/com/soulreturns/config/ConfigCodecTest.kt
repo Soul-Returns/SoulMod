@@ -382,6 +382,15 @@ class ConfigCodecTest {
     }
 
     @Test
+    fun partyFinderHighlightsByDefaultAndKeepsAnOptOut() {
+        val old = ConfigCodec.decode(fixtures.last().readText()).config
+        assertTrue(!old.dungeons.partyFinder.enabled && old.dungeons.partyFinder.highlightClass)
+        val prefs = PartyFinderConfig(enabled = true, highlightClass = false)
+        val changed = old.copy(dungeons = old.dungeons.copy(partyFinder = prefs))
+        assertEquals(prefs, ConfigCodec.decode(ConfigCodec.encode(changed)).config.dungeons.partyFinder)
+    }
+
+    @Test
     fun presetsAndDisabledBindingsRoundTrip() {
         val config = SoulConfig(
             commandBindings = listOf(CommandBinding("warp dh", "key.keyboard.f6", enabled = false), CommandBinding("storage", "")),

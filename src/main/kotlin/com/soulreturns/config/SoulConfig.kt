@@ -781,6 +781,13 @@ data class DungeonsConfig(
     /** Soul's Spirit Leap menu (`features/dungeons/leap/`, spec mocks/leap-menu/SPEC.md). */
     val leap: LeapMenuConfig = LeapMenuConfig(),
     val roles: ArcherRoleConfig = ArcherRoleConfig(),
+    val partyFinder: PartyFinderConfig = PartyFinderConfig(),
+)
+
+@Serializable
+data class PartyFinderConfig(
+    val enabled: Boolean = false,
+    val highlightClass: Boolean = true,
 )
 
 @Serializable

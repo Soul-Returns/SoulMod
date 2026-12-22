@@ -387,6 +387,55 @@ class TextInputTest {
     }
 
     @Test
+    fun `integer drafts keep invalid pastes through blur and pass Escape to the dialog`() {
+        val draft = state("9")
+        val submitted = mutableListOf<String>()
+        val t = tree { gap() }
+        t.update(400, 300)
+        t.dialog("Set an amount", actions = listOf(DialogAction("Cancel", DialogRole.CANCEL))) {
+            integerField(draft, 0, 10).onSubmit { submitted.add(it) }.also { it.externalError = true }
+        }
+        t.update(400, 300)
+        val field = t.focused as NumberField
+        t.key(Keys.A, Keys.CTRL)
+        clipboard.text = "1.0"
+        t.key(Keys.A + ('V' - 'A'), Keys.CTRL)
+        t.key(Keys.ENTER, 0)
+        t.key(Keys.TAB, 0)
+        t.update(400, 300)
+        assertEquals("1.0", draft.value)
+        assertNotNull(field.currentError())
+        assertEquals(field.fieldHeight, field.h)
+        assertTrue(submitted.isEmpty())
+        draft.value = "9"
+        t.update(400, 300)
+        t.key(Keys.TAB, Keys.SHIFT)
+        t.key(Keys.UP, 0)
+        t.keyUp(Keys.UP)
+        t.key(Keys.ENTER, 0)
+        assertEquals(listOf("10"), submitted)
+        t.key(Keys.A, Keys.CTRL)
+        t.type("99")
+        t.key(Keys.ESCAPE, 0)
+        assertFalse(t.hasOverlay)
+        assertEquals("99", draft.value)
+    }
+
+    @Test
+    fun `a click on the length counter is not a request to clear`() {
+        val note = state("Keep")
+        lateinit var field: TextField
+        val t = tree { field = textField(note).maxLength(50).also { it.showLength = true } }
+        t.update(300, 30)
+        val end = field.x + field.w - TextField.PAD_X
+        t.click(end - 30f, 15f)
+        assertEquals("Keep", note.value)
+        t.click(end - 8f, 15f)
+        assertEquals("", note.value)
+        assertTrue(t.focused === field)
+    }
+
+    @Test
     fun `a number field keeps half-typed numbers`() {
         val n = state(1.0)
         val t = tree { row { numberField(n.value, step = 0.5, decimals = 1) { n.value = it } } }

@@ -62,6 +62,12 @@ public open class TextField(
     /** Most chars the text may hold. */
     public var maxLength: Int = Int.MAX_VALUE
 
+    /** Shows the character count and finite [maxLength] at the end of a plain single-line input. */
+    public var showLength: Boolean = false
+
+    /** Keep error styling and narration but let the form display the message elsewhere. */
+    public var externalError: Boolean = false
+
     /** Which code points may be typed (null: any printable one). */
     public var allow: ((Int) -> Boolean)? = null
 
@@ -439,7 +445,7 @@ public open class TextField(
         val err = currentError()
         measuredError = err
         val s = st
-        val action = if (err != null) recoveryLabel() else null
+        val action = if (err != null && !externalError) recoveryLabel() else null
         if (action != s.recovery) {
             val previous = actions?.lastOrNull()?.takeUnless { it.eye }
             s.recovery = action
@@ -454,7 +460,7 @@ public open class TextField(
                 previous.drawVersion++
             }
         }
-        val message = err ?: hint
+        val message = if (externalError && err != null) null else err ?: hint
         if (message == null) {
             messageLines = emptyList()
             return 0
@@ -681,12 +687,35 @@ public open class TextField(
         }
     }
 
-    /** Width in px of the buttons at the right end of the box (clear, reveal, a stepper). */
-    protected open fun trailingWidth(): Int = (if (showClear) SLOT else 0) + (if (showEye) EYE_W else 0)
+    private var counted = -1
+    private var countedMax = 0
+    private var countText = ""
+    private var countWidth = 0
+
+    private fun counterWidth(): Int {
+        if (!showLength || multiline || masked || bare || maxLength == Int.MAX_VALUE) return 0
+        val length = st.edit.text.length
+        if (length != counted || countedMax != maxLength) {
+            counted = length
+            countedMax = maxLength
+            countText = "$length/$maxLength"
+            countWidth = ceil(ctx().textWidth(countText, Tokens.Type.DETAIL)).toInt()
+        }
+        val slot = countWidth + if (showClear) 5 else 0
+        return if (x + w - padX - slot - SLOT >= textLeft() + 28) slot else 0
+    }
+
+    /** Width in px reserved at the right end of the box (count, clear, reveal, a stepper). */
+    protected open fun trailingWidth(): Int = counterWidth() + (if (showClear) SLOT else 0) + (if (showEye) EYE_W else 0)
 
     /** Draws the trailing buttons in ([x0], [y0])..([x1], [y1]). */
     protected open fun drawTrailing(d: KitDraw, x0: Int, y0: Int, x1: Int, y1: Int) {
-        if (showClear) slotIcon(d, CLOSE_ICON, x0, (y0 + y1) / 2f, d.theme.textDim, d.theme.textStrong)
+        val mid = (y0 + y1) / 2f
+        val count = counterWidth()
+        if (count > 0) {
+            d.text(countText, x0.toFloat(), mid - lineHeightOf(Tokens.Type.DETAIL) / 2f, Tokens.Type.DETAIL, d.theme.textDim)
+        }
+        if (showClear) slotIcon(d, CLOSE_ICON, x0 + count, mid, d.theme.textDim, d.theme.textStrong)
     }
 
     /** Draws [ic] centered in the [SLOT] wide slot at [sx], brighter while the pointer is over it. */
@@ -698,7 +727,9 @@ public open class TextField(
 
     /** A press on the trailing buttons at ([px], [py]); [x0] is their left edge. */
     protected open fun pressTrailing(px: Float, py: Float, x0: Int) {
-        if (showClear && px < x0 + SLOT) applyEdit { it.replaceAll("") }
+        if (!showClear) return
+        val left = x0 + counterWidth()
+        if (px >= left && px < left + SLOT) applyEdit { it.replaceAll("") }
     }
 
     // ---------------------------------------------------------------- input
