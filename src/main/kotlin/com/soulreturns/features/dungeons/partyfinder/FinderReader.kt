@@ -4,6 +4,17 @@ import com.soulreturns.features.dungeons.DungeonClass
 
 private typealias Contents = List<FinderItem?>
 
+// Setup menus fill every cell in the opening burst. Listings can have holes and temporary loading items.
+internal class FinderSetupBurst(private val size: Int) {
+    private var missing = (1L shl size) - 1
+
+    fun received(slot: Int): Boolean {
+        if (slot !in 0 until size || missing == 0L) return false
+        missing = missing and (1L shl slot).inv()
+        return missing == 0L
+    }
+}
+
 internal object FinderReader {
     private const val FINDER = "Party Finder"
     private const val SEARCH = "Search Settings"
@@ -41,7 +52,29 @@ internal object FinderReader {
         else -> 0
     }
 
-    fun accepts(title: String): Boolean = size(title) != 0
+    fun accepts(title: String, count: Int, next: FinderKind?): Boolean {
+        if (count == 0 || count != size(title)) return false
+        return when (title) {
+            FINDER -> next == null
+            SEARCH -> next == FinderKind.SEARCH
+            BUILDER -> next == FinderKind.BUILDER
+            CLASS_RANGE -> next == FinderKind.CLASS_RANGE
+            DUNGEON_RANGE -> next == FinderKind.DUNGEON_RANGE
+            FLOOR -> next == FinderKind.FLOOR
+            TYPE -> next == FinderKind.TYPE
+            SORT -> next == FinderKind.SORT
+            else -> false
+        }
+    }
+
+    fun choiceLabels(kind: FinderKind, building: Boolean): List<String> {
+        val labels = when {
+            kind == FinderKind.FLOOR -> floors
+            kind == FinderKind.TYPE -> dungeons
+            else -> sorts
+        }
+        return if (building) labels.subList(1, labels.size) else labels
+    }
 
     fun read(title: String, slots: Contents): FinderMenu? {
         if (slots.isEmpty() || slots.size != size(title)) return null
@@ -58,9 +91,9 @@ internal object FinderReader {
         return when (title) {
             SEARCH -> search(slots)
             CLASS_RANGE, DUNGEON_RANGE -> range(slots, title == CLASS_RANGE)
-            FLOOR -> choices(slots, FinderKind.FLOOR, floors, back, building)
-            TYPE -> choices(slots, FinderKind.TYPE, dungeons, back, building)
-            SORT -> choices(slots, FinderKind.SORT, sorts, back, false)
+            FLOOR -> choices(slots, FinderKind.FLOOR, back, building)
+            TYPE -> choices(slots, FinderKind.TYPE, back, building)
+            SORT -> choices(slots, FinderKind.SORT, back, false)
             else -> null
         }
     }
@@ -223,9 +256,10 @@ internal object FinderReader {
         return FinderOption(slot, name, parse(raw) ?: return null)
     }
 
-    private fun choices(slots: Contents, kind: FinderKind, names: List<String>, back: Int, building: Boolean): FinderSetup? {
+    private fun choices(slots: Contents, kind: FinderKind, back: Int, building: Boolean): FinderSetup? {
+        val names = choiceLabels(kind, building)
         val options = ArrayList<FinderOption>(names.size)
-        var index = if (building) 1 else 0
+        var index = 0
         for (slot in slots.indices) {
             if (slot == back || slot == back + 1 || slots[slot] == pane) continue
             val item = slots[slot] ?: return null

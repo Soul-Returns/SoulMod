@@ -121,7 +121,7 @@ class FinderReaderTest {
     fun refusesOtherFindersPlayerInventoryAndChangedServerControls() {
         val slots = results(1)
         for (name in listOf("Catacombs Gate", "Party Finder (1/2)", "Enter your note!", "Group Finder")) {
-            assertFalse(FinderReader.accepts(name))
+            assertFalse(FinderReader.accepts(name, 54, null))
             assertNull(FinderReader.read(name, slots))
         }
         assertNull(FinderReader.read("Party Finder", slots + List(36) { null }))
@@ -129,6 +129,26 @@ class FinderReaderTest {
             48 to back("SkyBlock Menu"), 49 to null, 50 to slots[50]!!.copy(lore = slots[50]!!.lore.dropLast(1)),
             51 to item("book", "Manage Queue"), 26 to item("arrow", "Previous Page", "Page 1"))) {
             assertNull(FinderReader.read("Party Finder", slots.toMutableList().apply { this[slot] = bad }), "slot $slot")
+        }
+    }
+
+    @Test
+    fun `only the expected setup can bind before the full container snapshot`() {
+        assertTrue(FinderReader.accepts("Search Settings", 36, FinderKind.SEARCH))
+        assertFalse(FinderReader.accepts("Search Settings", 36, null))
+        assertFalse(FinderReader.accepts("Search Settings", 36, FinderKind.BUILDER))
+        assertFalse(FinderReader.accepts("Search Settings", 54, FinderKind.SEARCH))
+        assertTrue(FinderReader.accepts("Select Floor", 54, FinderKind.FLOOR))
+        for (size in listOf(36, 54)) {
+            val burst = FinderSetupBurst(size)
+            for (slot in size - 1 downTo 0) {
+                if (slot != 10) assertFalse(burst.received(slot))
+            }
+            assertFalse(burst.received(size + 10))
+            assertFalse(burst.received(-1))
+            assertFalse(burst.received(11))
+            assertTrue(burst.received(10))
+            assertFalse(burst.received(10))
         }
     }
 

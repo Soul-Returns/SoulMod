@@ -115,7 +115,7 @@ class FinderEditorTest {
             FinderOption(11, "Dungeon", "Catacombs"), FinderOption(12, "Floor", "Floor V"),
             FinderOption(13, "Note"), FinderOption(14, "Class", "Any"), FinderOption(15, "Dungeon level", "30"),
         ), back = 49, confirm = 32)
-        val t = tree { finderSetup(setup, null, busy.value, { slots.add(it) }, { error("Unexpected close") }) }
+        val t = tree { finderSetup(setup, null, busy.value, { _, slot -> slots.add(slot) }, { error("Unexpected close") }) }
         t.click("Party note")
         t.click("Party Finder")
         t.click("List party")
@@ -123,6 +123,27 @@ class FinderEditorTest {
         t.refresh()
         t.click("List party")
         assertEquals(listOf(13, 49, 32), slots)
+    }
+
+    @Test
+    fun `search appears from the current summary before the live menu can handle a click`() {
+        val page = FinderPage(emptyList(), FinderSettings("Any", "Floor V", "3–8", "0–50", "S+", "Recently Created"))
+        val arrival = page.step(50, 0)!!
+        val slots = mutableListOf<Int>()
+        val live = state<FinderSetup?>(null)
+        val t = tree { finderSetup(live.value, arrival, false, { _, slot -> slots.add(slot) }, { error("Unexpected close") }) }
+        assertTrue(t.inspect().any { it.visible && it.text == "Floor V" })
+        t.click("Floor")
+        t.click("Party Finder")
+        assertTrue(slots.isEmpty())
+        live.value = FinderSetup(FinderKind.SEARCH, listOf(
+            FinderOption(11, "Dungeon", "Any"), FinderOption(10, "Floor", "Floor VI"), FinderOption(15, "Search", "S+"),
+            FinderOption(12, "Class", "3–8"), FinderOption(14, "Dungeon", "0–50"), FinderOption(16, "Sort", "Recently Created"),
+        ), 30)
+        t.refresh()
+        assertTrue(t.inspect().any { it.visible && it.text == "Floor VI" })
+        t.click("Floor")
+        assertEquals(listOf(10), slots)
     }
 
     private fun tree(content: KitBuilder.() -> Unit): KitTree = KitTree(content = content).also {

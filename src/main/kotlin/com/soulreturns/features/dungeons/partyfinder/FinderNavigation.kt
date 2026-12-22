@@ -18,13 +18,15 @@ internal class FinderStep(
     val origin: FinderSetup? = null,
     val selected: String? = null,
     val prompt: FinderPrompt? = null,
+    val preview: List<String> = emptyList(),
+    val toBrowser: Boolean = false,
 )
 
-internal fun FinderMenu.step(slot: Int, button: Int, parent: FinderKind? = null): FinderStep? {
+internal fun FinderMenu.step(slot: Int, button: Int, parent: FinderSetup? = null): FinderStep? {
     if (button != 0) return if (this is FinderPage && slot == 50 && button == 1) FinderStep() else null
     if (this is FinderPage) return when (slot) {
         45 -> FinderStep(FinderKind.BUILDER)
-        50 -> FinderStep(FinderKind.SEARCH)
+        50 -> FinderStep(FinderKind.SEARCH, preview = with(settings) { listOf(dungeon, floor, text, skill, cata, sort) })
         46, 48 -> FinderStep()
         18 -> if (previous != null) FinderStep() else null
         26 -> if (next != null) FinderStep() else null
@@ -33,13 +35,28 @@ internal fun FinderMenu.step(slot: Int, button: Int, parent: FinderKind? = null)
     this as FinderSetup
     if (slot == confirm) return FinderStep()
     if (slot != back && options.none { it.slot == slot }) return null
-    if (kind == FinderKind.FLOOR || kind == FinderKind.TYPE || kind == FinderKind.SORT) {
-        return parent?.let { FinderStep(it) }
-    }
     val range = kind == FinderKind.CLASS_RANGE || kind == FinderKind.DUNGEON_RANGE
-    if (slot == back) return FinderStep(if (range) FinderKind.SEARCH else null)
+    if (kind == FinderKind.FLOOR || kind == FinderKind.TYPE || kind == FinderKind.SORT || (range && slot == back)) {
+        if (parent == null) return if (range) FinderStep(FinderKind.SEARCH) else null
+        val changed = when {
+            kind == FinderKind.TYPE -> 0
+            kind == FinderKind.FLOOR -> 1
+            kind == FinderKind.CLASS_RANGE -> 3
+            kind == FinderKind.DUNGEON_RANGE -> 4
+            else -> 5
+        }
+        val selection = if (range) "${value(11)}–${value(15)}" else options.firstOrNull { it.slot == slot }?.label
+        return FinderStep(parent.kind, preview = parent.options.mapIndexed { i, field ->
+            if (i == changed && selection != null) selection else field.value
+        })
+    }
+    if (slot == back) return FinderStep(toBrowser = true)
     val current = value(slot)
-    fun choose(next: FinderKind) = FinderStep(next, this, current)
+    fun choose(next: FinderKind): FinderStep {
+        val values = if (next == FinderKind.CLASS_RANGE || next == FinderKind.DUNGEON_RANGE) current.split('–')
+        else FinderReader.choiceLabels(next, kind == FinderKind.BUILDER)
+        return FinderStep(next, this, current, preview = values)
+    }
     fun edit(prompt: FinderPrompt) = FinderStep(origin = this, prompt = prompt)
     if (kind == FinderKind.SEARCH) return when (slot) {
         10 -> choose(FinderKind.FLOOR)
@@ -67,7 +84,8 @@ internal fun FinderMenu.step(slot: Int, button: Int, parent: FinderKind? = null)
 
 /** A press authorizes only the very next matching server transition, never another click. */
 internal class FinderNavigation {
-    private var step: FinderStep? = null
+    var step: FinderStep? = null
+        private set
     private var expires = 0L
     private var signPosition: Long? = null
     var serverClosed = false

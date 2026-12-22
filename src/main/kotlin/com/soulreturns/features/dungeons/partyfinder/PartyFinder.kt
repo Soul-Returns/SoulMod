@@ -105,12 +105,14 @@ object PartyFinder {
             return
         }
         val note = vanilla is AnvilScreen && title == "Enter your note!"
-        if (!note && (vanilla !is ContainerScreen || !FinderReader.accepts(title))) return
         val prior = previous?.takeIf { it.sameContext(mc) }
         val arrival = prior?.navigation?.menu(Util.getMillis(), note)
-        if (note && arrival?.prompt == null) return
-        if (!note && title != "Party Finder" && arrival?.next == null) return
-        open = FinderWindow(player, vanilla, title, arrival, prior?.browser ?: FinderBrowser())
+        if (note) {
+            if (arrival?.prompt == null) return
+        } else if (vanilla !is ContainerScreen || !FinderReader.accepts(title, vanilla.menu.rowCount * 9, arrival?.next)) return
+        val window = FinderWindow(player, vanilla, title, arrival, prior?.browser ?: FinderBrowser())
+        open = window
+        window.preview()
     }
 
     @JvmStatic
@@ -131,7 +133,7 @@ object PartyFinder {
         if (gateMenu != null && packet.containerId == gateMenu.containerId && packet.slot == 45 &&
             Minecraft.getInstance().player?.containerMenu === gateMenu) selected = gateClass(packet.item.finderItem())
         val window = open ?: return
-        if (window.screen != null && window.menu.containerId == packet.containerId && window.current()) window.slot(packet.slot)
+        if (window.menu.containerId == packet.containerId && window.current()) window.slot(packet.slot)
     }
 
     @JvmStatic
@@ -186,6 +188,13 @@ internal class FinderWindow(
     private val profile = SkyblockProfileState.current
     private var slots: List<FinderItem?> = emptyList()
     private var dirty = false
+    private val burst = if (arrival?.next != null && menu is ChestMenu) FinderSetupBurst(menu.rowCount * 9) else null
+
+    fun preview() {
+        if (menu is ChestMenu && menu.carried.isEmpty && (burst != null || browser.lastPage != null)) {
+            show(FinderScreen(this, null))
+        }
+    }
 
     fun sameContext(mc: Minecraft) = mc.level === level && mc.player === player && player.connection === mc.connection &&
         profile == SkyblockProfileState.current && PartyFinder.enabled()
@@ -197,7 +206,7 @@ internal class FinderWindow(
 
     fun tick(mc: Minecraft) {
         val now = Util.getMillis()
-        if (screen == null && now - openedAt >= FINDER_TIMEOUT) return release()
+        if ((screen == null || (menu is ChestMenu && slots.isEmpty())) && now - openedAt >= FINDER_TIMEOUT) return release()
         val expired = navigation.expire(now)
         if (navigation.serverClosed) {
             if (expired || !sameContext(mc) || mc.gui.screen() != null) PartyFinder.forget(this)
@@ -214,10 +223,12 @@ internal class FinderWindow(
     fun slot(slot: Int) {
         if (vanilla is AnvilScreen) {
             if (slot in 0..2) screen?.noteChanged(resultUpdated = slot == 2)
+        } else if (slots.isEmpty()) {
+            if (burst?.received(slot) == true) contents(early = true)
         } else if (slot in slots.indices) dirty = true
     }
 
-    fun contents() {
+    fun contents(early: Boolean = false) {
         dirty = false
         val shown = screen
         if (vanilla is AnvilScreen) {
@@ -234,8 +245,11 @@ internal class FinderWindow(
         val count = (menu as ChestMenu).rowCount * 9
         val items = List(count) { menu.getSlot(it).item.finderItem() }
         if (shown != null && items == slots) return
-        val model = FinderReader.read(title, items) ?: return release()
-        if (model is FinderSetup && model.kind != arrival?.next) return release()
+        val model = FinderReader.read(title, items)
+        if (model == null || (model is FinderSetup && model.kind != arrival?.next)) {
+            if (!early) release()
+            return
+        }
         if (!menu.carried.isEmpty || shown?.editing == true) return release()
         slots = items
         if (shown == null) show(FinderScreen(this, model)) else shown.replace(model)

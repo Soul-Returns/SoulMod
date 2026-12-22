@@ -17,7 +17,7 @@ import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
-internal class FinderScreen(private val window: FinderWindow, private var model: FinderMenu) :
+internal class FinderScreen(private val window: FinderWindow, private var model: FinderMenu?) :
     KitScreen(Component.literal("Party Finder")) {
     override val minLayoutWidth = 994
     override val minLayoutHeight = 566
@@ -31,12 +31,19 @@ internal class FinderScreen(private val window: FinderWindow, private var model:
     override fun isInGameUi() = true
 
     override fun KitBuilder.build() {
-        val busy = navigation.busy || editing
-        when (val shown = model) {
-            is FinderPage -> window.browser.build(this, shown, PartyFinder.selectedClass(), busy,
-                { slot, button -> press(shown, slot, button) }, ::exit,
-                { slot -> window.menu.getSlot(slot).item.get(DataComponents.PROFILE) })
-            is FinderSetup -> finderSetup(shown, window.arrival?.selected, busy, { press(shown, it, 0) }, ::exit)
+        val shown = model
+        val pending = if (shown == null) window.arrival else navigation.step
+        val busy = shown == null || navigation.busy || editing
+        val setup = shown as? FinderSetup
+        val preview = pending?.next != null && pending.next != setup?.kind
+        if (preview || (setup != null && pending?.toBrowser != true)) {
+            finderSetup(if (preview) null else setup, if (preview) pending else window.arrival, busy,
+                { source, slot -> press(source, slot, 0) }, ::exit)
+        } else {
+            val page = shown as? FinderPage ?: checkNotNull(window.browser.lastPage)
+            window.browser.build(this, page, PartyFinder.selectedClass(), busy,
+                { slot, button -> press(page, slot, button) }, ::exit,
+                { slot -> if (shown === page) window.menu.getSlot(slot).item.get(DataComponents.PROFILE) else null })
         }
         editor?.build(this) { ready.value }
     }
@@ -49,7 +56,7 @@ internal class FinderScreen(private val window: FinderWindow, private var model:
     private fun press(shown: FinderMenu, slot: Int, button: Int) {
         if (shown !== model || editing || !window.canPress(slot)) return
         val game = Minecraft.getInstance().gameMode ?: return
-        val step = shown.step(slot, button, window.arrival?.origin?.kind) ?: return
+        val step = shown.step(slot, button, window.arrival?.origin) ?: return
         if (!navigation.begin(step, Util.getMillis())) return
         if (shown is FinderPage && (slot == 18 || slot == 26 || slot == 45 || slot == 50)) window.browser.clearSelection()
         tree.invalidate()
@@ -97,7 +104,7 @@ internal class FinderScreen(private val window: FinderWindow, private var model:
         val target = sign
         if (target != null) {
             if (!target.live(window.player)) return cancel()
-            if (!navigation.begin(FinderStep(source.kind), Util.getMillis())) return
+            if (!navigation.begin(FinderStep(source.kind, window.arrival?.origin), Util.getMillis())) return
             dismiss()
             window.player.connection.send(target.update(value))
         } else {
@@ -139,7 +146,7 @@ internal class FinderScreen(private val window: FinderWindow, private var model:
 
     override fun onClose() {
         if (editing) return cancel()
-        if (model is FinderPage && window.browser.escape()) return
+        if (model is FinderPage && !navigation.busy && window.browser.escape()) return
         exit()
     }
 

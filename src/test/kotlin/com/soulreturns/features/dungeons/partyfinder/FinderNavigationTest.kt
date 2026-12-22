@@ -115,8 +115,16 @@ class FinderNavigationTest {
         assertEquals("Floor V", builder.step(12, 0)?.selected)
         assertEquals("Any", search.step(10, 0)?.selected)
         val chooser = FinderSetup(FinderKind.FLOOR, listOf(FinderOption(34, "Floor VII")), 48)
-        assertEquals(FinderKind.SEARCH, chooser.step(34, 0, FinderKind.SEARCH)?.next)
-        assertEquals(FinderKind.BUILDER, chooser.step(48, 0, FinderKind.BUILDER)?.next)
+        assertEquals(FinderKind.SEARCH, chooser.step(34, 0, search)?.next)
+        assertEquals(FinderKind.BUILDER, chooser.step(48, 0, builder)?.next)
+        assertEquals("Floor VII", chooser.step(34, 0, search)?.preview?.get(1))
+        assertEquals("Floor V", chooser.step(48, 0, builder)?.preview?.get(1))
+        assertEquals(listOf("5", "10"), search.step(12, 0)?.preview)
+        assertEquals("5–10", classRange.step(30, 0, search)?.preview?.get(3))
+        assertTrue("Any" in search.step(10, 0)!!.preview)
+        assertFalse("Any" in builder.step(12, 0)!!.preview)
+        assertTrue(search.step(search.back, 0)!!.toBrowser)
+        assertFalse(builder.step(builder.confirm!!, 0)!!.toBrowser)
         assertNull(chooser.step(34, 0))
         assertNull(search.step(13, 0))
         assertNull(builder.step(13, 1))
@@ -136,6 +144,23 @@ class FinderNavigationTest {
         assertNull(assertNotNull(page.step(50, 1)).next)
         assertNull(page.step(50, 2))
         assertNull(page.step(10, 1))
+    }
+
+    @Test
+    fun `a pending preview ends on timeout or handoff without queuing a second click`() {
+        val page = FinderPage(emptyList(), FinderSettings("Any", "Floor V", "5–10", "0–50", "S+", "Recently Created"))
+        val step = page.step(50, 0)!!
+        val nav = FinderNavigation()
+        assertTrue(nav.begin(step, 0))
+        assertEquals(listOf("Any", "Floor V", "S+", "5–10", "0–50", "Recently Created"), nav.step?.preview)
+        assertFalse(nav.begin(page.step(45, 0)!!, 1))
+        assertTrue(nav.expire(FINDER_TIMEOUT))
+        assertNull(nav.step)
+        assertNull(nav.menu(FINDER_TIMEOUT + 1, false))
+        assertTrue(nav.begin(step, 6000))
+        assertEquals(step, nav.menu(6160, false))
+        assertNull(nav.step)
+        assertNull(nav.menu(6200, false))
     }
 
     @Test

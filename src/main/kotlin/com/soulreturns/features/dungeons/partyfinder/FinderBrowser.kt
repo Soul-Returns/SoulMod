@@ -51,6 +51,8 @@ private val COLUMNS = listOf(
 internal class FinderBrowser {
     private val results = FinderResults()
     private var reset: KitDialog? = null
+    var lastPage: FinderPage? = null
+        private set
 
     fun clearSelection() {
         results.clearSelection()
@@ -80,7 +82,10 @@ internal class FinderBrowser {
         if (busy) {
             reset?.close()
             reset = null
-        } else results.bind(page)
+        } else {
+            lastPage = page
+            results.bind(page)
+        }
         val settings = page.settings
         val mine = selectedClass.takeUnless { it == DungeonClass.UNKNOWN }
         val highlight = state(cfg.dungeons.partyFinder.highlightClass)
