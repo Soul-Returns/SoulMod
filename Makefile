@@ -21,7 +21,7 @@ SHELL := /bin/bash
 
 # Every file that hardcodes the mod version. fabric.mod.json is NOT one of them: it carries
 # `${version}` and is interpolated by processResources from the build's version: the explicit
-# `-Pmod_version` of a release build, else the next `-beta.0.dev` derived from the value here
+# `-Pmod_version` of a release build, else the development version derived from the value here
 # (the LAST release, see rule build-run "Build version").
 VERSION_FILE := gradle.properties
 NOTES_KT := src/main/kotlin/com/soulreturns/config/gui/menu/MenuState.kt

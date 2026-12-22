@@ -9,13 +9,11 @@ object UpdatePolicy {
      */
     fun automatic(isDevelopment: Boolean): Boolean = !isDevelopment
 
-    /**
-     * The channel checks run on: the stored `updates.channel`, except that Test needs the backend to
-     * list the player as a tester ([tester] true; null = not known yet this session). Otherwise a
-     * stored Test behaves as Beta. Unknown values are Stable.
-     */
-    fun channel(stored: String, tester: Boolean?): String = when (stored) {
-        ReleaseVersions.TEST -> if (tester == true) ReleaseVersions.TEST else ReleaseVersions.BETA
+    /** Dev jars use the public Beta feed even for testers, without changing their saved channel. */
+    fun channel(stored: String, tester: Boolean?, running: String): String = when (stored) {
+        ReleaseVersions.TEST -> if (tester == true && !ReleaseVersions.withoutBuild(running).endsWith(".dev")) {
+            ReleaseVersions.TEST
+        } else ReleaseVersions.BETA
         ReleaseVersions.BETA -> ReleaseVersions.BETA
         else -> ReleaseVersions.STABLE
     }

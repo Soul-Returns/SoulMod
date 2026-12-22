@@ -293,8 +293,7 @@ def soul_jar(build=True):
     if build:
         subprocess.run(["./gradlew", ":%s:build" % MC, ":%s:devbridgeJar" % MC, ":soulkit:%s:galleryJar" % MC, "-q"],
                        cwd=REPO, check=True)
-    # The jar names carry the build's version (the next beta.0.dev, not gradle.properties' last
-    # release) plus +mc<minecraft>.
+    # The jar names carry the build's version, not the last release in gradle.properties.
     ver = subprocess.run(["./gradlew", "-q", "soulVersion"], cwd=REPO, check=True, capture_output=True, text=True).stdout.strip().splitlines()[-1]
     ver = "%s+mc%s" % (ver, MC)
     galleries = sorted((REPO / "soulkit" / "versions" / MC / "build" / "gallery").glob("soulkit-gallery-*+mc%s.jar" % MC))

@@ -167,7 +167,7 @@ class ConfigMenuLogicTest {
     fun devBuildShowsTheNewestNotes() {
         val newest = Releases.notes.keys.first()
         assertEquals(newest, Releases.shownVersion("$newest.dev"))
-        assertEquals(newest, Releases.shownVersion("9.9.9-beta.0.dev"))
+        assertEquals(newest, Releases.shownVersion("9.9.9-beta.0.work.dev"))
         assertEquals("0.1.2", Releases.shownVersion("0.1.2"))
         // A release without notes stays itself (nothing to show), only dev builds borrow.
         assertEquals("9.9.9", Releases.shownVersion("9.9.9"))

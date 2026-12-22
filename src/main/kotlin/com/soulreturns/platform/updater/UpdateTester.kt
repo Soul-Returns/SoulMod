@@ -1,5 +1,6 @@
 package com.soulreturns.platform.updater
 
+import com.soulreturns.Soul
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
 import com.soulreturns.core.events.Events
@@ -14,7 +15,7 @@ import net.minecraft.client.Minecraft
 /**
  * Whether the backend lists this player as an update tester (`GET /updates/tester`, bearer), cached
  * for the session. Asked after every backend authentication, on the `mod-release` hint and before
- * the first check of a player whose stored channel is Test. Only a tester sees and uses the Test
+ * the first check that could use Test. Only a tester sees and uses the Test
  * channel ([UpdatePolicy.channel]); once the player is known not to be one, a stored Test becomes Beta.
  */
 object UpdateTester {
@@ -58,6 +59,6 @@ object UpdateTester {
             val mc = Minecraft.getInstance()
             mc.execute { ConfigManager.update { copy(updates = updates.copy(channel = reset)) } }
         }
-        return UpdatePolicy.channel(stored, before) != UpdatePolicy.channel(stored, value)
+        return UpdatePolicy.channel(stored, before, Soul.version) != UpdatePolicy.channel(stored, value, Soul.version)
     }
 }

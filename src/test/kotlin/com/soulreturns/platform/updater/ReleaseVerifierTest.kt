@@ -147,6 +147,22 @@ class ReleaseVerifierTest {
     }
 
     @Test
+    fun devAcceptsPublicReleasesButRejectsTestsEvenFromLaterBetas() {
+        fun offer(running: String, version: String, channel: String) = evaluate(
+            manifest(version, channel), offered = version, running = running,
+            channel = UpdatePolicy.channel("test", true, running),
+        )
+        val dev = "0.4.0-beta.2.work.dev+mc26.2"
+        val test = "0.4.0-beta.2.test.3+mc26.2"
+        assertIs<OfferVerdict.Rejected>(offer("0.4.0-beta.2.dev+mc26.2", test, "test"))
+        assertIs<OfferVerdict.Rejected>(offer(dev, test, "test"))
+        assertIs<OfferVerdict.Rejected>(offer(dev, "0.4.0-beta.3.test.1+mc26.2", "test"))
+        assertIs<OfferVerdict.Accepted>(offer(dev, "0.4.0-beta.3+mc26.2", "beta"))
+        assertIs<OfferVerdict.Accepted>(offer(dev, "0.4.0+mc26.2", "stable"))
+        assertIs<OfferVerdict.Accepted>(offer(test, "0.4.0-beta.2.test.4+mc26.2", "test"))
+    }
+
+    @Test
     fun theTestChannelFieldMustFitTheVersion() {
         // A test version signed as beta (or the reverse) is refused on every channel, Test included.
         val asBeta = manifest(version = "0.3.5-beta.5.test.1", channel = "beta")

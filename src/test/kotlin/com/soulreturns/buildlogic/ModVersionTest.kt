@@ -10,30 +10,32 @@ import kotlin.test.assertTrue
 class ModVersionTest {
     @Test
     fun stableReleaseIsFollowedByTheNextBetaZeroDev() {
-        assertEquals("0.3.4-beta.0.dev", ModVersion.dev("0.3.3"))
-        assertEquals("1.0.10-beta.0.dev", ModVersion.dev("1.0.9"))
-        assertEquals("0.4.1-beta.0.dev", ModVersion.dev("0.4.0"))
+        assertEquals("0.3.4-beta.0.work.dev", ModVersion.dev("0.3.3"))
+        assertEquals("1.0.10-beta.0.work.dev", ModVersion.dev("1.0.9"))
+        assertEquals("0.4.1-beta.0.work.dev", ModVersion.dev("0.4.0"))
     }
 
     @Test
     fun betaReleaseIsFollowedByItsOwnDev() {
-        assertEquals("0.3.4-beta.2.dev", ModVersion.dev("0.3.4-beta.2"))
-        assertEquals("0.3.4-beta.10.dev", ModVersion.dev("0.3.4-beta.10"))
-        assertEquals("0.3.4-rc1.dev", ModVersion.dev("0.3.4-rc1"))
+        assertEquals("0.3.4-beta.2.work.dev", ModVersion.dev("0.3.4-beta.2"))
+        assertEquals("0.3.4-beta.10.work.dev", ModVersion.dev("0.3.4-beta.10"))
+        assertEquals("0.3.4-rc1.work.dev", ModVersion.dev("0.3.4-rc1"))
     }
 
     @Test
-    fun aDevNameStaysAsItIs() {
-        assertEquals("0.3.4-beta.0.dev", ModVersion.dev("0.3.4-beta.0.dev"))
-        assertEquals("0.3.4-beta.2.dev", ModVersion.dev("0.3.4-beta.2.dev"))
+    fun aDevNameKeepsOneSuffixEvenWhenUpgradingTheOldFormat() {
+        val dev = ModVersion.dev("0.3.4-beta.2")
+        assertEquals(dev, ModVersion.dev(dev))
+        assertEquals(dev, ModVersion.dev("0.3.4-beta.2.dev"))
     }
 
     @Test
     fun anExplicitVersionWinsUnchanged() {
         assertEquals("0.3.3", ModVersion.resolve("0.3.3", "0.3.3"))
         assertEquals("0.3.4-beta.1", ModVersion.resolve("0.3.3", "0.3.4-beta.1"))
-        assertEquals("0.3.4-beta.0.dev", ModVersion.resolve("0.3.3", null))
-        assertEquals("0.3.4-beta.0.dev", ModVersion.resolve("0.3.3", "  "))
+        assertEquals("0.3.4-beta.2.test.3", ModVersion.resolve("0.3.3", "0.3.4-beta.2.test.3"))
+        assertEquals(ModVersion.dev("0.3.3"), ModVersion.resolve("0.3.3", null))
+        assertEquals(ModVersion.dev("0.3.3"), ModVersion.resolve("0.3.3", "  "))
     }
 
     @Test
@@ -46,7 +48,7 @@ class ModVersionTest {
     @Test
     fun everyJarCarriesItsMinecraftAsBuildMetadata() {
         assertEquals("0.3.6-beta.1+mc26.3", ModVersion.forMinecraft("0.3.6-beta.1", "26.3"))
-        assertEquals("0.3.7-beta.0.dev+mc26.2", ModVersion.forMinecraft(ModVersion.resolve("0.3.6", null), "26.2"))
+        assertEquals("0.3.7-beta.0.work.dev+mc26.2", ModVersion.forMinecraft(ModVersion.resolve("0.3.6", null), "26.2"))
         // The build adds the suffix; a release version given with one would get two.
         assertFailsWith<IllegalStateException> { ModVersion.resolve("0.3.6", "0.3.6+mc26.2") }
         assertFailsWith<IllegalStateException> { ModVersion.forMinecraft("0.3.6+mc26.2", "26.3") }

@@ -1,5 +1,6 @@
 package com.soulreturns.platform.updater
 
+import com.soulreturns.buildlogic.ModVersion
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +28,18 @@ class ModsFolderTest {
         )
         val older = ModsFolder.olderJars(jars, origin, "0.2.0").map { it.path.fileName.toString() }
         assertEquals(listOf("soul-0.1.2.jar", "soul-0.2.0-beta1.jar", "renamed-by-player.jar"), older)
+    }
+
+    @Test
+    fun fabricSelectsTheDevJarOverStagedTestsUntilTheNextPublicBeta() {
+        val dev = ModVersion.forMinecraft(ModVersion.dev("0.4.0-beta.2"), "26.2")
+        val current = jar("soul-$dev.jar", dev)
+        val tests = listOf(3, 1000).map { jar("test-$it.jar", "0.4.0-beta.2.test.$it+mc26.2") }
+        val jars = tests + current
+        assertEquals(current, jars.maxBy { ReleaseVersions.parse(it.version)!! })
+        assertEquals(tests, ModsFolder.olderJars(jars, current.path, dev))
+        assertTrue(ModsFolder.newerJars(jars, dev).isEmpty())
+        assertEquals(listOf(current), ModsFolder.olderJars(listOf(current), origin, "0.4.0-beta.3+mc26.2"))
     }
 
     @Test

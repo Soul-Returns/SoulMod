@@ -25,9 +25,8 @@ stonecutter active "26.2"
 
 // `mod_version` in gradle.properties is the LAST RELEASE. A build given an explicit version
 // (`-Pmod_version=<tag version>`, as release.yml and tools/release/build-jar.sh do) is named exactly
-// that; every other build is named after the next version, `x.y.(z+1)-beta.0.dev` (rule `build-run`,
-// "Build version"). Read from the start parameters because gradle.properties itself also defines
-// `mod_version`, which would make `-Pmod_version=<same value>` indistinguishable from "not given".
+// that; every other build uses ModVersion.dev. Only the start parameters distinguish an explicit
+// `-Pmod_version=<same value>` from the version already set in gradle.properties.
 // This is the mod version (release notes, tags); each jar adds `+mc<minecraft>` (build.gradle.kts).
 val explicitModVersion: String? =
     gradle.startParameter.projectProperties["mod_version"]
@@ -85,7 +84,7 @@ tasks.register("soulBackendUrl") {
 /** Print the mod version this build carries; each jar is `soul-<it>+mc<minecraft>.jar` (scripts use it). */
 tasks.register("soulVersion") {
     group = "soul"
-    description = "Print the mod version (explicit -Pmod_version, else the next beta.0.dev), without the +mc<minecraft> of the jars."
+    description = "Print the release or development version without the +mc<minecraft> jar suffix."
     doLast { println(modVersion) }
 }
 

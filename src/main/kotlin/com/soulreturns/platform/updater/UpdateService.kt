@@ -341,8 +341,7 @@ object UpdateService {
         }
         publish()
         try {
-            // A stored Test channel needs the tester status first; until the backend says yes it is Beta.
-            if (cfg.updates.channel == ReleaseVersions.TEST && UpdateTester.isTester == null) UpdateTester.refresh()
+            if (UpdateTester.isTester == null && channel(tester = true) == ReleaseVersions.TEST) UpdateTester.refresh()
             var channel = channel()
             var result = fetchCheck(channel, manual)
             if (channel == ReleaseVersions.TEST && result is BackendResult.Failure && result.status == 403) {
@@ -693,8 +692,8 @@ object UpdateService {
 
     private fun isSkipped(version: String): Boolean = cfg.updates.skippedVersion == version
 
-    /** The channel checks run on: the stored one, Test only for a confirmed tester ([UpdatePolicy.channel]). */
-    private fun channel(): String = UpdatePolicy.channel(cfg.updates.channel, UpdateTester.isTester)
+    private fun channel(tester: Boolean? = UpdateTester.isTester): String =
+        UpdatePolicy.channel(cfg.updates.channel, tester, Soul.version)
 
     private fun minecraftVersion(): Version? =
         FabricLoader.getInstance().getModContainer("minecraft").map { it.metadata.version }.orElse(null)

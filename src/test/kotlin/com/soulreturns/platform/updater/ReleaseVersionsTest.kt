@@ -71,6 +71,6 @@ class ReleaseVersionsTest {
         // After a stable: the dev builds' base, above the stable and below the next beta.
         assertTrue(newer("0.3.6-beta.0.test.1", "0.3.5"))
         assertTrue(newer("0.3.6-beta.1", "0.3.6-beta.0.test.1"))
-        assertTrue(newer("0.3.6-beta.0.test.1", "0.3.6-beta.0.dev"))
+        assertTrue(newer("0.3.6-beta.0.work.dev", "0.3.6-beta.0.test.999"))
     }
 }

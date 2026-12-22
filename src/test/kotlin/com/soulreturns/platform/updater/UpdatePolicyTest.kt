@@ -28,15 +28,27 @@ class UpdatePolicyTest {
 
     @Test
     fun testChannelOnlyForAConfirmedTester() {
-        assertEquals("test", UpdatePolicy.channel("test", tester = true))
-        // Not a tester, or not known yet this session: behaves as Beta.
-        assertEquals("beta", UpdatePolicy.channel("test", tester = false))
-        assertEquals("beta", UpdatePolicy.channel("test", tester = null))
+        val running = "0.4.0-beta.2.test.1+mc26.2"
+        assertEquals("test", UpdatePolicy.channel("test", true, running))
+        assertEquals("beta", UpdatePolicy.channel("test", false, running))
+        assertEquals("beta", UpdatePolicy.channel("test", null, running))
         for (tester in listOf(true, false, null)) {
-            assertEquals("beta", UpdatePolicy.channel("beta", tester))
-            assertEquals("stable", UpdatePolicy.channel("stable", tester))
-            assertEquals("stable", UpdatePolicy.channel("nightly", tester))
+            assertEquals("beta", UpdatePolicy.channel("beta", tester, running))
+            assertEquals("stable", UpdatePolicy.channel("stable", tester, running))
+            assertEquals("stable", UpdatePolicy.channel("nightly", tester, running))
         }
+    }
+
+    @Test
+    fun devUsesPublicUpdatesWithoutResettingTheTestPreference() {
+        for (running in listOf("0.4.0-beta.2.dev+mc26.2", "0.4.0-beta.2.work.dev", "0.4.1-beta.0.work.dev+mc26.4")) {
+            assertEquals("beta", UpdatePolicy.channel("test", true, running))
+            assertEquals("beta", UpdatePolicy.channel("test", null, running))
+            assertEquals("beta", UpdatePolicy.channel("beta", true, running))
+            assertEquals("stable", UpdatePolicy.channel("stable", true, running))
+        }
+        assertNull(UpdatePolicy.channelReset("test", true))
+        assertEquals("test", UpdatePolicy.channel("test", true, "0.4.0-beta.3+mc26.2"))
     }
 
     @Test
