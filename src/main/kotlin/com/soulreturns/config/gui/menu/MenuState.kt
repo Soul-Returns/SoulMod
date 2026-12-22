@@ -16,6 +16,17 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.4.0-beta.3" to
+                listOf(
+                    ReleaseNote("Party Finder: compare dungeon groups and spot parties that already have your class", listOf("f:partyfinder")),
+                    ReleaseNote("Search everywhere: exclude individual island chests from your results", listOf("f:searcheverywhere")),
+                    ReleaseNote("Chat settings: preview chat while playing or typing", listOf("f:chat", "f:chathistory")),
+                    ReleaseNote("Storage overlay: show or hide empty and locked pages across restarts", listOf("f:storageoverlay")),
+                    ReleaseNote("Command keybinds: compare shortcuts and undo an import", listOf("s:shortcuts")),
+                    ReleaseNote("Inventory buttons: undo edits with Ctrl Z", listOf("f:invbuttons")),
+                    ReleaseNote("Scoreboard: reorder lines with the keyboard and undo deletions", listOf("f:scoreboard")),
+                    ReleaseNote("Pet HUD: more accurate overflow XP and item colors after Autopet swaps", listOf("f:pethud")),
+                ),
             "0.4.0-beta.2" to
                 listOf(
                     ReleaseNote("Voidgloom laser timer: see the countdown on the boss", listOf("f:voidgloom")),
