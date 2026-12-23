@@ -132,7 +132,8 @@ class FinderNavigationTest {
 
     @Test
     fun `denied rows and missing arrows never translate to clicks and only settings can reset`() {
-        val group = FinderGroup(10, "Lark", "The Catacombs", "Floor V", "", 0, 0, listOf(FinderMember("Lark", DungeonClass.MAGE, 1)))
+        val roster = FinderRoster("The Catacombs", "Floor V", "", 0, 0, listOf(FinderMember("Lark", DungeonClass.MAGE, 1)))
+        val group = FinderGroup(10, "Lark", roster)
         val page = FinderPage(listOf(group, group.copy(slot = 11, reason = "Class level too low")),
             FinderSettings("Any", "Any", "Any", "Any", "", "Recently Created"), next = 2)
         assertNotNull(page.step(10, 0))

@@ -112,11 +112,15 @@ internal object FinderReader {
 
         val empty = slots[22] == none
         val groups = ArrayList<FinderGroup>()
+        var yourParty: FinderRoster? = null
         var endOfList = empty
         for (slot in slots.indices) {
             if (slot == 18 || slot == 26 || slot == 45 || slot == 46 || slot in 48..50) continue
             val item = slots[slot]
-            if (slot !in 10..34 || slot % 9 !in 1..7) {
+            if (slot == 53 && item != pane) {
+                if (item?.id != "player_head" || item.name != "Your Party") return null
+                yourParty = roster(item.lore, item.lore.size) ?: return null
+            } else if (slot !in 10..34 || slot % 9 !in 1..7) {
                 if (item != pane) return null
             } else if (item == null) {
                 endOfList = true
@@ -127,7 +131,7 @@ internal object FinderReader {
         }
         if (groups.isEmpty() && (!empty || previous != null)) return null
         if (next != null && groups.size != 21) return null
-        return FinderPage(groups, settings, previous, next)
+        return FinderPage(groups, settings, previous, next, yourParty)
     }
 
     private fun destination(item: FinderItem?, name: String): Int? {
@@ -155,6 +159,19 @@ internal object FinderReader {
         if (item.id != "player_head" || !item.name.endsWith("'s Party")) return null
         val leader = item.name.removeSuffix("'s Party")
         val lines = item.lore
+        val membersAt = lines.indexOf("Members:")
+        if (membersAt < 0) return null
+        var i = membersAt + 1 + 5
+        val roster = roster(lines, i) ?: return null
+        if (roster.members.none { it.name == leader }) return null
+        if (lines.getOrNull(i) == "") i++
+        // A note is player text. Only the server verdict after all five seats can enable Join.
+        val reason = if (i == lines.lastIndex && lines[i] == "Click to join!" && roster.members.size < 5) null
+        else lines.unwrapped(i, lines.size).takeIf { it == "You are in this party!" || blocked.matches(it) } ?: return null
+        return FinderGroup(slot, leader, roster, reason)
+    }
+
+    private fun roster(lines: List<String>, end: Int): FinderRoster? {
         var i = 0
         val dungeon = lines.getOrNull(i++)?.after("Dungeon: ") ?: return null
         val floor = lines.getOrNull(i++)?.after("Floor: ") ?: return null
@@ -173,10 +190,10 @@ internal object FinderReader {
         val skill = requirement("Class Level Required: ") ?: return null
         val cata = requirement("Dungeon Level Required: ") ?: return null
         if (lines.getOrNull(i) == "") i++
-        if (lines.getOrNull(i++) != "Members:") return null
-        val members = ArrayList<FinderMember>(4)
+        if (lines.getOrNull(i++) != "Members:" || i + 5 != end || end > lines.size) return null
+        val members = ArrayList<FinderMember>(5)
         repeat(5) { seat ->
-            val line = lines.getOrNull(i++) ?: return null
+            val line = lines[i++]
             if (line == "Empty") return@repeat
             if (seat != members.size) return null
             val (name, role, level) = member.matchEntire(line)?.destructured ?: return null
@@ -184,12 +201,8 @@ internal object FinderReader {
             if (cls == DungeonClass.UNKNOWN || members.any { it.name.equals(name, ignoreCase = true) }) return null
             members.add(FinderMember(name, cls, level.toInt()))
         }
-        if (members.none { it.name == leader }) return null
-        if (lines.getOrNull(i) == "") i++
-        // A note is player text. Only the server verdict after all five seats can enable Join.
-        val reason = if (i == lines.lastIndex && lines[i] == "Click to join!" && members.size < 5) null
-        else lines.unwrapped(i, lines.size).takeIf { blocked.matches(it) } ?: return null
-        return FinderGroup(slot, leader, dungeon, floor, note.noneAsEmpty(), cata, skill, members, reason)
+        if (members.isEmpty()) return null
+        return FinderRoster(dungeon, floor, note.noneAsEmpty(), cata, skill, members)
     }
 
     private fun List<String>.unwrapped(start: Int, end: Int) =

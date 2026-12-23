@@ -10,19 +10,16 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class FinderBrowserTest {
-    private val first = FinderGroup(
-        10, "Zephyr", "The Catacombs", "Floor V", "Fast runs", 9, 15,
+    private val first = FinderGroup(10, "Zephyr", FinderRoster(
+        "The Catacombs", "Floor V", "Fast runs", 9, 15,
         listOf(FinderMember("Zephyr", DungeonClass.MAGE, 18), FinderMember("Nova", DungeonClass.ARCHER, 29)),
-        "Class level too low",
-    )
-    private val second = first.copy(
-        slot = 11, leader = "amber", note = "Learning secrets", cata = 21, skill = 0,
-        members = listOf(FinderMember("amber", DungeonClass.TANK, 22)), reason = null,
-    )
-    private val third = first.copy(
-        slot = 12, leader = "Moss", note = "Chill", cata = 21, skill = 9, reason = null,
-        members = listOf(FinderMember("Moss", DungeonClass.UNKNOWN, 1)),
-    )
+    ), "Class level too low")
+    private val second = FinderGroup(11, "amber", FinderRoster(
+        "The Catacombs", "Floor V", "Learning secrets", 21, 0, listOf(FinderMember("amber", DungeonClass.TANK, 22)),
+    ))
+    private val third = FinderGroup(12, "Moss", FinderRoster(
+        "The Catacombs", "Floor V", "Chill", 21, 9, listOf(FinderMember("Moss", DungeonClass.UNKNOWN, 1)),
+    ))
     private val page = FinderPage(
         listOf(first, second, third), FinderSettings("Any", "Any", "Any", "Any", "", "Most recent"), next = 2,
     )

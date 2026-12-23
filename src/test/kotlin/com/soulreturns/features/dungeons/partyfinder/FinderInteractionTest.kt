@@ -74,10 +74,10 @@ class FinderInteractionTest {
 
     @Test
     fun `selecting a matching class does not join and a locked party cannot be joined`() {
-        val locked = FinderGroup(10, "Dawn", "The Catacombs", "Floor V", "Fast", 35, 0,
-            listOf(FinderMember("Dawn", DungeonClass.MAGE, 40)), "Requires Catacombs Level 35!")
-        val free = locked.copy(slot = 11, leader = "Night", note = "Learning", cata = 0, reason = null,
-            members = listOf(FinderMember("Night", DungeonClass.ARCHER, 20)))
+        val locked = FinderGroup(10, "Dawn", FinderRoster("The Catacombs", "Floor V", "Fast", 35, 0,
+            listOf(FinderMember("Dawn", DungeonClass.MAGE, 40))), "Requires Catacombs Level 35!")
+        val free = FinderGroup(11, "Night", FinderRoster("The Catacombs", "Floor V", "Learning", 0, 0,
+            listOf(FinderMember("Night", DungeonClass.ARCHER, 20))))
         val t = tree(FinderPage(listOf(locked, free), settings))
         t.click("Join party")
         t.click("Learning")

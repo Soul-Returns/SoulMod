@@ -170,6 +170,7 @@ internal class FinderBrowser {
                 selected = rows.indexOfFirst { it.leader == selected }, onRowClick = { results.leader.value = rows[it].leader },
             ) { index, col ->
                 val group = rows[index]
+                val roster = group.roster
                 when (col) {
                     0 -> row(gap = 8) {
                         head(group.leader, 23, profile(group.slot))
@@ -177,13 +178,13 @@ internal class FinderBrowser {
                         group.reason?.let { icon(icon("lock"), 12, Tokens.State.WARN).tooltip(it) }
                     }
                     1 -> column(gap = 1) {
-                        text(group.note.ifEmpty { "—" }, color = Tokens.Text.PRIMARY)
-                        if (showFloor) text(if (group.master) "Master · ${group.floor}" else group.floor, Tokens.Type.SMALL)
+                        text(roster.note.ifEmpty { "—" }, color = Tokens.Text.PRIMARY)
+                        if (showFloor) text(if (roster.master) "Master · ${roster.floor}" else roster.floor, Tokens.Type.SMALL)
                     }
-                    2 -> level(group.cata)
-                    3 -> level(group.skill)
-                    4 -> lineup(group, highlight)
-                    5 -> text("${group.members.size}/5")
+                    2 -> level(roster.cata)
+                    3 -> level(roster.skill)
+                    4 -> lineup(roster, highlight)
+                    5 -> text("${roster.members.size}/5")
                 }
             }.grow().key(page.number).label("Dungeon parties")
             if (highlight != null) grid.rowTint = { if (rows[it].hasClass(highlight)) highlight.color else null }
@@ -273,19 +274,20 @@ private fun KitBuilder.details(
     busy: Boolean,
     join: () -> Unit,
 ) {
-    val count = group.members.size
+    val roster = group.roster
+    val count = roster.members.size
     surface(SurfaceStyle.TILE, gap = 13) {
         row(gap = 11) {
             head(group.leader, 36, profile)
             column(gap = 2) {
                 text("${group.leader}'s party", Tokens.Type.TITLE, wrap = true).breakAnywhere = true
-                text("${if (group.master) "Master Mode" else group.dungeon} · ${group.floor}", Tokens.Type.DETAIL)
+                text("${if (roster.master) "Master Mode" else roster.dungeon} · ${roster.floor}", Tokens.Type.DETAIL)
             }.grow()
         }
-        text(group.note.ifEmpty { "No party note" }, Tokens.Type.TOOL_TITLE, wrap = true).breakAnywhere = true
+        text(roster.note.ifEmpty { "No party note" }, Tokens.Type.TOOL_TITLE, wrap = true).breakAnywhere = true
         grid(Track.repeat(2), gap = 8) {
-            requirement("Catacombs", group.cata)
-            requirement("Class level", group.skill)
+            requirement("Catacombs", roster.cata)
+            requirement("Class level", roster.skill)
         }
         separator()
         column(gap = 4) {
@@ -299,7 +301,7 @@ private fun KitBuilder.details(
             }
             scroll {
                 column(gap = 1) {
-                    for (member in group.members) {
+                    for (member in roster.members) {
                         val leader = member.name == group.leader
                         row(gap = 8) {
                             head(member.name, 20, if (leader) profile else null)
@@ -328,7 +330,7 @@ private fun KitBuilder.details(
     }.key(group.leader).pad(16).grow()
 }
 
-private val FinderGroup.master: Boolean get() = dungeon.startsWith("Master")
+private val FinderRoster.master: Boolean get() = dungeon.startsWith("Master")
 
 private fun KitBuilder.head(name: String, size: Int, profile: ResolvableProfile?) {
     if (profile != null) face(profile, size).label(name)
@@ -349,13 +351,13 @@ private fun KitBuilder.level(value: Int) {
     if (value == 0) text("—", color = Tokens.Text.FAINT) else text("$value+")
 }
 
-private fun KitBuilder.lineup(group: FinderGroup, highlight: DungeonClass?) {
-    val names = group.members.joinToString(", ") {
+private fun KitBuilder.lineup(roster: FinderRoster, highlight: DungeonClass?) {
+    val names = roster.members.joinToString(", ") {
         if (it.role == highlight) "${it.role.displayName} (your class)" else it.role.displayName
     }
     row(gap = 3) {
         repeat(5) { slot ->
-            val role = group.members.getOrNull(slot)?.role
+            val role = roster.members.getOrNull(slot)?.role
             val match = role != null && role == highlight
             val fill = if (role == null) Tokens.Surface.FIELD else if (match) role.color else wash(role.color, 33)
             val ring = if (role == null) Tokens.Border.TILE else wash(role.color, 43)

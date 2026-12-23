@@ -72,6 +72,56 @@ class FinderReaderTest {
         assertNull(FinderReader.read("Party Finder", slots))
     }
 
+    private val own = item("player_head", "Your Party", "Dungeon: The Catacombs", "Floor: Floor VII",
+        "Note: S+ [no dupe]", "Class Level Required: 30", "Dungeon Level Required: 31", "", "Members:",
+        "Scout: Healer (30)", "Pine: Archer (32)", "Dusk: Mage (34)", "Oak: Tank (30)", "Empty")
+
+    @Test
+    fun yourPartySurvivesEmptyAndPopulatedPagesWithoutBecomingAJoinTarget() {
+        val empty = page(results(0).apply { this[53] = own })
+        assertTrue(empty.groups.isEmpty())
+        val roster = assertIs<FinderRoster>(empty.yourParty)
+        assertEquals(listOf("Scout", "Pine", "Dusk", "Oak"), roster.members.map { it.name })
+        assertEquals(31, roster.cata)
+        assertEquals(30, roster.skill)
+        assertEquals("S+ [no dupe]", roster.note)
+        assertNull(empty.step(53, 0))
+
+        val slots = results(2).apply { this[53] = own }
+        val separate = page(slots)
+        assertEquals(roster, separate.yourParty)
+        assertEquals(2, separate.groups.size)
+        assertTrue(separate.groups.all { it.joinable })
+        slots[11] = own.copy(name = "Pine's Party", lore = own.lore + listOf("", "You are in this party!"))
+        val listed = page(slots)
+        assertEquals(roster, listed.groups.last().roster)
+        assertFalse(listed.groups.last().joinable)
+        assertNull(listed.step(11, 0))
+        assertTrue(listed.step(10, 0) != null)
+        assertNull(listed.step(53, 0))
+        slots[53] = pane
+        assertNull(page(slots).yourParty)
+        assertNull(page(slots).step(11, 0))
+    }
+
+    @Test
+    fun onlyACompleteReadOnlyRosterCanReplaceTheBottomRightPane() {
+        val slots = results(1)
+        slots[53] = own.copy(lore = own.lore.dropLast(1) + "Leaf: Berserk (33)")
+        assertEquals(5, page(slots).yourParty?.members?.size)
+        for (bad in listOf(
+            own.copy(id = "paper"), own.copy(name = "Manage Party"), own.copy(lore = own.lore.dropLast(1)),
+            own.copy(lore = own.lore + listOf("", "Click to join!")), own.copy(lore = own.lore + "Click to leave!"),
+            own.copy(lore = own.lore.dropLast(5) + List(5) { "Empty" }), head("Guide"),
+        )) {
+            slots[53] = bad
+            assertNull(FinderReader.read("Party Finder", slots))
+        }
+        slots[53] = pane
+        slots[52] = own
+        assertNull(FinderReader.read("Party Finder", slots))
+    }
+
     @Test
     fun headOwnsThePartyEvenWhenTheLeaderIsLastAndOverLevelFifty() {
         val slots = results(4)
@@ -83,17 +133,17 @@ class FinderReaderTest {
             "You don't meet the requirement!", "You must complete Master Mode The Catacombs Floor V!")
         val (open, cata, skill, completion) = page(slots).groups
         assertEquals("Guide", open.leader)
-        assertEquals(listOf(FinderMember("Scout", DungeonClass.ARCHER, 0), FinderMember("Guide", DungeonClass.BERSERK, 58)), open.members)
-        assertEquals(30, open.skill)
-        assertEquals(33, open.cata)
+        assertEquals(listOf(FinderMember("Scout", DungeonClass.ARCHER, 0), FinderMember("Guide", DungeonClass.BERSERK, 58)), open.roster.members)
+        assertEquals(30, open.roster.skill)
+        assertEquals(33, open.roster.cata)
         assertTrue(open.joinable)
-        assertEquals(0, cata.skill)
+        assertEquals(0, cata.roster.skill)
         assertEquals("Requires Catacombs Level 33!", cata.reason)
-        assertEquals(0, skill.cata)
+        assertEquals(0, skill.roster.cata)
         assertEquals("Requires a Class at Level 36!", skill.reason)
-        assertEquals("Click to join! no dupes", completion.note)
-        assertEquals("Master Mode The Catacombs", completion.dungeon)
-        assertEquals("Floor VI", completion.floor)
+        assertEquals("Click to join! no dupes", completion.roster.note)
+        assertEquals("Master Mode The Catacombs", completion.roster.dungeon)
+        assertEquals("Floor VI", completion.roster.floor)
         assertEquals("You don't meet the requirement! You must complete Master Mode The Catacombs Floor V!", completion.reason)
         assertFalse(completion.joinable)
     }

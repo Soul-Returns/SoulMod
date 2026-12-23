@@ -6,15 +6,19 @@ internal data class FinderItem(val id: String, val name: String, val lore: List<
 
 internal data class FinderMember(val name: String, val role: DungeonClass, val level: Int)
 
-internal data class FinderGroup(
-    val slot: Int,
-    val leader: String,
+internal data class FinderRoster(
     val dungeon: String,
     val floor: String,
     val note: String,
     val cata: Int,
     val skill: Int,
     val members: List<FinderMember>,
+)
+
+internal data class FinderGroup(
+    val slot: Int,
+    val leader: String,
+    val roster: FinderRoster,
     val reason: String? = null,
 ) {
     val joinable get() = reason == null
@@ -36,6 +40,7 @@ internal data class FinderPage(
     val settings: FinderSettings,
     val previous: Int? = null,
     val next: Int? = null,
+    val yourParty: FinderRoster? = null,
 ) : FinderMenu
 
 internal enum class FinderKind { SEARCH, BUILDER, CLASS_RANGE, DUNGEON_RANGE, FLOOR, TYPE, SORT }

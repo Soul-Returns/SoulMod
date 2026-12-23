@@ -72,26 +72,26 @@ internal class FinderResults {
 
     private fun FinderGroup.matches(q: String, only: Boolean): Boolean {
         if (only && !this.joinable) return false
-        if (q.isEmpty() || note.contains(q, ignoreCase = true)) return true
-        if (' ' !in q) return members.any {
+        if (q.isEmpty() || roster.note.contains(q, ignoreCase = true)) return true
+        if (' ' !in q) return roster.members.any {
             it.name.contains(q, ignoreCase = true) || it.role.displayName.contains(q, ignoreCase = true) ||
                 (q.first().isDigit() && it.level.toString().contains(q))
         }
         return buildString {
-            append(note)
-            for (m in members) append(' ').append(m.name).append(' ').append(m.role.displayName).append(' ').append(m.level)
+            append(roster.note)
+            for (m in roster.members) append(' ').append(m.name).append(' ').append(m.role.displayName).append(' ').append(m.level)
         }.contains(q, ignoreCase = true)
     }
 
     private companion object {
         val BY_LEADER = compareBy(String.CASE_INSENSITIVE_ORDER, FinderGroup::leader)
-        val BY_CATA = compareBy(FinderGroup::cata)
-        val BY_CLASS = compareBy(FinderGroup::skill)
-        val BY_SIZE = compareBy<FinderGroup> { it.members.size }
+        val BY_CATA = compareBy<FinderGroup> { it.roster.cata }
+        val BY_CLASS = compareBy<FinderGroup> { it.roster.skill }
+        val BY_SIZE = compareBy<FinderGroup> { it.roster.members.size }
     }
 }
 
 internal val FinderPage.number: Int get() = previous?.plus(1) ?: next?.minus(1) ?: 1
 
 internal fun FinderGroup.hasClass(role: DungeonClass?): Boolean =
-    role != null && role != DungeonClass.UNKNOWN && members.any { it.role == role }
+    role != null && role != DungeonClass.UNKNOWN && roster.members.any { it.role == role }
