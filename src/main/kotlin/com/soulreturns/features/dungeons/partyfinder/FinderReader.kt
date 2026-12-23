@@ -26,6 +26,7 @@ internal object FinderReader {
     private const val SORT = "Sort"
     private const val ANY = "Any"
     private const val SELECTED = "Currently Selected: "
+    private const val IN_PARTY = "You are in this party!"
 
     private val dungeons = listOf(ANY, "The Catacombs", "Master Mode The Catacombs")
     private val floors = listOf(ANY, "Entrance", "Floor I", "Floor II", "Floor III", "Floor IV", "Floor V", "Floor VI", "Floor VII")
@@ -113,6 +114,7 @@ internal object FinderReader {
         val empty = slots[22] == none
         val groups = ArrayList<FinderGroup>()
         var yourParty: FinderRoster? = null
+        var listedParty: FinderRoster? = null
         var endOfList = empty
         for (slot in slots.indices) {
             if (slot == 18 || slot == 26 || slot == 45 || slot == 46 || slot in 48..50) continue
@@ -126,12 +128,18 @@ internal object FinderReader {
                 endOfList = true
             } else if (!(slot == 22 && empty)) {
                 if (endOfList) return null
-                groups.add(group(slot, item) ?: return null)
+                val group = group(slot, item) ?: return null
+                if (group.reason == IN_PARTY) {
+                    if (listedParty != null) return null
+                    listedParty = group.roster
+                } else groups.add(group)
             }
         }
-        if (groups.isEmpty() && (!empty || previous != null)) return null
-        if (next != null && groups.size != 21) return null
-        return FinderPage(groups, settings, previous, next, yourParty)
+        // The server counts our listing for pagination even though it belongs only in the pinned row.
+        val count = groups.size + if (listedParty == null) 0 else 1
+        if (count == 0 && (!empty || previous != null)) return null
+        if (next != null && count != 21) return null
+        return FinderPage(groups, settings, previous, next, yourParty ?: listedParty)
     }
 
     private fun destination(item: FinderItem?, name: String): Int? {
@@ -167,7 +175,7 @@ internal object FinderReader {
         if (lines.getOrNull(i) == "") i++
         // A note is player text. Only the server verdict after all five seats can enable Join.
         val reason = if (i == lines.lastIndex && lines[i] == "Click to join!" && roster.members.size < 5) null
-        else lines.unwrapped(i, lines.size).takeIf { it == "You are in this party!" || blocked.matches(it) } ?: return null
+        else lines.unwrapped(i, lines.size).takeIf { it == IN_PARTY || blocked.matches(it) } ?: return null
         return FinderGroup(slot, leader, roster, reason)
     }
 

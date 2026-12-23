@@ -110,7 +110,11 @@ object PartyFinder {
         if (note) {
             if (arrival?.prompt == null) return
         } else if (vanilla !is ContainerScreen || !FinderReader.accepts(title, vanilla.menu.rowCount * 9, arrival?.next)) return
-        val window = FinderWindow(player, vanilla, title, arrival, prior?.browser ?: FinderBrowser())
+        val browser = prior?.browser ?: FinderBrowser(player.gameProfile.name) { name ->
+            if (name.equals(player.gameProfile.name, ignoreCase = true)) player.gameProfile
+            else player.connection.getPlayerInfo(name)?.profile
+        }
+        val window = FinderWindow(player, vanilla, title, arrival, browser)
         open = window
         window.preview()
     }

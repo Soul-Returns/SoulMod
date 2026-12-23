@@ -1,5 +1,6 @@
 package com.soulreturns.features.dungeons.partyfinder
 
+import com.mojang.authlib.GameProfile
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
 import com.soulreturns.features.dungeons.DungeonClass
@@ -20,6 +21,7 @@ import com.soulreturns.soulkit.ui.confirm
 import com.soulreturns.soulkit.ui.emptyState
 import com.soulreturns.soulkit.ui.enabled
 import com.soulreturns.soulkit.ui.face
+import com.soulreturns.soulkit.ui.faceStack
 import com.soulreturns.soulkit.ui.fixedHeight
 import com.soulreturns.soulkit.ui.fixedWidth
 import com.soulreturns.soulkit.ui.grow
@@ -27,8 +29,10 @@ import com.soulreturns.soulkit.ui.icon
 import com.soulreturns.soulkit.ui.key
 import com.soulreturns.soulkit.ui.label
 import com.soulreturns.soulkit.ui.limits
+import com.soulreturns.soulkit.ui.listRow
 import com.soulreturns.soulkit.ui.pad
 import com.soulreturns.soulkit.ui.padHV
+import com.soulreturns.soulkit.ui.profileOf
 import com.soulreturns.soulkit.ui.separator
 import com.soulreturns.soulkit.ui.shrinks
 import com.soulreturns.soulkit.ui.sized
@@ -36,7 +40,6 @@ import com.soulreturns.soulkit.ui.state
 import com.soulreturns.soulkit.ui.table
 import com.soulreturns.soulkit.ui.textField
 import com.soulreturns.soulkit.ui.tooltip
-import net.minecraft.client.Minecraft
 import net.minecraft.world.item.component.ResolvableProfile
 
 private val COLUMNS = listOf(
@@ -48,11 +51,14 @@ private val COLUMNS = listOf(
     TableColumn("Size", Track.px(62), align = Align.END, sortable = true),
 )
 
-internal class FinderBrowser {
+internal class FinderBrowser(private val self: String, private val playerProfile: (String) -> GameProfile?) {
     private val results = FinderResults()
     private var reset: KitDialog? = null
     var lastPage: FinderPage? = null
         private set
+
+    private fun memberProfile(name: String): ResolvableProfile =
+        playerProfile(name)?.let(::profileOf) ?: ResolvableProfile.createUnresolved(name)
 
     fun clearSelection() {
         results.clearSelection()
@@ -87,6 +93,8 @@ internal class FinderBrowser {
             results.bind(page)
         }
         val settings = page.settings
+        val yours = page.yourParty
+        val yourFaces = yours?.members?.map { memberProfile(it.name) }.orEmpty()
         val mine = selectedClass.takeUnless { it == DungeonClass.UNKNOWN }
         val highlight = state(cfg.dungeons.partyFinder.highlightClass)
         val click: (Int) -> Unit = { slot -> press(slot, 0) }
@@ -120,21 +128,29 @@ internal class FinderBrowser {
                             button(if (busy) "Loading…" else "Refresh", icon("refresh")) { click(46) }
                                 .limits(minW = 91).enabled(!busy)
                         }
+                        if (yours != null) scope {
+                            yourParty(yours, yourFaces, results.current(page) == null, results::clearSelection).enabled(!busy)
+                        }.key("your-party")
                         scope(gap = 10) {
                             val rows = results.rows(page)
                             val mark = highlight.value
-                            if (rows.isEmpty()) emptyResults(page.groups.isEmpty(), busy, click)
+                            if (rows.isEmpty()) emptyResults(page, busy, click)
                             else scope { parties(page, rows, if (mark) mine else null, profile) }.grow()
                             footer(page, rows.size, mark && mine == null, busy, click)
-                        }.grow()
+                        }.key("results").grow()
                     }.grow()
                     scope {
                         val group = results.current(page)
-                        if (group == null) {
+                        val roster = group?.roster ?: yours
+                        if (roster == null) {
                             scope { summary(settings, results.hasResults(page), busy, askReset) }.grow()
                         } else {
-                            details(group, if (highlight.value) mine else null, profile(group.slot), busy) {
-                                if (group.joinable && results.current(page) === group) click(group.slot)
+                            val faces = if (group == null) yourFaces else roster.members.map {
+                                if (it.name == group.leader) profile(group.slot) ?: memberProfile(it.name)
+                                else memberProfile(it.name)
+                            }
+                            details(roster, group, faces, self, if (group != null && highlight.value) mine else null, busy) {
+                                if (it.joinable && results.current(page) === it) click(it.slot)
                             }
                         }
                     }.fixedWidth(278)
@@ -173,7 +189,7 @@ internal class FinderBrowser {
                 val roster = group.roster
                 when (col) {
                     0 -> row(gap = 8) {
-                        head(group.leader, 23, profile(group.slot))
+                        face(profile(group.slot) ?: memberProfile(group.leader), 23).label(group.leader)
                         text(group.leader, Tokens.Type.LABEL).tooltip(group.leader)
                         group.reason?.let { icon(icon("lock"), 12, Tokens.State.WARN).tooltip(it) }
                     }
@@ -191,11 +207,12 @@ internal class FinderBrowser {
         }.pad(5).grow()
     }
 
-    private fun KitBuilder.emptyResults(serverEmpty: Boolean, busy: Boolean, click: (Int) -> Unit) {
+    private fun KitBuilder.emptyResults(page: FinderPage, busy: Boolean, click: (Int) -> Unit) {
         surface(SurfaceStyle.TILE) {
             column(align = Align.CENTER, justify = Justify.CENTER) {
-                if (serverEmpty) {
-                    emptyState(icon("search"), "No groups found", "No parties match your Hypixel search settings.")
+                if (page.groups.isEmpty()) {
+                    if (page.yourParty != null) emptyState(icon("search"), "No other parties found")
+                    else emptyState(icon("search"), "No groups found", "No parties match your Hypixel search settings.")
                     button("Change search", icon("sliders")) { click(50) }.enabled(!busy)
                 } else {
                     emptyState(icon("search"), "No matches on this page", "Try a different name, class or party note.")
@@ -210,7 +227,8 @@ internal class FinderBrowser {
             row(gap = 7) {
                 val total = page.groups.size
                 val amount = if (count == total) "$count" else "$count of $total"
-                text("$amount ${if (total == 1) "party" else "parties"}", Tokens.Type.DETAIL)
+                val other = if (page.yourParty == null) "" else "other "
+                text("$amount $other${if (total == 1) "party" else "parties"}", Tokens.Type.DETAIL)
                 val search = page.settings.text
                 if (search.isNotEmpty()) {
                     chip(if (search.length > 10) search.take(9) + "…" else search, Tokens.Accent.LIGHT).tooltip(search)
@@ -267,20 +285,49 @@ private fun KitBuilder.setting(label: String, value: String) {
     }
 }
 
+private fun KitBuilder.yourParty(
+    roster: FinderRoster,
+    faces: List<ResolvableProfile>,
+    selected: Boolean,
+    select: () -> Unit,
+): Node {
+    val floor = if (roster.master) "Master · ${roster.floor}" else roster.floor
+    return listRow(
+        "Your Party", if (roster.note.isEmpty()) floor else "$floor · ${roster.note}", selected = selected,
+        leading = { faceStack(faces, size = 22, max = 5, overlap = 5) },
+        trailing = {
+            row(gap = 14) {
+                lineup(roster, null)
+                text("${roster.members.size}/5", Tokens.Type.LABEL)
+                icon(icon("right"), 13)
+            }
+        },
+        onClick = select,
+    ).fixedHeight(48).padHV(12, 0)
+}
+
 private fun KitBuilder.details(
-    group: FinderGroup,
+    roster: FinderRoster,
+    group: FinderGroup?,
+    faces: List<ResolvableProfile>,
+    self: String,
     highlight: DungeonClass?,
-    profile: ResolvableProfile?,
     busy: Boolean,
-    join: () -> Unit,
+    join: (FinderGroup) -> Unit,
 ) {
-    val roster = group.roster
     val count = roster.members.size
     surface(SurfaceStyle.TILE, gap = 13) {
         row(gap = 11) {
-            head(group.leader, 36, profile)
+            if (group == null) {
+                box(10f, Tokens.Accent.BUTTON) {
+                    center { icon(icon("users"), 19, Tokens.Accent.LIGHT) }.grow()
+                }.sized(36, 36)
+            } else {
+                face(faces[roster.members.indexOfFirst { it.name == group.leader }], 36).label(group.leader)
+            }
             column(gap = 2) {
-                text("${group.leader}'s party", Tokens.Type.TITLE, wrap = true).breakAnywhere = true
+                val title = if (group == null) "Your Party" else "${group.leader}'s party"
+                text(title, Tokens.Type.TITLE, wrap = true).breakAnywhere = true
                 text("${if (roster.master) "Master Mode" else roster.dungeon} · ${roster.floor}", Tokens.Type.DETAIL)
             }.grow()
         }
@@ -294,51 +341,45 @@ private fun KitBuilder.details(
             row(gap = 8) {
                 caption("Party members")
                 spacer()
-                if (highlight != null && group.hasClass(highlight)) {
+                if (highlight != null && group != null && group.hasClass(highlight)) {
                     chip("${highlight.displayName} in party", highlight.color, style = ChipStyle.PLAIN)
                 }
                 text("$count of 5", Tokens.Type.DETAIL)
             }
             scroll {
                 column(gap = 1) {
-                    for (member in roster.members) {
-                        val leader = member.name == group.leader
+                    for ((index, member) in roster.members.withIndex()) {
                         row(gap = 8) {
-                            head(member.name, 20, if (leader) profile else null)
-                            text(member.name, Tokens.Type.LABEL).tooltip(member.name)
-                            if (leader) chip("Leader", Tokens.Tint.AMBER)
+                            face(faces[index], 20).label(member.name)
+                            text(member.name, Tokens.Type.LABEL).shrinks().tooltip(member.name)
+                            if (member.name == group?.leader) chip("Leader", Tokens.Tint.AMBER)
+                            else if (group == null && member.name.equals(self, ignoreCase = true)) chip("You", Tokens.Accent.LIGHT)
                             spacer()
                             text(member.role.displayName, color = member.role.color)
                             text(member.level.toString(), Tokens.Type.TOOL_TITLE)
                         }.fixedHeight(32).key(member.name)
                     }
-                    row(gap = 8) {
+                    if (count < 5) row(gap = 8) {
                         center { icon(icon("plus"), 12) }.fixedWidth(20)
                         text("${5 - count} open ${if (count == 4) "spot" else "spots"}", Tokens.Type.DETAIL)
                     }.fixedHeight(30)
                 }.pad(0, 0, 7, 0)
             }.grow()
         }.grow()
-        group.reason?.let { reason ->
+        group?.reason?.let { reason ->
             row(gap = 5, justify = Justify.CENTER) {
                 icon(icon("lock"), 13, Tokens.State.WARN)
                 text(reason, color = Tokens.State.WARN, wrap = true).shrinks().breakAnywhere = true
             }
         }
-        button("Join party", icon(if (group.joinable) "users" else "lock"), ButtonVariant.ACCENT, join)
-            .fixedHeight(32).enabled(group.joinable && !busy)
-    }.key(group.leader).pad(16).grow()
+        if (group != null) {
+            button("Join party", icon(if (group.joinable) "users" else "lock"), ButtonVariant.ACCENT) { join(group) }
+                .fixedHeight(32).enabled(group.joinable && !busy)
+        }
+    }.key(group?.leader ?: "your-party").pad(16).grow()
 }
 
 private val FinderRoster.master: Boolean get() = dungeon.startsWith("Master")
-
-private fun KitBuilder.head(name: String, size: Int, profile: ResolvableProfile?) {
-    if (profile != null) face(profile, size).label(name)
-    else {
-        val player = Minecraft.getInstance().connection?.getPlayerInfo(name)
-        if (player != null) face(player.profile, size) else face(name, size)
-    }
-}
 
 private fun KitBuilder.requirement(label: String, value: Int) {
     surface(SurfaceStyle.FIELD, gap = 3) {

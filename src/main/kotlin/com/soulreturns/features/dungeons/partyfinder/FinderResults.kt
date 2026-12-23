@@ -23,6 +23,7 @@ internal class FinderResults {
 
     fun bind(page: FinderPage) {
         if (initial) {
+            if (page.yourParty != null) return clearSelection()
             val first = page.groups.firstOrNull() ?: return
             leader.value = first.leader
             initial = false

@@ -94,14 +94,39 @@ class FinderReaderTest {
         assertTrue(separate.groups.all { it.joinable })
         slots[11] = own.copy(name = "Pine's Party", lore = own.lore + listOf("", "You are in this party!"))
         val listed = page(slots)
-        assertEquals(roster, listed.groups.last().roster)
-        assertFalse(listed.groups.last().joinable)
+        assertEquals(roster, listed.yourParty)
+        assertEquals(listOf(10), listed.groups.map { it.slot })
         assertNull(listed.step(11, 0))
         assertTrue(listed.step(10, 0) != null)
         assertNull(listed.step(53, 0))
         slots[53] = pane
+        val listingOnly = page(slots)
+        assertEquals(roster, listingOnly.yourParty)
+        assertNull(listingOnly.step(11, 0))
+        slots[10] = slots[11]
+        slots[11] = null
+        val alone = page(slots)
+        assertTrue(alone.groups.isEmpty())
+        assertEquals(roster, alone.yourParty)
+        assertNull(alone.step(10, 0))
+        slots[10] = head("Guide")
         assertNull(page(slots).yourParty)
-        assertNull(page(slots).step(11, 0))
+    }
+
+    @Test
+    fun ownListingCountsForServerPaginationButNeverShiftsOtherJoinSlots() {
+        val slots = results(21)
+        slots[26] = item("arrow", "Next Page", "Page 2")
+        slots[10] = own.copy(name = "Pine's Party", lore = own.lore + listOf("", "You are in this party!"))
+        slots[53] = own.copy(lore = own.lore.dropLast(1) + "Leaf: Berserk (33)")
+        val full = page(slots)
+        assertEquals(5, full.yourParty?.members?.size)
+        assertEquals(groupSlots.drop(1), full.groups.map { it.slot })
+        assertTrue(full.step(26, 0) != null)
+        assertNull(full.step(10, 0))
+        assertTrue(full.step(11, 0) != null)
+        slots[11] = slots[10]
+        assertNull(FinderReader.read("Party Finder", slots))
     }
 
     @Test
