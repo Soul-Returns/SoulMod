@@ -265,6 +265,7 @@ object ContestsFixtures {
         val conn: Connection = Connection(Connection.LIVE),
         val queuedRuns: List<QueuedRun> = emptyList(),
         val extraActive: List<ContestSummary> = emptyList(),
+        val emptyContests: Boolean = false,
     ) : ContestsSource {
         override val selfUuid: String = WREN.uuid
         override val selfName: String = WREN.name
@@ -274,8 +275,8 @@ object ContestsFixtures {
         override fun contests(): Remote<ContestsBody> = Remote(ContestsBody(
             serverTime = t0,
             active = listOfNotNull(snap?.takeIf { !ContestView(it, selfUuid).over }?.let { summary(it, selfUuid) }) + extraActive,
-            invitations = listOf(INVITE),
-            history = listOfNotNull(snap?.takeIf { ContestView(it, selfUuid).over }?.let { summary(it, selfUuid) }) + HISTORY,
+            invitations = if (emptyContests) emptyList() else listOf(INVITE),
+            history = if (emptyContests) emptyList() else listOfNotNull(snap?.takeIf { ContestView(it, selfUuid).over }?.let { summary(it, selfUuid) }) + HISTORY,
         ), fetchedAt = t0)
         override fun history() = HistoryState(contests().value!!.history, null, false, null, t0)
         override fun snapshot(id: Long): Remote<ContestSnapshot> = if (snap != null && id == snap.contest.id) Remote(snap, fetchedAt = t0) else Remote(loading = true)
@@ -335,7 +336,7 @@ object ContestsFixtures {
         val lobbyExtra = listOf(Member(uuid(11), "Shale_Sam", ContestView.PARTICIPANT, ContestView.DECLINED, presence = Presence(false)))
         return when (name) {
             "home" -> FixtureSource(night(ContestView.RUNNING, ContestView.OWNER), friends, extraActive = listOf(UPCOMING)) to go(ContestsNavState.HOME)
-            "home-empty" -> FixtureSource(null, friends) to go(ContestsNavState.HOME)
+            "home-empty" -> FixtureSource(null, friends, emptyContests = true) to go(ContestsNavState.HOME)
             "friends" -> FixtureSource(null, friends) to go(ContestsNavState.FRIENDS)
             "friends-empty" -> FixtureSource(null, friendsBody(true)) to go(ContestsNavState.FRIENDS)
             "friends-down" -> FixtureSource(null, friends, friendsDown = true, conn = Connection(Connection.OFFLINE, dataAt = t0 - 12 * MIN)) to go(ContestsNavState.FRIENDS)

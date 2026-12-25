@@ -1063,7 +1063,7 @@ class SoulConfigScreen(
             go(com.soulreturns.features.search.SearchEverywhere.screen(this))
         } else if (id == "openContests") {
             MenuState.markSeen("f:contests")
-            com.soulreturns.features.contests.ContestsNav.openHome()
+            com.soulreturns.features.contests.ContestsNav.openFriends()
         } else if (id == "openMessages") {
             if (cfg.messages.window) com.soulreturns.features.messages.MessagesScreen.open(null, this) else toast("Turn on Messages window first")
         } else if (id == "messagesPinSet" || id == "messagesPinChange") {

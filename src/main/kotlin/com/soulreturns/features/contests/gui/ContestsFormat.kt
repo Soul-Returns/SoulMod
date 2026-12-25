@@ -2,7 +2,7 @@ package com.soulreturns.features.contests.gui
 
 import com.soulreturns.features.contests.model.ContestTypeDescriptor
 import com.soulreturns.features.contests.model.RunItem
-import com.soulreturns.features.profileviewer.gui.kit.Format
+import com.soulreturns.soulkit.ui.KitNumbers
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -22,7 +22,7 @@ object ContestsFormat {
     @JvmStatic var zone: ZoneId = ZoneId.systemDefault()
 
     /** `coins()`: the en dash for none, short above 10k, grouped below. */
-    fun coins(v: Long?): String = if (v == null) "–" else if (abs(v) >= 10_000) Format.short(v) else Format.num(v)
+    fun coins(v: Long?): String = if (v == null) "–" else if (abs(v) >= 10_000) KitNumbers.compact(v) else KitNumbers.grouped(v)
 
     /** `signed()`: `+742.3k` / `-1,200`. */
     fun signed(v: Long): String = (if (v >= 0) "+" else "-") + coins(abs(v))
@@ -89,7 +89,7 @@ object ContestsFormat {
         return when (t.metric.format) {
             "coins" -> coins(v)
             "duration" -> mmss(v)
-            else -> Format.num(v)
+            else -> KitNumbers.grouped(v)
         }
     }
 
