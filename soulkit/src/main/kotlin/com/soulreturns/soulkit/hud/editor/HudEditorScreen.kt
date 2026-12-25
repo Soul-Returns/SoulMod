@@ -173,7 +173,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     // ---------------------------------------------------------------- state
 
-    internal var activeTab: EditorTab? = HudEditor.lastTab
+    internal var activeTab: EditorTab? = null
     internal var showAll = false
         private set
     internal var sel: String? = null
@@ -339,10 +339,9 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         if (tabs != lastTabs || hasHotbar != hadHotbar) {
             lastTabs = tabs
             hadHotbar = hasHotbar
-            if (activeTab !in tabs) activeTab = tabs.firstOrNull()
+            if (activeTab !in tabs) activeTab = EditorMath.defaultTab(tabs)
             dirty()
         }
-        HudEditor.lastTab = activeTab
         if (sel?.let { hud(it)?.let(::inView) != true } == true) {
             sel = null
             dirty()

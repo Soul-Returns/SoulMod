@@ -51,9 +51,10 @@ private fun KitBuilder.slot(key: String, fade: () -> Float = { 1f }, interactive
     add(Slot(), body).key(key).also { it.fade = fade; it.interactive = interactive }
 
 private fun KitBuilder.topBar(s: HudEditorScreen) {
+    val tabs = s.tabs()
+    val current = if (s.showAll) null else s.activeTab
     val options = buildList<DropdownOption<EditorTab?>> {
         add(DropdownOption(null, "All HUDs"))
-        val tabs = s.tabs()
         val multipleMods = tabs.firstOrNull()?.modId != tabs.lastOrNull()?.modId
         for (tab in tabs) {
             val title = s.tabTitle(tab)
@@ -61,8 +62,14 @@ private fun KitBuilder.topBar(s: HudEditorScreen) {
         }
     }
     val available = (s.screenW.toInt() - 2 * EditorGeometry.PAD).coerceAtLeast(1)
-    val wrap = available < 318
-    val title = available >= 448
+    val wrap = available < 386
+    val title = available >= 516
+    fun KitBuilder.arrow(back: Boolean) {
+        val label = if (back) "Previous category" else "Next category"
+        iconButton(KitIcons[if (back) "left" else "right"], label) {
+            s.chooseTab(EditorMath.adjacentTab(tabs, current, back))
+        }.sized(28, 28).enabled(tabs.size > 1 || current == null && tabs.isNotEmpty())
+    }
     fun KitBuilder.actions() {
         iconButton(KitIcons["gear"], "Editor settings") {
             s.commitFocusedField()
@@ -77,8 +84,10 @@ private fun KitBuilder.topBar(s: HudEditorScreen) {
                 icon(KitIcons["move"], color = s.tree.theme.accentLight)
                 text("HUD editor", Tokens.Type.TITLE)
             }.padHV(7, 0)
-            dropdown(if (s.showAll) null else s.activeTab, options, "Mod and group", s::chooseTab)
+            arrow(true)
+            dropdown(current, options, "Mod and group", s::chooseTab)
                 .limits(maxW = 192).key("group")
+            arrow(false)
             if (!wrap) actions()
         }
         if (wrap) row(gap = 6, justify = Justify.END) { actions() }

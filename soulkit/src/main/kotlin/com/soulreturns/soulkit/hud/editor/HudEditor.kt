@@ -32,7 +32,6 @@ public object HudEditor {
     internal var snap = true
     internal var styleOpen = false
     internal var advancedOpen = false
-    internal var lastTab: EditorTab? = null
 }
 
 /** One editor tab: a mod's group of HUDs. */

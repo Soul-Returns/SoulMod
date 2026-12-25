@@ -12,6 +12,20 @@ class EditorLogicTest {
     private fun t(x: Float) = mapOf("a" to HudTransform(offsetX = x))
 
     @Test
+    fun categoryArrowsWrapBetweenGroupsWithoutShowingAll() {
+        val fishing = EditorTab("example", "fishing")
+        val general = EditorTab("example", "general")
+        val tabs = listOf(fishing, general)
+        assertEquals(general, EditorMath.defaultTab(tabs))
+        assertEquals(fishing, EditorMath.defaultTab(listOf(fishing)))
+        assertEquals(fishing, EditorMath.adjacentTab(tabs, general, back = false))
+        assertEquals(general, EditorMath.adjacentTab(tabs, fishing, back = true))
+        assertEquals(general, EditorMath.adjacentTab(tabs, null, back = true))
+        assertEquals(fishing, EditorMath.adjacentTab(tabs, null, back = false))
+        assertNull(EditorMath.adjacentTab(emptyList(), null, back = false))
+    }
+
+    @Test
     fun `the selection is first under the pointer and a click cycles through the stack`() {
         val drawOrder = listOf("a", "b", "c")
         val under = EditorMath.stackAt(drawOrder, null) { it != "b" }

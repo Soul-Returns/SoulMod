@@ -224,7 +224,8 @@ a command or a button of your own.
 
 @sample CompHuds.kt#editor
 
-The editor opens on one group, remembering the last group used during this session. Choose **All HUDs** in the
+The editor opens on **General** when available, otherwise the first enabled group. Use the arrows beside the
+dropdown to cycle through groups without showing them all at once. Choose **All HUDs** in the
 toolbar to see every enabled HUD together. Switching groups clears the selection. Click a HUD or press Tab to select
 one, drag to move it and scroll over it to change its scale. With **Snap** on in **Editor settings**, drop a HUD
 next to another to attach it; Alt ignores snapping.

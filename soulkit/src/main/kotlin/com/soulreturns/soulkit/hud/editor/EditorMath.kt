@@ -66,6 +66,15 @@ internal object EditorMath {
         return ids[(ids.indexOf(selected) + 1) % ids.size]
     }
 
+    fun defaultTab(tabs: List<EditorTab>): EditorTab? = tabs.firstOrNull { it.groupId == "general" } ?: tabs.firstOrNull()
+
+    fun adjacentTab(tabs: List<EditorTab>, current: EditorTab?, back: Boolean): EditorTab? {
+        if (tabs.isEmpty()) return null
+        val index = tabs.indexOf(current)
+        if (index < 0) return if (back) tabs.last() else tabs.first()
+        return tabs[(index + if (back) tabs.size - 1 else 1) % tabs.size]
+    }
+
     /** Tab / Shift+Tab through the [visible] HUDs in registration order, wrapping; index 0 when nothing is selected. */
     fun tabNext(visible: List<String>, selected: String?, back: Boolean): String? {
         if (visible.isEmpty()) return null
