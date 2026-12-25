@@ -7,8 +7,6 @@ import com.soulreturns.features.profileviewer.gui.ProfileViewerState
 import com.soulreturns.features.profileviewer.gui.ProfileViewerState.Shell
 import com.soulreturns.features.profileviewer.gui.RecentPlayers
 import com.soulreturns.features.profileviewer.gui.kit.Format
-import com.soulreturns.features.profileviewer.gui.kit.KitMeasure
-import com.soulreturns.features.profileviewer.gui.kit.Rich
 import com.soulreturns.platform.http.Limiter
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
@@ -146,18 +144,4 @@ class ProfileViewerStateTest {
         assertEquals("XLIX", Format.roman(49))
     }
 
-    @Test
-    fun `rich text parses section codes and wraps on words`() {
-        val m = object : KitMeasure {
-            override fun width(text: String, size: Float, bold: Boolean) = text.length * 5
-            override fun trackedWidth(text: String, size: Float, tracking: Float, bold: Boolean) = text.length * 6
-        }
-        val r = Rich.of("§6Gold §lbold§r plain")
-        assertEquals(listOf("Gold ", "bold", " plain"), r.runs.map { it.text })
-        assertEquals(listOf(false, true, false), r.runs.map { it.bold })
-        assertEquals(Rich.mcColor('6'), r.runs[0].color)
-        assertEquals(null, r.runs[2].color)
-        val lines = Rich.of("one two three four").wrap(m, 12f, 45)
-        assertEquals(listOf("one two", "three", "four"), lines.map { l -> l.runs.joinToString("") { it.text }.trim() })
-    }
 }

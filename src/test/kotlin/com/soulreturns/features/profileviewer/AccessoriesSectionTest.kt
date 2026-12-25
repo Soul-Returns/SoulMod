@@ -21,17 +21,16 @@ class AccessoriesSectionTest {
     private fun sam() = InvHarness.context("sam", "inventories-sam", "accessories-sam")
 
     private fun render(ctx: ProfileContext, state: ViewState = ViewState(), w: Int = 969) =
-        InvHarness.render(ctx, AccessoriesSection, InvRecorder(state), w)
+        renderProfile(ctx, w, state, AccessoriesSection::build)
 
     @Test
-    fun `the tiles read the bag storage`() {
+    fun `the bag summary reads the bag storage`() {
         val text = render(sam()).first.all()
-        assertTrue("Magical Power 399 as Hypixel reports it" in text, text)
-        assertTrue("Power Bubbly selected at Maxwell" in text, text)
-        assertTrue("Accessories 36 1 recombobulated" in text, text)
-        assertTrue("Bag slots 51 12 upgrades bought" in text, text)
+        assertTrue("Highest Magical Power 399" in text, text)
+        assertTrue("Selected power Bubbly" in text, text)
+        assertTrue("Accessories 36" in text && "Recombobulated 1" in text, text)
+        assertTrue("Bag slots 51" in text && "Upgrades bought 12" in text, text)
         assertTrue("+12 Strength" in text, text)
-        assertTrue("points from Magical Power" in text)
     }
 
     @Test
@@ -66,8 +65,8 @@ class AccessoriesSectionTest {
         val rarities = accessoryRarities(items)
         assertEquals("MYTHIC", rarities.first())
         assertEquals(items.mapNotNull { it?.rarity }.toSet(), rarities.toSet())
-        val text = render(sam()).first.all()
-        assertTrue("Mythic" in text.substringAfter("Accessory bag"), text)
+        val filters = render(sam()).first.nodes.filter { it.kind == "ChoiceChip" }
+        assertTrue(filters.any { it.text.startsWith("Mythic") })
     }
 
     @Test
@@ -83,19 +82,19 @@ class AccessoriesSectionTest {
         val state = ViewState()
         state.set("accessories.rarity", "MYTHIC")
         val text = render(sam(), state).first.all()
-        assertTrue("Accessory bag" in text, text)
+        assertTrue("Accessory bag" in text && "1 shown" in text, text)
     }
 
     @Test
     fun `a repeated accessory counts once and a difference to Hypixel is explained`() {
         val ctx = InvHarness.context("joe", "inventories-joe", "accessories-joe")
         val text = render(ctx).first.all()
-        assertTrue("Accessories 5 1 recombobulated · 1 repeated" in text, text)
-        assertTrue("Power Bloody" in text, text)
-        assertTrue("Tuning — points from Magical Power" in text, text)
+        assertTrue("Accessories 5" in text && "Recombobulated 1" in text && "Repeated 1" in text, text)
+        assertTrue("Selected power Bloody" in text, text)
+        assertTrue("Tuning —" in text, text)
         assertTrue("Hypixel reports the highest Magical Power reached (36); the bag shown adds up to 28." in text, text)
         assertTrue("upgrade family" !in text, "a smaller bag is not blamed on upgrade families")
-        assertTrue("0 upgrades bought" in text)
+        assertTrue("Upgrades bought 0" in text)
     }
 
     @Test

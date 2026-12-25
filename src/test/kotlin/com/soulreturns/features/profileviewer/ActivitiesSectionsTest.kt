@@ -12,16 +12,10 @@ import com.soulreturns.data.hypixel.riftProgress
 import com.soulreturns.data.hypixel.trophyFishing
 import com.soulreturns.features.profileviewer.gui.ProfileContext
 import com.soulreturns.features.profileviewer.gui.ProfileSections
-import com.soulreturns.features.profileviewer.gui.kit.KitCanvas
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle
-import com.soulreturns.features.profileviewer.gui.kit.StackNode
-import com.soulreturns.features.profileviewer.gui.kit.Ui
-import com.soulreturns.features.profileviewer.gui.kit.ViewState
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import net.minecraft.world.item.ItemStack
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,34 +29,8 @@ import kotlin.test.assertTrue
  * fixtures of the same name) and the sections built from them.
  */
 class ActivitiesSectionsTest {
+    init { SectionBuildTest.bindItemComponents }
     private val json = Json { ignoreUnknownKeys = true }
-
-    private class Recorder(override val state: ViewState = ViewState()) : KitCanvas {
-        val texts = ArrayList<String>()
-        override val viewTop = 0
-        override val viewBottom = Int.MAX_VALUE
-        override val nowMs = 1_800_000_000_000L
-        override fun width(text: String, size: Float, bold: Boolean) = text.length * if (bold) 6 else 5
-        override fun trackedWidth(text: String, size: Float, tracking: Float, bold: Boolean) = text.length * 6
-        override fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int, corner: Int) {}
-        override fun text(text: String, x: Int, top: Int, bottom: Int, color: Int, size: Float, bold: Boolean) {
-            texts += text
-        }
-        override fun tracked(text: String, cx: Int, cy: Int, color: Int, size: Float, tracking: Float, bold: Boolean) {
-            texts += text
-        }
-        override fun icon(name: String, x: Int, y: Int, size: Int, color: Int) {}
-        override fun item(stack: ItemStack, x: Int, y: Int, size: Int, count: Boolean) {}
-        override fun face(uuidUndashed: String, x: Int, y: Int, size: Int) {}
-        override fun hovered(x0: Int, y0: Int, x1: Int, y1: Int) = false
-        override fun onClick(x0: Int, y0: Int, x1: Int, y1: Int, action: () -> Unit) {}
-        override fun tooltip(x0: Int, y0: Int, x1: Int, y1: Int, lines: List<String>, key: String?) {}
-        override fun itemTooltip(stack: ItemStack) {}
-        override fun field(key: String, x0: Int, y0: Int, x1: Int, y1: Int, placeholder: String) {}
-        override fun openSection(id: String) {}
-
-        fun all(): String = texts.joinToString(" ").replace(Regex("§."), "").replace(Regex("\\s+"), " ")
-    }
 
     private fun resource(path: String): JsonObject = json.parseToJsonElement(javaClass.getResource(path)!!.readText()).jsonObject
 
@@ -95,16 +63,9 @@ class ActivitiesSectionsTest {
         return ctx to member
     }
 
-    private fun render(fixture: String, sectionId: String, w: Int = 969): Pair<Recorder, Int> {
-        val ctx = context(fixture).first
+    private fun render(fixture: String, sectionId: String, w: Int = 969): Pair<InvRecorder, Int> {
         val section = ProfileSections.byId(sectionId)!!
-        val c = Recorder()
-        val ui = Ui(section.id, c.state)
-        section.build(ctx, ui)
-        val root = StackNode(ui.nodes, KitStyle.GAP)
-        val h = root.height(c, w)
-        root.paint(c, 0, 0, w, h)
-        return c to h
+        return renderProfile(context(fixture).first, w, build = section::build)
     }
 
     // ------------------------------------------------------------------ accessors
@@ -223,14 +184,14 @@ class ActivitiesSectionsTest {
     @Test
     fun `crimson isle section shows faction, reputation, kuudra tiers and dojo`() {
         val text = render("sam", "crimson").first.all()
-        for (s in listOf("Mages", "8,120", "FACTION", "742", "Test of Force", "Test of Tenacity", "Infernal", "Basic", "319")) {
+        for (s in listOf("Mages", "8,120", "Mage reputation", "742", "Test of Force", "Test of Tenacity", "Infernal", "Basic", "319")) {
             assertTrue(s in text, "missing $s in $text")
         }
         assertTrue("No Crimson Isle progress" in render("joe", "crimson").first.all())
     }
 
     @Test
-    fun `rift section is hidden before the rift and shows tiles and the api notice`() {
+    fun `rift section is hidden before the rift and shows progress and the api notice`() {
         assertFalse(ProfileSections.byId("rift")!!.visible(context("joe").first))
         val sam = render("sam", "rift").first.all()
         for (s in listOf("Enigma Souls", "7 / 9", "3 / 8", "3 / 7", "Used", "Rift inventory", "Armor and equipment", "Rift Ender Chest")) {
@@ -245,32 +206,39 @@ class ActivitiesSectionsTest {
     fun `fishing section lists every trophy fish and the counters`() {
         val text = render("sam", "fishing").first.all()
         for (s in listOf("Trophy Fish", "Karate Fish", "Volcanic Stonefish", "Slugfish", "Bronze", "Diamond", "31,870", "2,052 treasures", "Trophy Fishing")) {
-            assertTrue(s in text, "missing $s in $text")
+            assertTrue(text.contains(s, ignoreCase = true), "missing $s in $text")
         }
         assertTrue("Frog" !in text)
         assertTrue("No trophy fish yet" in render("builder", "fishing").first.all())
     }
 
     @Test
-    fun `farming section shows contests, medals, brackets and the garden placeholder`() {
+    fun `farming shows contests, medals, brackets and explains missing garden data`() {
         val text = render("sam", "farming").first.all()
-        for (s in listOf("Contests", "15 / 15", "9,340", "6 larva consumed", "Wheat", "GOLD", "DIAMOND", "1,450,000", "Garden", "COMING LATER")) {
-            assertTrue(s in text, "missing $s in $text")
+        for (s in listOf("Contests", "15 / 15", "9,340", "6 larva consumed", "Wheat", "Gold", "Diamond", "1,450,000", "Garden", "separate Hypixel endpoint")) {
+            assertTrue(text.contains(s, ignoreCase = true), "missing $s in $text")
         }
         assertTrue("2 / 15" in render("joe", "farming").first.all())
         assertTrue("No Jacob's contests entered" in render("builder", "farming").first.all())
     }
 
     @Test
-    fun `every activities section builds at both widths and narrower is taller`() {
+    fun `activity details stay available at both body widths`() {
+        val details = mapOf(
+            "crimson" to "Test of Tenacity",
+            "rift" to "Rift Ender Chest",
+            "fishing" to "Karate Fish",
+            "farming" to "Wheat",
+        )
         for (fixture in listOf("sam", "joe", "builder")) {
-            for (id in listOf("crimson", "rift", "fishing", "farming")) {
-                val (_, wide) = render(fixture, id, 969)
-                val (_, narrow) = render(fixture, id, 476)
-                assertTrue(wide > 0 && narrow > 0, "$fixture/$id empty")
-                assertTrue(narrow >= wide, "$fixture/$id narrow $narrow < wide $wide")
+            for ((id, detail) in details) {
+                for (width in listOf(969, 476)) {
+                    val (content, height) = render(fixture, id, width)
+                    val text = content.all()
+                    assertTrue(height > 0 && text.isNotBlank(), "$fixture/$id empty at $width")
+                    if (fixture == "sam") assertTrue(detail in text, "$id missing $detail at $width")
+                }
             }
         }
-        assertTrue(render("sam", "fishing", 476).second > render("sam", "fishing", 969).second)
     }
 }

@@ -5,11 +5,9 @@ import com.soulreturns.data.hypixel.SkyblockProfileMember
 import com.soulreturns.data.hypixel.SkyblockProfiles
 import com.soulreturns.features.profileviewer.gui.ProfileContext
 import com.soulreturns.features.profileviewer.gui.ProfileSection
-import com.soulreturns.features.profileviewer.gui.kit.KitCanvas
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle
-import com.soulreturns.features.profileviewer.gui.kit.StackNode
-import com.soulreturns.features.profileviewer.gui.kit.Ui
 import com.soulreturns.features.profileviewer.gui.kit.ViewState
+import com.soulreturns.soulkit.theme.TypeStyle
+import com.soulreturns.soulkit.ui.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -17,35 +15,30 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import net.minecraft.world.item.ItemStack
 
-/** A recording canvas with deterministic metrics (5 px per character, 6 bold), like the one in `SectionBuildTest`. */
-internal class InvRecorder(override val state: ViewState = ViewState()) : KitCanvas {
-    val texts = ArrayList<String>()
-    override val viewTop = 0
-    override val viewBottom = Int.MAX_VALUE
-    override val nowMs = 1_800_000_000_000L
-    override fun width(text: String, size: Float, bold: Boolean) = text.length * if (bold) 6 else 5
-    override fun trackedWidth(text: String, size: Float, tracking: Float, bold: Boolean) = text.length * 6
-    override fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int, corner: Int) {}
-    override fun text(text: String, x: Int, top: Int, bottom: Int, color: Int, size: Float, bold: Boolean) {
-        texts += text
-    }
-    override fun tracked(text: String, cx: Int, cy: Int, color: Int, size: Float, tracking: Float, bold: Boolean) {
-        texts += text
-    }
-    override fun icon(name: String, x: Int, y: Int, size: Int, color: Int) {}
-    override fun item(stack: ItemStack, x: Int, y: Int, size: Int, count: Boolean) {}
-    override fun face(uuidUndashed: String, x: Int, y: Int, size: Int) {}
-    override fun hovered(x0: Int, y0: Int, x1: Int, y1: Int) = false
-    override fun onClick(x0: Int, y0: Int, x1: Int, y1: Int, action: () -> Unit) {}
-    override fun tooltip(x0: Int, y0: Int, x1: Int, y1: Int, lines: List<String>, key: String?) {}
-    override fun itemTooltip(stack: ItemStack) {}
-    override fun field(key: String, x0: Int, y0: Int, x1: Int, y1: Int, placeholder: String) {}
-    override fun openSection(id: String) {}
-
-    /** Everything painted as one line (wrapped lines rejoined), `§` codes stripped. */
+internal class InvRecorder(val state: ViewState = ViewState(), val nodes: List<NodeInfo> = emptyList(), val controls: List<Node> = emptyList()) {
+    val texts get() = nodes.map { it.text }
     fun all(): String = texts.joinToString(" ").replace(Regex("§."), "").replace(Regex("\\s+"), " ")
+}
+
+internal fun renderProfile(
+    ctx: ProfileContext,
+    w: Int = 969,
+    state: ViewState = ViewState(),
+    build: (ProfileContext, KitBuilder) -> Unit,
+): Pair<InvRecorder, Int> {
+    lateinit var tree: KitTree
+    lateinit var content: Node
+    tree = KitTree {
+        scroll {
+            content = column(gap = 10) { build(ctx.copy(width = w, state = state, tree = tree), this) }
+        }
+    }
+    tree.metrics = object : LayoutContext {
+        override fun textWidth(text: String, style: TypeStyle) = text.length * 6f
+    }
+    tree.update(w, 720)
+    return InvRecorder(state, tree.inspect(), content.children) to content.h
 }
 
 /** Loads a shared fixture with fragment files (`fragments/`) deep-merged into the selected profile's member. */
@@ -100,13 +93,6 @@ internal object InvHarness {
 
     fun member(fixture: String, vararg fragments: String): SkyblockProfileMember = context(fixture, *fragments).member
 
-    /** Builds [section], lays it out at [w] and paints it on [canvas]; returns the height. */
-    fun render(ctx: ProfileContext, section: ProfileSection, canvas: InvRecorder = InvRecorder(), w: Int = 969): Pair<InvRecorder, Int> {
-        val ui = Ui(section.id, canvas.state)
-        section.build(ctx, ui)
-        val root = StackNode(ui.nodes, KitStyle.GAP)
-        val h = root.height(canvas, w)
-        root.paint(canvas, 0, 0, w, h)
-        return canvas to h
-    }
+    fun render(ctx: ProfileContext, section: ProfileSection, canvas: InvRecorder = InvRecorder(), w: Int = 969) =
+        renderProfile(ctx, w, canvas.state, section::build)
 }

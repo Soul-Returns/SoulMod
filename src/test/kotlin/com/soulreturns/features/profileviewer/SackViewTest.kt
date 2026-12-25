@@ -389,7 +389,7 @@ class SackViewTest {
     private fun renderSearch(ctx: ProfileContext, query: String): String {
         val s = ViewState()
         s.set("inventories.container", "sacks")
-        s.field("inventories.q").set(query)
+        s.set("inventories.q", query)
         return InvHarness.render(ctx, InventoriesSection, InvRecorder(s)).first.all()
     }
 }

@@ -19,14 +19,13 @@ import com.soulreturns.data.prices.MarketItemKey
 import com.soulreturns.data.prices.PriceCache
 import com.soulreturns.features.profileviewer.gui.ProfileContext
 import com.soulreturns.features.profileviewer.gui.ProfileSection
-import com.soulreturns.features.profileviewer.gui.kit.Corner
-import com.soulreturns.features.profileviewer.gui.kit.CustomNode
 import com.soulreturns.features.profileviewer.gui.kit.Format
-import com.soulreturns.features.profileviewer.gui.kit.KitCanvas
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle as S
-import com.soulreturns.features.profileviewer.gui.kit.Ui
-import com.soulreturns.features.profileviewer.gui.kit.framed
-import com.soulreturns.features.profileviewer.gui.kit.slot
+import com.soulreturns.features.profileviewer.gui.profileApiOff
+import com.soulreturns.features.profileviewer.gui.profileCard
+import com.soulreturns.features.profileviewer.gui.profileStat
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.*
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.SoulLogger
 import com.soulreturns.util.toLegacyText
@@ -335,113 +334,117 @@ object GearSection : ProfileSection {
         return View(armor, equipment, eq.part(), wardrobe, wd.part(), found.list, Part(found.loading, found.failed), equipmentSets, es.part(), loadouts)
     }
 
-    // ------------------------------------------------------------------ build
-
-    override fun build(ctx: ProfileContext, ui: Ui) {
-        if (ctx.member.apiAccessDisabled) {
-            ui.apiOff(ctx.name, ctx.isSelf, "Inventory API", "armor, equipment, wardrobe and weapons")
-            return
+    override fun build(ctx: ProfileContext, ui: KitBuilder) {
+        with(ui) {
+            if (ctx.member.apiAccessDisabled) {
+                profileApiOff(ctx, "Inventory API", "armor, equipment, wardrobe and weapons")
+                return
+            }
+            render(ctx, this, view(ctx))
         }
-        render(ui, view(ctx))
     }
 
     private fun price(stack: ItemStack): Long? = MarketItemKey.of(stack)?.let { PriceCache.value(it) }?.takeIf { it > 0 }
 
-    /** One `.gli` line: slot, rarity-colored name over a faint type line, the price at the right. */
-    private fun Ui.gearLine(stack: ItemStack?, emptyLabel: String, where: String? = null) {
+    internal fun inspect(ctx: ProfileContext, stack: ItemStack, location: String = "Gear") {
+        if (stack.isEmpty) return
+        ctx.tree.dialog(
+            title = MessageDetector.stripColorCodes(plainName(stack)),
+            text = "Item details",
+            actions = listOf(DialogAction("Done", DialogRole.PRIMARY)),
+        ) {
+            row(10) {
+                itemSlot(stack, 42)
+                column(4) {
+                    mcText(plainName(stack), Tokens.Type.TITLE)
+                    typeLine(stack).takeIf { it.isNotBlank() }?.let { text(it, Tokens.Type.DETAIL, wrap = true) }
+                }.grow()
+            }
+            profileStat("Location", location)
+            profileStat("Profile", ctx.profile.cuteName)
+            price(stack)?.let { profileStat("Base price", Format.num(it), color = Tokens.Tint.AMBER) }
+        }
+    }
+
+    internal fun gearLine(ui: KitBuilder, ctx: ProfileContext, stack: ItemStack?, emptyLabel: String, where: String? = null, location: String = "Gear") {
         if (stack == null) {
-            itemLine(null, "§8Empty", sub = emptyLabel)
+            ui.listRow("Empty", emptyLabel, leading = { itemSlot(ItemStack.EMPTY) })
             return
         }
         val type = typeLine(stack)
-        itemLine(stack, plainName(stack), sub = if (where != null) "$type · $where" else type, right = price(stack)?.let { Format.short(it) })
+        val coins = price(stack)
+        ui.listRow(
+            MessageDetector.stripColorCodes(plainName(stack)),
+            sub = if (where == null) type else "$type · $where",
+            leading = { itemSlot(stack) },
+            trailing = if (coins == null) null else ({ text(Format.short(coins), Tokens.Type.DETAIL, Tokens.Tint.AMBER) }),
+        ) { inspect(ctx, stack, where ?: location) }
     }
 
-    private fun Ui.unreadable() = text("Hypixel's item data for this part could not be read.", size = S.SMALL, color = S.TEXT_DIM)
-
-    /** `"Necron's set"` or `"mixed armor"` for helmet-to-boots [armor] (Overview and Equipped). */
     internal fun setName(armor: List<ItemStack?>): String = GearText.setName(
         armor.map { s -> s?.let { GearText.withoutReforge(MessageDetector.stripColorCodes(plainName(it)).trim(), modifier(it)) } },
     )
 
-    internal fun render(ui: Ui, v: View) {
-        ui.card("Equipped", sub = if (v.equipped.ready) setName(v.armor) else null) {
-            if (v.equipped.loading) {
-                skeleton(4)
-            } else if (v.equipped.failed) {
-                unreadable()
-            } else {
-                columns {
-                    column {
-                        label("Armor")
-                        for (i in 0 until 4) gearLine(v.armor[i], GearText.ARMOR_PIECES[i])
-                    }
-                    column {
-                        label("Equipment")
-                        for (i in 0 until 4) gearLine(v.equipment[i], GearText.EQUIPMENT_PIECES[i])
-                    }
-                }
-            }
-        }
-        val loadouts = v.loadouts
-        val setsOpen = loadouts == null || ui.flag(SETS_KEY)
-        if (loadouts != null) {
-            GearLoadouts.card(ui, loadouts, v)
-            val es = v.equipmentSets
-            val sub = if (!v.wardrobePart.ready || v.wardrobe.noData) null else
-                "${v.wardrobe.setsWithPieces} of ${v.wardrobe.sets.size} armor" + (if (es != null && v.equipmentSetsPart.ready) " · ${es.setsWithPieces} of ${es.sets.size} equipment" else "")
-            ui.card("Armor and equipment sets", sub = sub, tools = { link(if (setsOpen) "Hide the grids" else "Show the grids") { toggleFlag(SETS_KEY) } }) {}
-        }
-        if (setsOpen) renderSets(ui, v)
-        ui.card("Weapons and tools", sub = "found in inventory, Ender Chest and backpacks") {
-            if (v.weaponsPart.loading) {
-                skeleton(3)
-            } else {
-                if (v.weapons.isEmpty()) {
-                    empty("pv_sword", "No weapons or tools found", "Nothing in the inventory, Ender Chest or backpacks.")
-                } else {
-                    grid(240) { for (w in v.weapons) gearLine(w.stack, "", w.where) }
-                }
-                if (v.weaponsPart.failed) unreadable()
-            }
+    private fun KitBuilder.part(status: Part, content: KitBuilder.() -> Unit) {
+        when {
+            status.loading -> repeat(4) { skeleton(h = 24) }
+            status.failed -> text("Hypixel's item data for this part could not be read.", Tokens.Type.DETAIL, wrap = true)
+            else -> content()
         }
     }
 
-    /** The flag that unfolds the raw set grids under the Loadouts browser. */
     internal const val SETS_KEY = "sets.open"
 
-    private fun renderSets(ui: Ui, v: View) {
-        val wd = v.wardrobe
-        ui.card("Wardrobe", sub = if (v.wardrobePart.ready && !wd.noData) "${wd.setsWithPieces} of ${wd.sets.size} sets" else null) {
-            if (v.wardrobePart.loading) {
-                skeleton(4)
-            } else if (v.wardrobePart.failed) {
-                unreadable()
-            } else if (wd.noData) {
-                empty(
-                    "pv_helmet", "No wardrobe data",
-                    if (!wd.present) {
-                        "Hypixel did not send a wardrobe for this profile, although the Inventory API is on."
-                    } else if (wd.source == "loadout") {
-                        "Hypixel's wardrobe for this profile holds no sets."
+    internal fun render(ctx: ProfileContext, ui: KitBuilder, v: View): Unit = with(ui) {
+        val columns = if (ctx.width >= 590) 2 else 1
+        val loadouts = v.loadouts
+        val setsKey = "$id.$SETS_KEY"
+        val showSets = loadouts == null || ctx.state.flag(setsKey)
+        grid(Track.repeat(columns), gap = 10) {
+            column(10) {
+                profileCard("Armor") {
+                    part(v.equipped) {
+                        text(setName(v.armor), Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
+                        for (i in v.armor.indices) gearLine(this, ctx, v.armor[i], GearText.ARMOR_PIECES[i], location = "Armor")
+                    }
+                }
+                if (loadouts == null) wardrobeCard(ctx, v.wardrobe, v.wardrobePart, "Wardrobe", "wardrobe", (ctx.width + 10) / columns - 34)
+                if (loadouts != null || columns == 1) equipment(ctx, v)
+            }
+            column(10) {
+                profileCard("Weapons and tools") {
+                    text("Found in inventory, Ender Chest and backpacks", Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = true)
+                    if (v.weaponsPart.loading) {
+                        repeat(3) { skeleton(h = 24) }
                     } else {
-                        "Hypixel's wardrobe for this profile holds no slots."
-                    },
-                )
-            } else {
-                add(wardrobeNode(wd, "wardrobe"))
-                if (wd.unreadable > 0) text("${wd.unreadable} wardrobe ${if (wd.unreadable == 1) "item" else "items"} could not be read.", size = S.SMALL, color = S.TEXT_DIM)
+                        if (v.weapons.isEmpty()) emptyState(KitIcons["sword"], "No weapons or tools found", "Nothing in the inventory, Ender Chest or backpacks.")
+                        for (w in v.weapons) gearLine(this, ctx, w.stack, "", w.where)
+                        if (v.weaponsPart.failed) text("Hypixel's item data for this part could not be read.", Tokens.Type.DETAIL, wrap = true)
+                    }
+                }
+                if (loadouts == null && columns == 2) equipment(ctx, v)
             }
         }
-        val es = v.equipmentSets
-        if (es != null) {
-            ui.card("Equipment sets", sub = if (v.equipmentSetsPart.ready) "${es.setsWithPieces} of ${es.sets.size} sets" else null) {
-                if (v.equipmentSetsPart.loading) {
-                    skeleton(4)
-                } else {
-                    add(wardrobeNode(es, "equipment"))
-                    if (es.unreadable > 0) text("${es.unreadable} equipment ${if (es.unreadable == 1) "item" else "items"} could not be read.", size = S.SMALL, color = S.TEXT_DIM)
-                }
+        if (loadouts != null) {
+            GearLoadouts.card(ctx, this, loadouts, v)
+            val es = v.equipmentSets
+            val sub = if (!v.wardrobePart.ready || v.wardrobe.noData) null else
+                "${v.wardrobe.setsWithPieces} of ${v.wardrobe.sets.size} armor" + (if (es != null && v.equipmentSetsPart.ready) " · ${es.setsWithPieces} of ${es.sets.size} equipment" else "")
+            listRow("Armor and equipment sets", sub, selected = showSets, trailing = {
+                text(if (showSets) "Hide the grids" else "Show the grids", Tokens.Type.DETAIL, Tokens.Tint.CYAN)
+            }) {
+                ctx.state.toggle(setsKey)
+                ctx.refresh()
+            }
+            if (showSets) wardrobeCard(ctx, v.wardrobe, v.wardrobePart, "Wardrobe", "wardrobe", ctx.width - 24)
+        }
+        if (showSets) v.equipmentSets?.let { wardrobeCard(ctx, it, v.equipmentSetsPart, "Equipment sets", "equipment", ctx.width - 24) }
+    }
+
+    private fun KitBuilder.equipment(ctx: ProfileContext, v: View) {
+        profileCard("Equipment") {
+            part(v.equipped) {
+                for (i in v.equipment.indices) gearLine(this, ctx, v.equipment[i], GearText.EQUIPMENT_PIECES[i], location = "Equipment")
             }
         }
     }
@@ -449,59 +452,53 @@ object GearSection : ProfileSection {
     private fun modifier(stack: ItemStack): String? =
         stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getStringOr("modifier", "")?.takeIf { it.isNotEmpty() }
 
-    // ------------------------------------------------------------------ wardrobe
-
-    // `.wset`: padding 3 2 2, four 18 px slots 1 px apart, the set number under them; nine sets 3 px apart per page.
-    private const val SET_W = 22
-    private const val SET_H = 92
-    private const val SET_GAP = 3
-    private const val PAGE_W = 9 * SET_W + 8 * SET_GAP
-    private const val PAGE_GAP = 18
-    private const val PAGE_HEAD = 16
-    private const val WORN_BG = 0x243B82F6
-
-    /** Pages side by side while they fit (never more than there are), the rest wrap to the next row. */
-    internal fun pagesPerRow(w: Int, pages: Int): Int = ((w + PAGE_GAP) / (PAGE_W + PAGE_GAP)).coerceIn(1, maxOf(1, pages))
-
-    private fun wardrobeNode(w: Wardrobe, keyPrefix: String): CustomNode {
-        val pages = w.sets.size / GearText.WARDROBE_COLUMNS
-        return CustomNode(
-            heightAt = { _, width ->
-                val rows = (pages + pagesPerRow(width, pages) - 1) / pagesPerRow(width, pages)
-                rows * (PAGE_HEAD + SET_H) + (rows - 1) * PAGE_GAP
-            },
-        ) { c, x, y, width, _ -> paintWardrobe(c, x, y, width, w, keyPrefix) }
+    private fun KitBuilder.wardrobeCard(ctx: ProfileContext, w: Wardrobe, status: Part, title: String, kind: String, width: Int) {
+        profileCard(title) {
+            part(status) {
+                if (w.noData) {
+                    emptyState(KitIcons["shield"], "No wardrobe data", when {
+                        !w.present -> "Hypixel did not send a wardrobe for this profile, although the Inventory API is on."
+                        w.source == "loadout" -> "Hypixel's wardrobe for this profile holds no sets."
+                        else -> "Hypixel's wardrobe for this profile holds no slots."
+                    })
+                    return@part
+                }
+                row(8) {
+                    text("${w.setsWithPieces} of ${w.sets.size} sets", Tokens.Type.DETAIL)
+                    w.worn?.let { chip("Equipped: ${it + 1}", Tokens.Tint.GREEN) }
+                }
+                val columns = GearText.WARDROBE_COLUMNS
+                val side = ((width + 4) / columns - 4).coerceIn(16, 29)
+                flow(gap = 12) {
+                    repeat(w.pages) { page ->
+                        column(4) {
+                            caption("PAGE ${page + 1}")
+                            row(4) {
+                                repeat(columns) { col ->
+                                    val n = page * columns + col
+                                    val worn = n == w.worn
+                                    val mark = if (worn) Tokens.Tint.GREEN else 0
+                                    column(3, Align.CENTER) {
+                                        for (piece in w.sets[n]) {
+                                            if (piece == null) itemSlot(ItemStack.EMPTY, side, mark)
+                                            else itemSlot(piece, side, mark) { inspect(ctx, piece, "$title · set ${n + 1}") }
+                                        }
+                                        val number = text("${n + 1}", Tokens.Type.SMALL, if (worn) Tokens.Tint.GREEN else Tokens.Text.SECONDARY)
+                                        val lines = setTooltip(worn, w.usedBy[n])
+                                        if (lines.isNotEmpty()) number.tooltip { lines.forEach { line(it) } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (w.unreadable > 0) text("${w.unreadable} $kind ${if (w.unreadable == 1) "item" else "items"} could not be read.", Tokens.Type.DETAIL, wrap = true)
+            }
+        }
     }
-
-    /** The hover lines of a set column: whether it is worn and which loadouts use it; empty when neither. */
     internal fun setTooltip(isWorn: Boolean, usedBy: List<String>?): List<String> = buildList {
         if (isWorn) add("Equipped right now")
         if (!usedBy.isNullOrEmpty()) add("Used by: ${usedBy.joinToString(", ")}")
     }
 
-    private fun paintWardrobe(c: KitCanvas, x: Int, y: Int, width: Int, w: Wardrobe, keyPrefix: String) {
-        val sets = w.sets
-        val pages = sets.size / GearText.WARDROBE_COLUMNS
-        val perRow = pagesPerRow(width, pages)
-        for (page in 0 until pages) {
-            val px = x + (page % perRow) * (PAGE_W + PAGE_GAP)
-            val py = y + (page / perRow) * (PAGE_HEAD + SET_H + PAGE_GAP)
-            val label = "PAGE ${page + 1}"
-            c.tracked(label, px + c.trackedWidth(label, S.LABEL, S.CHIP_TRACKING) / 2, py + 6, S.TEXT_FAINT, S.LABEL, S.CHIP_TRACKING)
-            for (col in 0 until GearText.WARDROBE_COLUMNS) {
-                val n = page * GearText.WARDROBE_COLUMNS + col
-                val sx = px + col * (SET_W + SET_GAP)
-                val sy = py + PAGE_HEAD
-                val isWorn = n == w.worn
-                if (isWorn) c.framed(sx, sy, sx + SET_W, sy + SET_H, WORN_BG, S.ACCENT, Corner.SMALL)
-                val set = sets.getOrNull(n)
-                for (row in 0 until 4) c.slot(set?.getOrNull(row), sx + 2, sy + 3 + row * (S.SLOT_SM + 1), S.SLOT_SM)
-                val numTop = sy + 3 + 4 * (S.SLOT_SM + 1)
-                val text = "${n + 1}"
-                c.text(text, sx + (SET_W - c.width(text, S.TINY)) / 2, numTop, numTop + 11, if (isWorn) S.ACCENT_LIGHT else S.TEXT_FAINT, S.TINY)
-                val lines = setTooltip(isWorn, w.usedBy[n])
-                if (lines.isNotEmpty()) c.tooltip(sx, numTop, sx + SET_W, sy + SET_H, lines, "$keyPrefix:$n")
-            }
-        }
-    }
 }

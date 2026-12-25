@@ -10,7 +10,6 @@ import com.soulreturns.features.pets.ApiPet
 import com.soulreturns.features.pets.PetItems
 import com.soulreturns.features.pets.PetLevels
 import com.soulreturns.features.pets.PetState
-import com.soulreturns.features.profileviewer.gui.kit.Ui
 import com.soulreturns.features.profileviewer.gui.kit.ViewState
 import com.soulreturns.features.profileviewer.gui.sections.PetsSection
 import kotlinx.serialization.json.JsonObject
@@ -117,11 +116,10 @@ class PetsSectionTest {
 
     // ------------------------------------------------------------------ section
 
-    private fun render(base: String, fragment: String, w: Int = 969, rows: List<PetsSection.PetRow>? = null, sort: String = "level", query: String = ""): Pair<SpvGearFixtures.Recorder, Int> {
-        val ctx = SpvGearFixtures.context(base, fragment)
-        val ui = Ui(PetsSection.id, ViewState())
-        PetsSection.render(ctx, ui, rows ?: rows(base, fragment), sort, query)
-        return SpvGearFixtures.paint(ui, w)
+    private fun render(base: String, fragment: String, rows: List<PetsSection.PetRow>? = null, query: String = ""): Pair<InvRecorder, Int> {
+        val state = ViewState().apply { set("pets.query", query) }
+        val pets = rows ?: rows(base, fragment)
+        return renderProfile(SpvGearFixtures.context(base, fragment), state = state) { ctx, ui -> PetsSection.render(ctx, ui, pets) }
     }
 
     @Test
@@ -158,10 +156,13 @@ class PetsSectionTest {
     }
 
     @Test
-    fun `the filter field shows its match count inside, only while filtering`() {
-        val text = render("sam", "pets-sam", query = "dragon").first.all()
-        assertTrue("Level Rarity Name 2 " in text, text)
-        assertFalse("Level Rarity Name 2 " in render("sam", "pets-sam").first.all())
+    fun `filtering pets shows the matches and their count only while filtering`() {
+        val filtered = render("sam", "pets-sam", query = "Dragon").first
+        assertTrue(filtered.nodes.any { it.kind == "Badge" && it.text == "2" })
+        val collection = filtered.all().substringAfter("Pet collection")
+        assertTrue("Golden Dragon" in collection && "Ender Dragon" in collection)
+        assertFalse("Black Cat" in collection)
+        assertFalse(render("sam", "pets-sam").first.nodes.any { it.kind == "Badge" })
     }
 
     @Test
@@ -183,13 +184,9 @@ class PetsSectionTest {
     fun `the section reads the fixture end to end and narrower means taller`() {
         val ctx = SpvGearFixtures.context("sam", "pets-sam")
         assertEquals("6", PetsSection.badge(ctx))
-        val ui = Ui(PetsSection.id, ViewState())
-        PetsSection.build(ctx, ui)
-        val (canvas, wide) = SpvGearFixtures.paint(ui, 969)
+        val (canvas, wide) = renderProfile(ctx, 969, build = PetsSection::build)
         assertTrue("Golden Dragon" in canvas.all())
-        val ui2 = Ui(PetsSection.id, ViewState())
-        PetsSection.build(ctx, ui2)
-        val narrow = SpvGearFixtures.paint(ui2, 476).second
+        val narrow = renderProfile(ctx, 476, build = PetsSection::build).second
         assertTrue(narrow > wide, "narrow $narrow wide $wide")
     }
 }

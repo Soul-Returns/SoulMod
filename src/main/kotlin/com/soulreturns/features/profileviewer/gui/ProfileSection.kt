@@ -1,14 +1,12 @@
 package com.soulreturns.features.profileviewer.gui
 
-import com.soulreturns.features.profileviewer.gui.kit.Ui
+import com.soulreturns.soulkit.ui.KitBuilder
 
 /**
  * One rail entry of the Profile Viewer and the body it shows. One object per file under
  * `gui/sections/`, listed once in [ProfileSections.ALL]; nothing else in the shell knows a section.
  *
- * [build] is pure: it reads [ProfileContext] and appends nodes to [Ui]. It runs every frame, so
- * expensive work (decoding item blobs, sorting thousands of rows) belongs in a cache keyed by the
- * member (see [ProfileItems]) and side effects only in click lambdas.
+ * [build] appends SoulKit nodes. Keep expensive work cached and mutations in input callbacks.
  */
 interface ProfileSection {
     /** Stable id: keyboard shortcuts, cross-section links (`ctx.open("skills")`) and the view state use it. */
@@ -41,7 +39,7 @@ interface ProfileSection {
     /** Rail entry in a muted color (the Soul entry when there is no Soul data). */
     fun muted(ctx: ProfileContext): Boolean = false
 
-    fun build(ctx: ProfileContext, ui: Ui)
+    fun build(ctx: ProfileContext, ui: KitBuilder)
 
     companion object {
         const val GROUP_TOP = ""

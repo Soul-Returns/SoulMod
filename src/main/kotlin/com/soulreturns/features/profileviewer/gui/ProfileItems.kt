@@ -4,18 +4,21 @@ import com.soulreturns.data.hypixel.LegacyItemDecoder
 import com.soulreturns.platform.concurrent.SoulScope
 import kotlinx.coroutines.launch
 import net.minecraft.world.item.ItemStack
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Hypixel's base64 item blobs (`inv_contents.data`, Ender Chest, backpacks, wardrobe, …) decoded to
  * real [ItemStack]s, off the client thread and once per blob.
  *
  * Decoding runs vanilla's datafixer from data version 99 and costs milliseconds per container, so a
- * section asks [get] every frame and draws a skeleton while [Blob.loading]; the first ask schedules
+ * section draws a skeleton while [Blob.loading]; the first call to [get] schedules
  * the decode. Keyed by the blob text itself (the JSON already holds it), bounded LRU.
  */
 object ProfileItems {
     private const val MAX_BLOBS = 96
     private const val MAX_PIECE_SETS = 24
+    private val published = AtomicLong()
+    internal val revision: Long get() = published.get()
 
     /** One blob's state. [stacks] is one entry per slot, null for an occupied slot that failed to decode. */
     class Blob(val loading: Boolean, val failed: Boolean, val stacks: List<ItemStack?>) {
@@ -52,6 +55,7 @@ object ProfileItems {
         }
         val blob = if (decoded == null) FAILED else Blob(loading = false, failed = false, stacks = decoded)
         synchronized(cache) { cache[base64] = blob }
+        published.incrementAndGet()
         return blob
     }
 
@@ -94,6 +98,7 @@ object ProfileItems {
         }
         val blob = Blob(loading = false, failed = false, stacks = stacks)
         synchronized(pieces) { pieces[key] = blob }
+        published.incrementAndGet()
         return blob
     }
 

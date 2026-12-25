@@ -10,11 +10,6 @@ import com.soulreturns.data.hypixel.SoulStatsAnswer
 import com.soulreturns.data.hypixel.SoulStatsClient
 import com.soulreturns.data.hypixel.SoulStatsEnvelope
 import com.soulreturns.features.profileviewer.gui.ProfileContext
-import com.soulreturns.features.profileviewer.gui.kit.KitCanvas
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle
-import com.soulreturns.features.profileviewer.gui.kit.StackNode
-import com.soulreturns.features.profileviewer.gui.kit.Ui
-import com.soulreturns.features.profileviewer.gui.kit.ViewState
 import com.soulreturns.features.profileviewer.gui.sections.MiningSection
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -26,7 +21,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import net.minecraft.SharedConstants
 import net.minecraft.server.Bootstrap
-import net.minecraft.world.item.ItemStack
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,41 +45,6 @@ class MiningSectionTest {
             val holder = item.builtInRegistryHolder()
             if (!holder.areComponentsBound()) holder.bindComponents(DataComponentMap.EMPTY)
         }
-    }
-
-    private class Painted(val text: String, val x: Int, val y: Int)
-
-    /** 5 px per character (6 bold), like SectionBuildTest's recorder, keeping where each text was painted. */
-    private class Recorder(override val state: ViewState = ViewState()) : KitCanvas {
-        val texts = ArrayList<Painted>()
-        val items = ArrayList<ItemStack>()
-        override val viewTop = 0
-        override val viewBottom = Int.MAX_VALUE
-        override val nowMs = NOW
-        override fun width(text: String, size: Float, bold: Boolean) = text.length * if (bold) 6 else 5
-        override fun trackedWidth(text: String, size: Float, tracking: Float, bold: Boolean) = text.length * 6
-        override fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int, corner: Int) {}
-        override fun text(text: String, x: Int, top: Int, bottom: Int, color: Int, size: Float, bold: Boolean) {
-            texts += Painted(text, x, top)
-        }
-        override fun tracked(text: String, cx: Int, cy: Int, color: Int, size: Float, tracking: Float, bold: Boolean) {
-            texts += Painted(text, cx, cy)
-        }
-        override fun icon(name: String, x: Int, y: Int, size: Int, color: Int) {}
-        override fun item(stack: ItemStack, x: Int, y: Int, size: Int, count: Boolean) {
-            items += stack
-        }
-        override fun face(uuidUndashed: String, x: Int, y: Int, size: Int) {}
-        override fun hovered(x0: Int, y0: Int, x1: Int, y1: Int) = false
-        override fun onClick(x0: Int, y0: Int, x1: Int, y1: Int, action: () -> Unit) {}
-        override fun tooltip(x0: Int, y0: Int, x1: Int, y1: Int, lines: List<String>, key: String?) {}
-        override fun itemTooltip(stack: ItemStack) {}
-        override fun field(key: String, x0: Int, y0: Int, x1: Int, y1: Int, placeholder: String) {}
-        override fun openSection(id: String) {}
-
-        fun all(): String = texts.joinToString(" ") { it.text }.replace(Regex("§."), "").replace(Regex("\\s+"), " ")
-
-        fun first(text: String): Painted = texts.first { it.text == text }
     }
 
     private fun resource(path: String) = javaClass.getResource(path)!!.readText()
@@ -128,15 +87,8 @@ class MiningSectionTest {
         )
     }
 
-    private fun render(fixture: String, tree: HotmTree = this.tree, w: Int = 969): Pair<Recorder, Int> {
-        val c = Recorder()
-        val ui = Ui(MiningSection.id, c.state)
-        MiningSection.build(context(fixture), ui, tree)
-        val root = StackNode(ui.nodes, KitStyle.GAP)
-        val h = root.height(c, w)
-        root.paint(c, 0, 0, w, h)
-        return c to h
-    }
+    private fun render(fixture: String, tree: HotmTree = this.tree, w: Int = 969) =
+        renderProfile(context(fixture), w) { ctx, ui -> MiningSection.build(ctx, ui, tree) }
 
     @Test
     fun `an endgame tree with its summary`() {
@@ -147,11 +99,12 @@ class MiningSectionTest {
             "Pickobulus", "Selected pickaxe ability", "Mithril", "431,207", "12.3M total · 11.8M spent", "Gemstone", "Glacite",
             "Maxed", "Leveling", "Not unlocked", "Ability",
         )) assertTrue(s in text, "missing '$s' in: $text")
-        for (tier in 1..10) assertTrue(c.texts.any { it.text == tier.toString() }, "tier label $tier")
-        assertTrue(c.texts.any { it.text == "182" }, "Mole's level count")
-        assertTrue(c.texts.any { it.text == "10" && it.x > 30 }, "the Core's level count")
-        // 46 nodes + the selected ability + 4 legend icons
-        assertEquals(51, c.items.size)
+        for (tier in 1..10) assertTrue(tier.toString() in c.texts, "tier label $tier")
+        val perks = c.nodes.filter { it.kind == "ItemSlot" }
+        assertTrue(perks.any { "182" in it.text && "Mole" in it.text })
+        assertTrue(perks.any { "10" in it.text && "Core of the Mountain" in it.text })
+        assertTrue(perks.any { "Pickobulus" in it.text && "selected" in it.text })
+        assertEquals(51, perks.size, "46 nodes + the selected ability + 4 legend icons")
     }
 
     @Test
@@ -182,7 +135,7 @@ class MiningSectionTest {
         val text = render("builder").first.all()
         for (s in listOf(
             "No Heart of the Mountain in the response", "Hypixel sent no skill_tree for Builder42 on this profile.",
-            "Nothing from the Glacite Tunnels", "Forge not unlocked", "No Crystal Hollows data", "Builder42 keeps their Soul stats private",
+            "Nothing from the Glacite Tunnels", "Forge not unlocked", "No Crystal Hollows data", "Builder42 hasn't shared their Soul stats",
         )) assertTrue(s in text, "missing '$s' in: $text")
     }
 
@@ -194,7 +147,7 @@ class MiningSectionTest {
             "Tree layout unavailable", "HOTM XP", "1,402,551", "Tokens spent", "25", "Core of the Mountain", "Level 10", "Selected ability", "Pickobulus",
             "Mole", "182", "Warm Heart", "50 off", "Mithril", "431,207", "Glacite",
         )) assertTrue(s in text, "missing '$s' in: $text")
-        assertTrue(c.items.isEmpty(), "no tree, no node items")
+        assertTrue(c.nodes.none { it.kind == "ItemSlot" }, "no tree, no node items")
         assertEquals(0, Regex("Empty").findAll(text).count(), "without the tree the Forge lists up to the last busy slot (1 to 3, all busy)")
     }
 
@@ -202,16 +155,16 @@ class MiningSectionTest {
     fun `summary beside the tree when wide, below it when narrow`() {
         val (wide, wideH) = render("sam", w = 969)
         val (narrow, narrowH) = render("sam", w = 476)
-        assertTrue(wide.first("Tier 10").x > HOTM_TREE_W, "beside the tree at 969")
-        assertTrue(narrow.first("Tier 10").y > narrow.first("1").y, "below tier 1 at 476")
+        val wideTier = wide.nodes.first { it.kind == "ListRow" && it.text.startsWith("Tier 10") }
+        val widePerks = wide.nodes.filter { it.kind == "ItemSlot" && it.y < wideTier.y + wideTier.h }
+        assertTrue(widePerks.maxOf { it.x + it.w } <= wideTier.x, "summary beside the tree")
+        val narrowTier = narrow.nodes.first { it.kind == "ListRow" && it.text.startsWith("Tier 10") }
+        assertEquals(46, narrow.nodes.count { it.kind == "ItemSlot" && it.y + it.h <= narrowTier.y }, "summary below all perks")
         assertTrue(narrowH > wideH)
         assertEquals(wideH, render("sam", w = 969).second, "deterministic")
     }
 
     private companion object {
         const val NOW = 1_800_000_000_000L
-
-        /** Tree label column + 7 columns on a 28 px pitch, as the mock's `.htree`. */
-        const val HOTM_TREE_W = 30 + 7 * 28 - 8
     }
 }

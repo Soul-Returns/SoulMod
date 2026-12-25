@@ -6,11 +6,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.ItemLore
 
-/**
- * Vanilla stacks for [HotmLore.Spec]s, so a node draws the menu's own icon and shows its lore as the
- * game's tooltip. The tree asks every frame; equal specs reuse one stack (bounded LRU: a tree is 46
- * nodes, a few players' trees fit).
- */
+/** Cache a few players' trees; each perk carries its own vanilla tooltip. */
 object HotmItems {
     private const val MAX = 256
 
@@ -29,7 +25,7 @@ object HotmItems {
             HotmLore.CORE -> Items.REDSTONE_BLOCK
             else -> Items.COAL
         }
-        val stack = ItemStack(item)
+        val stack = ItemStack(item, spec.count)
         stack.set(DataComponents.CUSTOM_NAME, line(spec.name))
         stack.set(DataComponents.LORE, ItemLore(spec.lore.map(::line)))
         if (spec.glint) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)

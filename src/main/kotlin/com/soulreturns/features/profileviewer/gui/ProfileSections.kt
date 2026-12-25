@@ -1,6 +1,5 @@
 package com.soulreturns.features.profileviewer.gui
 
-import com.soulreturns.features.profileviewer.gui.kit.Ui
 import com.soulreturns.features.profileviewer.gui.sections.AccessoriesSection
 import com.soulreturns.features.profileviewer.gui.sections.BestiarySection
 import com.soulreturns.features.profileviewer.gui.sections.CollectionsSection
@@ -46,9 +45,4 @@ object ProfileSections {
 
     fun byId(id: String): ProfileSection? = ALL.firstOrNull { it.id == id }
 
-    /** The body of a section whose cards are not built yet: one honest empty state. */
-    fun notYet(section: ProfileSection, ui: Ui) {
-        ui.space(40)
-        ui.empty(section.icon, "${section.title} isn't in this build yet", "The rest of the Profile Viewer is ready; this section follows in a later update.", maxW = 360)
-    }
 }

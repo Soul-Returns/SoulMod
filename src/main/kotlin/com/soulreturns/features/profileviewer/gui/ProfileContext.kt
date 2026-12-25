@@ -9,19 +9,19 @@ import com.soulreturns.data.hypixel.SkyblockProfileMember
 import com.soulreturns.data.hypixel.SkyblockProfiles
 import com.soulreturns.data.hypixel.SoulStatsAnswer
 import com.soulreturns.platform.presence.PresenceService
+import com.soulreturns.features.profileviewer.gui.kit.ViewState
+import com.soulreturns.soulkit.ui.KitTree
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Everything a [ProfileSection] may read about the player on screen, rebuilt every frame by the
- * screen. Raw Hypixel JSON is on [member]`.raw` and [profile]`.raw`; typed accessors belong in a
- * per-section-group file under `data/hypixel/` (see `mocks/profile-viewer/IMPLEMENTATION.md`).
+ * One section build's data and interaction state. Typed accessors belong under `data/hypixel/`.
  *
  * @property caps this profile's skill caps from Soul's server, null when it did not answer
  *   ([capsKnown] false) — the Skills section then notes the unknown cap.
  * @property soulAnswer the raw soul-stats answer, null while loading. [soulState] is the decided state.
  * @property nowMs the frame's clock, for "N min ago" and countdowns.
  */
-class ProfileContext(
+data class ProfileContext(
     val identity: PlayerIdentity,
     val profiles: SkyblockProfiles,
     val profile: SkyblockProfile,
@@ -33,7 +33,12 @@ class ProfileContext(
     val nowMs: Long,
     private val opener: (String) -> Unit,
     private val looker: (String) -> Unit,
+    val width: Int = 969,
+    val state: ViewState = ViewState(),
+    val tree: KitTree = KitTree {},
+    val figure: ProfileFigure? = null,
 ) {
+    fun refresh() = tree.invalidate()
     val name: String get() = identity.name
 
     /** Caps answered for this profile (false while loading or when the endpoint said nothing). */

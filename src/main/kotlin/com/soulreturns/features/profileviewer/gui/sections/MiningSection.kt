@@ -1,7 +1,6 @@
 package com.soulreturns.features.profileviewer.gui.sections
 
 import com.soulreturns.data.hypixel.HotmData
-import com.soulreturns.data.hypixel.HotmNodeState
 import com.soulreturns.data.hypixel.HotmProgress
 import com.soulreturns.data.hypixel.HotmTree
 import com.soulreturns.data.hypixel.HotmTreeClient
@@ -10,6 +9,7 @@ import com.soulreturns.data.hypixel.hotm
 import com.soulreturns.data.hypixel.nucleusCrystals
 import com.soulreturns.data.hypixel.powder
 import com.soulreturns.data.items.ItemCatalogClient
+import com.soulreturns.data.items.ItemIcons
 import com.soulreturns.data.recipes.RecipeCatalogClient
 import com.soulreturns.data.skyblock.SkyblockProfileState
 import com.soulreturns.features.mining.mineshaft.MineshaftStatsSection
@@ -18,34 +18,20 @@ import com.soulreturns.features.profileviewer.gui.ProfileContext
 import com.soulreturns.features.profileviewer.gui.ProfileSection
 import com.soulreturns.features.profileviewer.gui.ProfileViewerState
 import com.soulreturns.features.profileviewer.gui.SoulCards
-import com.soulreturns.features.profileviewer.gui.kit.CardNode
-import com.soulreturns.features.profileviewer.gui.kit.Chip
 import com.soulreturns.features.profileviewer.gui.kit.Format
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle
-import com.soulreturns.features.profileviewer.gui.kit.Rich
-import com.soulreturns.features.profileviewer.gui.kit.StackNode
-import com.soulreturns.features.profileviewer.gui.kit.Ui
-import com.soulreturns.features.profileviewer.gui.sections.mining.AbilityNode
-import com.soulreturns.features.profileviewer.gui.sections.mining.CrystalChip
-import com.soulreturns.features.profileviewer.gui.sections.mining.CrystalsNode
-import com.soulreturns.features.profileviewer.gui.sections.mining.ForgeRow
-import com.soulreturns.features.profileviewer.gui.sections.mining.ForgeRowsNode
-import com.soulreturns.features.profileviewer.gui.sections.mining.HotmLayoutNode
+import com.soulreturns.features.profileviewer.gui.profileCard
+import com.soulreturns.features.profileviewer.gui.profileStat
+import com.soulreturns.features.profileviewer.gui.sections.mining.HotmItems
 import com.soulreturns.features.profileviewer.gui.sections.mining.HotmLore
-import com.soulreturns.features.profileviewer.gui.sections.mining.HotmTreeNode
-import com.soulreturns.features.profileviewer.gui.sections.mining.LegendNode
-import com.soulreturns.features.profileviewer.gui.sections.mining.PowderRow
-import com.soulreturns.features.profileviewer.gui.sections.mining.PowdersNode
+import com.soulreturns.features.profileviewer.gui.sections.mining.hotmLayout
+import com.soulreturns.features.profileviewer.gui.sections.mining.hotmLegend
 import com.soulreturns.features.search.forge.Forge
 import com.soulreturns.features.search.forge.ForgeEngine
 import com.soulreturns.features.search.forge.ForgeProcesses
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.*
 import java.util.Locale
 
-/**
- * Heart of the Mountain, powder, the Forge, Glacite, the Crystal Nucleus and the mineshaft odds (mock
- * `miningSec`). The tree's layout and costs come from the backend (`HotmTreeClient`); without it the
- * section lists the member's levels plainly. The mineshaft card is [MineshaftStatsSection]'s.
- */
 object MiningSection : ProfileSection {
     override val id = "mining"
     override val title = "Mining"
@@ -59,17 +45,7 @@ object MiningSection : ProfileSection {
     /** Corpse types in the game's order; anything else the API names follows, never dropped. */
     private val CORPSE_ORDER = listOf("lapis", "umber", "tungsten", "vanguard")
 
-    /** Nucleus crystal colors (mock `.cry --c`). */
     private val GEM_COLORS = mapOf("jade" to 'a', "amber" to '6', "amethyst" to '5', "sapphire" to 'b', "topaz" to 'e')
-
-    /**
-     * Cards built from this computer's `stats.json` (ONLY YOU), yourself only, after the Crystal Nucleus
-     * card: the Crystal Nucleus runs and the Metal Detector, each only once its tracker recorded something.
-     */
-    private val LOCAL_CARDS: List<(Ui, ProfileContext) -> Boolean> = listOf(
-        { ui, ctx -> LocalSoulCards.nucleus(ui, ctx, empty = false) },
-        { ui, ctx -> LocalSoulCards.detector(ui, ctx, empty = false) },
-    )
 
     override fun badge(ctx: ProfileContext): String? {
         val tree = HotmTreeClient.tree
@@ -77,160 +53,139 @@ object MiningSection : ProfileSection {
         return if (tree.available) "T${tree.tierOf(hotm.xp)}" else null
     }
 
-    override fun build(ctx: ProfileContext, ui: Ui) = build(ctx, ui, HotmTreeClient.tree)
+    override fun build(ctx: ProfileContext, ui: KitBuilder) = build(ctx, ui, HotmTreeClient.tree)
 
-    /** [build] against a given tree (tests pass the served payload). */
-    internal fun build(ctx: ProfileContext, ui: Ui, tree: HotmTree) {
+    internal fun build(ctx: ProfileContext, ui: KitBuilder, tree: HotmTree) {
         val hotm = ctx.member.hotm
         val progress = if (hotm != null && tree.available) tree.resolve(hotm.levels, hotm.disabled, hotm.ability, hotm.xp, hotm.tokensSpent) else null
-        ui.grid(300) {
-            if (hotm == null) {
-                card("Heart of the Mountain", span = 2) {
-                    empty("pv_pick", "No Heart of the Mountain in the response", "Hypixel sent no skill_tree for ${ctx.name} on this profile.")
+        with(ui) {
+            profileCard("Heart of the Mountain") {
+                when {
+                    hotm == null -> emptyState(icon("pick"), "No Heart of the Mountain in the response", "Hypixel sent no skill_tree for ${ctx.name} on this profile.")
+                    progress == null -> hotmPlain(ctx, hotm)
+                    else -> hotmTree(ctx, tree, progress)
                 }
-            } else if (progress == null) {
-                hotmPlain(this, ctx, hotm)
-            } else {
-                hotmTree(this, ctx, tree, progress)
             }
-            glaciteCard(this, ctx)
-            mineshaftCard(this, ctx)
-            forgeCard(this, ctx, tree, progress)
-            nucleusCard(this, ctx)
-            if (ctx.isSelf) for (localCard in LOCAL_CARDS) localCard(this, ctx)
+            grid(Track.repeat(if (ctx.width >= 650) 2 else 1), gap = 10) {
+                glaciteCard(ctx)
+                forgeCard(ctx, tree, progress)
+            }
+            mineshaftCard(ctx)
+            nucleusCard(ctx)
+            if (ctx.isSelf) {
+                LocalSoulCards.nucleus(this, ctx, empty = false)
+                LocalSoulCards.detector(this, ctx, empty = false)
+            }
         }
     }
 
-    // ------------------------------------------------------------------ Heart of the Mountain
-
-    private fun hotmTree(ui: Ui, ctx: ProfileContext, tree: HotmTree, p: HotmProgress) {
-        val states = HashMap<String, HotmNodeState>(tree.nodes.size * 2)
-        val specs = HashMap<String, HotmLore.Spec>(tree.nodes.size * 2)
-        for (def in tree.nodes) {
-            val st = p.node(def)
-            states[def.id] = st
-            specs[def.id] = HotmLore.item(tree, p, st)
-        }
-        val abilityDef = p.ability?.let { tree.node(it) }
-        val next = p.xpToNext
-        val side = StackNode(ui.collect {
-            row(8) {
-                text("Tier ${p.tier}", KitStyle.VALUE, bold = true, wrap = false)
-                text(
-                    if (next == null) "max tier" else "${Format.num(p.xpIntoTier.toLong())} / ${Format.num(next)} XP to Tier ${p.tier + 1}",
-                    KitStyle.CAPTION, KitStyle.TEXT_FAINT, wrap = false,
-                )
-            }
-            bar(if (next == null || next == 0L) 1f else (p.xpIntoTier / next).toFloat(), maxed = next == null)
-            kvs {
-                kv("Tokens of the Mountain", "${p.tokensSpent} spent · ${if (p.tokensLeft > 0) "§5" else ""}${p.tokensLeft} to spend")
-                val coreDef = tree.core?.id?.let { tree.node(it) }
-                kv("Core of the Mountain", if (p.coreLevel > 0) "Level ${p.coreLevel}§8/${coreDef?.max ?: p.coreLevel}" else "§8Tier ${coreDef?.tier ?: 5}")
-                kv("HOTM XP", Format.num(p.xp))
-            }
-            add(AbilityNode(abilityDef?.let { specs[it.id] }, abilityDef?.name))
-            add(PowdersNode(tree.powders.map { pw -> powderRow(ctx, pw.id, pw.name, pw.color.firstOrNull() ?: '7') }))
-            add(
-                LegendNode(
-                    listOf(
-                        HotmLore.Spec("§aMaxed", emptyList(), HotmLore.DIAMOND) to "Maxed",
-                        HotmLore.Spec("§eLeveling", emptyList(), HotmLore.EMERALD) to "Leveling",
-                        HotmLore.Spec("§cNot unlocked", emptyList(), HotmLore.COAL) to "Not unlocked",
-                        HotmLore.Spec("§aAbility", emptyList(), HotmLore.EMERALD_BLOCK) to "Ability",
-                    ),
-                ),
+    private fun KitBuilder.hotmTree(ctx: ProfileContext, tree: HotmTree, p: HotmProgress) {
+        hotmLayout(tree, p, ctx.width - 24) {
+            val next = p.xpToNext
+            listRow(
+                "Tier ${p.tier}",
+                sub = if (next == null) "max tier" else "${Format.num(p.xpIntoTier.toLong())} / ${Format.num(next)} XP to Tier ${p.tier + 1}",
+                icon = icon("pick"),
+                trailing = { chip("${p.bought} of ${tree.nodes.size} nodes", Tokens.Tint.CYAN) },
+                wrap = true,
             )
-        }, 8)
-        ui.card("Heart of the Mountain", sub = "${p.bought} of ${tree.nodes.size} nodes", span = 2) {
-            add(HotmLayoutNode(HotmTreeNode(tree, p, states, specs), side))
+            progressBar(if (next == null || next == 0L) 1f else (p.xpIntoTier / next).toFloat(), tint = if (next == null) Tokens.Tint.GREEN else Tokens.Tint.CYAN)
+            profileStat("Tokens of the Mountain", "${p.tokensSpent} spent · ${p.tokensLeft} to spend", color = if (p.tokensLeft > 0) Tokens.Tint.VIOLET else Tokens.Tint.CYAN)
+            val core = tree.core?.id?.let(tree::node)
+            profileStat("Core of the Mountain", if (p.coreLevel > 0) "Level ${p.coreLevel}/${core?.max ?: p.coreLevel}" else "Tier ${core?.tier ?: 5}")
+            profileStat("HOTM XP", Format.num(p.xp))
+            val ability = p.ability?.let(tree::node)
+            if (ability == null) text("No pickaxe ability yet", Tokens.Type.DETAIL)
+            else listRow(ability.name, sub = "Selected pickaxe ability", leading = {
+                itemSlot(HotmItems.stack(HotmLore.item(tree, p, p.node(ability))))
+            })
+            for (pw in tree.powders) powderRow(ctx, pw.id, pw.name, pw.color.firstOrNull() ?: '7')
+            hotmLegend()
         }
     }
 
-    /** Without the tree table: the member's numbers and levels as a list, names from the API ids. */
-    private fun hotmPlain(ui: Ui, ctx: ProfileContext, hotm: HotmData) {
-        ui.card("Heart of the Mountain", sub = "${hotm.levels.count { it.value > 0 }} nodes", span = 2) {
-            text("Tree layout unavailable: Soul's server hasn't sent the Heart of the Mountain table yet.", KitStyle.SMALL, KitStyle.TEXT_DIM)
-            kvs(cols = 2) {
-                kv("HOTM XP", Format.num(hotm.xp))
-                hotm.tokensSpent?.let { kv("Tokens spent", Format.num(it)) }
-                hotm.levels[CORE_ID]?.let { kv("Core of the Mountain", "Level $it") }
-                kv("Selected ability", hotm.ability?.let(::titleCase) ?: "§8None")
-            }
-            add(PowdersNode(FALLBACK_POWDERS.map { (id, name, color) -> powderRow(ctx, id, name, color) }))
-            label("Levels")
-            kvs(cols = 2) {
-                for ((id, level) in hotm.levels) {
-                    if (id == CORE_ID) continue
-                    kv(titleCase(id), if (id in hotm.disabled) "$level §8off" else level.toString())
-                }
+    private fun KitBuilder.hotmPlain(ctx: ProfileContext, hotm: HotmData) {
+        text("Tree layout unavailable: Soul's server hasn't sent the Heart of the Mountain table yet.", Tokens.Type.DETAIL, wrap = true)
+        profileStat("Nodes", hotm.levels.count { it.value > 0 }.toString())
+        profileStat("HOTM XP", Format.num(hotm.xp))
+        hotm.tokensSpent?.let { profileStat("Tokens spent", Format.num(it)) }
+        hotm.levels[CORE_ID]?.let { profileStat("Core of the Mountain", "Level $it") }
+        profileStat("Selected ability", hotm.ability?.let(::titleCase) ?: "None")
+        for ((id, name, color) in FALLBACK_POWDERS) powderRow(ctx, id, name, color)
+        sectionHeader("Levels")
+        grid(Track.repeat(if (ctx.width >= 600) 2 else 1), gap = 10) {
+            for ((id, level) in hotm.levels) {
+                if (id == CORE_ID) continue
+                profileStat(titleCase(id), if (id in hotm.disabled) "$level off" else level.toString())
             }
         }
     }
 
     private const val CORE_ID = "core_of_the_mountain"
 
-    private fun powderRow(ctx: ProfileContext, id: String, name: String, code: Char): PowderRow {
+    private fun mcColor(code: Char): Int = code.digitToIntOrNull(16)?.let { McFormat.COLORS[it] or 0xFF000000.toInt() } ?: Tokens.Text.BODY
+
+    private fun KitBuilder.powderRow(ctx: ProfileContext, id: String, name: String, code: Char) {
         val amount = ctx.member.powder(id)
-        val color = Rich.mcColor(code) ?: KitStyle.TEXT
-        if (amount == null) return PowderRow(name, color, "—", null)
-        return PowderRow(name, color, Format.num(amount.current), "${Format.short(amount.total)} total · ${Format.short(amount.spent)} spent")
+        listRow(
+            "$name Powder",
+            sub = amount?.let { "${Format.short(it.total)} total · ${Format.short(it.spent)} spent" },
+            leading = { icon(icon("pick"), color = mcColor(code)) },
+            trailing = { text(amount?.let { Format.num(it.current) } ?: "—", Tokens.Type.TITLE, Tokens.Tint.CYAN) },
+            wrap = true,
+        )
     }
 
-    // ------------------------------------------------------------------ Glacite, mineshafts
-
-    private fun glaciteCard(ui: Ui, ctx: ProfileContext) {
+    private fun KitBuilder.glaciteCard(ctx: ProfileContext) {
         val g = ctx.member.glacite
-        ui.card("Glacite") {
+        profileCard("Glacite") {
             if (g == null) {
-                empty("pv_pick", "Nothing from the Glacite Tunnels", "No glacite_player_data on this profile.")
-                return@card
+                emptyState(icon("pick"), "Nothing from the Glacite Tunnels", "No glacite_player_data on this profile.")
+                return@profileCard
             }
-            kvs {
-                g.mineshaftsEntered?.let { kv("Mineshafts entered", Format.num(it)) }
-                val known = CORPSE_ORDER.filter { it in g.corpsesLooted }
-                for (type in known + (g.corpsesLooted.keys - known.toSet())) {
-                    kv("${titleCase(type)} corpses looted", Format.num(g.corpsesLooted.getValue(type)))
-                }
-                g.fossilsDonated?.let { kv("Fossils donated", Format.num(it)) }
-                g.fossilDust?.let { kv("Fossil dust", Format.num(it)) }
+            g.mineshaftsEntered?.let { profileStat("Mineshafts entered", Format.num(it)) }
+            val known = CORPSE_ORDER.filter { it in g.corpsesLooted }
+            for (type in known + (g.corpsesLooted.keys - known.toSet())) {
+                profileStat("${titleCase(type)} corpses looted", Format.num(g.corpsesLooted.getValue(type)))
             }
+            g.fossilsDonated?.let { profileStat("Fossils donated", Format.num(it)) }
+            g.fossilDust?.let { profileStat("Fossil dust", Format.num(it)) }
         }
     }
 
-    /** The soul-stats `mineshaft` summary, or the Soul empty state in its place (mock `mineshaftCard(ctx, false)`). */
-    private fun mineshaftCard(ui: Ui, ctx: ProfileContext) {
+    private fun KitBuilder.mineshaftCard(ctx: ProfileContext) {
         val state = ctx.soulState
         if (state == ProfileViewerState.SOUL_LOADING) {
-            ui.card("Mineshafts", kind = SoulCards.kind(ctx)) { skeleton(4) }
+            profileCard("Mineshafts") { skeletonLines(4) }
             return
         }
         val payload = ctx.soulNamespace("mineshaft")
-        if (payload != null && MineshaftStatsSection.card(ui, ctx, payload, full = false)) return
-        // One column like the mock's empty card; only the odds themselves take two.
-        ui.card("Mineshaft odds", kind = CardNode.EMPTY) {
+        if (payload != null && MineshaftStatsSection.card(this, ctx, payload, full = false)) return
+        profileCard("Mineshaft odds") {
             if (state == ProfileViewerState.SOUL_DATA) {
-                empty("pv_soul", "No mineshafts recorded", "Soul hasn't recorded a Glacite Mineshaft for ${ctx.name} yet.")
+                emptyState(icon("spark"), "No mineshafts recorded", "Soul hasn't recorded a Glacite Mineshaft for ${ctx.name} yet.")
             } else {
                 SoulCards.empty(this, ctx, compact = true)
             }
         }
     }
 
-    // ------------------------------------------------------------------ Forge
+    private class ForgeRow(val slot: Int, val name: String?, val right: String?, val ready: Boolean, val id: String? = null)
 
-    /**
-     * Your own profile: the end times Soul read from your Forge menu (exact). Anyone else, or before Soul has
-     * seen your Forge: the API's start times plus the recipe's base time at the member's Quick Forge level.
-     */
-    private fun forgeCard(ui: Ui, ctx: ProfileContext, tree: HotmTree, p: HotmProgress?) {
+    private fun KitBuilder.forgeCard(ctx: ProfileContext, tree: HotmTree, p: HotmProgress?) {
         val local = if (ctx.isSelf && SkyblockProfileState.current.equals(ctx.profile.cuteName, ignoreCase = true)) localForge(ctx) else null
         val rows = local ?: apiForge(ctx, tree, p)
-        ui.card(
-            "Forge",
-            sub = if (local == null) "times from the start time Hypixel reports" else null,
-            meta = if (local == null) null else ({ chips(Chip.soul("SOUL · EXACT", tip = "Exact end times Soul read from your Forge menu")) }),
-        ) {
-            if (rows.isEmpty()) empty("pv_pick", "Forge not unlocked") else add(ForgeRowsNode(rows))
+        profileCard("Forge") {
+            if (local == null) text("Estimated times from the start time Hypixel reports", Tokens.Type.DETAIL, wrap = true)
+            else chip("SOUL · EXACT", Tokens.Tint.VIOLET).tooltip("Exact end times Soul read from your Forge menu")
+            if (rows.isEmpty()) emptyState(icon("pick"), "Forge not unlocked")
+            for (slot in rows) row(gap = 6) {
+                chip(slot.slot.toString(), Tokens.Text.DIM)
+                slot.id?.let { ItemIcons.icon(it) }?.let { itemIcon(it) }
+                if (slot.name == null) text("Empty", Tokens.Type.DETAIL)
+                else mcText(slot.name).grow().shrinks()
+                slot.right?.let { text(it, Tokens.Type.TOOL_TITLE, if (slot.ready) Tokens.Tint.GREEN else Tokens.Text.STRONG) }
+            }
         }
     }
 
@@ -264,29 +219,25 @@ object MiningSection : ProfileSection {
 
     private fun itemName(id: String): String = ItemCatalogClient.byId(id)?.displayName?.takeIf { it.isNotBlank() } ?: titleCase(id)
 
-    // ------------------------------------------------------------------ Crystal Nucleus
-
-    private fun nucleusCard(ui: Ui, ctx: ProfileContext) {
+    private fun KitBuilder.nucleusCard(ctx: ProfileContext) {
         val crystals = ctx.member.nucleusCrystals
         val placed = crystals?.mapNotNull { it.placed }?.takeIf { it.isNotEmpty() }?.sum()
-        ui.card("Crystal Nucleus", sub = placed?.let { "${Format.num(it)} crystals placed" }) {
+        profileCard("Crystal Nucleus") {
             if (crystals == null) {
-                empty("pv_pick", "No Crystal Hollows data", "No mining_core.crystals on this profile.")
-                return@card
+                emptyState(icon("pick"), "No Crystal Hollows data", "No mining_core.crystals on this profile.")
+                return@profileCard
             }
-            add(
-                CrystalsNode(
-                    crystals.map { c ->
-                        val state = c.state?.uppercase(Locale.ROOT)
-                        CrystalChip(
-                            name = titleCase(c.gem),
-                            color = GEM_COLORS[c.gem]?.let { Rich.mcColor(it) } ?: KitStyle.TEXT,
-                            state = if (state == "PLACED") "placed" else if (state == "FOUND") "found" else if (state == null || state == "NOT_FOUND") "missing" else state.lowercase(Locale.ROOT).replace('_', ' '),
-                            missing = state == null || state == "NOT_FOUND",
-                        )
-                    },
-                ),
-            )
+            placed?.let { text("${Format.num(it)} crystals placed", Tokens.Type.DETAIL) }
+            flow(gap = 6) {
+                for (crystal in crystals) {
+                    val state = when (val raw = crystal.state?.uppercase(Locale.ROOT)) {
+                        null, "NOT_FOUND" -> "missing"
+                        else -> raw.lowercase(Locale.ROOT).replace('_', ' ')
+                    }
+                    val tint = if (state == "missing") Tokens.Text.FAINT else GEM_COLORS[crystal.gem]?.let(::mcColor) ?: Tokens.Text.BODY
+                    chip("${titleCase(crystal.gem)} · $state", tint, dot = true)
+                }
+            }
         }
     }
 

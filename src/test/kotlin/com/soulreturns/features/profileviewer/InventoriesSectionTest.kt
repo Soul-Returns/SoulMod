@@ -1,6 +1,7 @@
 package com.soulreturns.features.profileviewer
 
 import com.soulreturns.features.profileviewer.gui.kit.ViewState
+import com.soulreturns.soulkit.ui.OptionStrip
 import com.soulreturns.features.profileviewer.gui.sections.InventoriesSection
 import com.soulreturns.features.profileviewer.gui.sections.InventoryLookups
 import kotlin.test.AfterTest
@@ -42,9 +43,11 @@ class InventoriesSectionTest {
 
     @Test
     fun `the container list and every page title`() {
-        val text = render(sam()).first.all()
+        val content = render(sam()).first
+        val text = content.all()
+        val containers = content.controls.filterIsInstance<OptionStrip>().single().items
         for (label in listOf("Everything", "Inventory", "Ender Chest", "Backpacks", "Personal Vault", "Potion Bag", "Fishing Bag", "Quiver", "Sacks")) {
-            assertTrue(label in text, "missing nav entry $label in $text")
+            assertTrue(containers.any { it.text == label }, "missing nav entry $label")
         }
         for (title in listOf("Ender Chest 1", "Ender Chest 2", "Ender Chest 3", "Backpack 1", "Backpack 2", "Backpack 4", "Personal Vault", "Potion Bag", "Fishing Bag", "Quiver")) {
             assertTrue(title in text, "missing page $title")
@@ -63,7 +66,7 @@ class InventoriesSectionTest {
     @Test
     fun `search keeps only pages with a match and counts them`() {
         val state = ViewState()
-        state.field("inventories.q").set("hyperion")
+        state.set("inventories.q", "hyperion")
         val text = render(sam(), state).first.all()
         assertTrue("1 match" in text, text)
         assertTrue("1 matches" !in text)
@@ -74,7 +77,7 @@ class InventoriesSectionTest {
     @Test
     fun `search reads lore as well as names`() {
         val state = ViewState()
-        state.field("inventories.q").set("damage: +310")
+        state.set("inventories.q", "damage: +310")
         val text = render(sam(), state).first.all()
         assertTrue("Ender Chest 1" in text && "1 match" in text, text)
     }
@@ -82,7 +85,7 @@ class InventoriesSectionTest {
     @Test
     fun `search with no hit says so`() {
         val state = ViewState()
-        state.field("inventories.q").set("zzzz")
+        state.set("inventories.q", "zzzz")
         val text = render(sam(), state).first.all()
         assertTrue("Nothing matches \"zzzz\"" in text, text)
         assertTrue("Searched names and lore of every item." in text)
@@ -93,7 +96,7 @@ class InventoriesSectionTest {
         val state = ViewState()
         state.set("inventories.container", "sacks")
         state.set("inventories.sackSel", "OTHER")
-        state.field("inventories.q").set("cobble")
+        state.set("inventories.q", "cobble")
         val text = render(sam(), state).first.all()
         assertTrue("Cobblestone" in text && "Mithril Ore" !in text, text)
     }
@@ -115,12 +118,13 @@ class InventoriesSectionTest {
         assertNotNull(InventoriesSection.locked(ctx))
         val state = ViewState()
         state.set("inventories.sackSel", "OTHER")
-        val text = render(ctx, state).first.all()
+        val content = render(ctx, state).first
+        val text = content.all()
         assertTrue("Builder42's Inventory API is off" in text, text)
         assertTrue("Sacks still show: Hypixel sends sack counts even with the Inventory API off." in text, text)
         assertTrue("Other items" in text && "Cobblestone" in text)
         assertTrue("Ender Chest 1" !in text)
-        assertTrue("Personal Vault" in text, "locked entries stay in the list")
+        assertTrue(content.controls.filterIsInstance<OptionStrip>().single().items.any { it.text == "Personal Vault" && !it.enabled })
     }
 
     @Test

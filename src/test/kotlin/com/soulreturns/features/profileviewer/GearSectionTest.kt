@@ -13,10 +13,6 @@ import com.soulreturns.data.hypixel.wardrobeBlob
 import com.soulreturns.data.hypixel.wardrobeEquippedSet
 import com.soulreturns.features.profileviewer.gui.ProfileContext
 import com.soulreturns.features.profileviewer.gui.ProfileItems
-import com.soulreturns.features.profileviewer.gui.kit.KitCanvas
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle
-import com.soulreturns.features.profileviewer.gui.kit.StackNode
-import com.soulreturns.features.profileviewer.gui.kit.Ui
 import com.soulreturns.features.profileviewer.gui.kit.ViewState
 import com.soulreturns.features.profileviewer.gui.sections.GearLoadouts
 import com.soulreturns.features.profileviewer.gui.sections.GearSection
@@ -61,35 +57,6 @@ import kotlin.test.assertTrue
 internal object SpvGearFixtures {
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Deterministic text metrics: 5 px per character (6 bold). */
-    class Recorder(override val state: ViewState = ViewState()) : KitCanvas {
-        val texts = ArrayList<String>()
-        override val viewTop = 0
-        override val viewBottom = Int.MAX_VALUE
-        override val nowMs = 1_800_000_000_000L
-        override fun width(text: String, size: Float, bold: Boolean) = text.length * if (bold) 6 else 5
-        override fun trackedWidth(text: String, size: Float, tracking: Float, bold: Boolean) = text.length * 6
-        override fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int, corner: Int) {}
-        override fun text(text: String, x: Int, top: Int, bottom: Int, color: Int, size: Float, bold: Boolean) {
-            texts += text
-        }
-        override fun tracked(text: String, cx: Int, cy: Int, color: Int, size: Float, tracking: Float, bold: Boolean) {
-            texts += text
-        }
-        override fun icon(name: String, x: Int, y: Int, size: Int, color: Int) {}
-        override fun item(stack: ItemStack, x: Int, y: Int, size: Int, count: Boolean) {}
-        override fun face(uuidUndashed: String, x: Int, y: Int, size: Int) {}
-        override fun hovered(x0: Int, y0: Int, x1: Int, y1: Int) = false
-        override fun onClick(x0: Int, y0: Int, x1: Int, y1: Int, action: () -> Unit) {}
-        override fun tooltip(x0: Int, y0: Int, x1: Int, y1: Int, lines: List<String>, key: String?) {}
-        override fun itemTooltip(stack: ItemStack) {}
-        override fun field(key: String, x0: Int, y0: Int, x1: Int, y1: Int, placeholder: String) {}
-        override fun openSection(id: String) {}
-
-        /** Everything painted as one line, § codes stripped. */
-        fun all(): String = texts.joinToString(" ").replace(Regex("§."), "").replace(Regex("\\s+"), " ")
-    }
-
     fun resource(path: String): JsonObject =
         json.parseToJsonElement(SpvGearFixtures::class.java.getResource(path)!!.readText()).jsonObject
 
@@ -123,14 +90,6 @@ internal object SpvGearFixtures {
         )
     }
 
-    /** Lays [ui] out at [w] and paints it; returns the canvas and the height. */
-    fun paint(ui: Ui, w: Int = 969): Pair<Recorder, Int> {
-        val c = Recorder()
-        val root = StackNode(ui.nodes, KitStyle.GAP)
-        val h = root.height(c, w)
-        root.paint(c, 0, 0, w, h)
-        return c to h
-    }
 }
 
 class GearSectionTest {
@@ -269,9 +228,7 @@ class GearSectionTest {
         val ctx = SpvGearFixtures.context("builder", "gear-builder")
         assertEquals("Inventory API off", GearSection.locked(ctx))
         assertNull(GearSection.badge(ctx))
-        val ui = Ui(GearSection.id, ViewState())
-        GearSection.build(ctx, ui)
-        val text = SpvGearFixtures.paint(ui).first.all()
+        val text = renderProfile(ctx, build = GearSection::build).first.all()
         assertTrue("Builder42's Inventory API is off" in text, text)
         assertFalse("Wardrobe" in text)
     }
@@ -279,11 +236,9 @@ class GearSectionTest {
     @Test
     fun `the first frame draws the cards while the blobs decode`() {
         val ctx = SpvGearFixtures.context("sam", "gear-sam")
-        val ui = Ui(GearSection.id, ViewState())
-        GearSection.build(ctx, ui)
-        val (canvas, h) = SpvGearFixtures.paint(ui)
+        val (canvas, h) = renderProfile(ctx, build = GearSection::build)
         val text = canvas.all()
-        assertTrue("Equipped" in text && "Wardrobe" in text && "Weapons and tools" in text, text)
+        assertTrue("Armor" in text && "Equipment" in text && "Wardrobe" in text && "Weapons and tools" in text, text)
         assertTrue(h > 0)
     }
 
@@ -302,11 +257,9 @@ class GearSectionTest {
         )
     }
 
-    private fun built(v: GearSection.View, w: Int = 969): Pair<SpvGearFixtures.Recorder, Int> {
-        // the set grids sit folded under the Loadouts browser; these tests read them
-        val ui = Ui(GearSection.id, ViewState().apply { set("${GearSection.id}.${GearSection.SETS_KEY}", "1") })
-        GearSection.render(ui, v)
-        return SpvGearFixtures.paint(ui, w)
+    private fun built(v: GearSection.View, w: Int = 969): Pair<InvRecorder, Int> {
+        val state = ViewState().apply { set("${GearSection.id}.${GearSection.SETS_KEY}", "1") }
+        return renderProfile(SpvGearFixtures.context("sam"), w, state) { ctx, ui -> GearSection.render(ctx, ui, v) }
     }
 
     @Test
@@ -346,24 +299,16 @@ class GearSectionTest {
 
     @Test
     fun `wardrobe pages sit side by side when there is room and stack when there is not`() {
-        val wide = built(view(0, 3), 969).second
-        val narrow = built(view(0, 3), 476).second
-        assertTrue(narrow > wide, "narrow $narrow wide $wide")
-        assertEquals(built(view(0, 3), 969).second, wide)
-    }
-
-    @Test
-    fun `a third page joins the row when it fits and wraps to a second row when it does not`() {
-        assertEquals(3, GearSection.pagesPerRow(969, 3))
-        assertEquals(2, GearSection.pagesPerRow(476, 3))
-        assertEquals(1, GearSection.pagesPerRow(300, 3))
-        assertEquals(2, GearSection.pagesPerRow(969, 2))
-        val wide = built(view(0, 3, pages = 3), 969)
-        val narrow = built(view(0, 3, pages = 3), 476)
-        assertTrue("PAGE 3" in wide.first.all() && "PAGE 3" in narrow.first.all())
-        assertTrue("3 of 27 sets" in wide.first.all(), wide.first.all())
-        assertEquals(built(view(0, 3, pages = 2), 969).second, wide.second)
-        assertTrue(narrow.second > wide.second)
+        val v = view(0, 3, pages = 3)
+        val wide = built(v, 1300).first
+        val narrow = built(v, 476).first
+        fun pages(rec: InvRecorder) = rec.nodes.filter { it.text.startsWith("PAGE ") }
+        assertEquals(listOf("PAGE 1", "PAGE 2", "PAGE 3"), pages(wide).map { it.text })
+        assertEquals(pages(wide).map { it.text }, pages(narrow).map { it.text })
+        assertEquals(pages(wide)[0].y, pages(wide)[1].y)
+        assertTrue(pages(wide)[2].y > pages(wide)[1].y)
+        assertTrue(pages(narrow).zipWithNext().all { (a, b) -> b.y > a.y })
+        assertTrue("3 of 27 sets" in wide.all(), wide.all())
     }
 
     @Test

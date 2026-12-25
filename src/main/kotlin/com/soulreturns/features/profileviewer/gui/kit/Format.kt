@@ -1,8 +1,8 @@
 package com.soulreturns.features.profileviewer.gui.kit
 
+import com.soulreturns.soulkit.ui.McFormat
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.roundToLong
 
 /** Number and time formatting of the mock (`/kit/util.js` `num`/`short`, `sections.js` `pct`/`dur`/`hm`/`ago`/`date`). */
@@ -74,8 +74,8 @@ object Format {
 
     /** In-game SkyBlock Level color: one step per 40 levels (§7 §f §e §a §2 §b §3 §9 §d §5 §6 §c §4). */
     fun levelColor(level: Int): Int {
-        val step = floor(level / 40.0).toInt().coerceIn(0, LEVEL_CODES.length - 1)
-        return Rich.mcColor(LEVEL_CODES[step]) ?: KitStyle.TEXT
+        val step = (level / 40).coerceIn(LEVEL_CODES.indices)
+        return McFormat.COLORS[LEVEL_CODES[step].digitToInt(16)] or 0xFF000000.toInt()
     }
 
     private fun trim(v: Double): String {

@@ -1,11 +1,18 @@
 package com.soulreturns.features.profileviewer.gui
 
 import com.mojang.authlib.GameProfile
-import com.soulreturns.features.profileviewer.gui.kit.PlayerModel
-import com.soulreturns.soulkit.vanilla.VanillaGui
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.Align
+import com.soulreturns.soulkit.ui.KitBuilder
+import com.soulreturns.soulkit.ui.Redraw
+import com.soulreturns.soulkit.ui.entityPreview
+import com.soulreturns.soulkit.ui.face
+import com.soulreturns.soulkit.ui.fixedWidth
+import com.soulreturns.soulkit.ui.skeleton
+import com.soulreturns.soulkit.ui.tooltip
 import com.soulreturns.util.MojangUuid
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.RemotePlayer
 import net.minecraft.client.renderer.PlayerSkinRenderCache
@@ -18,7 +25,8 @@ import java.util.Optional
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.roundToInt
+import org.joml.Quaternionf
+import kotlin.math.atan
 
 /**
  * The Overview's full-body model of one viewed player: a client-side [RemotePlayer] that is never
@@ -40,38 +48,53 @@ class ProfileFigure(val uuidUndashed: String, private val name: String) {
     private var player: FigurePlayer? = null
     private var worn: List<ItemStack?>? = null
 
-    fun state(): Int {
-        if (!lookup.isDone) return PlayerModel.LOADING
-        return if (skin() != null) PlayerModel.READY else PlayerModel.FAILED
+    private fun skin(): PlayerSkin? {
+        if (lookup.isCompletedExceptionally) return null
+        return lookup.getNow(Optional.empty()).orElse(null)?.playerSkin()
     }
 
-    private fun skin(): PlayerSkin? = try {
-        lookup.getNow(Optional.empty()).map { it.playerSkin() }.orElse(null)
-    } catch (_: Throwable) {
-        null
-    }
-
-    /**
-     * Draws the model in the box (the body, head to feet, in GUI px, not Soul px: the entity renders in
-     * its own pass that ignores the pose) when the skin is ready. [armor] is helmet to boots. Returns the
-     * [PlayerModel] state.
-     */
-    fun draw(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, mouseX: Float, mouseY: Float, armor: List<ItemStack?>?): Int {
-        val state = state()
-        if (state != PlayerModel.READY) return state
-        val level = Minecraft.getInstance().level ?: return PlayerModel.FAILED
-        val skin = skin() ?: return PlayerModel.FAILED
+    internal fun preview(ui: KitBuilder, height: Int, armor: List<ItemStack?>?, hidden: Boolean) {
+        val width = height * 2 / 3
+        val level = Minecraft.getInstance().level
+        val skin = skin()
+        if (level == null || skin == null) {
+            val loading = !lookup.isDone
+            val unit = (height - 13) / 32
+            ui.column(align = Align.CENTER) {
+                if (loading) face(profile(uuidUndashed), size = 8 * unit)
+                else skeleton(8 * unit, 8 * unit)
+                skeleton(16 * unit, 12 * unit)
+                skeleton(8 * unit, 12 * unit)
+                caption(if (loading) "Loading skin" else "No skin")
+            }.fixedWidth(width).tooltip(if (loading) "Loading the skin…" else "The skin couldn't be loaded.")
+            return
+        }
         val p = player ?: FigurePlayer(level, GameProfile(uuid, name), skin).also { player = it }
         if (worn != armor) {
             worn = armor
             for ((i, slot) in ARMOR_SLOTS.withIndex()) p.setItemSlot(slot, armor?.getOrNull(i) ?: ItemStack.EMPTY)
         }
-        // Fits the 1.875-block body plus a helmet in the box height; vanilla centers it in the box.
-        val scale = ((y1 - y0) / 2.05f).roundToInt().coerceAtLeast(1)
-        // Room for the head when it tilts toward the pointer; the box is what the model is clipped to.
-        val pad = (y1 - y0) / 20
-        VanillaGui.entityFollowsMouse(g, x0, y0 - pad, x1, y1 + pad, scale, 0.0625f, mouseX, mouseY, p)
-        return state
+        ui.column(align = Align.CENTER) {
+            custom(width, if (hidden) height - 13 else height, Redraw.EVERY_FRAME) { d, node ->
+                val yaw = atan((node.x + node.w / 2f - d.pointerX) / 40f)
+                val pitch = atan((node.y + node.h / 2f - d.pointerY) / 40f)
+                val renderer = Minecraft.getInstance().entityRenderDispatcher.getRenderer(p)
+                val state = renderer.createRenderState(p, 1f)
+                state.shadowPieces.clear()
+                state.outlineColor = 0
+                state.nameTag = null
+                state.scoreText = null
+                if (state is LivingEntityRenderState) {
+                    state.bodyRot = 180f + yaw * 20f
+                    state.yRot = yaw * 20f
+                    state.xRot = -pitch * 20f
+                }
+                val camera = Quaternionf().rotateX(pitch * 0.35f)
+                val rotation = Quaternionf().rotateZ(Math.PI.toFloat()).mul(camera)
+                d.entityPreview(node, state, 0.45f, 0.94f, rotation, camera)
+            }.tooltip("Their player model turns toward your mouse.")
+            if (hidden) caption("Armor hidden", Tokens.Text.DIM)
+        }.fixedWidth(width)
     }
 
     private class FigurePlayer(level: ClientLevel, profile: GameProfile, private val skin: PlayerSkin) : RemotePlayer(level, profile) {

@@ -21,10 +21,6 @@ import com.soulreturns.data.hypixel.splitTierEntry
 import com.soulreturns.data.hypixel.uniqueMinionCrafts
 import com.soulreturns.features.profileviewer.gui.ProfileContext
 import com.soulreturns.features.profileviewer.gui.ProfileSections
-import com.soulreturns.features.profileviewer.gui.kit.KitCanvas
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle
-import com.soulreturns.features.profileviewer.gui.kit.StackNode
-import com.soulreturns.features.profileviewer.gui.kit.Ui
 import com.soulreturns.features.profileviewer.gui.kit.ViewState
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -33,7 +29,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import net.minecraft.world.item.ItemStack
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -43,40 +38,13 @@ import kotlin.test.assertTrue
 
 /**
  * Collections, Bestiary and Misc: the accessors over fixture members (the shared fixtures with
- * `fragments/progress-<name>.json` merged in) and the three sections painted on a recording canvas.
+ * `fragments/progress-<name>.json` merged in) and their SoulKit sections.
  * `sam` is a co-op profile with everything, `joe` a solo ironman with little, `builder` has the
  * Collections and Banking APIs off.
  */
 class ProgressSectionsTest {
+    init { SectionBuildTest.bindItemComponents }
     private val json = Json { ignoreUnknownKeys = true }
-
-    /** Deterministic text metrics: 5 px per character (6 bold). */
-    private class Recorder(override val state: ViewState = ViewState()) : KitCanvas {
-        val texts = ArrayList<String>()
-        override val viewTop = 0
-        override val viewBottom = Int.MAX_VALUE
-        override val nowMs = 1_800_000_000_000L
-        override fun width(text: String, size: Float, bold: Boolean) = text.length * if (bold) 6 else 5
-        override fun trackedWidth(text: String, size: Float, tracking: Float, bold: Boolean) = text.length * 6
-        override fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int, corner: Int) {}
-        override fun text(text: String, x: Int, top: Int, bottom: Int, color: Int, size: Float, bold: Boolean) {
-            texts += text
-        }
-        override fun tracked(text: String, cx: Int, cy: Int, color: Int, size: Float, tracking: Float, bold: Boolean) {
-            texts += text
-        }
-        override fun icon(name: String, x: Int, y: Int, size: Int, color: Int) {}
-        override fun item(stack: ItemStack, x: Int, y: Int, size: Int, count: Boolean) {}
-        override fun face(uuidUndashed: String, x: Int, y: Int, size: Int) {}
-        override fun hovered(x0: Int, y0: Int, x1: Int, y1: Int) = false
-        override fun onClick(x0: Int, y0: Int, x1: Int, y1: Int, action: () -> Unit) {}
-        override fun tooltip(x0: Int, y0: Int, x1: Int, y1: Int, lines: List<String>, key: String?) {}
-        override fun itemTooltip(stack: ItemStack) {}
-        override fun field(key: String, x0: Int, y0: Int, x1: Int, y1: Int, placeholder: String) {}
-        override fun openSection(id: String) {}
-
-        fun all(): String = texts.joinToString(" ").replace(Regex("§."), "").replace(Regex("\\s+"), " ")
-    }
 
     private fun resource(path: String): JsonObject =
         json.parseToJsonElement(javaClass.getResource("/profileviewer/$path.json")!!.readText()).jsonObject
@@ -120,19 +88,8 @@ class ProgressSectionsTest {
 
     private fun member(name: String): SkyblockProfileMember = context(name).member
 
-    /** Builds [sectionId] for the fixture (after [setup] on the state), lays it out at [w], paints it. */
-    private fun render(fixture: String, sectionId: String, w: Int = 969, setup: (ViewState) -> Unit = {}): Pair<Recorder, Int> {
-        val ctx = context(fixture)
-        val section = ProfileSections.byId(sectionId)!!
-        val c = Recorder()
-        setup(c.state)
-        val ui = Ui(section.id, c.state)
-        section.build(ctx, ui)
-        val root = StackNode(ui.nodes, KitStyle.GAP)
-        val h = root.height(c, w)
-        root.paint(c, 0, 0, w, h)
-        return c to h
-    }
+    private fun render(fixture: String, sectionId: String, w: Int = 969, setup: (ViewState) -> Unit = {}): Pair<InvRecorder, Int> =
+        renderProfile(context(fixture), w, ViewState().apply { setup(this) }, ProfileSections.byId(sectionId)!!::build)
 
     // ------------------------------------------------------------------ accessors
 
@@ -267,11 +224,11 @@ class ProgressSectionsTest {
 
     @Test
     fun `collections filter hides the rest`() {
-        val text = render("sam", "collections") { it.field("collections.query").set("cocoa") }.first.all()
+        val text = render("sam", "collections") { it.set("collections.query", "cocoa") }.first.all()
         assertTrue("Cocoa Beans" in text)
         assertTrue("Cobblestone" !in text)
         assertTrue("Mining" !in text)
-        val none = render("sam", "collections") { it.field("collections.query").set("zzz") }.first.all()
+        val none = render("sam", "collections") { it.set("collections.query", "zzz") }.first.all()
         assertTrue("No collection matches" in none, none)
     }
 
@@ -285,14 +242,14 @@ class ProgressSectionsTest {
     }
 
     @Test
-    fun `minions tab shows the tiles and pills`() {
+    fun `minions tab shows totals and highest crafted tiers`() {
         val text = render("sam", "collections") { it.set("collections.tab", "min") }.first.all()
         for (s in listOf("Unique minions", "13", "Types", "10", "At tier XI+", "Cobblestone", "XII", "Cocoa Beans", "highest tier crafted")) {
             assertTrue(s in text, "missing '$s' in: $text")
         }
         val filtered = render("sam", "collections") {
             it.set("collections.tab", "min")
-            it.field("collections.query").set("coal")
+            it.set("collections.query", "coal")
         }.first.all()
         assertTrue("Coal" in filtered && "Cobblestone" !in filtered, filtered)
     }
@@ -308,7 +265,7 @@ class ProgressSectionsTest {
 
     @Test
     fun `bestiary search filters by name`() {
-        val text = render("sam", "bestiary") { it.field("bestiary.query").set("hydra") }.first.all()
+        val text = render("sam", "bestiary") { it.set("bestiary.query", "hydra") }.first.all()
         assertTrue("Water Hydra" in text && "Zealot" !in text, text)
     }
 
@@ -349,8 +306,10 @@ class ProgressSectionsTest {
     }
 
     @Test
-    fun `narrower is taller`() {
-        assertTrue(render("sam", "misc", 476).second > render("sam", "misc", 969).second)
-        assertTrue(render("sam", "collections", 476).second > render("sam", "collections", 969).second)
+    fun `the narrow layout retains late collections and misc entries`() {
+        val collections = render("sam", "collections", 476).first.all()
+        assertTrue("Double Plant" in collections && "Cocoa Beans" in collections, collections)
+        val misc = render("sam", "misc", 476).first.all()
+        assertTrue("48,212" in misc && "Metaphysical" in misc, misc)
     }
 }

@@ -11,11 +11,6 @@ import com.soulreturns.features.mining.metaldetector.DetectorLootCounts
 import com.soulreturns.features.mining.nucleus.NucleusCounts
 import com.soulreturns.features.profileviewer.gui.LocalSoulCards
 import com.soulreturns.features.profileviewer.gui.ProfileContext
-import com.soulreturns.features.profileviewer.gui.kit.KitCanvas
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle
-import com.soulreturns.features.profileviewer.gui.kit.StackNode
-import com.soulreturns.features.profileviewer.gui.kit.Ui
-import com.soulreturns.features.profileviewer.gui.kit.ViewState
 import com.soulreturns.features.profileviewer.gui.sections.FishingSection
 import com.soulreturns.features.profileviewer.gui.sections.SoulSection
 import com.soulreturns.features.profit.dragon.DragonPartition
@@ -24,7 +19,6 @@ import com.soulreturns.features.profit.dragon.DragonType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import net.minecraft.world.item.ItemStack
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,33 +33,6 @@ class LocalSoulCardsTest {
     @AfterTest
     fun restore() {
         LocalSoulCards.source = LocalSoulCards.Stored
-    }
-
-    private class Recorder(override val state: ViewState = ViewState()) : KitCanvas {
-        val texts = ArrayList<String>()
-        override val viewTop = 0
-        override val viewBottom = Int.MAX_VALUE
-        override val nowMs = NOW
-        override fun width(text: String, size: Float, bold: Boolean) = text.length * if (bold) 6 else 5
-        override fun trackedWidth(text: String, size: Float, tracking: Float, bold: Boolean) = text.length * 6
-        override fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int, corner: Int) {}
-        override fun text(text: String, x: Int, top: Int, bottom: Int, color: Int, size: Float, bold: Boolean) {
-            texts += text
-        }
-        override fun tracked(text: String, cx: Int, cy: Int, color: Int, size: Float, tracking: Float, bold: Boolean) {
-            texts += text
-        }
-        override fun icon(name: String, x: Int, y: Int, size: Int, color: Int) {}
-        override fun item(stack: ItemStack, x: Int, y: Int, size: Int, count: Boolean) {}
-        override fun face(uuidUndashed: String, x: Int, y: Int, size: Int) {}
-        override fun hovered(x0: Int, y0: Int, x1: Int, y1: Int) = false
-        override fun onClick(x0: Int, y0: Int, x1: Int, y1: Int, action: () -> Unit) {}
-        override fun tooltip(x0: Int, y0: Int, x1: Int, y1: Int, lines: List<String>, key: String?) {}
-        override fun itemTooltip(stack: ItemStack) {}
-        override fun field(key: String, x0: Int, y0: Int, x1: Int, y1: Int, placeholder: String) {}
-        override fun openSection(id: String) {}
-
-        fun all(): String = texts.joinToString(" ").replace(Regex("§."), "").replace(Regex("\\s+"), " ")
     }
 
     /** A stubbed `stats.json`: buckets per profile name, empty everywhere else. */
@@ -113,22 +80,14 @@ class LocalSoulCardsTest {
         )
     }
 
-    private fun paint(sectionId: String, build: (Ui) -> Unit): Recorder {
-        val c = Recorder()
-        val ui = Ui(sectionId, c.state)
-        build(ui)
-        val root = StackNode(ui.nodes, KitStyle.GAP)
-        val h = root.height(c, 969)
-        root.paint(c, 0, 0, 969, h)
-        return c
-    }
+    private fun soul(ctx: ProfileContext) = renderProfile(ctx, build = SoulSection::build).first.all()
 
     @Test
     fun `soul section shows all five cards with the viewed profile's data`() {
         val ctx = context(self = true)
         LocalSoulCards.source = filled(ctx.profile.cuteName)
-        val text = paint(SoulSection.id) { SoulSection.build(ctx, it) }.all()
-        for (t in listOf("Crystal Nucleus runs", "Fishing tracker", "Dragons", "Metal Detector", "Experimentation RNG meter", "ONLY YOU")) {
+        val text = soul(ctx)
+        for (t in listOf("Crystal Nucleus runs", "Fishing tracker", "Dragons", "Metal Detector", "Experimentation RNG meter", "Only you")) {
             assertTrue(t in text, "missing $t in $text")
         }
         assertTrue(text.indexOf("Crystal Nucleus runs") < text.indexOf("Fishing tracker"))
@@ -142,13 +101,12 @@ class LocalSoulCardsTest {
         // Fishing: catches, double hooks with their share, cocoons, creature bars.
         for (t in listOf("1,000", "120 (12.0%)", "37", "Sea Walker", "600", "Night Squid")) assertTrue(t in text, "missing $t")
         // Dragons: summoned, lootshared, eyes, drops.
-        for (t in listOf("312 Summoned", "1,048 Lootshared", "1,204 Summoning Eyes", "412 old fragment")) assertTrue(t in text, "missing $t")
+        for (t in listOf("Summoned 312", "Lootshared 1,048", "Summoning Eyes placed 1,204", "old fragment 412")) assertTrue(t in text, "missing $t")
         // Metal Detector: sets, average of timed sets, last set, treasures.
-        for (t in listOf("10 Full sets", "1:00 Average set", "0:41 Last set", "3,812 Treasures")) assertTrue(t in text, "missing $t")
+        for (t in listOf("Full sets 10", "Average set 1:00", "Last set 0:41", "Treasures 3,812")) assertTrue(t in text, "missing $t")
         // RNG meter: selected drop, base odds, when it was read.
-        for (t in listOf("Jaderald Selected drop", "0.0263% Base odds", "2 min ago")) assertTrue(t in text, "missing $t")
-        // The intro: its inline chip and the share toggle.
-        assertTrue("Cards marked ONLY YOU never leave your computer" in text, text)
+        for (t in listOf("Selected drop Jaderald", "Base odds 0.0263%", "2 min ago")) assertTrue(t in text, "missing $t")
+        assertTrue("Saved on this computer for ${ctx.profile.cuteName}" in text, text)
         assertTrue("Share my Soul stats" in text)
     }
 
@@ -158,16 +116,17 @@ class LocalSoulCardsTest {
         val fake = Fake(ctx.profile.cuteName, rngTableRead = false)
         fake.fishing = FishingCounts(catches = 5, catchesByCreature = mapOf("Squid" to 5L))
         LocalSoulCards.source = fake
-        val text = paint(SoulSection.id) { SoulSection.build(ctx, it) }.all()
+        val text = soul(ctx)
         for (t in listOf("No runs recorded yet", "No dragons recorded yet", "No treasures found yet", "Meter not read yet", "Squid")) {
             assertTrue(t in text, "missing $t in $text")
         }
 
-        val ui = Ui("mining", ViewState())
-        assertFalse(LocalSoulCards.nucleus(ui, ctx, empty = false))
-        assertFalse(LocalSoulCards.detector(ui, ctx, empty = false))
-        assertTrue(ui.nodes.isEmpty())
-        val fishing = paint(FishingSection.id) { FishingSection.build(ctx, it) }.all()
+        val mining = renderProfile(ctx) { context, ui ->
+            assertFalse(LocalSoulCards.nucleus(ui, context, empty = false))
+            assertFalse(LocalSoulCards.detector(ui, context, empty = false))
+        }.first
+        assertTrue(mining.nodes.isEmpty())
+        val fishing = renderProfile(ctx, build = FishingSection::build).first.all()
         assertTrue("Fishing tracker" in fishing)
     }
 
@@ -175,7 +134,7 @@ class LocalSoulCardsTest {
     fun `nothing recorded anywhere shows one empty state instead of five`() {
         val ctx = context(self = true)
         LocalSoulCards.source = Fake(ctx.profile.cuteName)
-        val text = paint(SoulSection.id) { SoulSection.build(ctx, it) }.all()
+        val text = soul(ctx)
         assertTrue("Nothing recorded yet" in text, text)
         assertFalse("Crystal Nucleus runs" in text)
         assertEquals(emptyList(), LocalSoulCards.overviewRows(ctx))
@@ -186,7 +145,7 @@ class LocalSoulCardsTest {
         val ctx = context(self = true)
         LocalSoulCards.source = filled("Some Other Profile")
         assertEquals(emptyList(), LocalSoulCards.overviewRows(ctx))
-        val text = paint(SoulSection.id) { SoulSection.build(ctx, it) }.all()
+        val text = soul(ctx)
         assertFalse("486" in text)
     }
 
@@ -194,11 +153,11 @@ class LocalSoulCardsTest {
     fun `other players never get local cards`() {
         val ctx = context(self = false)
         LocalSoulCards.source = filled(ctx.profile.cuteName)
-        val text = paint(SoulSection.id) { SoulSection.build(ctx, it) }.all()
-        for (t in listOf("Crystal Nucleus runs", "Fishing tracker", "Metal Detector", "Experimentation RNG meter", "ONLY YOU")) {
+        val text = soul(ctx)
+        for (t in listOf("Crystal Nucleus runs", "Fishing tracker", "Metal Detector", "Experimentation RNG meter", "Only you", "Share my Soul stats")) {
             assertFalse(t in text, "$t shown for another player")
         }
-        assertFalse("Fishing tracker" in paint(FishingSection.id) { FishingSection.build(ctx, it) }.all())
+        assertFalse("Fishing tracker" in renderProfile(ctx, build = FishingSection::build).first.all())
         assertEquals(emptyList(), LocalSoulCards.overviewRows(ctx))
     }
 

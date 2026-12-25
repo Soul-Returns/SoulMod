@@ -16,24 +16,15 @@ import com.soulreturns.features.profit.dragon.DragonProfitStats
 import com.soulreturns.features.profit.dragon.DragonProfitStatsStore
 import com.soulreturns.features.profit.dragon.DragonType
 import com.soulreturns.features.profit.dragon.gui.DragonProfitHudSettings
-import com.soulreturns.features.profileviewer.gui.kit.BarRow
-import com.soulreturns.features.profileviewer.gui.kit.CardNode
 import com.soulreturns.features.profileviewer.gui.kit.Format
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle
-import com.soulreturns.features.profileviewer.gui.kit.Rich
-import com.soulreturns.features.profileviewer.gui.kit.Ui
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.*
 import java.math.BigDecimal
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/**
- * The cards built from this computer's `stats.json` (mock `nucleusCard`, `fishingCard`, the Dragons,
- * Metal Detector and RNG meter cards of `soulSec`): [CardNode.LOCAL], shown only for yourself, reading
- * the bucket of the profile on screen (`ctx.profile.cuteName`), not only the one being played.
- *
- * Each card function appends its card and returns whether the bucket had data. With `empty = false`
- * (the Mining and Fishing sections, where the mock hides an unused tracker) nothing is appended then.
- */
+/** Only read local tracker buckets for the owner's selected profile, never a visitor's namesake profile. */
 object LocalSoulCards {
     /** One profile's buckets of the local trackers, plus the price/name lookups the cards sort by. */
     interface Source {
@@ -89,7 +80,6 @@ object LocalSoulCards {
     private const val BARS_MAX = 8
     private const val HIST_BINS = 10
 
-    /** The Overview Soul card's local rows (mock `soulOverview`), yourself only, each only with data. */
     fun overviewRows(ctx: ProfileContext): List<Pair<String, String>> {
         if (!ctx.isSelf) return emptyList()
         val s = source
@@ -104,141 +94,172 @@ object LocalSoulCards {
         return out
     }
 
-    fun nucleus(ui: Ui, ctx: ProfileContext, empty: Boolean = true): Boolean {
+    internal fun all(ui: KitBuilder, ctx: ProfileContext, showEmpty: Boolean) {
+        if (!ctx.isSelf) return
+        val s = source
+        val p = ctx.profile.cuteName
+        val n = s.nucleus(p)
+        val f = s.fishing(p)
+        val d = s.dragons(p)
+        val m = s.detector(p)
+        val sel = s.rngSelected(ctx.profile.profileId, p)
+        if (!showEmpty && n.runs <= 0 && f.isEmpty() && d.isEmpty() && !m.hasData() && sel == null) {
+            SoulCards.empty(ui, ctx, compact = false)
+            return
+        }
+        ui.profileCard("Only you") {
+            text("Saved on this computer for $p. These stats aren't shared.", color = Tokens.Text.SECONDARY, wrap = true)
+            sectionHeader("Crystal Nucleus runs")
+            nucleusStats(n, s)
+            separator()
+            sectionHeader("Fishing tracker")
+            fishingStats(f)
+            separator()
+            sectionHeader("Dragons")
+            dragonStats(d, s)
+            separator()
+            sectionHeader("Metal Detector")
+            detectorStats(m)
+            separator()
+            sectionHeader("Experimentation RNG meter")
+            rngStats(sel, s, ctx.nowMs)
+        }
+    }
+
+    private fun KitBuilder.local(title: String, content: KitBuilder.() -> Unit) {
+        surface(SurfaceStyle.TILE, gap = 8) {
+            sectionHeader(title) { chip("Only you", Tokens.Tint.VIOLET) }
+            content()
+        }.pad(12)
+    }
+
+    fun nucleus(ui: KitBuilder, ctx: ProfileContext, empty: Boolean = true): Boolean {
         if (!ctx.isSelf) return false
         val s = source
         val n = s.nucleus(ctx.profile.cuteName)
-        val has = n.runs > 0
-        if (!has && !empty) return false
-        ui.card("Crystal Nucleus runs", kind = CardNode.LOCAL) {
-            if (!has) {
-                empty("pv_pick", "No runs recorded yet", "Soul times your Crystal Nucleus runs while the Nucleus tracker is on.")
-                return@card
-            }
-            kvs(2) {
-                kv("Runs", Format.num(n.runs))
-                kv("Best", if (n.bestRunMs > 0) Format.dur(n.bestRunMs) else "—", KitStyle.MAXED)
-                kv("Median", if (n.runTimes.isNotEmpty()) Format.dur(n.medianRunMs()) else "—")
-                kv("Last", if (n.lastRunMs > 0) Format.dur(n.lastRunMs) else "—")
-            }
-            runHistogram(n.runTimes)?.let { h ->
-                histogram(h.counts, "${h.fromMin} min", "${h.toMin}${if (h.overflow) "+" else ""} min", "Run times, 1-minute buckets from ${h.fromMin} to ${h.toMin} min")
-            }
-            val loot = n.loot.entries
-                .filter { it.value > 0 && !NucleusItems.isPowder(it.key) }
-                .map { Triple(it.key, it.value, s.nucleusValue(it.key)) }
-                .sortedWith(compareByDescending<Triple<String, Long, Long>> { it.third }.thenByDescending { it.second }.thenBy { it.first })
-                .take(LIST_MAX)
-            if (loot.isNotEmpty()) kvs { for ((name, amount) in loot) kv(name, Format.num(amount)) }
-        }
-        return has
+        if (n.runs > 0 || empty) ui.local("Crystal Nucleus runs") { nucleusStats(n, s) }
+        return n.runs > 0
     }
 
-    fun fishing(ui: Ui, ctx: ProfileContext, empty: Boolean = true): Boolean {
+    private fun KitBuilder.nucleusStats(n: NucleusCounts, s: Source) {
+        if (n.runs <= 0) {
+            emptyState(KitIcons["pick"], "No runs recorded yet", "Soul times your Crystal Nucleus runs while the Nucleus tracker is on.")
+            return
+        }
+        profileStat("Runs", Format.num(n.runs))
+        profileStat("Best", if (n.bestRunMs > 0) Format.dur(n.bestRunMs) else "—", color = Tokens.Tint.GREEN)
+        profileStat("Median", if (n.runTimes.isNotEmpty()) Format.dur(n.medianRunMs()) else "—")
+        profileStat("Last", if (n.lastRunMs > 0) Format.dur(n.lastRunMs) else "—")
+        runHistogram(n.runTimes)?.let { h ->
+            val max = h.counts.max()
+            row(gap = 3, align = Align.END) {
+                for ((i, count) in h.counts.withIndex()) {
+                    val end = if (h.overflow && i == h.counts.lastIndex) "+" else "-${h.fromMin + i + 1}"
+                    column(justify = Justify.END) {
+                        if (count > 0) box(2f, Tokens.Tint.CYAN) {}.fixedHeight((count / max * 44).toInt().coerceAtLeast(2))
+                    }.grow().fixedHeight(44).tooltip("${h.fromMin + i}$end min: ${Format.num(count.toLong())} runs")
+                }
+            }
+            row {
+                text("${h.fromMin} min", Tokens.Type.DETAIL)
+                spacer()
+                text("${h.toMin}${if (h.overflow) "+" else ""} min", Tokens.Type.DETAIL)
+            }
+        }
+        val loot = n.loot.entries
+            .filter { it.value > 0 && !NucleusItems.isPowder(it.key) }
+            .map { Triple(it.key, it.value, s.nucleusValue(it.key)) }
+            .sortedWith(compareByDescending<Triple<String, Long, Long>> { it.third }.thenByDescending { it.second }.thenBy { it.first })
+            .take(LIST_MAX)
+        for ((name, amount) in loot) profileStat(name, Format.num(amount))
+    }
+
+    fun fishing(ui: KitBuilder, ctx: ProfileContext, empty: Boolean = true): Boolean {
         if (!ctx.isSelf) return false
         val f = source.fishing(ctx.profile.cuteName)
-        val has = !f.isEmpty()
-        if (!has && !empty) return false
-        ui.card("Fishing tracker", kind = CardNode.LOCAL) {
-            if (!has) {
-                empty("pv_fish", "No catches recorded yet", "Soul counts your sea creatures and double hooks while you fish.")
-                return@card
-            }
-            kvs(2) {
-                kv("Sea creatures", Format.num(f.catches))
-                val pct = if (f.catches > 0) " §8(${Format.pct(f.doubleHooks.toDouble() / f.catches)})" else ""
-                kv("Double hooks", "${Format.num(f.doubleHooks)}$pct")
-                kv("Cocoons", Format.num(f.cocoons))
-            }
-            val top = f.catchesByCreature.entries.filter { it.value > 0 }
-                .sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
-                .take(BARS_MAX)
-            val mx = top.firstOrNull()?.value ?: 0L
-            if (mx > 0) bars(top.map { BarRow(it.key, Format.num(it.value), (it.value.toDouble() / mx).toFloat()) })
-        }
-        return has
+        if (!f.isEmpty() || empty) ui.local("Fishing tracker") { fishingStats(f) }
+        return !f.isEmpty()
     }
 
-    fun dragons(ui: Ui, ctx: ProfileContext, empty: Boolean = true): Boolean {
-        if (!ctx.isSelf) return false
-        val s = source
-        val d = s.dragons(ctx.profile.cuteName)
-        val has = !d.isEmpty()
-        if (!has && !empty) return false
-        ui.card("Dragons", kind = CardNode.LOCAL) {
-            if (!has) {
-                empty("pv_flame", "No dragons recorded yet", "Soul counts your dragon kills, Summoning Eyes and loot in the Dragon's Nest.")
-                return@card
-            }
-            kvs(2) {
-                kv("Summoned", Format.num(d.summoned.kills.values.sum()))
-                kv("Lootshared", Format.num(d.lootshare.kills.values.sum()))
-            }
-            // Its own row: the label does not fit half a card's width.
-            kvs { kv("Summoning Eyes placed", Format.num(d.summoned.eyes.values.sum() + d.lootshare.eyes.values.sum())) }
-            val amounts = HashMap<String, Long>()
-            val sources = HashMap<String, String>()
-            for (part in listOf(d.summoned, d.lootshare)) {
-                for ((type, drops) in part.drops) {
-                    val sourceId = DragonType.entries.firstOrNull { it.name == type }?.sourceId ?: continue
-                    for ((itemId, amount) in drops) {
-                        if (amount <= 0) continue
-                        amounts[itemId] = (amounts[itemId] ?: 0L) + amount
-                        sources.putIfAbsent(itemId, sourceId)
-                    }
+    private fun KitBuilder.fishingStats(f: FishingCounts) {
+        if (f.isEmpty()) {
+            emptyState(KitIcons["fish"], "No catches recorded yet", "Soul counts your sea creatures and double hooks while you fish.")
+            return
+        }
+        profileStat("Sea creatures", Format.num(f.catches))
+        val pct = if (f.catches > 0) " (${Format.pct(f.doubleHooks.toDouble() / f.catches)})" else ""
+        profileStat("Double hooks", "${Format.num(f.doubleHooks)}$pct")
+        profileStat("Cocoons", Format.num(f.cocoons))
+        val top = f.catchesByCreature.entries.filter { it.value > 0 }
+            .sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+            .take(BARS_MAX)
+        val mx = top.firstOrNull()?.value ?: return
+        for ((name, count) in top) {
+            profileStat(name, Format.num(count))
+            progressBar((count.toDouble() / mx).toFloat(), tint = Tokens.Tint.CYAN, thickness = 4)
+        }
+    }
+
+    private fun KitBuilder.dragonStats(d: DragonProfitStats, s: Source) {
+        if (d.isEmpty()) {
+            emptyState(KitIcons["sword"], "No dragons recorded yet", "Soul counts your dragon kills, Summoning Eyes and loot in the Dragon's Nest.")
+            return
+        }
+        profileStat("Summoned", Format.num(d.summoned.kills.values.sum()))
+        profileStat("Lootshared", Format.num(d.lootshare.kills.values.sum()))
+        profileStat("Summoning Eyes placed", Format.num(d.summoned.eyes.values.sum() + d.lootshare.eyes.values.sum()))
+        val amounts = HashMap<String, Long>()
+        val sources = HashMap<String, String>()
+        for (part in listOf(d.summoned, d.lootshare)) {
+            for ((type, drops) in part.drops) {
+                val sourceId = DragonType.entries.firstOrNull { it.name == type }?.sourceId ?: continue
+                for ((itemId, amount) in drops) {
+                    if (amount <= 0) continue
+                    amounts[itemId] = (amounts[itemId] ?: 0L) + amount
+                    sources.putIfAbsent(itemId, sourceId)
                 }
             }
-            val top = amounts.entries
-                .map { Triple(s.dragonDropName(sources[it.key]!!, it.key), it.value, s.dragonDropValue(it.key)) }
-                .sortedWith(compareByDescending<Triple<String, Long, Long>> { it.third }.thenByDescending { it.second }.thenBy { it.first })
-                .take(LIST_MAX)
-            if (top.isNotEmpty()) kvs { for ((name, amount) in top) kv(name, Format.num(amount)) }
         }
-        return has
+        val top = amounts.entries
+            .map { Triple(s.dragonDropName(sources[it.key]!!, it.key), it.value, s.dragonDropValue(it.key)) }
+            .sortedWith(compareByDescending<Triple<String, Long, Long>> { it.third }.thenByDescending { it.second }.thenBy { it.first })
+            .take(LIST_MAX)
+        for ((name, amount) in top) profileStat(name, Format.num(amount))
     }
 
-    fun detector(ui: Ui, ctx: ProfileContext, empty: Boolean = true): Boolean {
+    private fun DetectorLootCounts.hasData() = treasures > 0 || sets > 0
+
+    fun detector(ui: KitBuilder, ctx: ProfileContext, empty: Boolean = true): Boolean {
         if (!ctx.isSelf) return false
         val m = source.detector(ctx.profile.cuteName)
-        val has = m.treasures > 0 || m.sets > 0
-        if (!has && !empty) return false
-        ui.card("Metal Detector", kind = CardNode.LOCAL) {
-            if (!has) {
-                empty("pv_pick", "No treasures found yet", "Soul counts your Metal Detector finds and tool sets in the Mines of Divan.")
-                return@card
-            }
-            val timed = m.timedSets
-            kvs(2) {
-                kv("Full sets", Format.num(m.sets))
-                kv("Average set", if (timed > 0) Format.dur(m.setTimeMs / timed) else "—")
-                kv("Last set", if (m.lastSetMs > 0) Format.dur(m.lastSetMs) else "—")
-                kv("Treasures", Format.num(m.treasures))
-            }
-        }
-        return has
+        if (m.hasData() || empty) ui.local("Metal Detector") { detectorStats(m) }
+        return m.hasData()
     }
 
-    fun rng(ui: Ui, ctx: ProfileContext, empty: Boolean = true): Boolean {
-        if (!ctx.isSelf) return false
-        val s = source
-        val sel = s.rngSelected(ctx.profile.profileId, ctx.profile.cuteName)
-        if (sel == null && !empty) return false
-        ui.card("Experimentation RNG meter", kind = CardNode.LOCAL) {
-            if (sel == null) {
-                if (s.rngRead()) {
-                    empty("pv_swirl", "No drop selected", "Select a drop in /rng › Experimentation Table; Soul reads it when you open the meter.")
-                } else {
-                    empty("pv_swirl", "Meter not read yet", "Open /rng › Experimentation Table once and Soul remembers your selected drop.")
-                }
-                return@card
-            }
-            kvs {
-                kv("Selected drop", sel.name, Rich.mcColor('d') ?: KitStyle.TEXT)
-                kv("Base odds", BigDecimal.valueOf(sel.odds).stripTrailingZeros().toPlainString() + "%")
-            }
-            if (sel.readAt > 0) foot("Read from the meter ${Format.ago(ctx.nowMs - sel.readAt)}.")
+    private fun KitBuilder.detectorStats(m: DetectorLootCounts) {
+        if (!m.hasData()) {
+            emptyState(KitIcons["pick"], "No treasures found yet", "Soul counts your Metal Detector finds and tool sets in the Mines of Divan.")
+            return
         }
-        return sel != null
+        val timed = m.timedSets
+        profileStat("Full sets", Format.num(m.sets))
+        profileStat("Average set", if (timed > 0) Format.dur(m.setTimeMs / timed) else "—")
+        profileStat("Last set", if (m.lastSetMs > 0) Format.dur(m.lastSetMs) else "—")
+        profileStat("Treasures", Format.num(m.treasures))
+    }
+
+    private fun KitBuilder.rngStats(sel: RngMeterStore.SelectedDrop?, s: Source, nowMs: Long) {
+        if (sel == null) {
+            if (s.rngRead()) {
+                emptyState(KitIcons["spark"], "No drop selected", "Select a drop in /rng › Experimentation Table; Soul reads it when you open the meter.")
+            } else {
+                emptyState(KitIcons["spark"], "Meter not read yet", "Open /rng › Experimentation Table once and Soul remembers your selected drop.")
+            }
+            return
+        }
+        profileStat("Selected drop", sel.name, color = Tokens.Tint.PINK)
+        profileStat("Base odds", BigDecimal.valueOf(sel.odds).stripTrailingZeros().toPlainString() + "%")
+        if (sel.readAt > 0) text("Read from the meter ${Format.ago(nowMs - sel.readAt)}.", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
     }
 
     /** Run times in 1-minute buckets from the fastest run's minute; at most [HIST_BINS], slower runs in the last. */

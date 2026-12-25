@@ -16,23 +16,14 @@ import com.soulreturns.features.pets.PetLevels
 import com.soulreturns.features.pets.PetState
 import com.soulreturns.features.profileviewer.gui.ProfileContext
 import com.soulreturns.features.profileviewer.gui.ProfileSection
-import com.soulreturns.features.profileviewer.gui.kit.Chip
-import com.soulreturns.features.profileviewer.gui.kit.Corner
 import com.soulreturns.features.profileviewer.gui.kit.Format
-import com.soulreturns.features.profileviewer.gui.kit.KitCanvas
-import com.soulreturns.features.profileviewer.gui.kit.KitMeasure
-import com.soulreturns.features.profileviewer.gui.kit.KitStyle as S
-import com.soulreturns.features.profileviewer.gui.kit.LH_BODY
-import com.soulreturns.features.profileviewer.gui.kit.LH_CAPTION
-import com.soulreturns.features.profileviewer.gui.kit.Node
-import com.soulreturns.features.profileviewer.gui.kit.Rich
-import com.soulreturns.features.profileviewer.gui.kit.Ui
-import com.soulreturns.features.profileviewer.gui.kit.bar
-import com.soulreturns.features.profileviewer.gui.kit.framed
-import com.soulreturns.features.profileviewer.gui.kit.itemSizeFor
+import com.soulreturns.features.profileviewer.gui.profileCard
+import com.soulreturns.features.profileviewer.gui.profileStat
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.*
 import com.soulreturns.util.MessageDetector
 import net.minecraft.world.item.ItemStack
-import kotlin.math.max
 
 /**
  * The active pet and every pet (mock `petsSec`): level from XP with the Pet HUD's own math (`PetLevels`),
@@ -75,7 +66,7 @@ object PetsSection : ProfileSection {
         val heldIcon: ItemStack? = null,
     ) {
         val fraction: Float get() = if (maxed) 1f else if (need > 0) (into / need).toFloat().coerceIn(0f, 1f) else 0f
-        val color: Int get() = rarity?.color ?: S.TEXT
+        val color: Int get() = rarity?.color ?: Tokens.Text.PRIMARY
     }
 
     /** A Tier Boost held item lifts the shown rarity one step (the base tier stays the market key's). */
@@ -149,147 +140,126 @@ object PetsSection : ProfileSection {
         return named ?: PetItems.titleOf(id)
     }
 
-    // ------------------------------------------------------------------ build
+    private val sorts = listOf("level", "rarity", "name")
+    private val labels = listOf("Level", "Rarity", "Name")
 
-    override fun build(ctx: ProfileContext, ui: Ui) {
-        val rows = rows(PetState.apiPets(ctx.member), liveReader(ctx), headReader(ctx), ::heldIcon, ::heldName)
-        render(ctx, ui, rows, ui.value("sort", "level"), ui.query("query"))
+    override fun build(ctx: ProfileContext, ui: KitBuilder) {
+        val pets = rows(PetState.apiPets(ctx.member), liveReader(ctx), headReader(ctx), ::heldIcon, ::heldName)
+        render(ctx, ui, pets)
     }
 
-    internal fun render(ctx: ProfileContext, ui: Ui, rows: List<PetRow>, sort: String, query: String) {
-        val active = rows.firstOrNull { it.active }
-        val value = rows.sumOf { r -> r.priceKey?.let { PriceCache.value(it) } ?: 0L }
-        ui.grid(240) {
-            card("Active pet", span = 2) {
-                if (active == null) empty("pv_paw", "No active pet") else add(PetNode(active, hero = true))
+    internal fun render(ctx: ProfileContext, ui: KitBuilder, rows: List<PetRow>) {
+        with(ui) {
+            val active = rows.firstOrNull { it.active }
+            val value = rows.sumOf { r -> r.priceKey?.let { PriceCache.value(it) } ?: 0L }
+            val tracks = if (ctx.width >= 575) listOf(Track.fr(), Track.px(238)) else listOf(Track.fr())
+            grid(tracks, gap = 10) {
+                profileCard("Active pet") {
+                    if (active == null) emptyState(KitIcons["paw"], "No active pet") else hero(active)
+                }
+                profileCard("Pet facts") {
+                    profileStat("Pets", "${rows.size} · ${rows.count { it.maxed }} max level")
+                    column {
+                        profileStat("Pet score", ctx.member.petScore?.let { Format.num(it) } ?: "—")
+                    }.tooltip("leveling.highest_pet_score")
+                    column {
+                        profileStat("Kat pet care", "${ctx.member.katTypesSacrificed.coerceAtMost(10)} of 10 types")
+                    }.tooltip("Each unique pet type sacrificed to Kat raises the Taming cap by 1")
+                    profileStat("Autopet rules", Format.num(ctx.member.autopetRuleCount))
+                    profileStat("Pets value", if (value > 0) Format.short(value) else "—", color = Tokens.Tint.AMBER)
+                }
             }
-            card("Pet facts") {
-                kvs {
-                    kv("Pets", "${rows.size} · ${rows.count { it.maxed }} max level")
-                    kv("Pet score", ctx.member.petScore?.let { Format.num(it) } ?: "—", tip = "leveling.highest_pet_score")
-                    kv("Kat pet care", "${ctx.member.katTypesSacrificed.coerceAtMost(10)} of 10 types", tip = "Each unique pet type sacrificed to Kat raises the Taming cap by 1")
-                    kv("Autopet rules", Format.num(ctx.member.autopetRuleCount))
-                    kv("Pets value", Rich.colored(if (value > 0) Format.short(value) else "—", S.COIN))
+
+            val sort = ctx.state.get("$id.sort") ?: "level"
+            val query = ctx.state.text("$id.query")
+            val shown = sorted(rows, sort, query.trim().lowercase())
+            profileCard("Pet collection") {
+                flow(8) {
+                    segmented(labels, sorts.indexOf(sort), "Sort pets") {
+                        ctx.state.set("$id.sort", sorts[it])
+                        ctx.refresh()
+                    }
+                    row(6) {
+                        textField(query, "Filter pets", KitIcons["search"]) {
+                            ctx.state.set("$id.query", it)
+                            ctx.refresh()
+                        }.fixedWidth(168).key("$id.query")
+                        if (query.isNotBlank()) badge(shown.size)
+                    }
+                }
+                if (shown.isEmpty()) {
+                    if (query.isBlank()) emptyState(KitIcons["paw"], "No pets on this profile")
+                    else emptyState(KitIcons["search"], "No pets match", "Try another name.")
+                } else {
+                    grid(Track.repeat(((ctx.width - 14) / 284).coerceAtLeast(1)), gap = 10) {
+                        for (pet in shown) {
+                            column(2) {
+                                val detail = buildString {
+                                    if (pet.active) append("Lv ${pet.level}")
+                                    else append(pet.rarity?.name?.let(PetItems::titleOf) ?: "Unknown rarity")
+                                    if (!pet.maxed) append(" · ${Format.pct(pet.fraction.toDouble(), 0)}")
+                                    pet.held?.let { append(" · $it") }
+                                }
+                                listRow(
+                                    pet.name, detail, selected = pet.active,
+                                    leading = { petTile(pet, 28) },
+                                    trailing = {
+                                        if (pet.active) chip("ACTIVE", Tokens.Tint.GREEN)
+                                        else text("Level ${pet.level}", Tokens.Type.TITLE, Tokens.Tint.AMBER)
+                                    },
+                                )
+                                progressBar(pet.fraction, tint = if (pet.maxed) Tokens.Tint.GREEN else pet.color, thickness = 3)
+                            }
+                        }
+                    }
                 }
             }
         }
-        val shown = sorted(rows, sort, query)
-        ui.row {
-            seg("sort", "level", listOf("level" to "Level", "rarity" to "Rarity", "name" to "Name"))
-            search("query", "Filter pets", count = if (query.isNotEmpty()) "${shown.size}" else null)
+    }
+
+    private fun KitBuilder.hero(p: PetRow) {
+        row(12) {
+            petTile(p, 46)
+            column(5) {
+                flow(6) {
+                    text(p.name, Tokens.Type.TITLE, p.color)
+                    text("Lv ${p.level}" + if (p.maxed) "" else " of ${p.maxLevel}", Tokens.Type.DETAIL)
+                    if (p.live) chip("SOUL · LIVE XP", Tokens.Tint.VIOLET)
+                        .tooltip("Your pet XP from the tab list and chat, newer than Hypixel's (Pet HUD cache).")
+                }
+                progressBar(p.fraction, tint = if (p.maxed) Tokens.Tint.GREEN else p.color)
+                val xp = if (p.maxed) {
+                    "Max level" + if (p.overflow > 0) " · ${Format.short(p.overflow)} overflow XP" else ""
+                } else {
+                    "${Format.num(p.into)} / ${Format.num(p.need)} XP to level ${p.level + 1}"
+                }
+                text(xp, Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = true)
+                row(4) {
+                    p.heldIcon?.let { itemIcon(it, 12) }
+                    val held = p.held?.let { "Holding $it" } ?: "No pet item"
+                    text(held + (p.skin?.let { " · $it skin" } ?: ""), Tokens.Type.DETAIL, Tokens.Text.SECONDARY, wrap = true).grow()
+                }
+            }.grow()
         }
-        ui.grid(210) {
-            for (r in shown) add(PetNode(r, hero = false))
-        }
     }
 }
 
-/** The tooltip lines of a pet, as the mock's `regPet` writes them (no pet category: the API does not carry it). */
-internal fun petTooltipLines(p: PetsSection.PetRow): List<String> {
-    val code = rarityCode(p.rarity)
-    val lines = ArrayList<String>()
-    lines += "§7[Lvl ${p.level}] §$code${p.name}"
-    lines += ""
-    if (p.maxed) {
-        lines += "§bMAX LEVEL"
-        if (p.overflow > 0) lines += "§8${Format.num(p.overflow)} overflow XP"
-    } else {
-        lines += "§7Progress to Level ${p.level + 1}: §e${Format.pct(p.fraction.toDouble())}"
-        lines += "§8${Format.num(p.into)} / ${Format.short(p.need)} XP"
-    }
-    lines += ""
-    if (p.held != null) {
-        lines += "§6Held Item: §5${p.held}"
-        lines += ""
-    }
-    if (p.skin != null) lines += "§dSkin: ${p.skin}"
-    lines += "§$code§l${p.rarity?.name ?: "COMMON"}"
-    return lines
-}
-
-private fun rarityCode(r: SkyblockRarity?): Char = if (r == null) 'f' else "fa956dbcc4"[r.ordinal.coerceIn(0, 9)]
-
-/**
- * The pet's tile: its real head ([PetsSection.PetRow.head]) on a tint of its rarity with a rarity edge; without a
- * known head the paw in the rarity's color.
- */
-internal fun KitCanvas.petTile(p: PetsSection.PetRow, x: Int, y: Int, size: Int) {
-    val head = p.head
-    if (head == null) {
-        framed(x, y, x + size, y + size, S.SLOT_BG, S.SLOT_EDGE, Corner.SQUARE)
-        val glyph = size * 3 / 5
-        icon("pv_paw", x + (size - glyph) / 2, y + (size - glyph) / 2, glyph, p.color)
-        return
-    }
-    framed(x, y, x + size, y + size, tint(S.SLOT_BG, p.color), (p.color and 0x00FFFFFF) or (0xB0 shl 24), Corner.SQUARE)
-    val isz = itemSizeFor(size)
-    item(head, x + (size - isz) / 2, y + (size - isz) / 2, isz, count = false)
-}
-
-/** [base] with 18 % of [color] mixed in, opaque. */
-private fun tint(base: Int, color: Int): Int {
-    fun mix(shift: Int) = (((base shr shift) and 0xFF) * 82 + ((color shr shift) and 0xFF) * 18) / 100
-    return (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
-}
-
-/** A pet line: its tile ([petTile]) with the name, level and XP bar. [hero] is the large Active pet form, otherwise the framed `.pet` row of the list. */
-private class PetNode(private val p: PetsSection.PetRow, private val hero: Boolean) : Node() {
-    private val iconSize get() = if (hero) S.SLOT_LG else S.SLOT
-    private val padX get() = if (hero) 0 else 10
-    private val padY get() = if (hero) 0 else 7
-    private val gap get() = if (hero) 12 else 8
-    private val titleH get() = if (hero) 16 else LH_BODY
-
-    private val textH: Int
-        get() = if (hero) titleH + 4 + S.BAR_H + 4 + LH_CAPTION + 4 + LH_CAPTION else titleH + 2 + LH_CAPTION + 3 + S.BAR_H
-
-    override fun measure(m: KitMeasure, w: Int): Int = padY * 2 + max(iconSize, textH)
-
-    override fun paint(c: KitCanvas, x: Int, y: Int, w: Int, h: Int) {
-        if (!hero) c.framed(x, y, x + w, y + h, S.CARD_BG, if (p.active) S.ACCENT else 0, Corner.MEDIUM)
-        val ix = x + padX
-        val iy = y + (h - iconSize) / 2
-        c.petTile(p, ix, iy, iconSize)
-        c.tooltip(ix, iy, ix + iconSize, iy + iconSize, petTooltipLines(p), "pet:${p.name}:${p.level}")
-
-        val tx = ix + iconSize + gap
-        val tw = x + w - padX - tx
-        var cy = y + (h - textH) / 2
-        val size = if (hero) S.HEADING else S.BODY
-        val name = Rich.colored(p.name, p.color, bold = true).ellipsize(c, size, tw, true)
-        var end = name.draw(c, tx, cy, cy + titleH, size, S.TEXT, true)
-        if (hero) {
-            val level = Rich.of("Lv ${p.level}${if (p.maxed) "" else " of ${p.maxLevel}"}")
-            end = level.draw(c, end + 6, cy, cy + titleH, S.SMALL, S.TEXT_FAINT)
-            if (p.live) {
-                val chip = Chip.soul("SOUL · LIVE XP", "Your pet XP from the tab list and chat, newer than Hypixel's (Pet HUD cache).")
-                if (end + 6 + chip.width(c) <= tx + tw) chip.paint(c, end + 6, cy + titleH / 2)
-            }
-            cy += titleH + 4
-            c.bar(tx, cy, tw, p.fraction, p.maxed)
-            cy += S.BAR_H + 4
-            val xpLine = if (p.maxed) "Max level" + (if (p.overflow > 0) " · ${Format.short(p.overflow)} overflow XP" else "") else "${Format.num(p.into)} / ${Format.num(p.need)} XP to level ${p.level + 1}"
-            Rich.of(xpLine).ellipsize(c, S.CAPTION, tw).draw(c, tx, cy, cy + LH_CAPTION, S.CAPTION, S.TEXT_DIM)
-            cy += LH_CAPTION + 4
-            val held = if (p.held != null) "Holding §6${p.held}" else "No pet item"
-            var hx = tx
-            if (p.heldIcon != null) {
-                c.item(p.heldIcon, tx, cy + (LH_CAPTION - HELD_ICON) / 2, HELD_ICON, count = false)
-                hx += HELD_ICON + 3
-            }
-            Rich.of(held + (if (p.skin != null) "§7 · ${p.skin} skin" else "")).ellipsize(c, S.CAPTION, tx + tw - hx).draw(c, hx, cy, cy + LH_CAPTION, S.CAPTION, S.TEXT_DIM)
+internal fun KitBuilder.petTile(p: PetsSection.PetRow, size: Int) {
+    val rgb = p.color and 0x00FFFFFF
+    box(4f, rgb or 0x2E000000, rgb or (0xB0 shl 24)) {
+        if (p.head != null) itemIcon(p.head, size - 6)
+        else icon(KitIcons["paw"], size - 6, p.color)
+    }.pad(3).sized(size, size).tooltip {
+        title("[Lvl ${p.level}] ${p.name}")
+        if (p.maxed) {
+            line("MAX LEVEL", Tokens.Tint.CYAN)
+            if (p.overflow > 0) line("${Format.num(p.overflow)} overflow XP")
         } else {
-            if (p.active) Chip.accent("ACTIVE").paint(c, end + 6, cy + titleH / 2)
-            cy += titleH + 2
-            val sub = "Lv ${p.level}" + (if (p.maxed) "" else " · ${Format.pct(p.fraction.toDouble(), 0)}") + (if (p.held != null) " · ${p.held}" else "")
-            Rich.of(sub).ellipsize(c, S.CAPTION, tw).draw(c, tx, cy, cy + LH_CAPTION, S.CAPTION, S.TEXT_DIM)
-            cy += LH_CAPTION + 3
-            c.bar(tx, cy, tw, p.fraction, p.maxed)
+            line("Progress to Level ${p.level + 1}: ${Format.pct(p.fraction.toDouble())}", Tokens.Tint.AMBER)
+            line("${Format.num(p.into)} / ${Format.short(p.need)} XP")
         }
-    }
-
-    private companion object {
-        /** The held item's icon on the Active pet's caption line. */
-        const val HELD_ICON = 12
+        p.held?.let { line("Held Item: $it", Tokens.Tint.AMBER) }
+        p.skin?.let { line("Skin: $it", Tokens.Tint.PINK) }
+        line(p.rarity?.name ?: "COMMON", p.color)
     }
 }
