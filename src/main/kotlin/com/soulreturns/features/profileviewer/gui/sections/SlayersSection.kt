@@ -13,7 +13,7 @@ object SlayersSection : ProfileSection {
     override val id = "slayers"
     override val title = "Slayers"
     override val group = ProfileSection.GROUP_ACTIVITIES
-    override val icon = "pv_sword"
+    override val icon = "skull"
 
     private val TIERS = mapOf("zombie" to 5, "spider" to 5, "wolf" to 4, "enderman" to 4, "blaze" to 4, "vampire" to 5)
 

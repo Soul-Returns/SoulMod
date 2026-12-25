@@ -117,6 +117,7 @@ object InventoryInfo {
 
     /** Called when the player inventory opens: keep the snapshot and caps reasonably fresh. */
     fun onInventoryOpened() {
+        linkShown = false
         if (!active()) return
         SkyblockSelfProfile.refreshIfStale(STALE_MS)
         SkyblockSelfProfile.snapshot?.let { if (capsProfileId != it.profileId) fetchCaps(it) }
@@ -285,11 +286,13 @@ object InventoryInfo {
             tilesTop += HEADER_H
         }
         val bars = cfg.inventoryInfo.progressBars
-        val stats = lines.filter { it.first != InventoryInfoEntries.PROFILE }
-        for (i in 0 until minOf(stats.size, TILE_COLUMNS * TILE_ROWS)) {
-            val line = stats[i].second
+        var i = 0
+        for ((id, line) in lines) {
+            if (i == TILE_COLUMNS * TILE_ROWS) break
+            if (id == InventoryInfoEntries.PROFILE) continue
             val tx = x0 + (i % TILE_COLUMNS) * (TILE_W + TILE_GAP_X)
             val ty = tilesTop + (i / TILE_COLUMNS) * (TILE_H + TILE_GAP_Y)
+            i++
             SoulPanel.draw(g, tx, ty, tx + TILE_W, ty + TILE_H, TILE_R, if (dark) DARK_TILE_BG else TILE_BG, if (dark) DARK_TILE_BORDER else TILE_BORDER)
             val progress = line.progress
             if (bars && progress != null) bar(g, tx + 1, ty + TILE_H - 1 - BAR_HEIGHT, tx + TILE_W - 1, progress, line.maxed, dark, SoulPanel.inner(TILE_R, 1f))
@@ -328,11 +331,12 @@ object InventoryInfo {
      * show the profile as the header and the first four other stats; the list stacks rows until the
      * area is full (heights depend only on whether an entry has a bar, so samples suffice).
      */
-    fun fitting(entries: List<String>, bars: Boolean): Set<String> {
-        if (tiles()) {
+    fun fitting(entries: List<String>, bars: Boolean, layout: Int = cfg.inventoryInfo.layout): Set<String> {
+        if (layout == 0) {
             val out = HashSet<String>()
             var tiles = 0
             for (id in entries) {
+                if (InventoryInfoEntries.byId(id) == null) continue
                 if (id == InventoryInfoEntries.PROFILE) {
                     out += id
                 } else if (tiles < TILE_COLUMNS * TILE_ROWS) {
@@ -372,7 +376,7 @@ object InventoryInfo {
                 if (bold) MsdfFonts.semibold else MsdfFonts.regular, forceCustom = true, shadow = false,
             )
         } else {
-            g.text(Minecraft.getInstance().font, s, x, y, color, false)
+            SoulText.mcText(g, Minecraft.getInstance().font, s, false, x, y, color, false)
         }
     }
 
@@ -406,9 +410,8 @@ object InventoryInfo {
         val snapshot = SkyblockSelfProfile.snapshot
         val tabLevel = TabWidgets.snapshot.skyblockLevel
         val profileName = SkyblockProfileState.current
-        if (snapshot == null && tabLevel == null && profileName == null) {
-            return if (preview) ids.mapNotNull { id -> InventoryInfoEntries.byId(id)?.let { id to it.sample } } else null
-        }
+        val samples = snapshot == null && tabLevel == null && profileName == null
+        if (samples && !preview) return null
         val currentCaps = caps.takeIf { snapshot != null && capsProfileId == snapshot.profileId }
         if (snapshot !== cachedSnapshot || currentCaps !== cachedCaps || ids !== cachedEntries ||
             tabLevel != cachedTabLevel || profileName != cachedProfileName
@@ -416,6 +419,7 @@ object InventoryInfo {
             val context = snapshot?.let { InfoContext(it, currentCaps) }
             cachedLines = ids.mapNotNull { id ->
                 val entry = InventoryInfoEntries.byId(id) ?: return@mapNotNull null
+                if (samples) return@mapNotNull id to entry.sample
                 val live = if (id == "skyblock_level" && tabLevel != null) InventoryInfoEntries.tabLevel(tabLevel)
                     else if (id == InventoryInfoEntries.PROFILE && profileName != null) InfoLine("Profile", profileName)
                     else null

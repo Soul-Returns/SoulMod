@@ -181,7 +181,6 @@ object UsedSoftware {
         "soul.mixins.json",
         "soulkit.mixins.json",
         "assets/soul/lang",
-        "assets/soul/textures/gui/icons",
         "assets/soul/textures/gui/combo_wisdom.png",
         // Plain white 16x16 the Ghost Vision models tint per vertex (features/mining/GhostVision.kt).
         "assets/soul/textures/entity/ghost.png",

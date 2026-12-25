@@ -7,6 +7,7 @@ import com.soulreturns.config.PetHudConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
+import com.soulreturns.soulkit.color.Chroma
 import com.soulreturns.soulkit.render.GuiRenderPipeline
 import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulPanel
@@ -360,7 +361,7 @@ object PetHud : MovableHud("soul", "pet_hud", "Pet HUD", "general") {
         for (x in x0 + r until x1 - r) {
             val k = 1f - abs(x + 0.5f - x0 - peak) / half
             if (k <= 0f) continue
-            g.fill(x, y0, x + 1, y0 + h, ((0.55f * k * alpha * 255).roundToInt() shl 24) or 0xFFFFFF)
+            Chroma.fill(g, x, y0, x + 1, y0 + h, ((0.55f * k * alpha * 255).roundToInt() shl 24) or 0xFFFFFF)
         }
     }
 

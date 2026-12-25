@@ -3,7 +3,8 @@ package com.soulreturns.features.contests.hud
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
-import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulPanel
@@ -126,7 +127,7 @@ object ContestEndReveal : HudElement("soul", "contest_end_reveal") {
         val ix1 = x1.roundToInt()
         val iy1 = y1.roundToInt()
         if (!round) {
-            g.fill(ix0, iy0, ix1, iy1, color)
+            Chroma.fill(g, ix0, iy0, ix1, iy1, color)
             return
         }
         g.guiRenderState.addGuiElement(RoundRectRenderState(SoulRenderPipelines.ROUND_SMALL, TextureSetup.noTexture(), Matrix3x2f(g.pose()), ix0, iy0, ix1, iy1, color, null))
@@ -175,9 +176,9 @@ object ContestEndReveal : HudElement("soul", "contest_end_reveal") {
         PlayerFaceExtractor.extractRenderState(g, faces.getOrPut(uuid) { ProfileFigure.profile(uuid) }, x.roundToInt(), y.roundToInt(), size)
     }
 
-    private fun icon(g: GuiGraphicsExtractor, name: String, x: Double, y: Double, size: Int, color: Int) {
-        val id = net.minecraft.resources.Identifier.fromNamespaceAndPath("soul", "textures/gui/icons/$name.png")
-        g.blit(GuiPipelines.GUI_TEXTURED, id, x.roundToInt(), y.roundToInt(), 0f, 0f, size, size, 64, 64, 64, 64, color)
+    private fun trophy(g: GuiGraphicsExtractor, x: Double, y: Double, size: Int, color: Int) {
+
+        KitIcons.draw(g, KitIcons["trophy"], x.toFloat(), y.toFloat(), size.toFloat(), color)
     }
 
     private fun you(g: GuiGraphicsExtractor, x: Double, cy: Double, a: Double): Int {
@@ -267,7 +268,7 @@ object ContestEndReveal : HudElement("soul", "contest_end_reveal") {
             val cx = x + T.POD_BW / 2.0
             if (a > 0.02) {
                 if (i == 0) {
-                    icon(g, "ct_crown", cx - 11, y, 22, alpha(GOLD, a))
+                    trophy(g, cx - 11, y, 22, alpha(GOLD, a))
                     y += 20
                 }
                 rect(g, cx - faceS / 2.0 - 3, y - 3, cx + faceS / 2.0 + 3, y + faceS + 3, alpha(if (i == 0) GOLD else 0xFF161616.toInt(), a))
@@ -333,7 +334,7 @@ object ContestEndReveal : HudElement("soul", "contest_end_reveal") {
             if (win) {
                 val pop = T.rollCrown(t, sch).coerceIn(0.0, 1.2)
                 val cs = (12 * pop).roundToInt().coerceAtLeast(1)
-                icon(g, "ct_crown", cx, cy - cs / 2.0, cs, alpha(GOLD, a))
+                trophy(g, cx, cy - cs / 2.0, cs, alpha(GOLD, a))
                 cx += 14
             }
             val fs = if (win) 14f else 11.5f
@@ -373,7 +374,7 @@ object ContestEndReveal : HudElement("soul", "contest_end_reveal") {
         // The accent stripe and the timer bar sit inside the 1 px border: slices of its inner shape, so they follow its curve.
         val inner = SoulPanel.inner(SoulPanel.SMALL, 1f)
         slice(g, x, y, x + bw, y + bh, inner, x, y, x + 3, y + bh, GOLD)
-        icon(g, "ct_trophy", x + 14, y + bh / 2 - 10, 20, GOLD)
+        trophy(g, x + 14, y + bh / 2 - 10, 20, GOLD)
         val me = v.me
         val win = v.ranked.firstOrNull()
         val line = when {

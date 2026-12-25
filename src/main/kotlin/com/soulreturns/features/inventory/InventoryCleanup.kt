@@ -3,6 +3,7 @@ package com.soulreturns.features.inventory
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
 import com.soulreturns.features.darkui.DarkUi
+import com.soulreturns.soulkit.color.Chroma
 import com.soulreturns.soulkit.vanilla.VanillaGui
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
@@ -113,9 +114,9 @@ object InventoryCleanup {
         val general = cfg.general
         val background = if (DarkUi.active) DarkUi.BACKGROUND else BACKGROUND
         // The off-hand slot frame.
-        if (forceInfo || general.offhandSlotHidden) g.fill(left + OFFHAND_FRAME[0], top + OFFHAND_FRAME[1], left + OFFHAND_FRAME[2], top + OFFHAND_FRAME[3], background)
+        if (forceInfo || general.offhandSlotHidden) Chroma.fill(g, left + OFFHAND_FRAME[0], top + OFFHAND_FRAME[1], left + OFFHAND_FRAME[2], top + OFFHAND_FRAME[3], background)
         // Grid frames, arrow and the larger result frame: measured from the texture as x 97..170, y 17..52.
-        if (forceInfo || general.craftingGridHidden) g.fill(left + CRAFTING_FRAME[0], top + CRAFTING_FRAME[1], left + CRAFTING_FRAME[2], top + CRAFTING_FRAME[3], background)
+        if (forceInfo || general.craftingGridHidden) Chroma.fill(g, left + CRAFTING_FRAME[0], top + CRAFTING_FRAME[1], left + CRAFTING_FRAME[2], top + CRAFTING_FRAME[3], background)
         if (forceInfo || InventoryInfo.active()) InventoryInfo.draw(g, left, top, preview, mouseX, mouseY)
     }
 }

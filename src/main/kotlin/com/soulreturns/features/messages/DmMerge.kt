@@ -19,6 +19,8 @@ internal object DmMerge {
 
     /** One message of a merged thread. [soul] = it travelled through the Soul backend. */
     class Item(
+        /** Soul ids are positive; local lines use their own negative sequence, independent of paged Soul history. */
+        val rowKey: Long,
         val out: Boolean,
         val text: String,
         val attachments: List<DmAttachment>,
@@ -91,9 +93,9 @@ internal object DmMerge {
         val lastOwn = soul.lastOrNull { it.from == self }
         val items = ArrayList<Item>(soul.size + local.size)
         for (m in soul) {
-            items += Item(m.from == self, m.text.orEmpty(), m.attachments, epoch(m.sentAt), soul = true, seen = m === lastOwn && m.readAt != null)
+            items += Item(m.id, m.from == self, m.text.orEmpty(), m.attachments, epoch(m.sentAt), soul = true, seen = m === lastOwn && m.readAt != null)
         }
-        for (m in local) items += Item(m.out, m.text, emptyList(), m.at, soul = false, seen = false)
+        for ((i, m) in local.withIndex()) items += Item(-1L - i, m.out, m.text, emptyList(), m.at, soul = false, seen = false)
         return items.sortedBy { it.at }
     }
 

@@ -3,30 +3,26 @@ package com.soulreturns.features.chat
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.Theme
-import com.soulreturns.soulkit.render.GuiRenderPipeline
-import com.soulreturns.soulkit.text.MsdfFont
-import com.soulreturns.soulkit.text.MsdfFonts
-import com.soulreturns.soulkit.render.RoundRectRenderState
-import com.soulreturns.soulkit.render.Shapes
-import com.soulreturns.soulkit.render.SoulPanel
-import com.soulreturns.soulkit.render.SoulRenderPipelines
-import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.core.events.Events
 import com.soulreturns.data.model.ChatMessage
 import com.soulreturns.features.party.PartyManager
-import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.hud.HudElement
 import com.soulreturns.soulkit.hud.SoulKitHud
+import com.soulreturns.soulkit.motion.Motion
+import com.soulreturns.soulkit.render.Shapes
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.Surfaces
+import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.KitText
 import com.soulreturns.util.MessageDetector
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.network.chat.Component
-import org.joml.Matrix3x2f
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -122,6 +118,8 @@ object MeowOverlay : HudElement("soul", "meow_reveal") {
     private const val CARD_W = 220
     private const val CARD_H = 44
     private const val CARD_Y = 128
+    private val chipFill = SoulPanel.over(fade(Tokens.Accent.BASE, 0.16f), Tokens.Surface.POPUP)
+    private val iconFill = fade(Tokens.Accent.BASE, 0.16f)
 
     private var pending: Boolean? = null
     private var playing = false
@@ -134,13 +132,13 @@ object MeowOverlay : HudElement("soul", "meow_reveal") {
         pending = first
     }
 
-    private fun t(): Double = (System.currentTimeMillis() - startedAt) / 1000.0
+    private fun t(): Double = (Motion.now() - startedAt) / 1000.0
 
     override fun isEnabled(): Boolean {
         if (Minecraft.getInstance().gui.screen() != null) return false
         pending?.let {
             first = it
-            startedAt = System.currentTimeMillis()
+            startedAt = Motion.now()
             playing = true
             pending = null
         }
@@ -149,65 +147,64 @@ object MeowOverlay : HudElement("soul", "meow_reveal") {
     }
 
     override fun extract(g: GuiGraphicsExtractor) {
-        val mc = Minecraft.getInstance()
         val f = SoulUi.factor()
-        val cx = (mc.window.guiScaledWidth / f / 2f).roundToInt()
+        val width = g.guiWidth() / f
+        val height = g.guiHeight() / f
+        if (width <= 0f || height <= 0f) return
         val t = t()
-        val alpha = MeowReveal.fadeAlpha(t)
-        val feather = 1f / (SoulUi.scale * SCALE)
-        g.pose().pushMatrix()
-        g.pose().translate(0f, MeowReveal.fadeLift(t))
-        g.pose().translate(cx.toFloat(), ORIGIN_Y)
-        g.pose().scale(SCALE, SCALE)
-        g.pose().translate(-cx.toFloat(), -ORIGIN_Y)
-        MeowReveal.trail(g, t, cx - 310f, 380f, cx - 40f, 178f, 9, feather, alpha)
-        MeowReveal.cat(g, t, cx - MeowReveal.CAT_W / 2, CARD_Y + MeowReveal.CAT_OVERLAP - MeowReveal.CAT_H, feather)
-        card(g, t, cx, alpha * MeowReveal.popAlpha(t), feather)
-        g.pose().popMatrix()
+        val reduced = Motion.reduced
+        val alpha = if (reduced) 1f else MeowReveal.fadeAlpha(t)
+        val sub = if (first) "Secret found. It is in /soul now." else "Meow again!"
+        val cardWidth = maxOf(CARD_W, 62 + ceil(KitText.width(sub, Tokens.Type.DETAIL)).toInt())
+        val scale = minOf(SCALE, width / (cardWidth * 1.1f), height / 150f)
+        val feather = 1f / (SoulUi.scale * scale)
+        val origin = minOf(ORIGIN_Y, height / 2f)
+        val pose = g.pose()
+        pose.pushMatrix()
+        pose.translate(width / 2f, origin + if (reduced) 0f else MeowReveal.fadeLift(t))
+        pose.scale(scale, scale)
+        pose.translate(0f, -ORIGIN_Y)
+        if (!reduced) {
+            val trailX = maxOf(-310f, 16f - width / (2f * scale))
+            val trailY = minOf(380f, ORIGIN_Y + (height - origin) / scale - 16f)
+            MeowReveal.trail(g, t, trailX, trailY, -40f, 178f, 9, feather, alpha)
+            MeowReveal.cat(g, t, -MeowReveal.CAT_W / 2, CARD_Y + MeowReveal.CAT_OVERLAP - MeowReveal.CAT_H, feather)
+        }
+        val opacity = if (reduced) 1f else alpha * MeowReveal.popAlpha(t)
+        if (opacity > 0.004f) {
+            val pop = if (reduced) 1f else MeowReveal.popScale(t)
+            val bottom = (CARD_Y + CARD_H).toFloat()
+            pose.translate(0f, bottom)
+            pose.scale(pop, pop)
+            pose.translate(0f, -bottom)
+            card(g, cardWidth, sub, opacity, feather / pop)
+        }
+        pose.popMatrix()
     }
 
-    private fun card(g: GuiGraphicsExtractor, t: Double, cx: Int, a: Float, feather: Float) {
-        if (a <= 0.004f) return
-        val x0 = cx - CARD_W / 2
-        val x1 = x0 + CARD_W
-        val y0 = CARD_Y
-        val y1 = y0 + CARD_H
-        val s = MeowReveal.popScale(t)
-        g.pose().pushMatrix()
-        g.pose().translate(cx.toFloat(), y1.toFloat())
-        g.pose().scale(s, s)
-        g.pose().translate(-cx.toFloat(), -y1.toFloat())
-        SoulPanel.draw(g, x0, y0, x1, y1, SoulPanel.LARGE, fade(0xEB181818.toInt(), a), fade(Theme.ACCENT, a))
-        val cy = (y0 + y1) / 2
-        SoulPanel.draw(g, x0 + 10, cy - 15, x0 + 40, cy + 15, SoulPanel.nested(SoulPanel.LARGE, 10f, SoulPanel.MEDIUM), fade(Theme.ACCENT_TINT, a))
-        Shapes(feather / s).also { MeowReveal.paw(it, x0 + 25f, cy.toFloat(), 18f, 0.0, fade(MeowReveal.ACCENT_LIGHT, a)) }.submit(g)
-        val semi = MsdfFonts.menuSemibold
-        val name = 13f * MsdfFont.LEGACY_EM
-        val sub = 10f * MsdfFont.LEGACY_EM
-        SoulText.drawVCentered(g, "Auto meow", x0 + 50, cy - 7, name, fade(Theme.TEXT, a), semi, shadow = false)
-        SoulText.drawVCentered(g, if (first) "Secret found. It is in /soul now." else "Meow again!", x0 + 50, cy + 8, sub, fade(Theme.TEXT_DIM, a), MsdfFonts.menuRegular, shadow = false)
-        secretChip(g, x1 - 8, y0 - 8 + 6, a, feather / s)
-        g.pose().popMatrix()
-    }
+    private fun card(g: GuiGraphicsExtractor, width: Int, sub: String, a: Float, feather: Float) {
+        val x0 = -width / 2
+        val x1 = x0 + width
+        val cy = CARD_Y + CARD_H / 2
+        val radius = Tokens.Radius.TILE
+        Surfaces.draw(g, x0, CARD_Y, x1, CARD_Y + CARD_H, radius, fade(Tokens.Surface.POPUP, 0.92f * a),
+            fade(Tokens.Accent.BASE, a), fade(Tokens.Border.WINDOW_HIGHLIGHT, a))
+        SoulPanel.draw(g, x0 + 10, cy - 15, x0 + 40, cy + 15,
+            SoulPanel.nested(radius, 10f, Tokens.Radius.CONTROL), fade(iconFill, a))
+        val ink = fade(MeowReveal.ACCENT_LIGHT, a)
+        val paws = Shapes(feather)
+        MeowReveal.paw(paws, x0 + 25f, cy.toFloat(), 18f, 0.0, ink)
+        KitText.draw(g, "Auto meow", x0 + 50f, cy - 15f, Tokens.Type.TITLE, fade(Tokens.Text.STRONG, a))
+        KitText.draw(g, sub, x0 + 50f, cy + 1f, Tokens.Type.DETAIL, fade(Tokens.Text.DIM, a))
 
-    private val CHIP_SIZE = 8.5f * MsdfFont.LEGACY_EM
-    private val CHIP_TRACKING = 0.08f * CHIP_SIZE
-
-    /** The paw + SECRET chip with its right edge at [right], centered on [cy]. */
-    private fun secretChip(g: GuiGraphicsExtractor, right: Int, cy: Int, a: Float, feather: Float) {
-        val semi = MsdfFonts.menuSemibold
-        val textW = kotlin.math.ceil(SoulText.widthTracked("SECRET", CHIP_SIZE, semi, CHIP_TRACKING)).toInt()
-        val w = 4 + 9 + 3 + textW + 4
-        val x0 = right - w
-        // The menu's NEW_BG (accent 16 %) over the card's #181818, opaque: half of it sits over the world.
-        rect(g, x0, cy - 6, right, cy + 6, fade(0xFF1E293B.toInt(), a), SoulRenderPipelines.ROUND_SMALL)
-        Shapes(feather).also { MeowReveal.paw(it, x0 + 8.5f, cy.toFloat(), 9f, 0.0, fade(MeowReveal.ACCENT_LIGHT, a)) }.submit(g)
-        SoulText.drawCenteredTracked(g, "SECRET", x0 + 16 + textW / 2, cy, CHIP_SIZE, fade(MeowReveal.ACCENT_LIGHT, a), semi, CHIP_TRACKING, shadow = false)
-    }
-
-    private fun rect(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int, pipeline: GuiRenderPipeline) {
-        if (color ushr 24 == 0) return
-        g.guiRenderState.addGuiElement(RoundRectRenderState(pipeline, TextureSetup.noTexture(), Matrix3x2f(g.pose()), x0, y0, x1, y1, color, null))
+        val style = Tokens.Type.CAPTION
+        val right = x1 - 8
+        val left = right - 22 - ceil(KitText.width("SECRET", style)).toInt()
+        val top = CARD_Y - 9
+        SoulPanel.draw(g, left, top, right, top + 14, Tokens.Radius.PILL, fade(chipFill, a))
+        MeowReveal.paw(paws, left + 9f, top + 7f, 9f, 0.0, ink)
+        paws.submit(g)
+        KitText.draw(g, "SECRET", left + 17f, top + (14 - style.lineHeight) / 2f, style, ink)
     }
 
     private fun fade(color: Int, a: Float): Int = (((color ushr 24) * a.coerceIn(0f, 1f)).roundToInt() shl 24) or (color and 0xFFFFFF)

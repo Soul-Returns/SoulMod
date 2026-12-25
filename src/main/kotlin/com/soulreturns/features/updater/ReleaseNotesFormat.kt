@@ -2,7 +2,6 @@ package com.soulreturns.features.updater
 
 import com.soulreturns.platform.updater.ReleaseNote
 import com.soulreturns.platform.updater.ReleaseVersions
-import com.soulreturns.ui.screen.RichText
 
 /**
  * The release notes' tiny markdown subset (`release-notes/<version>.md`, uploaded by `make publish`):

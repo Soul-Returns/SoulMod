@@ -28,7 +28,7 @@ object AccessoriesSection : ProfileSection {
     override val id = "accessories"
     override val title = "Accessories"
     override val group = ProfileSection.GROUP_ITEMS
-    override val icon = "pv_ring"
+    override val icon = "gem"
     override val subtitle = "Magical Power and the accessory bag"
 
     override fun locked(ctx: ProfileContext): String? = if (ctx.member.apiAccessDisabled) "Inventory API off" else null

@@ -223,17 +223,23 @@ internal object ToastCards {
 /**
  * Put last in a stack over screen content. Cards grow from [corner]; space outside them passes input through.
  * Hover or focus pauses all timers. Tab reaches each action and close button; Escape dismisses the focused card.
+ * With [interactive] false the stack is display-only, without controls or hover pausing. [KitHud.toasts] is always
+ * display-only; its placement and available height are managed by the movable HUD.
  */
 public class ToastStack(
     /** The toasts shown. */
     public val toasts: KitToasts,
     /** The corner they grow from. */
     public val corner: ToastCorner = ToastCorner.TOP_RIGHT,
+    interactive: Boolean,
 ) : Container(), FrameSync, EscapeTarget {
+    /** A stack with controls, unless it is the movable HUD. */
+    public constructor(toasts: KitToasts, corner: ToastCorner = ToastCorner.TOP_RIGHT) : this(toasts, corner, true)
     /** Px between the cards and from the box's edges. */
     public var margin: Int = 12
 
     private val hud = toasts === KitHud.toasts
+    private val controls = interactive && !hud
     private var waiting: ToastCard? = null
     private var returnPath: String? = null
     private var free = 0
@@ -249,7 +255,7 @@ public class ToastStack(
 
     private fun card(t: Toast): ToastCard = ToastCard(t, 1f, false).also {
         it.key = t
-        if (hud) it.forHud() else if (!t.isLeaving) it.enableControls()
+        if (!controls) it.forHud() else if (!t.isLeaving) it.enableControls()
     }
 
     override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(0, 0)
@@ -366,6 +372,10 @@ public class ToastStack(
 /** A [ToastStack] of [toasts] in [corner]: put it last in a `stack { … }` over the screen's content. */
 public fun KitBuilder.toastStack(toasts: KitToasts, corner: ToastCorner = ToastCorner.TOP_RIGHT): ToastStack = add(ToastStack(toasts, corner))
 
+/** A [ToastStack] with [interactive] false omits controls and leaves input to the content below it. */
+public fun KitBuilder.toastStack(toasts: KitToasts, corner: ToastCorner = ToastCorner.TOP_RIGHT, interactive: Boolean): ToastStack =
+    add(ToastStack(toasts, corner, interactive))
+
 /** A static specimen of a notification, with [remaining] of its time left. */
 public class ToastCard(
     /** The toast. */
@@ -404,7 +414,7 @@ public class ToastCard(
 
     internal fun forHud() {
         hud = true
-        kids.remove(close)
+        kids.clear()
     }
 
     internal fun enableControls() {
@@ -455,7 +465,7 @@ public class ToastCard(
         val inner = (width - 2 * PAD).coerceAtLeast(0)
         if (!hud) close.measure(inner, maxH, ctx)
         var footer = 0
-        if (action != null) {
+        if (!hud && action != null) {
             indent = if (inner - lead >= 80) lead else 0
             action.measure(inner - indent, maxH, ctx)
             footer = 6 + action.mh
@@ -479,7 +489,7 @@ public class ToastCard(
 
     override fun layoutContent(ctx: LayoutContext) {
         if (!hud) close.place(x + w - PAD - close.mw, y + PAD, close.mw, close.mh, ctx)
-        if (action != null) action.place(x + PAD + indent, y + h - PAD - action.mh, action.mw, action.mh, ctx)
+        if (!hud && action != null) action.place(x + PAD + indent, y + h - PAD - action.mh, action.mw, action.mh, ctx)
     }
 
     override fun drawSelf(d: KitDraw) {

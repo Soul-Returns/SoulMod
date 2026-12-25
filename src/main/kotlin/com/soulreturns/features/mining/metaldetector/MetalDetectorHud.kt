@@ -7,7 +7,7 @@ import com.soulreturns.config.MetalDetectorConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.Theme
+import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.hud.HudMenuToggle
 import com.soulreturns.soulkit.hud.HudTransform
@@ -129,19 +129,19 @@ object MetalDetectorHud : TrackerHud<MetalDetectorHud.LootRow>("soul", "metal_de
         val lines = ArrayList<TrackerSegments>(3)
         lines.add(
             listOf(
-                "Tool sets " to Theme.TEXT_DIM,
-                String.format(Locale.ROOT, "%,d", c.sets) to Theme.ACCENT,
-                "  last " to Theme.TEXT_DIM,
-                (if (c.timedSets > 0) duration(c.lastSetMs) else "-") to Theme.TEXT,
-                "  avg " to Theme.TEXT_DIM,
-                (if (c.timedSets > 0) duration(c.setTimeMs / c.timedSets) else "-") to Theme.TEXT,
+                "Tool sets " to Tokens.Text.SECONDARY,
+                String.format(Locale.ROOT, "%,d", c.sets) to Tokens.Accent.BASE,
+                "  last " to Tokens.Text.SECONDARY,
+                (if (c.timedSets > 0) duration(c.lastSetMs) else "-") to Tokens.Text.PRIMARY,
+                "  avg " to Tokens.Text.SECONDARY,
+                (if (c.timedSets > 0) duration(c.setTimeMs / c.timedSets) else "-") to Tokens.Text.PRIMARY,
             ),
         )
         val pct = if (c.treasures > 0) 100.0 * c.tools / c.treasures else 0.0
         lines.add(
             listOf(
-                String.format(Locale.ROOT, "%.1f%%", pct) to Theme.ACCENT,
-                " of treasures were tools" to Theme.TEXT_DIM,
+                String.format(Locale.ROOT, "%.1f%%", pct) to Tokens.Accent.BASE,
+                " of treasures were tools" to Tokens.Text.SECONDARY,
             ),
         )
         return lines
@@ -155,7 +155,7 @@ object MetalDetectorHud : TrackerHud<MetalDetectorHud.LootRow>("soul", "metal_de
     }
 
     private fun groupColor(group: String): Int =
-        if (group == MetalDetectorLoot.GROUP_TOOLS) COLOR_TOOL else if (group == MetalDetectorLoot.GROUP_POWDER) COLOR_POWDER else Theme.TEXT
+        if (group == MetalDetectorLoot.GROUP_TOOLS) COLOR_TOOL else if (group == MetalDetectorLoot.GROUP_POWDER) COLOR_POWDER else Tokens.Text.PRIMARY
 
     private fun compact(n: Long): String =
         if (n >= 10_000) String.format(Locale.ROOT, "%.1fk", n / 1000.0) else String.format(Locale.ROOT, "%,d", n)

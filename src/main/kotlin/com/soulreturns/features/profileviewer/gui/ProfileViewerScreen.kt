@@ -487,21 +487,6 @@ class ProfileViewerScreen private constructor(
         if (id != null) face(id, name, size) else icon(KitIcons["user"], size)
     }
 
-    private fun ProfileSection.symbol() = KitIcons[when (icon) {
-        "pv_helmet" -> "shield"
-        "pv_ring" -> "gem"
-        "pv_bars" -> "chart"
-        "pv_boxes" -> "box"
-        "pv_skull" -> "sword"
-        "pv_sword" -> "skull"
-        "pv_sprout" -> "leaf"
-        "pv_flame" -> "sun"
-        "pv_swirl" -> "moon"
-        "pv_dots" -> "grid"
-        "pv_soul" -> "spark"
-        else -> icon.removePrefix("pv_")
-    }]
-
     private fun KitBuilder.navigation(card: L.Card, ctx: ProfileContext?) {
         windowRail(card.railWidth) {
             column(gap = 4) {
@@ -530,7 +515,7 @@ class ProfileViewerScreen private constructor(
         val badge = if (lock == null && ctx != null) safe(null) { section.badge(ctx) } else null
         val soul = section == SoulSection
         val muted = ctx != null && safe(false) { section.muted(ctx) }
-        val item = railItem(if (compact) "" else section.title, section.symbol(), section.id == sectionId, trailing = {
+        val item = railItem(if (compact) "" else section.title, KitIcons[section.icon], section.id == sectionId, trailing = {
             if (!compact) {
                 when {
                     lock != null -> icon(KitIcons["lock"], 12)
@@ -552,7 +537,7 @@ class ProfileViewerScreen private constructor(
             if (shell.banner != St.BANNER_NONE) freshness(shell, ctx.nowMs)
             if (section != OverviewSection) {
                 row(gap = 9) {
-                    icon(section.symbol(), color = Tint.VIOLET)
+                    icon(KitIcons[section.icon], color = Tint.VIOLET)
                     text(section.title, Type.PAGE_TITLE)
                     spacer()
                     text("${ctx.name} · ${ctx.profile.cuteName}", Type.DETAIL, Tokens.Text.SECONDARY).shrinks()

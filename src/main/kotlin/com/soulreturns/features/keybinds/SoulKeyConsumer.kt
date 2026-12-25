@@ -2,10 +2,12 @@ package com.soulreturns.features.keybinds
 
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
+import com.soulreturns.features.storage.StorageOverlayScreen
 import com.soulreturns.platform.devaccess.DevAccess
-import com.soulreturns.ui.screen.SoulScreenBase
+import com.soulreturns.soulkit.ui.KitScreen
 import com.soulreturns.util.KeyCombo
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 
 /**
@@ -27,12 +29,14 @@ import net.minecraft.client.input.KeyEvent
  * - Soul screens get every key, or a combo could never be captured.
  */
 object SoulKeyConsumer {
+    internal fun ownsInput(screen: Screen?): Boolean = screen is KitScreen || screen is StorageOverlayScreen
+
     @JvmStatic
     fun consumes(action: Int, event: KeyEvent): Boolean {
         if (action == InputConstants.RELEASE) return false
         val mc = Minecraft.getInstance()
         val screen = mc.gui.screen()
-        if (screen is SoulScreenBase) return false
+        if (ownsInput(screen)) return false
         val key = InputConstants.getKey(event)
         val dev = cfg.dev.keybinds
         if (

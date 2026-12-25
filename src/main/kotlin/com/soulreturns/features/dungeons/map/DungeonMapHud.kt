@@ -8,6 +8,7 @@ import com.mojang.blaze3d.textures.FilterMode
 import com.soulreturns.api.LocationApi
 import com.soulreturns.config.cfg
 import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.GuiPipelines
 import com.soulreturns.soulkit.text.MsdfFont
 import com.soulreturns.soulkit.text.MsdfFonts
@@ -184,14 +185,14 @@ object DungeonMapHud : MovableHud("soul", "dungeon_map", "Dungeon Map", "dungeon
      * One marker for a settings picture tile, centered on the pose origin in a [SAMPLE_W]×[SAMPLE_H] box: your arrow
      * in self style [style] on a normal room ([self]), else a healer's head with look mark [style].
      */
-    fun drawSample(g: GuiGraphicsExtractor, self: Boolean, style: Int) {
+    fun drawSample(g: GuiGraphicsExtractor, self: Boolean, style: Int, clip: ScreenRectangle? = g.scissorStack.peek()) {
         cell = SAMPLE_CELL
         gap = 4
         onePx = onePxOf(g)
-        scissor = g.scissorStack.peek()
+        scissor = clip
         if (self) {
             SoulPanel.draw(g, -SAMPLE_W / 2, -SAMPLE_H / 2, SAMPLE_W / 2, SAMPLE_H / 2, 3f, cfg.dungeons.colors.normal.effective(), scissor = scissor)
-            drawSelf(g, 0f, 0f, SAMPLE_ROT, style)
+            drawSelf(g, 0f, 0f, SAMPLE_ROT, style, preview = true)
         } else {
             drawTeammate(g, samplePlayer, 0f, 0f, SAMPLE_ROT, classColor(DungeonClass.HEALER), style, preview = true)
         }
@@ -216,7 +217,7 @@ object DungeonMapHud : MovableHud("soul", "dungeon_map", "Dungeon Map", "dungeon
         drawRooms(g, scene)
 
         val markers = markersOf(scene)
-        for (m in markers) if (m.lit) drawLeapRing(g, m)
+        for (m in markers) if (m.lit) drawLeapRing(g, m, scene.preview)
         // Layering, bottom to top: markers below text, room labels, markers above text, name pills.
         drawMarkers(g, scene, markers, aboveText = false)
         drawLabels(g, scene)
@@ -572,7 +573,7 @@ object DungeonMapHud : MovableHud("soul", "dungeon_map", "Dungeon Map", "dungeon
             val above = if (m.self) conf.mapSelfAboveText else conf.mapOthersAboveText
             if (above != aboveText) continue
             if (m.self) {
-                drawSelf(g, m.x, m.y, m.rot, conf.mapSelfStyle)
+                drawSelf(g, m.x, m.y, m.rot, conf.mapSelfStyle, scene.preview)
             } else {
                 drawTeammate(g, m.player, m.x, m.y, m.rot, classColor(m.player.dungeonClass), conf.mapLookMark, scene.preview)
             }
@@ -658,7 +659,7 @@ object DungeonMapHud : MovableHud("soul", "dungeon_map", "Dungeon Map", "dungeon
     }
 
     /** You: an arrow in your marker color, styled by [style] so it stands out at a glance. */
-    private fun drawSelf(g: GuiGraphicsExtractor, x: Float, y: Float, rot: Float, style: Int) {
+    private fun drawSelf(g: GuiGraphicsExtractor, x: Float, y: Float, rot: Float, style: Int, preview: Boolean) {
         val r = max(3f, cell * 0.34f) * cfg.dungeons.mapPlayerScaleSelf
         val color = cfg.dungeons.colors.markerSelf.effective()
         g.pose().pushMatrix()
@@ -676,7 +677,7 @@ object DungeonMapHud : MovableHud("soul", "dungeon_map", "Dungeon Map", "dungeon
             arrow(s, r, color)
         } else if (style == SELF_BEACON) {
             val big = r * 1.2f
-            val t = (System.currentTimeMillis() % BEACON_MS) / BEACON_MS.toFloat()
+            val t = if (preview && Motion.reduced) 0.4f else (System.currentTimeMillis() % BEACON_MS) / BEACON_MS.toFloat()
             s.arc(0f, 0f, big + 6f * t, 0.9f, 0.0, 2 * PI, withAlpha(color, 0.9f * (1f - t)))
             s.disc(0f, 0f, big, 0xEB0C0E12.toInt())
             s.arc(0f, 0f, big, 0.9f, 0.0, 2 * PI, 0xFFFFFFFF.toInt())
@@ -728,11 +729,11 @@ object DungeonMapHud : MovableHud("soul", "dungeon_map", "Dungeon Map", "dungeon
     // ---------------------------------------------------------------- names and the leap highlight
 
     /** Under the markers: a ring in the head's shape with a pulse running outward, turning with turning heads. */
-    private fun drawLeapRing(g: GuiGraphicsExtractor, m: Marker) {
+    private fun drawLeapRing(g: GuiGraphicsExtractor, m: Marker, preview: Boolean) {
         val conf = cfg.dungeons
         val o = markerRadius() + max(1f, cell * 0.08f)
         val k = 2.2f
-        val t = (System.currentTimeMillis() % PULSE_MS) / PULSE_MS.toFloat()
+        val t = if (preview && Motion.reduced) 0.4f else (System.currentTimeMillis() % PULSE_MS) / PULSE_MS.toFloat()
         g.pose().pushMatrix()
         g.pose().translate(m.x, m.y)
         if (conf.mapHeadsTurn && conf.mapPlayerHeadsOthers) g.pose().rotate(m.rot + HALF_PI)

@@ -1,22 +1,21 @@
 package com.soulreturns.features.chat
 
-import com.soulreturns.ui.hud.SoulHudDefaults
-
 import com.mojang.blaze3d.platform.cursor.CursorTypes
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.Theme
-import com.soulreturns.soulkit.text.MsdfFonts
-import com.soulreturns.soulkit.render.SoulPanel
-import com.soulreturns.soulkit.render.Shapes
-import com.soulreturns.soulkit.text.SoulRichText
-import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.mixin.EditBoxAccessor
 import com.soulreturns.mixin.NameCosmeticChatAccessor
-import com.soulreturns.soulkit.scale.SoulUi
 import com.soulreturns.soulkit.hud.HudLayouts
 import com.soulreturns.soulkit.hud.HudTransform
 import com.soulreturns.soulkit.hud.MovableHud
 import com.soulreturns.soulkit.hud.SoulKitHud
+import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.render.Surfaces
+import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.text.MsdfFonts
+import com.soulreturns.soulkit.text.SoulRichText
+import com.soulreturns.soulkit.text.SoulText
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.ui.hud.SoulHudDefaults
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
@@ -37,16 +36,12 @@ import net.minecraft.util.FormattedCharSequence
 import net.minecraft.util.Util
 import org.joml.Matrix3x2f
 import java.util.Optional
-import kotlin.math.PI
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
- * The chat drawn with Soul UI instead of vanilla's (`general.soulChat`, S-92; spec `mocks/chat/`, design "Soul chat",
- * scenes Playing and Chat open).
+ * The chat drawn with SoulKit instead of vanilla's (`general.soulChat`).
  *
  * - **Closed**: vanilla's newest lines (its unfocused chat height) on a rounded card that shrinks to the lines still
  *   showing; each line fades like vanilla's (10 s, out over the last second), no card once none shows.
@@ -78,28 +73,12 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
 
     private const val CLOSED_PAD_X = 4
     private const val CLOSED_PAD_Y = 4
-    private const val CLOSED_RADIUS = 8f
+    private const val CLOSED_RADIUS = Tokens.Radius.CONTROL
     private const val CLOSED_CHROME = 2 * (1 + CLOSED_PAD_Y)
 
     private const val OPEN_PAD = 8
-    private const val OPEN_RADIUS = 10f
+    private const val OPEN_RADIUS = Tokens.Radius.ICON_BOX
     private const val CARD_CHROME = 2 * (1 + OPEN_PAD)
-
-    /** Folder tabs: 1 px border and an 18 px row above the card, plus 1 px over the card's top border. */
-    private const val TAB_H = 20
-    private const val TAB_PAD = 10
-    private const val TAB_SIZE = 10f
-    private const val TAB_RADIUS = 6f
-    private const val TAB_ACCENT_H = 2
-    private const val COG_W = 24
-    private const val COG_SIZE = 10f
-    private const val BADGE_SIZE = 9f
-    private const val BADGE_H = 11
-    private const val BADGE_PAD = 4
-    private const val BADGE_GAP = 5
-
-    /** Corner bits of the open card and the tabs ([SoulPanel.draw]): square where they meet. */
-    private const val TOP_CORNERS = 0b0011
 
     private const val INPUT_GAP = 3
     private const val INPUT_H = 15
@@ -117,21 +96,11 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
     const val MIN_WIDTH = 200
     const val MAX_WIDTH = 1000
 
-    private val CLOSED_FILL = 0xB80E1016.toInt()
-    private val CLOSED_RING = 0x14FFFFFF
-    private val OPEN_FILL = 0xD10E1016.toInt()
-    private val OPEN_RING = 0x1AFFFFFF
-    private val TAB_FILL = 0x8C0E1016.toInt()
-    private val TAB_FILL_HOVER = 0xB30E1016.toInt()
-    private val TAB_RING = 0x0FFFFFFF
-    private val TAB_HOVER_TEXT = 0xFFDDDDDD.toInt()
-    private val STAMP_COLOR = 0xFF777777.toInt()
-    private val SCROLL_THUMB = 0x55FFFFFF
-    private const val HOVER_FILL = 0x0DFFFFFF
-    private val SUGGESTION_COLOR = 0xFF808080.toInt()
+    private val CLOSED_FILL = alpha(Tokens.Surface.WINDOW, 0.9f)
+    private val INPUT_FILL = SoulPanel.over(Tokens.Surface.FIELD, Tokens.Surface.WINDOW)
+    private val SCROLL_THUMB = alpha(Tokens.Text.DIM, 0.55f)
     private const val PLACEHOLDER = "Message (/ for commands)"
     private const val EMPTY_TAB = "No messages yet"
-    private val COG_TIP: Component = Component.literal("Chat settings")
 
     /** Vanilla's prompt above the lines while chat is restricted (visibility option, server or account rules). */
     private val RESTRICTED: Component by lazy {
@@ -292,7 +261,7 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
         if (shape && ChatLayout.isDivider(plain)) {
             val rgb = spans.firstOrNull { it.text.isNotBlank() }?.color ?: 0xFFFFFF
             val ry = floor(midY).toInt()
-            g.fill(textX, ry, textRight, ry + 1, (alpha.coerceIn(0, 255) shl 24) or (rgb and 0xFFFFFF))
+            SoulPanel.draw(g, textX, ry, textRight, ry + 1, 0f, (alpha.coerceIn(0, 255) shl 24) or (rgb and 0xFFFFFF), scissor = scissor)
             return textX to emptyList()
         }
         if (!shape || !SoulChat.centered(line.parent())) {
@@ -317,6 +286,13 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
         return emptyList()
     }
 
+    private fun closedCard(g: GuiGraphicsExtractor, top: Int, w: Int, h: Int, opacity: Float) {
+        val bg = backgroundFactor()
+        val edge = bg.coerceAtMost(1f) * opacity
+        Surfaces.draw(g, 0, top, w, h, CLOSED_RADIUS, alpha(CLOSED_FILL, opacity * bg),
+            alpha(Tokens.Border.WINDOW, edge), alpha(Tokens.Border.WINDOW_HIGHLIGHT, edge))
+    }
+
     private fun drawClosed(g: GuiGraphicsExtractor) {
         val k = closedLines()
         if (k == 0) return
@@ -327,8 +303,7 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
         val cardAlpha = lineAlpha(ticks, lines[0])
         val oldest = lineAlpha(ticks, lines[k - 1])
         val top = h - CLOSED_CHROME - LINE_H * (k - 1) - ceil(LINE_H * oldest).toInt()
-        val bg = backgroundFactor()
-        SoulPanel.draw(g, 0, top, w, h, CLOSED_RADIUS, alpha(CLOSED_FILL, cardAlpha * bg), alpha(CLOSED_RING, cardAlpha * bg.coerceAtMost(1f)))
+        closedCard(g, top, w, h, cardAlpha)
         val fc = fontChoiceIndex()
         val bold = boldFont()
         val shadow = textShadow()
@@ -342,7 +317,7 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
             val a = (255f * lineAlpha(ticks, lines[i]) * opacity).roundToInt()
             drawLine(g, lines[i], SoulRichText.spans(lines[i].content()), textX, w - 1 - CLOSED_PAD_X - LINE_PAD, y, rowY1 - LINE_H / 2f, a, fc, shadow, bold, scissor)
             if (textX > stampX && (i + 1 >= lines.size || lines[i + 1].parent() !== lines[i].parent())) {
-                drawStamp(g, lines[i].parent(), stampX, y, alpha(STAMP_COLOR, a / 255f), fc, scissor)
+                drawStamp(g, lines[i].parent(), stampX, y, alpha(Tokens.Text.DIM, a / 255f), fc, scissor)
             }
         }
         g.disableScissor()
@@ -350,7 +325,7 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
 
     private fun drawPreview(g: GuiGraphicsExtractor) {
         val (w, h) = contentSize(true)
-        SoulPanel.draw(g, 0, 0, w, h, CLOSED_RADIUS, alpha(CLOSED_FILL, backgroundFactor()), CLOSED_RING)
+        closedCard(g, 0, w, h, 1f)
         val fc = fontChoiceIndex()
         val scissor = clip(g, 1, 1, w - 1, h - 1)
         val rows = minOf(SAMPLE.size, (h - CLOSED_CHROME) / LINE_H)
@@ -385,9 +360,7 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
     /** Last open frame's layout: clicks and the input's positions between frames use it. */
     private var frame: Frame? = null
 
-    /** Tab and cog boxes in box-local Soul px (x0, y0, x1, y1); empty when not drawn. */
-    private val tabs = Array(ChatChannels.LABELS.size) { FloatArray(4) }
-    private val cog = FloatArray(4)
+    private val toolbar = ChatToolbar(vanilla = false)
     private val rows = ArrayList<Row>()
 
     /** The open card's (and input's) left and right edge in box-local Soul px ([placeCard]). */
@@ -412,12 +385,11 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
     fun onChatInit(screen: ChatScreen) {
         SoulChat.opened()
         VanillaChatExtras.forget()
+        toolbar.forget()
         if (!SoulChat.enabled()) return
         val fr = frameNow() ?: return
         frame = fr
         rows.clear()
-        for (r in tabs) r.fill(0f)
-        cog.fill(0f)
         placeInput(screen.input, fr)
     }
 
@@ -466,21 +438,15 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
         val lines = SoulChat.lines(chat)
         val scroll = SoulChat.scroll(chat).coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         val minTop = (TOP_MARGIN - fr.y0) / fr.scale
-        val fit = floor((cardY1 - CARD_CHROME - (TAB_H - 1) - minTop) / LINE_H).toInt().coerceAtLeast(1)
+        val fit = floor((cardY1 - CARD_CHROME - toolbar.height - minTop) / LINE_H).toInt().coerceAtLeast(1)
         val extra = if (restricted) 1 else 0
         val shownLines = minOf(chat.linesPerPage, fit - extra, lines.size - scroll).coerceAtLeast(0)
         val rowCount = (shownLines + extra).coerceAtLeast(1)
         val cardY0 = cardY1 - CARD_CHROME - rowCount * LINE_H
         val bg = backgroundFactor()
 
-        // The tabs behind the card, the card (top corners square: the tab row sits on it), then the selected tab
-        // over the card's top border, joined to it.
-        val cogOver = drawTabRow(g, fr, x0, x1, cardY0, lx, ly, fc, bg)
-        SoulPanel.draw(g, x0, cardY0, x1, cardY1, OPEN_RADIUS, alpha(OPEN_FILL, bg), alpha(OPEN_RING, bg.coerceAtMost(1f)), corners = SoulPanel.BOTTOM)
-        if (cfg.general.chatTabs) {
-            val r = tabs[SoulChat.tab]
-            drawTab(g, r[0].toInt(), r[2].toInt(), cardY0, SoulChat.tab, true, false, fc, bg)
-        }
+        SoulPanel.draw(g, x0, cardY0, x1, cardY1, OPEN_RADIUS, alpha(Tokens.Surface.WINDOW, bg),
+            alpha(Tokens.Border.WINDOW, bg.coerceAtMost(1f)), corners = SoulPanel.BOTTOM)
 
         // Lines, newest at the bottom.
         rows.clear()
@@ -498,11 +464,11 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
         val overRow = if (lx >= x0 && lx < x1 && ly < listY1) floor((listY1 - ly) / LINE_H).toInt() else -1
         if (overRow in 0 until shownLines) {
             val message = lines[scroll + overRow].parent()
-            markRows(g, lines, scroll, shownLines, listY1, rowX0, rowX1, HOVER_FILL, scissor) { it.parent() === message }
+            markRows(g, lines, scroll, shownLines, listY1, rowX0, rowX1, Tokens.Surface.ROW_HOVER, scissor) { it.parent() === message }
         }
         val flash = ChatCopy.progress()
         if (flash >= 0f) {
-            markRows(g, lines, scroll, shownLines, listY1, rowX0, rowX1, alpha(Theme.ACCENT, ChatCopy.backgroundAlpha(flash)), scissor) { ChatCopy.flashes(it) }
+            markRows(g, lines, scroll, shownLines, listY1, rowX0, rowX1, alpha(Tokens.Accent.BASE, ChatCopy.backgroundAlpha(flash)), scissor) { ChatCopy.flashes(it) }
         }
         for (i in 0 until shownLines) {
             val index = scroll + i
@@ -513,13 +479,13 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
             val (lineX, spans) = drawLine(g, line, raw, textX, rowX1 - LINE_PAD, y, rowY0 + LINE_H / 2f, opacity, fc, shadow, bold, scissor)
             // The stamp goes on a message's first line; vanilla keeps a message's lines together, newest first.
             if (textX > stampX && (index + 1 >= lines.size || lines[index + 1].parent() !== line.parent())) {
-                drawStamp(g, line.parent(), stampX, y, STAMP_COLOR, fc, scissor)
+                drawStamp(g, line.parent(), stampX, y, Tokens.Text.DIM, fc, scissor)
             }
             if (flash >= 0f && ChatCopy.labelled(line)) {
                 val label = ChatCopy.label
                 val lw = ceil(textWidth(label, FLASH_LABEL_SIZE, fc)).toInt()
                 SoulText.draw(g, label, rowX1 - 2 - lw, y + ((SIZE - FLASH_LABEL_SIZE) * 7f / 8f).roundToInt(), FLASH_LABEL_SIZE,
-                    alpha(Theme.ACCENT, ChatCopy.labelAlpha(flash)), MsdfFonts.regularFor(fc), shadow = false, scissor = scissor, fontChoice = fc)
+                    alpha(Tokens.Accent.LIGHT, ChatCopy.labelAlpha(flash)), MsdfFonts.regularFor(fc), shadow = false, scissor = scissor, fontChoice = fc)
             }
             rows += Row(rowY0, lineX, spans, line)
             if (ly >= rowY0 && ly < rowY0 + LINE_H) hovered = SoulRichText.spanAt(spans, lx - lineX, SIZE, fc, bold)?.style
@@ -532,7 +498,7 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
             if (ly >= rowY0 && ly < rowY0 + LINE_H) hovered = SoulRichText.spanAt(spans, lx - stampX, SIZE, fc, bold)?.style
         }
         if (shownLines == 0 && !restricted) {
-            SoulText.draw(g, EMPTY_TAB, stampX, textTop(listY1 - LINE_H / 2f, SIZE, fc), SIZE, alpha(Theme.TEXT_DIM, textOpacity()),
+            SoulText.draw(g, EMPTY_TAB, stampX, textTop(listY1 - LINE_H / 2f, SIZE, fc), SIZE, alpha(Tokens.Text.DIM, textOpacity()),
                 MsdfFonts.regularFor(fc), shadow = false, scissor = scissor, fontChoice = fc)
         }
         g.disableScissor()
@@ -547,9 +513,8 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
         }
 
         drawInput(g, screen.input, x0, inputY0, x1, h, lx, ly, fc, bold, shadow)
+        toolbar.draw(g, x0, cardY0, x1 - x0, mouseX, mouseY, bg, 1f, fc)
         g.pose().popMatrix()
-
-        if (cogOver) g.setTooltipForNextFrame(mc.font, COG_TIP, mouseX, mouseY)
         if (hovered != null) {
             // Vanilla's own hover handling: the tooltip (hover event) and the hand cursor (click event).
             if (hovered.hoverEvent != null) g.hoveredTextStyle = hovered
@@ -579,124 +544,7 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
             MsdfFonts.regularFor(fc), shadow = false, scissor = scissor, fontChoice = fc)
     }
 
-    // ---------------------------------------------------------------- folder tabs
-
-    private fun badgeWidth(n: Int, fc: Int): Int = maxOf(BADGE_H, ceil(textWidth(n.toString(), BADGE_SIZE, fc)).toInt() + 2 * BADGE_PAD)
-
-    /**
-     * The tab row on the card's top edge ([x0]..[x1], card top [cardY0]): with tabs on, All, Guild, Party and
-     * Messages from the card's left edge, touching, every tab but the selected one (drawn after the card); the cog
-     * flush with the card's right edge. Lays out [tabs] and [cog]; true = the cog is hovered.
-     */
-    private fun drawTabRow(g: GuiGraphicsExtractor, fr: Frame, x0: Int, x1: Int, cardY0: Int, lx: Float, ly: Float, fc: Int, bg: Float): Boolean {
-        val y0 = cardY0 + 1 - TAB_H
-        for (r in tabs) r.fill(0f)
-        if (cfg.general.chatTabs) {
-            var x = x0
-            for (channel in ChatChannels.LABELS.indices) {
-                val n = SoulChat.unread(channel)
-                val on = channel == SoulChat.tab
-                var tw = ceil(textWidth(ChatChannels.LABELS[channel], TAB_SIZE, fc)).toInt() + 2 * TAB_PAD
-                if (n > 0 && !on) tw += BADGE_GAP + badgeWidth(n, fc)
-                val r = tabs[channel]
-                r[0] = x.toFloat()
-                r[1] = y0.toFloat()
-                r[2] = (x + tw).toFloat()
-                r[3] = cardY0.toFloat()
-                if (!on) drawTab(g, x, x + tw, cardY0, channel, false, lx >= r[0] && lx < r[2] && ly >= r[1] && ly < r[3], fc, bg)
-                // Touching: neighbors share their 1 px border.
-                x += tw - 1
-            }
-        }
-        val cx0 = x1 - COG_W
-        cog[0] = cx0.toFloat()
-        cog[1] = y0.toFloat()
-        cog[2] = x1.toFloat()
-        cog[3] = cardY0.toFloat()
-        val over = lx >= cog[0] && lx < cog[2] && ly >= cog[1] && ly < cog[3]
-        drawTabShape(g, cx0, x1, cardY0, false, over, bg)
-        drawCogIcon(g, fr, cx0 + COG_W / 2f, y0 + 1 + (TAB_H - 2) / 2f, COG_SIZE, if (over) TAB_HOVER_TEXT else Theme.TEXT_DIM)
-        return over
-    }
-
-    /**
-     * A folder tab's shape from [tx0] to [tx1]: rounded top corners, a border on three sides. The panel runs on below
-     * and is cut 1 px into the card (over its top border), so it has no bottom edge and no gap to the card: a tab
-     * behind the card is drawn before it, the selected tab after it with the 2 px accent along its top.
-     */
-    private fun drawTabShape(g: GuiGraphicsExtractor, tx0: Int, tx1: Int, cardY0: Int, on: Boolean, over: Boolean, bg: Float) {
-        val y0 = cardY0 + 1 - TAB_H
-        val cut = cardY0 + 1
-        val y1 = cut + TAB_RADIUS.toInt()
-        val scissor = ScreenRectangle(tx0, y0, tx1 - tx0, cut - y0).transformMaxBounds(Matrix3x2f(g.pose()))
-        val fill = if (on) OPEN_FILL else if (over) TAB_FILL_HOVER else TAB_FILL
-        val ring = if (on) OPEN_RING else TAB_RING
-        SoulPanel.draw(g, tx0, y0, tx1, y1, TAB_RADIUS, alpha(fill, bg), alpha(ring, bg.coerceAtMost(1f)), scissor = scissor, corners = TOP_CORNERS)
-        if (on) SoulPanel.slice(g, tx0, y0, tx1, y1, TAB_RADIUS, tx0, y0, tx1, y0 + TAB_ACCENT_H, Theme.ACCENT, scissor, TOP_CORNERS)
-    }
-
-    private fun drawTab(g: GuiGraphicsExtractor, tx0: Int, tx1: Int, cardY0: Int, channel: Int, on: Boolean, over: Boolean, fc: Int, bg: Float) {
-        drawTabShape(g, tx0, tx1, cardY0, on, over, bg)
-        val cy = cardY0 + 1 - TAB_H + 1 + (TAB_H - 2) / 2
-        val label = ChatChannels.LABELS[channel]
-        val font = MsdfFonts.regularFor(fc)
-        val color = if (on) -1 else if (over) TAB_HOVER_TEXT else Theme.TEXT_DIM
-        SoulText.drawVCentered(g, label, tx0 + TAB_PAD, cy, TAB_SIZE, color, font, shadow = false, fontChoice = fc)
-        val n = SoulChat.unread(channel)
-        if (n > 0 && !on) {
-            val bx = tx0 + TAB_PAD + ceil(textWidth(label, TAB_SIZE, fc)).toInt() + BADGE_GAP
-            val bw = badgeWidth(n, fc)
-            val by = cy - BADGE_H / 2
-            SoulPanel.draw(g, bx, by, bx + bw, by + BADGE_H, SoulPanel.PILL, Theme.ACCENT)
-            val text = n.toString()
-            val nx = bx + ((bw - textWidth(text, BADGE_SIZE, fc)) / 2f).roundToInt()
-            SoulText.drawVCentered(g, text, nx, cy, BADGE_SIZE, -1, font, shadow = false, fontChoice = fc)
-        }
-    }
-
-    /** A cog [size] wide around ([cx], [cy]): eight teeth on a ring (no cog glyph in the MSDF fonts). */
-    private fun drawCogIcon(g: GuiGraphicsExtractor, fr: Frame, cx: Float, cy: Float, size: Float, color: Int) {
-        val shapes = Shapes(1f / (SoulUi.scale * fr.scale))
-        val u = size / 10f
-        val px = FloatArray(4)
-        val py = FloatArray(4)
-        for (i in 0 until 8) {
-            val a = i * PI / 4
-            val cs = cos(a).toFloat()
-            val sn = sin(a).toFloat()
-            for (k in 0 until 4) {
-                val x = COG_TOOTH[k * 2] * u
-                val y = COG_TOOTH[k * 2 + 1] * u
-                px[k] = cx + x * cs - y * sn
-                py[k] = cy + x * sn + y * cs
-            }
-            shapes.polygon(px, py, color)
-        }
-        shapes.arc(cx, cy, 2.9f * u, 1.9f * u, 0.0, 2 * PI, color)
-        shapes.submit(g)
-    }
-
-    /** One cog tooth pointing right, in tenths of the icon size (as the Move GUI's cog). */
-    private val COG_TOOTH = floatArrayOf(3f, -1.1f, 5f, -1.1f, 5f, 1.1f, 3f, 1.1f)
-
-    /** A left click on a tab selects it, on the cog opens Chat settings; true = handled. GUI px. */
-    fun clickTab(guiX: Double, guiY: Double): Boolean {
-        val fr = frame ?: return false
-        val lx = fr.localX(guiX)
-        val ly = fr.localY(guiY)
-        for (channel in tabs.indices) {
-            val r = tabs[channel]
-            if (lx >= r[0] && lx < r[2] && ly >= r[1] && ly < r[3]) {
-                SoulChat.select(chat(), channel)
-                return true
-            }
-        }
-        if (lx >= cog[0] && lx < cog[2] && ly >= cog[1] && ly < cog[3]) {
-            ChatSettingsScreen.open()
-            return true
-        }
-        return false
-    }
+    fun clickTab(guiX: Double, guiY: Double): Boolean = toolbar.click(guiX, guiY)
 
     /** The open chat's line at GUI ([guiX], [guiY]) (not the restriction prompt), or null. */
     fun lineAt(guiX: Double, guiY: Double): GuiMessage.Line? {
@@ -727,14 +575,18 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
 
     private fun drawInput(g: GuiGraphicsExtractor, box: EditBox, x0: Int, y0: Int, x1: Int, y1: Int, lx: Float, ly: Float, fc: Int, bold: Boolean, shadow: Boolean) {
         val access = box as EditBoxAccessor
-        // The Soul text field, focused (the chat input always is).
-        SoulPanel.draw(g, x0, y0, x1, y1, SoulPanel.SMALL, Theme.FIELD_BG, Theme.ACCENT)
+        // Keep vanilla's EditBox as the only editor, including command formatters and suggestions.
+        val radius = SoulPanel.MEDIUM
+        val halo = Tokens.Stroke.FOCUS_RING.toInt()
+        SoulPanel.draw(g, x0 - halo, y0 - halo, x1 + halo, y1 + halo, SoulPanel.outer(radius, halo.toFloat()),
+            0, alpha(Tokens.Accent.BASE, Tokens.Glow.FOCUS.alpha), Tokens.Stroke.FOCUS_RING)
+        SoulPanel.draw(g, x0, y0, x1, y1, radius, INPUT_FILL, Tokens.Accent.BASE)
         val value = box.value
         val cursor = box.cursorPosition.coerceIn(0, value.length)
         val innerX0 = x0 + INPUT_INSET
         val avail = (x1 - x0 - INPUT_INSET * 2).toFloat()
         val caret = prefixWidth(value, cursor, fc, bold)
-        val total = prefixWidth(value, value.length, fc, bold)
+        val total = if (cursor == value.length) caret else prefixWidth(value, value.length, fc, bold)
         if (caret - inputScroll > avail - 1) inputScroll = caret - avail + 1
         if (caret < inputScroll) inputScroll = caret
         inputScroll = inputScroll.coerceIn(0f, (total - avail + 1).coerceAtLeast(0f))
@@ -743,25 +595,25 @@ object ChatHud : MovableHud("soul", "chat", "Chat", "general") {
         val scissor = clip(g, innerX0 - 1, y0 + 1, x1 - INPUT_INSET + 1, y1 - 1)
         val highlight = access.`soul$highlightPos`().coerceIn(0, value.length)
         if (highlight != cursor) {
-            val a = originX + prefixWidth(value, minOf(cursor, highlight), fc, bold)
-            val b = originX + prefixWidth(value, maxOf(cursor, highlight), fc, bold)
-            g.fill(a.roundToInt(), y0 + 3, b.roundToInt(), y1 - 3, Theme.ACCENT_DIM)
+            val other = prefixWidth(value, highlight, fc, bold)
+            SoulPanel.draw(g, (originX + minOf(caret, other)).roundToInt(), y0 + 2,
+                (originX + maxOf(caret, other)).roundToInt(), y1 - 2, 2f, alpha(Tokens.Accent.BASE, 0.38f), scissor = scissor)
         }
         if (value.isEmpty()) {
-            SoulText.draw(g, PLACEHOLDER, innerX0, top, INPUT_SIZE, Theme.TEXT_FAINT, MsdfFonts.regularFor(fc), shadow = false, scissor = scissor, fontChoice = fc)
+            SoulText.draw(g, PLACEHOLDER, innerX0, top, INPUT_SIZE, Tokens.Text.DIM, MsdfFonts.regularFor(fc), shadow = false, scissor = scissor, fontChoice = fc)
         } else {
             // Vanilla's formatters (command syntax colors, the gray draft) through the box's own applyFormat.
             val spans = SoulRichText.spans(access.`soul$applyFormat`(value, 0))
-            SoulRichText.draw(g, spans, originX.roundToInt(), top, INPUT_SIZE, Theme.TEXT, 255, fc, shadow, bold, scissor)
+            SoulRichText.draw(g, spans, originX.roundToInt(), top, INPUT_SIZE, Tokens.Text.PRIMARY, 255, fc, shadow, bold, scissor)
         }
         val suggestion = access.`soul$suggestion`()
         if (suggestion != null && cursor == value.length) {
-            SoulText.draw(g, suggestion, (originX + caret).roundToInt(), top, INPUT_SIZE, SUGGESTION_COLOR, MsdfFonts.regularFor(fc),
+            SoulText.draw(g, suggestion, (originX + caret).roundToInt(), top, INPUT_SIZE, Tokens.Text.DIM, MsdfFonts.regularFor(fc),
                 shadow = false, scissor = scissor, fontChoice = fc)
         }
         if (TextCursorUtils.isCursorVisible(Util.getMillis() - access.`soul$focusedTime`())) {
             val cx = (originX + caret).roundToInt()
-            g.fill(cx, y0 + 4, cx + 1, y1 - 4, Theme.TEXT)
+            SoulPanel.draw(g, cx, y0 + 2, cx + 1, y1 - 2, 0f, Tokens.Accent.LIGHT, scissor = scissor)
         }
         g.disableScissor()
         if (lx >= x0 && lx < x1 && ly >= y0 && ly < y1) g.requestCursor(CursorTypes.IBEAM)

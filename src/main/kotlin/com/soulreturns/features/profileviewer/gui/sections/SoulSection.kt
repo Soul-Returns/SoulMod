@@ -13,7 +13,7 @@ object SoulSection : ProfileSection {
     override val id = "soul"
     override val title = "Soul"
     override val group = ProfileSection.GROUP_SOUL
-    override val icon = "pv_soul"
+    override val icon = "spark"
     override val subtitle = "What Soul recorded, which Hypixel doesn't track"
 
     override fun muted(ctx: ProfileContext): Boolean = ctx.soulState != ProfileViewerState.SOUL_DATA

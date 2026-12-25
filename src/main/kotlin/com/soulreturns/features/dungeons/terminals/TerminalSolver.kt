@@ -4,6 +4,8 @@ import com.soulreturns.config.TerminalSolverConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.core.events.Events
 import com.soulreturns.data.model.ChatMessage
+import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.soulkit.vanilla.VanillaGui
 import com.soulreturns.util.MessageDetector
 import com.soulreturns.util.WindowSystem
@@ -162,25 +164,25 @@ object TerminalSolver {
         val x = slot.x
         val y = slot.y
         val fill = TerminalColors.overlay(cell, type)
-        if (fill != 0) g.fill(x, y, x + 16, y + 16, fill)
+        if (fill != 0) Chroma.fill(g, x, y, x + 16, y + 16, fill)
         if (cell.state == TerminalTracker.TARGET && type !== TerminalType.Rubix) outline(g, x - 1, y - 1, x + 17, y + 17, if (type === TerminalType.Melody) TerminalColors.NOW else TerminalColors.TARGET_EDGE)
         if (type === TerminalType.Rubix && cell.clicks != 0) {
             // The action over the pane, as in Soul's window: signed count, minus = right clicks.
             val font = Minecraft.getInstance().font
             val text = cell.clicks.toString()
-            g.text(font, text, x + (16 - font.width(text) + 1) / 2, y + 4, 0xFFFFFFFF.toInt(), true)
+            SoulText.mcText(g, font, text, false, x + (16 - font.width(text) + 1) / 2, y + 4, -1, true)
         }
         val f = s.flash(slot.index)
         if (f > 0f) {
-            g.fill(x, y, x + 16, y + 16, TerminalColors.flashFill(f))
+            Chroma.fill(g, x, y, x + 16, y + 16, TerminalColors.flashFill(f))
             outline(g, x, y, x + 16, y + 16, TerminalColors.flashEdge(f))
         }
     }
 
     private fun outline(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
-        g.fill(x0, y0, x1, y0 + 1, color)
-        g.fill(x0, y1 - 1, x1, y1, color)
-        g.fill(x0, y0, x0 + 1, y1, color)
-        g.fill(x1 - 1, y0, x1, y1, color)
+        Chroma.fill(g, x0, y0, x1, y0 + 1, color)
+        Chroma.fill(g, x0, y1 - 1, x1, y1, color)
+        Chroma.fill(g, x0, y0, x0 + 1, y1, color)
+        Chroma.fill(g, x1 - 1, y0, x1, y1, color)
     }
 }

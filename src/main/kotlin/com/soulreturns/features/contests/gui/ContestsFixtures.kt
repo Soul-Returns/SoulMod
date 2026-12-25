@@ -10,6 +10,7 @@ import com.soulreturns.features.contests.Remote
 import com.soulreturns.features.contests.hud.ContestEndReveal
 import com.soulreturns.features.contests.hud.ContestHud
 import com.soulreturns.features.contests.hud.ContestToasts
+import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.features.contests.model.ApiError
 import com.soulreturns.features.contests.model.CheckCounts
 import com.soulreturns.features.contests.model.ContestEdit
@@ -399,13 +400,13 @@ object ContestsFixtures {
             .executes { ctx ->
                 val k = StringArgumentType.getString(ctx, "kind")
                 when (k) {
-                    "passed" -> ContestToasts.show(ContestToasts.WARN, "ct_up", "MossyMira passed you", "You're 2nd now · 2.5M behind 1st")
-                    "finished" -> ContestToasts.show(ContestToasts.OK, "ct_trophy", "Basalt_Ben finished", "Final total 22M. 2 players are still going.")
-                    "flagged" -> ContestToasts.show(ContestToasts.BAD, "ct_flag", "Your run 30 was flagged", "Hypixel's counters don't show this run. It still counts. /soul contests")
-                    "invite" -> ContestToasts.show(ContestToasts.INFO, "ct_bell", "Gem_Otis invited you", "Sunday Sprint · 25 runs each. Join in chat or /soul contests")
-                    "updated" -> ContestToasts.show(ContestToasts.WARN, "ct_refresh", "Nucleus Night standings updated", "A late run by Wren_Digs counted. You're 2nd now.")
-                    "won" -> ContestToasts.show(ContestToasts.OK, "ct_crown", "You won Nucleus Night!", "31.2M from 50 runs · 1.4M ahead of 2nd")
-                    else -> ContestToasts.show(ContestToasts.OK, "ct_trophy", "Nucleus Night is over", "MossyMira wins with 31.2M. You placed 2nd. /soul contests")
+                    "passed" -> ContestToasts.show(ContestToasts.WARN, KitIcons["arrow_up"], "MossyMira passed you", "You're 2nd now · 2.5M behind 1st")
+                    "finished" -> ContestToasts.show(ContestToasts.OK, KitIcons["trophy"], "Basalt_Ben finished", "Final total 22M. 2 players are still going.")
+                    "flagged" -> ContestToasts.show(ContestToasts.BAD, KitIcons["warn"], "Your run 30 was flagged", "Hypixel's counters don't show this run. It still counts. /soul contests")
+                    "invite" -> ContestToasts.show(ContestToasts.INFO, KitIcons["bell"], "Gem_Otis invited you", "Sunday Sprint · 25 runs each. Join in chat or /soul contests")
+                    "updated" -> ContestToasts.show(ContestToasts.WARN, KitIcons["refresh"], "Nucleus Night standings updated", "A late run by Wren_Digs counted. You're 2nd now.")
+                    "won" -> ContestToasts.show(ContestToasts.OK, KitIcons["trophy"], "You won Nucleus Night!", "31.2M from 50 runs · 1.4M ahead of 2nd")
+                    else -> ContestToasts.show(ContestToasts.OK, KitIcons["trophy"], "Nucleus Night is over", "MossyMira wins with 31.2M. You placed 2nd. /soul contests")
                 }
                 1
             }))

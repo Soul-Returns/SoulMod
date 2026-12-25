@@ -3,6 +3,7 @@ package com.soulreturns.features.sacks
 import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.TrackedSackItem
+import com.soulreturns.soulkit.color.Chroma
 import com.soulreturns.config.cfg
 import com.soulreturns.data.items.ItemCatalogClient
 import com.soulreturns.data.skyblock.SkyblockState
@@ -185,7 +186,7 @@ object SackMenus {
         val item = slotItems[slot.index] ?: return
         if (!isTracked(item.id)) return
         // A 4 px corner triangle, top left: the count text owns the bottom right.
-        for (row in 0 until 4) g.fill(slot.x, slot.y + row, slot.x + 4 - row, slot.y + row + 1, MARKER)
+        for (row in 0 until 4) Chroma.fill(g, slot.x, slot.y + row, slot.x + 4 - row, slot.y + row + 1, MARKER)
     }
 
     /** The first legacy color of the item name (styled or literal `§` codes), as ARGB. */

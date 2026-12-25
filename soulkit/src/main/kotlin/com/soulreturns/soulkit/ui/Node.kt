@@ -93,6 +93,7 @@ public abstract class Node {
 
     /** Called on a click, or Enter/Space while focused. A node with a click action is hoverable and focusable. */
     public var onClick: (() -> Unit)? = null
+    internal var immediatePress: ((Int) -> Unit)? = null
 
     /**
      * Pins this node's interaction state (see [Forced]): it shows hovered, pressed or focused regardless of the pointer
@@ -375,13 +376,13 @@ public abstract class Node {
     // ---------------------------------------------------------------- input
 
     /** Whether the tree tracks hover for this node ([NodeState.hover]). */
-    public open val hoverable: Boolean get() = onClick != null || tooltip != null
+    public open val hoverable: Boolean get() = onClick != null || immediatePress != null || tooltip != null
 
     /** Whether Tab can focus this node. */
     public open val focusable: Boolean get() = onClick != null && enabled
 
     /** Whether a press on this node is this node's (clickable, draggable): the deepest such node under the pointer gets it. */
-    public open val pressable: Boolean get() = onClick != null && enabled
+    public open val pressable: Boolean get() = (onClick != null || immediatePress != null) && enabled
 
     /** Runs the click action (pointer click, Enter or Space). Returns whether something happened. */
     public open fun activate(): Boolean {

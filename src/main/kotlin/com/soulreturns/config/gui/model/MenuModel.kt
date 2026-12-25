@@ -4,7 +4,7 @@ package com.soulreturns.config.gui.model
  * The config menu's tree: activities › tabs › feature cards, plus the Settings screen's
  * tabs › sections. Declared in [com.soulreturns.config.gui.ConfigRegistry].
  *
- * Icons are names of `assets/soul/textures/gui/icons/<icon>.png`.
+ * Icons are mapped to the SoulKit atlas by the menu.
  */
 class Activity(
     val id: String,

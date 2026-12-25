@@ -2,8 +2,10 @@ package com.soulreturns.features.darkui
 
 import com.mojang.blaze3d.platform.NativeImage
 import com.soulreturns.config.cfg
+import com.soulreturns.soulkit.color.Chroma
 import com.soulreturns.soulkit.render.SoulTextures
 import com.soulreturns.util.SoulLogger
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.resources.Identifier
@@ -66,6 +68,8 @@ object DarkUi {
 
     /** A container label color, lightened when it is vanilla's dark gray. */
     fun label(color: Int): Int = if (active && color == VANILLA_LABEL) LABEL else color
+
+    fun coverSlot(g: GuiGraphicsExtractor, x: Int, y: Int) = Chroma.fill(g, x, y, x + 18, y + 18, BACKGROUND)
 
     /** True for the blank-named black glass panes SkyBlock fills its menus with. */
     fun isFiller(stack: ItemStack): Boolean =

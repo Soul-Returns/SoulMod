@@ -34,7 +34,7 @@ object PetsSection : ProfileSection {
     override val id = "pets"
     override val title = "Pets"
     override val group = ProfileSection.GROUP_ITEMS
-    override val icon = "pv_paw"
+    override val icon = "paw"
 
     override fun badge(ctx: ProfileContext): String = PetState.apiPets(ctx.member).size.toString()
 

@@ -36,7 +36,7 @@ object MiningSection : ProfileSection {
     override val id = "mining"
     override val title = "Mining"
     override val group = ProfileSection.GROUP_ACTIVITIES
-    override val icon = "pv_pick"
+    override val icon = "pick"
     override val subtitle = "Heart of the Mountain, powder, Forge and mineshafts"
 
     /** Powders shown when the tree (which names them) has not arrived: the API's three suffixes. */

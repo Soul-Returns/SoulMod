@@ -17,13 +17,16 @@ import com.soulreturns.util.MessageDetector
  *
  * ### Threading
  * Commands are dispatched on the client thread but most of them finish on [com.soulreturns.platform.concurrent.SoulScope],
- * appending as results arrive. So [line] is safe from any thread, and the screen re-reads
- * [snapshot] every frame rather than being pushed to.
+ * appending as results arrive. The screen only takes a new [snapshot] when [revision] changes.
  */
 object DevOutput {
     /** Guards [buffer]; contended only between a command's coroutine and the render thread. */
     private val lock = Any()
     private val buffer = ArrayList<String>()
+
+    @Volatile
+    internal var revision: Long = 0
+        private set
 
     @Volatile
     var title: String = "Dev output"
@@ -34,14 +37,20 @@ object DevOutput {
      * one dump, rather than an ever-growing scrollback nobody trimmed.
      */
     fun begin(title: String) {
-        synchronized(lock) { buffer.clear() }
-        this.title = title
+        synchronized(lock) {
+            buffer.clear()
+            this.title = title
+            revision++
+        }
         DevOutputScreen.open()
     }
 
     /** Append one line. `§` color codes are kept — the screen renders them. Any thread. */
     fun line(text: String) {
-        synchronized(lock) { buffer.add(text) }
+        synchronized(lock) {
+            buffer.add(text)
+            revision++
+        }
     }
 
     /** The lines as they stand. Copied, so the render thread never iterates a list being appended to. */

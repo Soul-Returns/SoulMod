@@ -6,7 +6,7 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.Theme
+import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.data.fishing.SeaCreatureCatalog
 import com.soulreturns.data.fishing.toDisplayName
 import com.soulreturns.data.skyblock.FishingFestivalState
@@ -180,8 +180,8 @@ object FishingHud : TrackerHud<FishingHud.CreatureRow>("soul", "fishing_tracker"
             lines.add(
                 listOf(
                     "Fishing Festival" to COLOR_FESTIVAL,
-                    "  —  " to Theme.TEXT_DIM,
-                    String.format(Locale.ROOT, "%dm %02ds left", seconds / 60, seconds % 60) to Theme.TEXT,
+                    "  —  " to Tokens.Text.SECONDARY,
+                    String.format(Locale.ROOT, "%dm %02ds left", seconds / 60, seconds % 60) to Tokens.Text.PRIMARY,
                 ),
             )
         }
@@ -195,11 +195,11 @@ object FishingHud : TrackerHud<FishingHud.CreatureRow>("soul", "fishing_tracker"
             val session = FishingTracker.session
             FishingTimer.perHour(session.catches)?.let { catchesPerHour ->
                 val line = ArrayList<Pair<String, Int>>(4)
-                line.add(String.format(Locale.ROOT, "%,.0f", catchesPerHour) to Theme.ACCENT)
-                line.add(" catches/h" to Theme.TEXT_DIM)
+                line.add(String.format(Locale.ROOT, "%,.0f", catchesPerHour) to Tokens.Accent.BASE)
+                line.add(" catches/h" to Tokens.Text.SECONDARY)
                 FishingTimer.perHour(session.fishingXp.toLong())?.let { xpPerHour ->
-                    line.add("  " + String.format(Locale.ROOT, "%,.0f", xpPerHour) to Theme.ACCENT)
-                    line.add(" XP/h" to Theme.TEXT_DIM)
+                    line.add("  " + String.format(Locale.ROOT, "%,.0f", xpPerHour) to Tokens.Accent.BASE)
+                    line.add(" XP/h" to Tokens.Text.SECONDARY)
                 }
                 lines.add(line)
             }
@@ -222,7 +222,7 @@ object FishingHud : TrackerHud<FishingHud.CreatureRow>("soul", "fishing_tracker"
             val creature = SeaCreatureCatalog.byName(name)
             CreatureRow(
                 name = creature?.name ?: name,
-                nameColor = creature?.rarityColor() ?: Theme.TEXT,
+                nameColor = creature?.rarityColor() ?: Tokens.Text.PRIMARY,
                 rarityOrdinal = creature?.rarityOrdinal() ?: -1,
                 variant = creature?.variant,
                 catches = counts.catchesByCreature[name] ?: 0L,

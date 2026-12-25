@@ -7,6 +7,7 @@ import com.soulreturns.config.NucleusConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
+import com.soulreturns.soulkit.color.Chroma
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.RoundRectRenderState
 import com.soulreturns.soulkit.render.SoulRenderPipelines
@@ -143,7 +144,7 @@ object CrystalChecklistHud : MovableHud("soul", "nucleus_checklist", "Crystal Ch
         var y = PAD + step()
         for (line in lines(preview)) {
             val dotY = y + (step() - DOT) / 2 - 1
-            g.fill(PAD, dotY, PAD + DOT, dotY + DOT, NucleusCrystals.color(line.crystal))
+            Chroma.fill(g, PAD, dotY, PAD + DOT, dotY + DOT, NucleusCrystals.color(line.crystal))
             draw(g, line.crystal, PAD + DOT + 4, y, NucleusCrystals.color(line.crystal), bold, c, shadow)
             var x = PAD + l.nameW + GAP
             draw(g, line.status, x, y, line.statusColor, bold, c, shadow)

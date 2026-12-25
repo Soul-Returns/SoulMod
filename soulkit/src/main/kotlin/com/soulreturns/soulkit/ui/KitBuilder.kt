@@ -191,7 +191,12 @@ public class Run(
     public val color: Int? = null,
     /** Semibold when true. */
     public val bold: Boolean = false,
-)
+    /** Inline code: a single chip, including any spaces. */
+    public val code: Boolean,
+) {
+    /** A plain or bold run without a chip. */
+    public constructor(text: String, color: Int? = null, bold: Boolean = false) : this(text, color, bold, false)
+}
 
 // ---------------------------------------------------------------- modifiers
 
@@ -241,6 +246,28 @@ public fun <T : Node> T.enter(enter: Enter): T = apply { this.enter = enter }
 
 /** Click action. */
 public fun <T : Node> T.onClick(action: () -> Unit): T = apply { onClick = action }
+
+/**
+ * Activates on primary pointer down rather than release, also on Enter/Space when focused.
+ * Use for time-sensitive controls where a drag away cannot cancel the action.
+ */
+public fun <T : Node> T.onPress(allowRight: Boolean = false, action: () -> Unit): T = apply {
+    onClick = action
+    immediatePress = { if (it == Keys.MOUSE_LEFT || allowRight && it == Keys.MOUSE_RIGHT) action() }
+}
+
+/**
+ * Pointer-only hit target for a game board. Replaces click activation, does not capture the pointer,
+ * and accepts overlapping presses. [action] receives the SoulKit button index, not the platform code.
+ */
+public fun <T : Node> T.onButtonPress(
+    allowRight: Boolean = false,
+    allowAny: Boolean = false,
+    action: (Int) -> Unit,
+): T = apply {
+    onClick = null
+    immediatePress = { if (allowAny || it == Keys.MOUSE_LEFT || allowRight && it == Keys.MOUSE_RIGHT) action(it) }
+}
 
 /** Enabled or not. */
 public fun <T : Node> T.enabled(enabled: Boolean): T = apply { this.enabled = enabled }

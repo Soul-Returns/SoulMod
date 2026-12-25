@@ -33,7 +33,7 @@ public abstract class SlotWidgetMixin {
         Slot slot = slot();
         if (slot.isActive() && DarkUi.INSTANCE.isFiller(slot.getItem())) {
             SlotWidget self = (SlotWidget) (Object) this;
-            g.fill(self.getX(), self.getY(), self.getX() + 18, self.getY() + 18, DarkUi.INSTANCE.getBACKGROUND());
+            DarkUi.INSTANCE.coverSlot(g, self.getX(), self.getY());
             ci.cancel();
         }
     }

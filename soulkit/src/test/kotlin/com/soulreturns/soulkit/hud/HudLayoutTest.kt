@@ -47,6 +47,19 @@ class HudLayoutTest {
         HudLink(HudTargets.hud(target), h = h, v = HudPlace.OUT_END, offsetY = gap, follow = follow, auto = false)
 
     @Test
+    fun transientNoticeClearsStackedPanelsWithoutMovingUnrelatedColumns() {
+        val s = Store()
+        s.add("top", 200f, 60f, HudTransform(hAnchor = HudAnchor.END))
+        s.add("next", 140f, 35f, HudTransform(hAnchor = HudAnchor.END, offsetY = 76f))
+        val layout = s.layout()
+        layout.box("next")
+        layout.box("top")
+        near(107f, layout.clearanceBelow(688, 12, 260, 44, 8))
+        near(0f, layout.clearanceBelow(0, 12, 260, 44, 8))
+        near(0f, layout.clearanceBelow(688, 12, 260, 500, 8))
+    }
+
+    @Test
     fun hiddenVanillaTargetFallsBackToTheScreenAnchor() {
         val s = Store()
         s.vanilla = mapOf(

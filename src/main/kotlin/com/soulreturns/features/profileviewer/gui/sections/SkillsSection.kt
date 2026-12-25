@@ -15,7 +15,7 @@ object SkillsSection : ProfileSection {
     override val id = "skills"
     override val title = "Skills"
     override val group = ProfileSection.GROUP_PROGRESS
-    override val icon = "pv_bars"
+    override val icon = "chart"
 
     private val ICONS = mapOf(
         "farming" to Items.GOLDEN_HOE, "mining" to Items.STONE_PICKAXE, "combat" to Items.STONE_SWORD,

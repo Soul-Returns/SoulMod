@@ -1,8 +1,8 @@
 package com.soulreturns.features.dev
 
 import com.soulreturns.config.cfg
+import com.soulreturns.features.keybinds.SoulKeyConsumer
 import com.soulreturns.platform.devaccess.DevAccess
-import com.soulreturns.ui.screen.SoulScreenBase
 import com.soulreturns.util.SkyblockItemUtils
 import com.soulreturns.util.SoulLogger
 import com.soulreturns.util.soulChat
@@ -61,7 +61,7 @@ object DevKeybindHandler {
             // be CAPTURING one of these very keys, and elsewhere a dump of "the opened GUI"
             // would just be our own screen. Track held state (so no stale edge fires after
             // closing) but never trigger.
-            val suppress = client.gui.screen() is SoulScreenBase
+            val suppress = SoulKeyConsumer.ownsInput(client.gui.screen())
             val k = cfg.dev.keybinds
             check(client, suppress, "copyOpenedGui", k.copyOpenedGui) { copyOpenedGui() }
             check(client, suppress, "copyItemUnderCursor", k.copyItemUnderCursor) { copyItemUnderCursor() }

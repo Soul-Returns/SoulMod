@@ -42,7 +42,7 @@ object GearSection : ProfileSection {
     override val id = "gear"
     override val title = "Gear"
     override val group = ProfileSection.GROUP_ITEMS
-    override val icon = "pv_helmet"
+    override val icon = "shield"
 
     override fun locked(ctx: ProfileContext): String? = if (ctx.member.apiAccessDisabled) "Inventory API off" else null
 

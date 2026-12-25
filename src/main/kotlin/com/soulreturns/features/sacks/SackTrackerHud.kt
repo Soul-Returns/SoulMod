@@ -6,7 +6,7 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.Theme
+import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.data.prices.MarketValues
 import com.soulreturns.data.skyblock.SkyblockState
 import com.soulreturns.features.inventorybuttons.InventoryButtonIcons
@@ -70,7 +70,7 @@ object SackTrackerHud : TrackerHud<SackTrackerHud.SackRow>("soul", "sack_tracker
                     totalValue = { _, _ -> 0L },
                     formatCell = { if (it == UNKNOWN) "-" else compact(it) },
                     chipShouldRender = { false },
-                    cellColor = Theme.TEXT,
+                    cellColor = Tokens.Text.PRIMARY,
                     cellWidth = 38f,
                 ),
                 TrackerColumn(

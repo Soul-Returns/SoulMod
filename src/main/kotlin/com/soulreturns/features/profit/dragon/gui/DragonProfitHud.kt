@@ -6,7 +6,7 @@ import com.soulreturns.config.ConfigManager
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.Theme
+import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.data.drops.DropCatalogClient
 import com.soulreturns.data.drops.DropResolver
 import com.soulreturns.data.prices.PriceCache
@@ -223,21 +223,21 @@ object DragonProfitHud : TrackerHud<DragonProfitHud.DropRow>("soul", "dragon_pro
         val eyeCost = eyes * PriceCache.buyCost(DragonProfitTracker.SUMMONING_EYE_ID, priceMode())
 
         val counts: TrackerSegments = listOf(
-            "Dragons: " to Theme.TEXT_DIM,
-            String.format(Locale.ROOT, "%,d", summoned) to Theme.TEXT,
-            "  LS: " to Theme.TEXT_DIM,
-            String.format(Locale.ROOT, "%,d", lootshared) to Theme.TEXT,
+            "Dragons: " to Tokens.Text.SECONDARY,
+            String.format(Locale.ROOT, "%,d", summoned) to Tokens.Text.PRIMARY,
+            "  LS: " to Tokens.Text.SECONDARY,
+            String.format(Locale.ROOT, "%,d", lootshared) to Tokens.Text.PRIMARY,
         )
         // The cost is appended only when there is one — "Eyes placed: 0 (0)" is noise, and so is a
         // cost of 0 before the first price poll lands.
         val eyeLine: TrackerSegments = if (eyes > 0L && eyeCost > 0L) {
             listOf(
-                "Eyes placed: " to Theme.TEXT_DIM,
-                String.format(Locale.ROOT, "%,d", eyes) to Theme.TEXT,
-                " (${DragonProfitAnnouncer.formatCoins(eyeCost)})" to Theme.TEXT_DIM,
+                "Eyes placed: " to Tokens.Text.SECONDARY,
+                String.format(Locale.ROOT, "%,d", eyes) to Tokens.Text.PRIMARY,
+                " (${DragonProfitAnnouncer.formatCoins(eyeCost)})" to Tokens.Text.SECONDARY,
             )
         } else {
-            listOf("Eyes placed: " to Theme.TEXT_DIM, String.format(Locale.ROOT, "%,d", eyes) to Theme.TEXT)
+            listOf("Eyes placed: " to Tokens.Text.SECONDARY, String.format(Locale.ROOT, "%,d", eyes) to Tokens.Text.PRIMARY)
         }
         return listOf(counts, eyeLine)
     }
@@ -261,11 +261,11 @@ object DragonProfitHud : TrackerHud<DragonProfitHud.DropRow>("soul", "dragon_pro
         )
         val kills = effectiveBuckets().sumOf { DragonProfitTracker.killsFor(it, tab, source) }
         val line = ArrayList<Pair<String, Int>>(4)
-        line.add("Profit: " to Theme.TEXT_DIM)
-        line.add(DragonProfitAnnouncer.formatCoins(net) to Theme.ACCENT)
+        line.add("Profit: " to Tokens.Text.SECONDARY)
+        line.add(DragonProfitAnnouncer.formatCoins(net) to Tokens.Accent.BASE)
         if (kills > 0L) {
-            line.add("   Per dragon: " to Theme.TEXT_DIM)
-            line.add(DragonProfitAnnouncer.formatCoins(net / kills) to Theme.ACCENT)
+            line.add("   Per dragon: " to Tokens.Text.SECONDARY)
+            line.add(DragonProfitAnnouncer.formatCoins(net / kills) to Tokens.Accent.BASE)
         }
         return line
     }
@@ -278,8 +278,8 @@ object DragonProfitHud : TrackerHud<DragonProfitHud.DropRow>("soul", "dragon_pro
      * actually helps, because the reason is not something a player could guess.
      */
     private fun scanBanner(): List<TrackerSegments> = listOf(
-        listOf("Go near the loot to track it" to Theme.ACCENT),
-        listOf("every nametag has to be visible" to Theme.TEXT_DIM),
+        listOf("Go near the loot to track it" to Tokens.Accent.BASE),
+        listOf("every nametag has to be visible" to Tokens.Text.SECONDARY),
     )
 
     private fun priceMode(): PriceMode = DragonProfitHudSettings.priceMode

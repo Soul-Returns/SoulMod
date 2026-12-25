@@ -20,7 +20,7 @@ object CrimsonIsleSection : ProfileSection {
     override val id = "crimson"
     override val title = "Crimson Isle"
     override val group = ProfileSection.GROUP_ACTIVITIES
-    override val icon = "pv_flame"
+    override val icon = "sun"
 
     private const val REPUTATION_BAR = 12_000
     private const val DOJO_TOP_POINTS = 1000

@@ -155,6 +155,37 @@ class StatusActionsTest {
     }
 
     @Test
+    fun `display only toasts fit their own HUD without stealing input or pausing under the pointer`() {
+        val toasts = KitToasts(maxVisible = 1)
+        val first = toasts.push("Downloading", durationMs = 1000, action = ToastAction("Cancel") { error("HUD took the click") })
+        val second = toasts.push("Ready")
+        lateinit var stack: ToastStack
+        var clicks = 0
+        val tree = tree {
+            stack {
+                button("Behind") { clicks++ }
+                stack = toastStack(toasts, interactive = false)
+            }
+        }
+        tree.update(220, 180)
+        assertTrue(first.isShown)
+        assertFalse(second.isShown)
+        val card = stack.children.single()
+        assertTrue(card.children.isEmpty())
+        assertEquals(1, tree.focusOrder.size)
+        val x = card.x + 5f
+        val y = card.y + 5f
+        tree.pointerDown(x, y, Keys.MOUSE_LEFT)
+        tree.pointerUp(x, y, Keys.MOUSE_LEFT)
+        assertEquals(1, clicks)
+        tree.update(220, 180)
+        now += 1000
+        tree.update(220, 180)
+        assertFalse(first.isShown)
+        assertTrue(second.isShown)
+    }
+
+    @Test
     fun `cards waiting for vertical room keep their full time and stay out of tab order`() {
         val toasts = KitToasts()
         val a = toasts.push("First")

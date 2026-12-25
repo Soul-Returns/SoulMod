@@ -1,14 +1,45 @@
 package com.soulreturns.features.inventory
 
 import com.soulreturns.config.cfg
-import com.soulreturns.soulkit.render.GuiPipelines
 import com.soulreturns.features.darkui.DarkUi
+import com.soulreturns.soulkit.color.Chroma
+import com.soulreturns.soulkit.ui.KitDraw
+import com.soulreturns.soulkit.ui.Node
+import com.soulreturns.soulkit.ui.clipBox
 import com.soulreturns.soulkit.vanilla.VanillaGui
+import com.soulreturns.soulkit.vanilla.VanillaInventory
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.screens.inventory.InventoryScreen
-import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.Slot
+import kotlin.math.roundToInt
+
+internal class InventoryInfoPreview : Node() {
+    override fun dynamic(now: Long): Boolean = true
+
+    override fun drawSelf(d: KitDraw) {
+        val clip = d.clipBox(x, y, w, h) ?: return
+        val g = d.g
+        val pose = g.pose()
+        val zoom = minOf(w.toFloat() / InventoryPreview.WIDTH, h.toFloat() / InventoryPreview.HEIGHT) * pose.m00()
+        val left = (pose.m20() + (x + w / 2f) * pose.m00() - InventoryPreview.WIDTH * zoom / 2f).roundToInt()
+        val top = (pose.m21() + (y + h / 2f) * pose.m11() - InventoryPreview.HEIGHT * zoom / 2f).roundToInt()
+        val mx = if (d.hasPointer) (pose.m20() + d.pointerX * pose.m00()).roundToInt() else left + (50 * zoom).roundToInt()
+        val my = if (d.hasPointer) (pose.m21() + d.pointerY * pose.m11()).roundToInt() else top + (43 * zoom).roundToInt()
+
+        // The entity pass needs absolute GUI coordinates, including the window's entrance transform.
+        g.scissorStack.push(clip)
+        pose.pushMatrix()
+        pose.identity()
+        pose.pushMatrix()
+        pose.translate(left.toFloat(), top.toFloat())
+        pose.scale(zoom, zoom)
+        InventoryPreview.drawFrame(g, forceInfo = true)
+        pose.popMatrix()
+        InventoryPreview.drawPlayer(g, left, top, mx, my, zoom)
+        pose.popMatrix()
+        g.scissorStack.pop()
+    }
+}
 
 /**
  * The player inventory as an editor preview draws it: texture, the active hides, the info display
@@ -16,8 +47,8 @@ import net.minecraft.world.inventory.Slot
  * so a preview can never disagree with the real one.
  */
 object InventoryPreview {
-    const val WIDTH = 176
-    const val HEIGHT = 166
+    const val WIDTH = VanillaInventory.WIDTH
+    const val HEIGHT = VanillaInventory.HEIGHT
 
     private val LABEL = 0xFF404040.toInt()
     private val SLOT_HIGHLIGHT = 0x80FFFFFF.toInt()
@@ -29,17 +60,15 @@ object InventoryPreview {
      */
     fun drawFrame(g: GuiGraphicsExtractor, forceInfo: Boolean = false, highlight: (Slot) -> Boolean = { false }) {
         val mc = Minecraft.getInstance()
-        g.blit(GuiPipelines.GUI_TEXTURED, InventoryScreen.INVENTORY_LOCATION, 0, 0, 0f, 0f, WIDTH, HEIGHT, 256, 256)
+        VanillaInventory.frame(g, mc.font, !forceInfo && !cfg.general.craftingGridHidden, DarkUi.label(LABEL))
         InventoryCleanup.draw(g, 0, 0, preview = true, forceInfo = forceInfo)
-        if (!forceInfo && !cfg.general.craftingGridHidden) g.text(mc.font, Component.translatable("container.crafting"), 97, 6, DarkUi.label(LABEL), false)
         val player = mc.player ?: return
         for (slot in player.inventoryMenu.slots) {
             val stack = slot.item
             if (stack.isEmpty || !slot.isActive) continue
             if (forceInfo && (slot.index < 5 || slot.index == 45)) continue
-            if (highlight(slot)) g.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, SLOT_HIGHLIGHT)
-            g.item(stack, slot.x, slot.y)
-            g.itemDecorations(mc.font, stack, slot.x, slot.y)
+            if (highlight(slot)) Chroma.fill(g, slot.x, slot.y, slot.x + 16, slot.y + 16, SLOT_HIGHLIGHT)
+            VanillaInventory.item(g, mc.font, stack, slot.x, slot.y)
         }
     }
 

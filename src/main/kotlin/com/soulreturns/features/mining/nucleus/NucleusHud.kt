@@ -7,7 +7,7 @@ import com.soulreturns.config.NucleusConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.Theme
+import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.data.prices.PriceMode
 import com.soulreturns.features.profit.dragon.DragonProfitAnnouncer
 import com.soulreturns.soulkit.icon.KitIcons
@@ -155,18 +155,18 @@ object NucleusHud : TrackerHud<NucleusHud.Row>("soul", "nucleus_tracker", "Cryst
         val hours = timeMs(tab) / 3_600_000.0
         val perHour = if (hours >= 1.0 / 60) String.format(Locale.ROOT, "%.1f", c.runs / hours) else "-"
         val runs: TrackerSegments = listOf(
-            "Runs " to Theme.TEXT_DIM,
-            String.format(Locale.ROOT, "%,d", c.runs) to Theme.ACCENT,
-            "  per hour " to Theme.TEXT_DIM,
-            perHour to Theme.TEXT,
+            "Runs " to Tokens.Text.SECONDARY,
+            String.format(Locale.ROOT, "%,d", c.runs) to Tokens.Accent.BASE,
+            "  per hour " to Tokens.Text.SECONDARY,
+            perHour to Tokens.Text.PRIMARY,
         )
         val times: TrackerSegments = listOf(
-            "Last " to Theme.TEXT_DIM,
-            timeOrDash(c.lastRunMs) to Theme.TEXT,
-            "  Median " to Theme.TEXT_DIM,
-            timeOrDash(c.medianRunMs()) to Theme.TEXT,
-            "  Best " to Theme.TEXT_DIM,
-            timeOrDash(c.bestRunMs) to Theme.TEXT,
+            "Last " to Tokens.Text.SECONDARY,
+            timeOrDash(c.lastRunMs) to Tokens.Text.PRIMARY,
+            "  Median " to Tokens.Text.SECONDARY,
+            timeOrDash(c.medianRunMs()) to Tokens.Text.PRIMARY,
+            "  Best " to Tokens.Text.SECONDARY,
+            timeOrDash(c.bestRunMs) to Tokens.Text.PRIMARY,
         )
         return listOf(runs, times)
     }
@@ -179,15 +179,15 @@ object NucleusHud : TrackerHud<NucleusHud.Row>("soul", "nucleus_tracker", "Cryst
         val loot = c.loot.entries.sumOf { (name, n) -> NucleusItems.unitValue(name, mode) * n }
         val kit = c.kit.entries.sumOf { (name, n) -> NucleusItems.unitCost(name, mode) * n }
         val profit = loot - kit
-        val color = if (profit < 0) COLOR_LOSS else Theme.ACCENT
-        val line = arrayListOf("Profit " to Theme.TEXT_DIM, DragonProfitAnnouncer.formatCoins(profit) to color)
+        val color = if (profit < 0) COLOR_LOSS else Tokens.Accent.BASE
+        val line = arrayListOf("Profit " to Tokens.Text.SECONDARY, DragonProfitAnnouncer.formatCoins(profit) to color)
         if (c.runs > 0) {
-            line += "  /run " to Theme.TEXT_DIM
+            line += "  /run " to Tokens.Text.SECONDARY
             line += DragonProfitAnnouncer.formatCoins(profit / c.runs) to color
         }
         val hours = timeMs(tab) / 3_600_000.0
         if (hours >= 1.0 / 60) {
-            line += "  /h " to Theme.TEXT_DIM
+            line += "  /h " to Tokens.Text.SECONDARY
             line += DragonProfitAnnouncer.formatCoins((profit / hours).toLong()) to color
         }
         return line
@@ -211,7 +211,7 @@ object NucleusHud : TrackerHud<NucleusHud.Row>("soul", "nucleus_tracker", "Cryst
     }
 
     private fun rowColor(row: Row): Int =
-        if (row.rare) COLOR_RARE else if (row.group == GROUP_POWDER) COLOR_POWDER else if (row.group == GROUP_KIT) COLOR_KIT else Theme.TEXT
+        if (row.rare) COLOR_RARE else if (row.group == GROUP_POWDER) COLOR_POWDER else if (row.group == GROUP_KIT) COLOR_KIT else Tokens.Text.PRIMARY
 
     private fun compact(n: Long): String =
         if (n >= 10_000) String.format(Locale.ROOT, "%.1fk", n / 1000.0) else String.format(Locale.ROOT, "%,d", n)

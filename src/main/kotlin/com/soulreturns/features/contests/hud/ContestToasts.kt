@@ -5,7 +5,8 @@ import com.soulreturns.ui.hud.SoulHudDefaults
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.icon.KitIcon
+import com.soulreturns.soulkit.icon.KitIcons
 import com.soulreturns.soulkit.render.GuiRenderPipeline
 import com.soulreturns.soulkit.text.MsdfFonts
 import com.soulreturns.soulkit.render.RoundRectRenderState
@@ -42,7 +43,7 @@ object ContestToasts : MovableHud("soul", "contest_toasts", "Contest toasts", "g
     const val BAD = 0xFFE05252.toInt()
     const val INFO = 0xFF7FB0FF.toInt()
 
-    class Toast(val kind: Int, val icon: String, val title: String, val text: String, val at: Long)
+    class Toast(val kind: Int, val icon: KitIcon, val title: String, val text: String, val at: Long)
 
     private val live = ArrayList<Toast>()
     private const val MAX = 3
@@ -56,25 +57,25 @@ object ContestToasts : MovableHud("soul", "contest_toasts", "Contest toasts", "g
 
     fun register() {
         Events.subscribe<ContestPassedSignal> { s ->
-            show(WARN, "ct_up", "${s.by.name} passed you",
+            show(WARN, KitIcons["arrow_up"], "${s.by.name} passed you",
                 if (s.myRank != null && s.behind != null) "You're ${ContestsFormat.ord(s.myRank)} now · ${Format.short(s.behind)} behind ${ContestsFormat.ord(s.myRank - 1)}" else "Open /soul contests for the leaderboard")
         }
         Events.subscribe<ContestPlayerFinishedSignal> { s ->
-            if (s.isMe) show(OK, "ct_trophy", "You finished ${s.contestName}", "Final total ${Format.short(s.total)}. ${s.stillGoing} still going.")
-            else show(OK, "ct_trophy", "${s.player.name} finished", "Final total ${Format.short(s.total)}. ${s.stillGoing} ${if (s.stillGoing == 1) "player is" else "players are"} still going.")
+            if (s.isMe) show(OK, KitIcons["trophy"], "You finished ${s.contestName}", "Final total ${Format.short(s.total)}. ${s.stillGoing} still going.")
+            else show(OK, KitIcons["trophy"], "${s.player.name} finished", "Final total ${Format.short(s.total)}. ${s.stillGoing} ${if (s.stillGoing == 1) "player is" else "players are"} still going.")
         }
         Events.subscribe<ContestRunFlaggedSignal> { s ->
-            show(BAD, "ct_flag", "Your run ${s.n ?: ""} was flagged".replace("  ", " "), (com.soulreturns.features.contests.gui.Checks.reason(s.reason) ?: "Hypixel's counters don't match it.") + " It still counts. /soul contests")
+            show(BAD, KitIcons["warn"], "Your run ${s.n ?: ""} was flagged".replace("  ", " "), (com.soulreturns.features.contests.gui.Checks.reason(s.reason) ?: "Hypixel's counters don't match it.") + " It still counts. /soul contests")
         }
         Events.subscribe<ContestInvitedSignal> { s ->
             val c = s.summary
-            show(INFO, "ct_bell", "${c.invitedBy?.name ?: c.owner.name} invited you", "${c.name} · ${c.goal.label}. Join in chat or /soul contests")
+            show(INFO, KitIcons["bell"], "${c.invitedBy?.name ?: c.owner.name} invited you", "${c.name} · ${c.goal.label}. Join in chat or /soul contests")
         }
         Events.subscribe<ContestStandingsUpdatedSignal> { s ->
             val rank = s.newRank?.let { " You're ${ContestsFormat.ord(it)} now." } ?: ""
-            show(WARN, "ct_refresh", "${s.contestName} standings updated", "${s.runner?.let { "A late run by ${it.name} counted." } ?: "A late run counted."}$rank")
+            show(WARN, KitIcons["refresh"], "${s.contestName} standings updated", "${s.runner?.let { "A late run by ${it.name} counted." } ?: "A late run counted."}$rank")
         }
-        Events.subscribe<FriendRequestSignal> { s -> show(INFO, "ct_user_plus", "${s.from.name} wants to be friends", "Accept in chat or /soul friends") }
+        Events.subscribe<FriendRequestSignal> { s -> show(INFO, KitIcons["users"], "${s.from.name} wants to be friends", "Accept in chat or /soul friends") }
         Events.subscribe<ContestEndedSignal> { s -> onEnded(s) }
     }
 
@@ -83,20 +84,20 @@ object ContestToasts : MovableHud("soul", "contest_toasts", "Contest toasts", "g
         val snap = s.snapshot
         val v = ContestView(snap, com.soulreturns.features.contests.ContestsStore.selfUuid() ?: "")
         if (v.canceled) {
-            show(BAD, "ct_ban", "${snap.contest.name} was canceled", snap.contest.canceledReason?.takeIf { it.isNotEmpty() } ?: "Nothing from it counts.")
+            show(BAD, KitIcons["x_circle"], "${snap.contest.name} was canceled", snap.contest.canceledReason?.takeIf { it.isNotEmpty() } ?: "Nothing from it counts.")
             return
         }
         val w = v.ranked.firstOrNull()
         val me = v.me
         if (s.won && me != null) {
             val second = v.ranked.getOrNull(1)
-            show(OK, "ct_crown", "You won ${snap.contest.name}!", "${ContestsFormat.metric(v.type, me.total)} from ${me.units} ${v.type.unit.plural}" + (second?.let { " · ${Format.short(me.total - it.total)} ahead of 2nd" } ?: ""))
+            show(OK, KitIcons["trophy"], "You won ${snap.contest.name}!", "${ContestsFormat.metric(v.type, me.total)} from ${me.units} ${v.type.unit.plural}" + (second?.let { " · ${Format.short(me.total - it.total)} ahead of 2nd" } ?: ""))
         } else {
-            show(OK, "ct_trophy", "${snap.contest.name} is over", (w?.let { "${it.name} wins with ${Format.short(it.total)}." } ?: "") + (me?.rank?.let { " You placed ${ContestsFormat.ord(it)}." } ?: "") + " /soul contests")
+            show(OK, KitIcons["trophy"], "${snap.contest.name} is over", (w?.let { "${it.name} wins with ${Format.short(it.total)}." } ?: "") + (me?.rank?.let { " You placed ${ContestsFormat.ord(it)}." } ?: "") + " /soul contests")
         }
     }
 
-    fun show(kind: Int, icon: String, title: String, text: String) {
+    fun show(kind: Int, icon: KitIcon, title: String, text: String) {
         if (!cfg.contests.toasts) return
         live += Toast(kind, icon, title, text, clock())
         while (live.size > MAX) live.removeAt(0)
@@ -108,7 +109,7 @@ object ContestToasts : MovableHud("soul", "contest_toasts", "Contest toasts", "g
         return live
     }
 
-    private val PREVIEW = listOf(Toast(WARN, "ct_up", "A friend passed you", "You're 3rd now · 1.2M behind 2nd", 0))
+    private val PREVIEW = listOf(Toast(WARN, KitIcons["arrow_up"], "A friend passed you", "You're 3rd now · 1.2M behind 2nd", 0))
 
     override fun isEnabled(): Boolean = cfg.contests.toasts && active().isNotEmpty()
 
@@ -147,8 +148,8 @@ object ContestToasts : MovableHud("soul", "contest_toasts", "Contest toasts", "g
             fun a(color: Int) = (((color ushr 24) * fade).toInt() shl 24) or (color and 0xFFFFFF)
             rect(g, 0, y, W, y + c.h, a(0xF0181818.toInt()))
             SoulPanel.slice(g, 0, y, W, y + c.h, SoulPanel.SMALL, 0, y, 3, y + c.h, a(c.t.kind))
-            val id = net.minecraft.resources.Identifier.fromNamespaceAndPath("soul", "textures/gui/icons/${c.t.icon}.png")
-            g.blit(GuiPipelines.GUI_TEXTURED, id, PAD + 2, y + PAD, 0f, 0f, 14, 14, 64, 64, 64, 64, a(c.t.kind))
+
+            KitIcons.draw(g, c.t.icon, (PAD + 2).toFloat(), (y + PAD).toFloat(), 14f, a(c.t.kind))
             val tx = PAD + 22
             SoulText.draw(g, c.t.title, tx, y + PAD, TITLE, a(0xFFEEEEEE.toInt()), font = MsdfFonts.semiboldFor(choice), shadow = shadow, fontChoice = choice)
             var ly = y + PAD + LINE + 2

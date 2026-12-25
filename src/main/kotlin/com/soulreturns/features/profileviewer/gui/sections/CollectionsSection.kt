@@ -21,7 +21,7 @@ object CollectionsSection : ProfileSection {
     override val id = "collections"
     override val title = "Collections"
     override val group = ProfileSection.GROUP_PROGRESS
-    override val icon = "pv_boxes"
+    override val icon = "box"
     override val subtitle = "Collections and minions"
 
     private const val MAX_MINION_TIER = 11

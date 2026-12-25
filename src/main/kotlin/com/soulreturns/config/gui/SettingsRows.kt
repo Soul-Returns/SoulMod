@@ -171,10 +171,7 @@ private fun KitBuilder.soundField(opt: SoundOption, off: Boolean, host: RowHost)
         .label("${opt.label}: $name").tooltip("Pick a sound")
 }
 
-/**
- * Short choices (2-3 labels that fit 170 px) show as segmented buttons, longer lists as a dropdown (the old menu's
- * rule, `ConfigScreenBase.segmentedW`).
- */
+/** Use a dropdown when the choices won't fit a 170 px segment strip. */
 private fun segmented(labels: List<String>): Boolean {
     if (labels.size !in 2..3) return false
     val w = labels.sumOf { KitText.width(it, Tokens.Type.LABEL).toDouble() + SEG_PAD * 2 } + (labels.size - 1) * 2

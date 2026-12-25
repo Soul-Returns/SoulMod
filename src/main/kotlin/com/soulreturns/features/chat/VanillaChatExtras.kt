@@ -1,14 +1,13 @@
 package com.soulreturns.features.chat
 
-import com.soulreturns.config.cfg
 import com.soulreturns.mixin.NameCosmeticChatAccessor
+import com.soulreturns.soulkit.theme.Tokens
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.ChatComponent
 import net.minecraft.client.multiplayer.chat.GuiMessage
 import net.minecraft.client.multiplayer.chat.GuiMessageTag
-import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.minecraft.util.ARGB
 import net.minecraft.util.FormattedCharSequence
@@ -34,16 +33,10 @@ import kotlin.math.roundToInt
  * `ChatScreen.mouseClicked` ([clickTab]).
  */
 object VanillaChatExtras {
-    private const val TAB_H = 11
-    private const val TAB_PAD = 4
-    private const val TAB_GAP = 1
     private const val STAMP_GAP = 7
-    /** Minecraft's font has no proper cog glyph (`⚙` reads as a sun), so the button says what it opens. */
-    private const val COG = "Settings"
-    private const val FLASH_RGB = 0x3B82F6
+    private val toolbar = ChatToolbar(vanilla = true)
     private val STAMP_STYLE: Style = Style.EMPTY.withColor(0xAAAAAA)
     private val LABEL_STYLE: Style = Style.EMPTY.withColor(0x55FFFF)
-    private val COG_TIP: Component = Component.literal("Chat settings")
 
     private fun chat(): ChatComponent = Minecraft.getInstance().gui.hud.chat
 
@@ -180,7 +173,7 @@ object VanillaChatExtras {
             val line = if (index >= 0) lines[index] else null
             if (line != null && flash >= 0f && ChatCopy.flashes(line)) {
                 val bottom = textTop + bottomToText
-                d.fill(-4 - stampW, bottom - entryHeight, maxWidth + 8, bottom, ARGB.color(ChatCopy.backgroundAlpha(flash), FLASH_RGB))
+                d.fill(-4 - stampW, bottom - entryHeight, maxWidth + 8, bottom, ARGB.color(ChatCopy.backgroundAlpha(flash), Tokens.Accent.BASE))
             }
             val hovered = d.handleMessage(textTop, opacity, message)
             if (line != null) {
@@ -253,24 +246,7 @@ object VanillaChatExtras {
 
     // ---------------------------------------------------------------- tab row
 
-    /** Last frame's tab and cog boxes in GUI px (x0, y0, x1, y1); empty when not drawn. */
-    private val tabs = Array(ChatChannels.LABELS.size) { FloatArray(4) }
-    private val cog = FloatArray(4)
-
-    /** A chat screen opened: no boxes until its first frame. */
-    fun forget() {
-        for (r in tabs) r.fill(0f)
-        cog.fill(0f)
-    }
-
-    private fun box(r: FloatArray, x0: Int, y0: Int, x1: Int, y1: Int) {
-        r[0] = x0 * scale
-        r[1] = y0 * scale
-        r[2] = x1 * scale
-        r[3] = y1 * scale
-    }
-
-    private fun within(r: FloatArray, x: Double, y: Double): Boolean = x >= r[0] && x < r[2] && y >= r[1] && y < r[3]
+    fun forget() = toolbar.forget()
 
     /** The tab row above the open chat (Soul chat off): tabs while `general.chatTabs` is on, the cog always. */
     fun drawOpen(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
@@ -278,60 +254,15 @@ object VanillaChatExtras {
         val mc = Minecraft.getInstance()
         val chat = chat()
         measure(chat)
-        val font = mc.font
         val restricted = mc.player?.chatAbilities()?.hasAnyRestrictions() == true
         val top = chatBottom - (count + if (restricted) 1 else 0) * lineH
-        val y1 = top - 1
-        val y0 = y1 - TAB_H
-        val textY = y0 + 2
         val bg = (mc.options.textBackgroundOpacity().get() / 0.5).toFloat().coerceIn(0f, 2f)
         val opacity = (mc.options.chatOpacity().get() * 0.9 + 0.1).toFloat()
-        val lmx = mouseX / scale
-        val lmy = mouseY / scale
-        fun over(x0: Int, x1: Int) = lmx >= x0 && lmx < x1 && lmy >= y0 && lmy < y1
-
         g.pose().pushMatrix()
         g.pose().scale(scale, scale)
-        forget()
-        if (cfg.general.chatTabs) {
-            var x = 0
-            for (channel in ChatChannels.LABELS.indices) {
-                val label = ChatChannels.LABELS[channel]
-                val on = channel == SoulChat.tab
-                val n = SoulChat.unread(channel)
-                val unread = if (n > 0 && !on) " ($n)" else ""
-                val w = font.width(label) + font.width(unread) + 2 * TAB_PAD
-                val hover = over(x, x + w)
-                g.fill(x, y0, x + w, y1, ARGB.black((if (on) 0.5f else if (hover) 0.6f else 0.35f) * bg))
-                if (on) g.fill(x, y0, x + w, y0 + 1, ARGB.color(opacity, 0xFFFFFF))
-                g.text(font, label, x + TAB_PAD, textY, ARGB.color(opacity, if (on || hover) 0xFFFFFF else 0xAAAAAA), true)
-                if (unread.isNotEmpty()) g.text(font, unread, x + TAB_PAD + font.width(label), textY, ARGB.color(opacity, 0xFFFF55), true)
-                box(tabs[channel], x, y0, x + w, y1)
-                x += w + TAB_GAP
-            }
-        }
-        val cw = font.width(COG) + 2 * TAB_PAD
-        val cx0 = right - cw
-        val hover = over(cx0, right)
-        g.fill(cx0, y0, right, y1, ARGB.black((if (hover) 0.6f else 0.35f) * bg))
-        g.text(font, COG, cx0 + TAB_PAD, textY, ARGB.color(opacity, if (hover) 0xFFFFFF else 0xAAAAAA), true)
-        box(cog, cx0, y0, right, y1)
+        toolbar.draw(g, 0, top - 1, right, mouseX, mouseY, bg, opacity)
         g.pose().popMatrix()
-        if (hover) g.setTooltipForNextFrame(font, COG_TIP, mouseX, mouseY)
     }
 
-    /** A left click on a tab selects it, on the cog opens Chat settings; true = handled. GUI px. */
-    fun clickTab(guiX: Double, guiY: Double): Boolean {
-        for (channel in tabs.indices) {
-            if (within(tabs[channel], guiX, guiY)) {
-                SoulChat.select(chat(), channel)
-                return true
-            }
-        }
-        if (within(cog, guiX, guiY)) {
-            ChatSettingsScreen.open()
-            return true
-        }
-        return false
-    }
+    fun clickTab(guiX: Double, guiY: Double): Boolean = toolbar.click(guiX, guiY)
 }

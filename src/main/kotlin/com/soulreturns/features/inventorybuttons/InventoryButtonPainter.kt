@@ -1,38 +1,65 @@
 package com.soulreturns.features.inventorybuttons
 
 import com.soulreturns.config.InventoryButton
-import com.soulreturns.config.gui.Theme
+import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.SIZE
+import com.soulreturns.features.inventorybuttons.InventoryButtonSpots.Spot
+import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.render.SoulPanel
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.Container
+import com.soulreturns.soulkit.ui.KitDraw
+import com.soulreturns.soulkit.ui.LayoutContext
+import com.soulreturns.soulkit.ui.Node
 import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.network.chat.Component
 
-/** Draws one button. The live overlay and the editor preview both go through here, so they match. */
-object InventoryButtonPainter {
-    private const val SIZE = InventoryButtonSpots.SIZE
+/** Live controls use the container's GUI pixels, not Soul's menu scale. */
+internal class InventoryButtonPainter(val spot: Spot, button: InventoryButton) : Node() {
+    private val stack = InventoryButtonIcons.stack(button)
+    val lines by lazy(LazyThreadSafetyMode.NONE) { tooltip(button) }
 
-    /** Draw [button] with its top-left at ([x], [y]) in the extractor's current pose; [outline] overrides the border. */
-    fun draw(g: GuiGraphicsExtractor, button: InventoryButton, x: Int, y: Int, hovered: Boolean, selected: Boolean = false, outline: Int? = null) {
-        val border = outline ?: if (selected) Theme.ACCENT else if (hovered) Theme.TEXT_DIM else Theme.FIELD_BORDER
-        SoulPanel.draw(g, x, y, x + SIZE, y + SIZE, SoulPanel.SMALL, if (hovered) Theme.CONTROL_HOVER else Theme.SECTION, border)
-        g.fakeItem(InventoryButtonIcons.stack(button), x + 1, y + 1)
+    override fun drawSelf(d: KitDraw) {
+        val t = d.theme
+        val hover = state.hover.value(d.now)
+        val fill = SoulPanel.over(Lerp.color(t.surfaceControl, t.surfaceControlHover, hover), t.surfaceWindow)
+        val edge = Lerp.color(SoulPanel.over(t.borderControl, t.surfacePopup), t.accentLight, hover)
+        d.panel(x, y, x + w, y + h, Tokens.Radius.KBD, fill, edge)
     }
 
-    /** A free spot at ([x], [y]): [fill] inside a 1 px [edge]. */
-    fun spot(g: GuiGraphicsExtractor, x: Int, y: Int, fill: Int, edge: Int) {
-        g.fill(x, y, x + SIZE, y + SIZE, fill)
-        g.fill(x, y, x + SIZE, y + 1, edge)
-        g.fill(x, y + SIZE - 1, x + SIZE, y + SIZE, edge)
-        g.fill(x, y + 1, x + 1, y + SIZE - 1, edge)
-        g.fill(x + SIZE - 1, y + 1, x + SIZE, y + SIZE - 1, edge)
+    override fun drawChildren(d: KitDraw) {
+        d.g.fakeItem(stack, x + 1, y + 1)
     }
 
-    /** Hover text: the label if there is one, then the command that a click sends. */
-    fun tooltip(button: InventoryButton): List<Component> {
-        val command = button.command.trim().removePrefix("/").trimStart()
-        val commandLine =
-            if (command.isEmpty()) Component.literal("No command").withStyle(ChatFormatting.DARK_GRAY)
-            else Component.literal("/$command").withStyle(ChatFormatting.GRAY)
-        return if (button.label.isBlank()) listOf(commandLine) else listOf(Component.literal(button.label), commandLine)
+    class Lattice : Container() {
+        override fun layoutContent(ctx: LayoutContext) {
+            for (child in children) {
+                val spot = (child as InventoryButtonPainter).spot
+                placeChild(child, x + spot.x, y + spot.y, SIZE, SIZE, ctx)
+            }
+        }
+    }
+
+    companion object {
+        private val dropFill = Tokens.State.OK and 0xFFFFFF or 0x40000000
+
+        fun freeSpot(g: GuiGraphicsExtractor, spot: Spot) {
+            SoulPanel.draw(g, spot.x, spot.y, spot.x + SIZE, spot.y + SIZE, Tokens.Radius.KBD, dropFill, Tokens.State.OK)
+        }
+
+        fun drag(g: GuiGraphicsExtractor, button: InventoryButton, x: Int, y: Int, clip: ScreenRectangle? = null) {
+            SoulPanel.draw(g, x, y, x + SIZE, y + SIZE, Tokens.Radius.KBD,
+                SoulPanel.over(dropFill, Tokens.Surface.POPUP), Tokens.State.OK, scissor = clip)
+            g.fakeItem(InventoryButtonIcons.stack(button), x + 1, y + 1)
+        }
+
+        fun tooltip(button: InventoryButton): List<Component> {
+            val command = button.command.trim().removePrefix("/").trimStart()
+            val commandLine =
+                if (command.isEmpty()) Component.literal("No command").withStyle(ChatFormatting.DARK_GRAY)
+                else Component.literal("/$command").withStyle(ChatFormatting.GRAY)
+            return if (button.label.isBlank()) listOf(commandLine) else listOf(Component.literal(button.label), commandLine)
+        }
     }
 }

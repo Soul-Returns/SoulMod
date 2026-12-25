@@ -54,6 +54,8 @@ object Experiments {
     var stacks: Array<ItemStack> = emptyArray()
         private set
     val seen = HashMap<Int, ItemStack>()
+    internal var contentsRevision = 0L
+        private set
     private var cid = -1
     private val cache = HashMap<ItemStack, ExpItem>()
     private var rareHeard = 0
@@ -161,6 +163,7 @@ object Experiments {
 
     private fun afterChange(before: ExpFlow.State?) {
         val m = flow.menu ?: return
+        contentsRevision++
         if (before != m.state && m.state == ExpFlow.State.FAILED) logger.info("\"{}\" left to the vanilla menu: {}", m.title, m.why)
         if (before == ExpFlow.State.PENDING && m.state == ExpFlow.State.ACTIVE) {
             logger.info("Recognized \"{}\"", m.title)

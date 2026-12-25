@@ -23,7 +23,8 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.event.Event
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.components.Button
+import com.soulreturns.soulkit.ui.ButtonVariant
+import com.soulreturns.soulkit.vanilla.KitButtonWidget
 import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.core.component.DataComponents
@@ -576,17 +577,19 @@ object StorageOverlay {
     }
 
     private class ManagementScreen(menu: ChestMenu, inventory: Inventory, title: Component) : ContainerScreen(menu, inventory, title) {
-        private lateinit var returnButton: Button
+        private lateinit var returnButton: KitButtonWidget
         private val heldTooltip = Tooltip.create(Component.literal("Place the held item first."))
 
         override fun init() {
             super.init()
-            returnButton = addRenderableWidget(Button.builder(Component.literal("Return to overlay")) {
+            returnButton = addRenderableWidget(KitButtonWidget(
+                leftPos + 56, topPos + 1, 100, 16, Component.literal("Return to overlay"), ButtonVariant.ACCENT,
+            ) {
                 updateContext()
                 if (contextReady(menu) && menu.carried.isEmpty) {
                     swap(StorageOverlayScreen(menu, minecraft.player!!.inventory, title), menu)
                 }
-            }.bounds(leftPos + 56, topPos + 1, 100, 16).build())
+            })
             updateReturn()
         }
 

@@ -34,7 +34,7 @@ public class AbstractContainerScreenMixin {
     @Inject(method = "extractSlot", at = @At("HEAD"), cancellable = true)
     private void soul$darkFiller(GuiGraphicsExtractor g, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
         if (DarkUi.INSTANCE.isFiller(slot.getItem())) {
-            g.fill(slot.x - 1, slot.y - 1, slot.x + 17, slot.y + 17, DarkUi.INSTANCE.getBACKGROUND());
+            DarkUi.INSTANCE.coverSlot(g, slot.x - 1, slot.y - 1);
             ci.cancel();
         }
     }

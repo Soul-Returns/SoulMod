@@ -15,7 +15,7 @@ object FarmingSection : ProfileSection {
     override val id = "farming"
     override val title = "Farming"
     override val group = ProfileSection.GROUP_ACTIVITIES
-    override val icon = "pv_sprout"
+    override val icon = "leaf"
     override val subtitle = "Jacob's Contests and the Garden"
 
     private const val DOUBLE_DROPS_MAX = 15

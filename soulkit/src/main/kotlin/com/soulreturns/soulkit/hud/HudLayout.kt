@@ -126,6 +126,23 @@ public class HudLayout internal constructor(
 ) {
     private val memo = HashMap<String, HudBox>()
 
+    /**
+     * Downward offset for a transient overlay to clear the HUD boxes resolved so far this frame.
+     * Keeps the original position if the column is full. Call after the movable HUDs draw.
+     */
+    public fun clearanceBelow(x: Int, y: Int, width: Int, height: Int, gap: Int): Float {
+        var top = y.toFloat()
+        do {
+            val before = top
+            for (box in memo.values) {
+                if (box.x1 <= x || box.x0 >= x + width || box.y0 >= top + height + gap || box.y1 + gap <= top) continue
+                top = box.y1 + gap
+                if (top + height > screenH) return 0f
+            }
+        } while (top > before)
+        return top - y
+    }
+
     /** The resolved box of HUD [id], or null for an unknown id. */
     public fun box(id: String): HudBox? = if (source.transform(id) == null) null else resolve(id, emptyList(), null)
 

@@ -1,6 +1,7 @@
 package com.soulreturns.features.cosmetics.wardrobe
 
-import com.soulreturns.soulkit.render.GuiPipelines
+import com.soulreturns.soulkit.render.SoulTextures
+import com.soulreturns.soulkit.render.TexturedShapes
 import com.soulreturns.soulkit.ui.KitDraw
 import com.soulreturns.soulkit.ui.Node
 import com.soulreturns.soulkit.ui.entityPreview
@@ -17,7 +18,6 @@ import com.soulreturns.features.cosmetics.name.NameMatcher
 import com.soulreturns.features.cosmetics.name.NameSpan
 import com.soulreturns.features.cosmetics.name.StyledChars
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 import net.minecraft.core.component.DataComponents
@@ -30,7 +30,6 @@ import net.minecraft.world.entity.player.PlayerModelPart
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.joml.Quaternionf
-import org.joml.Vector3f
 
 /**
  * The wardrobe's live samples, drawn with the real renderers: the own player model through vanilla's entity-in-GUI
@@ -42,16 +41,10 @@ import org.joml.Vector3f
 internal object WardrobeRender {
     private val heads = HashMap<String, ItemStack>()
 
-    /**
-     * [entity] in the GUI box [x0]..[x1] × [y0]..[y1] (GUI px), [scale] GUI px per block, feet [feetY] GUI px below the
-     * box top, standing still and turned [yaw] degrees from facing the viewer (a turntable: the body turns, the head
-     * keeps looking straight ahead), seen [tilt] degrees from above. [companion] replaces whatever the world renderer
-     * would give it (null = none), so the preview shows the previewed loadout; it turns with the body. [cape] likewise
-     * replaces the worn cape (null = what vanilla shows); its cloth swings as the turntable turns.
-     */
+    /** Extract a separate state so the turntable never alters the player's pose or equipped cosmetics in the world. */
     fun figure(
-        g: GuiGraphicsExtractor, entity: LivingEntity, x0: Int, y0: Int, x1: Int, y1: Int,
-        scale: Float, feetY: Float, yaw: Float, tilt: Float, companion: HeadChainSpec?, cape: Cosmetic?,
+        d: KitDraw, node: Node, entity: LivingEntity, scale: Float, feetY: Float,
+        yaw: Float, tilt: Float, companion: HeadChainSpec?, cape: Cosmetic?,
     ) {
         val renderer = Minecraft.getInstance().entityRenderDispatcher.getRenderer(entity)
         val state = renderer.createRenderState(entity, 1f)
@@ -74,8 +67,7 @@ internal object WardrobeRender {
         }
         if (state is AvatarRenderState) com.soulreturns.features.cosmetics.cape.CapeLab.drive(state)
         val camera = camera(tilt)
-        val translation = Vector3f(0f, (feetY - (y1 - y0) / 2f) / scale, 0f)
-        g.entity(state, scale, translation, rotation(camera), camera, x0, y0, x1, y1)
+        d.entityPreview(node, state, scale, feetY, rotation(camera), camera)
     }
 
     /** A resting, skin-only loadout portrait. It never extracts the player's live items, pose or animations. */
@@ -116,30 +108,25 @@ internal object WardrobeRender {
 
     private fun rotation(camera: Quaternionf) = Quaternionf().rotateZ(Math.PI.toFloat()).mul(camera)
 
-    /**
-     * The back face of cape [cosmetic] ([h] units tall, 10:16) with its top-left at ([x], [y]), the current frame of an
-     * animation (cross-faded when it blends), at [alpha]. Nothing while its image is not loaded.
-     */
-    fun capeBack(g: GuiGraphicsExtractor, cosmetic: Cosmetic, x: Float, y: Float, h: Float, alpha: Int) {
+    /** The outer 10×16 pixels of the cape's 64×32 layout, including the live strip's blend into the next frame. */
+    fun capeBack(d: KitDraw, cosmetic: Cosmetic, x: Float, y: Float, h: Float) {
         val look = CapeTextures.look(cosmetic) ?: return
-        val t = look.texture
-        val k = t.width / 64
-        val frameH = t.height / look.spec.frames
+        val texture = SoulTextures.view(look.texture.id)
+        val frames = look.spec.frames
         val animation = look.spec.animation
         val now = System.currentTimeMillis()
         val frame = animation?.frame(now) ?: 0
-        val s = h / (16f * k)
-        g.pose().pushMatrix()
-        g.pose().translate(x, y)
-        g.pose().scale(s, s)
-        fun face(f: Int, a: Int) = g.blit(
-            GuiPipelines.GUI_TEXTURED, t.id, 0, 0, 1f * k, (f * frameH + k).toFloat(), 10 * k, 16 * k, 10 * k, 16 * k,
-            t.width, t.height, (a shl 24) or 0xFFFFFF,
-        )
-        face(frame, alpha)
+        fun face(index: Int, alpha: Float) {
+            val top = index.toFloat() / frames
+            TexturedShapes.roundRect(
+                d.g, texture, x, y, x + h * 10 / 16, y + h, 0f,
+                1f / 64f, top + 1f / (32 * frames), 11f / 64f, top + 17f / (32 * frames),
+                d.color(-1, alpha), 0f, d.scissor,
+            )
+        }
+        face(frame, 1f)
         val fade = animation?.fade(now) ?: 0f
-        if (fade > 0.004f) face((frame + 1) % look.spec.frames, (alpha * fade).toInt())
-        g.pose().popMatrix()
+        if (fade > 0.004f) face((frame + 1) % frames, fade)
     }
 
     /**
@@ -166,17 +153,6 @@ internal object WardrobeRender {
 
     /** The companion spec of [cosmetic], null for any other kind. */
     fun companion(cosmetic: Cosmetic?): HeadChainSpec? = HeadChainCompanion.specOf(cosmetic)
-
-    /** Draws [seq] in the vanilla font with its top-left at ([x], [y]) in the current pose, [k] times its size. */
-    fun text(g: GuiGraphicsExtractor, seq: FormattedCharSequence, x: Float, y: Float, k: Float, shadow: Boolean = true) {
-        g.pose().pushMatrix()
-        g.pose().translate(x, y)
-        g.pose().scale(k, k)
-        g.text(Minecraft.getInstance().font, seq, 0, 0, -1, shadow)
-        g.pose().popMatrix()
-    }
-
-    fun width(seq: FormattedCharSequence): Int = Minecraft.getInstance().font.width(seq)
 
     private const val DEG = (Math.PI / 180.0).toFloat()
     // A separate GUI mesh, so the portrait cannot reset the wardrobe turntable's cloth.

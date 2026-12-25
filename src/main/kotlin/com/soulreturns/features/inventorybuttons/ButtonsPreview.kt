@@ -31,8 +31,6 @@ internal class ButtonsPreview(private val s: InventoryButtonsScreen) : Node() {
     private var k = 1f
     private val paintedButtons = ArrayList<InventoryButton>()
     private val occupied = HashMap<String, InventoryButton>()
-    private val hidden = ArrayList<HiddenButtonsTray.Entry>()
-    private var hiddenLayout: Layout? = null
 
     private sealed interface Press {
         class Button(
@@ -100,7 +98,6 @@ internal class ButtonsPreview(private val s: InventoryButtonsScreen) : Node() {
             paintedButtons.add(button)
             occupied[button.spot] = button
         }
-        hiddenLayout = null
     }
 
     private fun slotAt(vx: Double, vy: Double): Slot? {
@@ -183,7 +180,11 @@ internal class ButtonsPreview(private val s: InventoryButtonsScreen) : Node() {
         val pvy = vy(py)
         val trash = drag != null && hasPointer && s.trashNode?.contains(px, py) == true
         val cursorId = if (state.focused && d.tree.focusVisible) cursor(layout, selectedId)?.id else null
-        val onTray = !moving && s.tray.containsPointer(px.roundToInt(), py.roundToInt())
+        if (s.tray.open && !moving) {
+            s.tray.update(buttons, layout)
+            s.tray.place(x, x + w, y + 4, y + h - 4, if (hasPointer) px else Float.NaN, py)
+        }
+        val onTray = !moving && s.tray.containsPointer(px, py)
         val over = if (hasPointer && !trash && !s.tray.busy && !onTray) layout.spotAt(pvx, pvy) else null
         val target = when {
             drag != null -> if (hasPointer && !trash) dropSpot(layout, drag, pvx, pvy) else null
@@ -245,27 +246,19 @@ internal class ButtonsPreview(private val s: InventoryButtonsScreen) : Node() {
             InventoryPreview.drawPlayer(g, gx, gy, (px * f + offsetX).roundToInt(), (py * f + offsetY).roundToInt(), k * f)
             pose.popMatrix()
         }
+        if (s.tray.open && !moving) {
+            s.tray.draw(g, if (hasPointer && (drag == null || drag.fromTray)) px else Float.NaN, py, selected)
+        }
         if (drag != null && hasPointer) {
             val gx = (pvx - drag.grabX).roundToInt()
             val gy = (pvy - drag.grabY).roundToInt()
             pose.pushMatrix()
             pose.translate(ox, oy)
             pose.scale(k, k)
-            SoulPanel.draw(g, gx, gy, gx + SIZE, gy + SIZE, SPOT_RADIUS, d.color(0xFF164A49.toInt()), d.color(0xFF78F3BA.toInt()), scissor = clip)
-            g.fakeItem(InventoryButtonIcons.stack(drag.button), gx + 1, gy + 1)
+            InventoryButtonPainter.drag(g, drag.button, gx, gy, clip)
             pose.popMatrix()
         }
         g.scissorStack.pop()
-
-        if (s.tray.open && !moving) {
-            if (hiddenLayout !== layout) {
-                hiddenLayout = layout
-                hidden.clear()
-                for (i in buttons.indices) if (layout.isHidden(buttons[i].spot)) hidden.add(HiddenButtonsTray.Entry(i, buttons[i]))
-            }
-            s.tray.draw(g, hidden, s.guiScale(), x, x + w, y + 4, y + h - 4,
-                if (hasPointer) px.roundToInt() else -10000, if (hasPointer) py.roundToInt() else -10000, selected)
-        }
 
         if (!placing && !gestureActive && over != null) {
             occupied[over.id]?.let { b ->
@@ -311,7 +304,7 @@ internal class ButtonsPreview(private val s: InventoryButtonsScreen) : Node() {
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
         if (button != Keys.MOUSE_LEFT) return false
         val moving = s.moving.peek()
-        if (!moving && s.tray.open && s.tray.click(px.roundToInt(), py.roundToInt())) {
+        if (!moving && s.tray.open && s.tray.click(px, py)) {
             val index = s.tray.dragged
             val b = s.buttons.getOrNull(index)
             input.gesture = if (b == null) Press.TrayChrome else Press.Button(index, b, true, px, py, SIZE / 2f, SIZE / 2f)

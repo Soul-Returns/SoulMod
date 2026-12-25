@@ -1,135 +1,122 @@
 package com.soulreturns.features.dungeons.leap
 
-import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
-import com.soulreturns.soulkit.text.MsdfFont
-import com.soulreturns.soulkit.text.MsdfFonts
-import com.soulreturns.soulkit.render.SoulPanel
-import com.soulreturns.soulkit.render.SoulRenderPipelines
-import com.soulreturns.soulkit.render.Shapes
-import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.features.dungeons.DungeonClass
 import com.soulreturns.features.dungeons.map.DungeonMapHud
-import com.soulreturns.features.dungeons.roles.ArcherCue
 import com.soulreturns.features.dungeons.roles.ArcherRoleDisplay
 import com.soulreturns.features.dungeons.roles.ArcherRoleLayout
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.motion.Motion
+import com.soulreturns.soulkit.render.SoulPanel
 import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.screen.SoulScreenBase
-import net.minecraft.client.Minecraft
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.theme.TypeStyle
+import com.soulreturns.soulkit.ui.Align
+import com.soulreturns.soulkit.ui.Flex
+import com.soulreturns.soulkit.ui.Keys
+import com.soulreturns.soulkit.ui.KitBuilder
+import com.soulreturns.soulkit.ui.KitDraw
+import com.soulreturns.soulkit.ui.KitInput
+import com.soulreturns.soulkit.ui.KitScreen
+import com.soulreturns.soulkit.ui.Track
+import com.soulreturns.soulkit.ui.face
+import com.soulreturns.soulkit.ui.fixedHeight
+import com.soulreturns.soulkit.ui.grow
+import com.soulreturns.soulkit.ui.key
+import com.soulreturns.soulkit.ui.label
+import com.soulreturns.soulkit.ui.onButtonPress
+import com.soulreturns.soulkit.ui.pad
+import com.soulreturns.soulkit.ui.shrinks
+import com.soulreturns.soulkit.ui.sized
+import com.soulreturns.soulkit.ui.state
+import com.soulreturns.util.WindowSystem
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.components.PlayerFaceExtractor
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
-import net.minecraft.network.chat.Component
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
-import kotlin.math.PI
+import net.minecraft.network.chat.Component
+import net.minecraft.world.entity.player.PlayerSkin
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * Soul's leap screen (spec `mocks/leap-menu/SPEC.md`, layout A): four tiles around the screen centre in
- * [LeapSort] order, shown instead of [vanilla] while the real menu stays open underneath. Drawn from the first
- * frame, without any animation or loading look: a teammate whose head has not arrived yet stands in their corner
- * (from the run's roster) exactly as they will once it has, only not clickable yet.
- *
- * Input: a press of any mouse button anywhere in a screen quadrant, or keys 1-4, picks that quadrant's teammate
- * and hands it to [LeapSession.leap] (at most one container click, on that head, now; nothing, with an amber cue,
- * while the head has not arrived). Esc and the inventory key close the menu as the vanilla screen does; everything
- * else does nothing. When the session stops being certain, the vanilla screen comes back. The hovered teammate is
- * highlighted on [DungeonMapHud], and the dim leaves the map out.
- *
- * [vanilla] null = opened by the right click on the leap item, before Hypixel's menu exists ([LeapMenu.preOpen]): the
- * player can already aim; every press gets the amber cue until the real menu replaces this screen, and it closes
- * itself when no menu comes within [PRE_TIMEOUT_MS].
- */
+/** The same four places before and after the real menu arrives. Only [LeapSession] can send a press. */
 class LeapScreen(private val vanilla: ContainerScreen?, private val session: LeapSession) :
-    SoulScreenBase(vanilla?.title ?: Component.literal("Spirit Leap")) {
-    companion object {
-        // Geometry, Soul px (SPEC §3).
+    KitScreen(vanilla?.title ?: Component.literal("Spirit Leap")) {
+    private companion object {
+        const val PRE_TIMEOUT_MS = 1500L
+        const val FLASH_MS = 180L
         const val TILE_W = 256
         const val TILE_H = 92
         const val GAP = 14
         const val FACE = 64
-        const val FACE_X = 14
-        const val TEXT_X = 90
-        const val NAME_SIZE = 14f
-        const val NAME_TOP = 16
-        const val CLASS_SIZE = 9f
-        const val CLASS_TOP = 37
-        const val LOC_SIZE = 12f
-        const val LOC_TOP = 59
-        const val KEY_BOX = 14
-        const val KEY_SIZE = 8f
-        const val GROW = 1.04f
-        const val GROW_MS = 120f
-        const val FLASH_MS = 180L
-
-        val DIM = 0x1A000000
+        const val FOOTER_H = ArcherRoleLayout.FOOTER_Y + 16 - TILE_H - GAP
+        const val DIM = 0x1A000000
         val FILL = 0xDB101114.toInt()
-        val FILL_HOT = 0xF01E2026.toInt()
-        val EDGE = 0x12FFFFFF
-        val NAME = 0xFFF2F2F2.toInt()
-        val DEAD = 0xFFFF5555.toInt()
-        val SEEN = 0xFF7DFF9A.toInt()
-        val MUTED = 0xFFC9CFDB.toInt()
-        val AGE = 0xFF8D93A0.toInt()
-        val UNKNOWN = 0xFFFFD84D.toInt()
-        val KEY_EDGE = 0x2EFFFFFF
-        val KEY_TEXT = 0x8CFFFFFF.toInt()
-        val FLASH_FILL = 0x29FF3C3C
-        val FLASH_EDGE = 0xE6FF5555.toInt()
-        val WAIT_FILL = 0x29FFB347
-        val WAIT_EDGE = 0xE6FFB347.toInt()
-        val ROUTE_EDGE = 0xFF90C7AE.toInt()
-        val ROUTE_INSET = 0x2090C7AE
-        val ROUTE_TEXT = 0xFFA1DBBE.toInt()
-        val ROUTE_WAIT = 0xFFE4CB8C.toInt()
-        val ROUTE_FOOTER = 0xFFC0C5CD.toInt()
+        val HOT = 0xF01E2026.toInt()
+        val DEAD = 0xFFFF6161.toInt()
+        val ROUTE = 0xFFA1DBBE.toInt()
+        val WAIT = 0xFFFFCF78.toInt()
+        val NAME_TYPE = TypeStyle(17.5f, 600, 0f, false, 21f)
+        val CLASS_TYPE = TypeStyle(11.5f, 600, 0.08f, true, 16f)
+        val LOCATION_TYPE = TypeStyle(14.5f, 600, 0f, false, 18f)
 
-        fun ageText(ms: Long): String {
-            val s = ms / 1000
-            return if (s < 60) "${s}s" else "${s / 60}m"
-        }
-
-        private fun alpha(c: Int, a: Float): Int = (((c ushr 24) * a).roundToInt().coerceIn(0, 255) shl 24) or (c and 0xFFFFFF)
-
-        /** A screen opened by the right click closes itself when Hypixel's menu has not come by then (cooldown, refused). */
-        const val PRE_TIMEOUT_MS = 1500L
+        fun faded(color: Int, alpha: Float): Int = (color and 0xffffff) or (((color ushr 24) * alpha).roundToInt() shl 24)
     }
 
-    /** Opened by the right click; Hypixel's menu has not replaced it yet. */
+    private class Card(
+        val name: String,
+        val cls: DungeonClass,
+        val dead: Boolean,
+        val skin: PlayerSkin?,
+        val location: TeammateLocations.Location?,
+        val mapRoom: Boolean,
+        val route: String?,
+        val keyHint: Boolean,
+    ) {
+        val highlight = DungeonMapHud.Highlight(name, cls.color)
+
+        fun sameLocation(next: TeammateLocations.Location?): Boolean {
+            if (location == null || next == null) return location == next
+            return location.label == next.label && location.source == next.source && location.stale == next.stale &&
+                location.ageMs / 1000 == next.ageMs / 1000
+        }
+    }
+
     val waitingForMenu: Boolean get() = vanilla == null
-
+    private val cards = Array(4) { state<Card?>(null) }
+    private val footer = state<String?>(null)
+    private val held = BooleanArray(4)
     private var handedBack = false
-    private var hovered = -1
-
-    /** Per place: hover progress 0..1 (eased in the draw) and when it last changed. */
-    private val grow = FloatArray(4)
-    private var lastFrame = System.currentTimeMillis()
     private var flashPlace = -1
     private var flashAt = 0L
     private var flashWait = false
 
-    override fun isPauseScreen(): Boolean = false
+    override val backdrop = false
+    override val minLayoutWidth = 2 * (TILE_W + GAP + 12)
+    override val minLayoutHeight: Int get() = 2 * (TILE_H + GAP + 8 + if (footer.peek() == null) 0 else FOOTER_H)
+    override fun isInGameUi() = true
 
-    override fun isInGameUi(): Boolean = true
-
-    override fun tick() {
-        if (vanilla == null) {
-            if (System.currentTimeMillis() - session.openAt > PRE_TIMEOUT_MS) onClose()
-            return
-        }
-        session.poll()
-        if (session.state == LeapGate.FAILED) handBack()
+    override fun added() {
+        super.added()
+        // A held number must not retry a rejected leap when the preview gives way to the real menu.
+        val window = minecraft?.window ?: return
+        for (i in held.indices) held[i] = WindowSystem.isKeyDown(window, KitInput.minecraftKey(Keys.DIGIT_0 + 1 + i))
     }
 
-    private fun handBack() {
-        if (handedBack) return
+    override fun tick() {
+        if (waitingForMenu) {
+            if (System.currentTimeMillis() - session.openAt > PRE_TIMEOUT_MS) onClose()
+        } else poll()
+    }
+
+    private fun poll() {
+        session.poll()
+        if (handedBack || session.state != LeapGate.FAILED) return
         handedBack = true
+        tree.invalidate()
         val mc = minecraft ?: return
-        mc.execute { if (mc.gui.screen() === this) mc.gui.setScreen(vanilla) }
+        mc.execute { if (mc.gui.screen() === this && mc.player?.containerMenu === session.menu) mc.gui.setScreen(vanilla) }
     }
 
     override fun onClose() {
@@ -139,246 +126,209 @@ class LeapScreen(private val vanilla: ContainerScreen?, private val session: Lea
     }
 
     override fun removed() {
-        super.removed()
         DungeonMapHud.leapHighlight = null
         session.logTiming(if (session.state == LeapGate.SENT) "sent" else "closed")
+        super.removed()
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
-        if (event.key() == InputConstants.KEY_ESCAPE || minecraft?.options?.keyInventory?.matches(event) == true) {
+        if (minecraft?.options?.keyInventory?.matches(event) == true) {
             onClose()
             return true
         }
-        val k = event.key() - InputConstants.KEY_1
-        if (cfg.dungeons.leap.numberKeys && k in 0..3) pick(k, "key ${k + 1}")
+        val place = KitInput.key(event.key()) - Keys.DIGIT_0 - 1
+        if (place !in held.indices) {
+            super.keyPressed(event)
+        } else if (!held[place]) {
+            held[place] = true
+            if (cfg.dungeons.leap.numberKeys) pick(place, "key ${place + 1}")
+        }
+        return true
+    }
+
+    override fun keyReleased(event: KeyEvent): Boolean {
+        val place = KitInput.key(event.key()) - Keys.DIGIT_0 - 1
+        if (place in held.indices) held[place] = false else super.keyReleased(event)
         return true
     }
 
     override fun mouseClicked(click: MouseButtonEvent, doubleClick: Boolean): Boolean {
-        pick(LeapSort.quadrant(click.x(), click.y(), width.toDouble(), height.toDouble()), "click (button ${click.button()})")
+        // Quadrants exist even in the interval between the menu packet and the first layout.
+        if (tree.root == null) {
+            val place = LeapSort.quadrant(click.x(), click.y(), width.toDouble(), height.toDouble())
+            pick(place, "click (button ${click.button()})")
+        } else super.mouseClicked(click, doubleClick)
         return true
     }
 
-    override fun mouseReleased(click: MouseButtonEvent): Boolean = true
+    override fun mouseReleased(click: MouseButtonEvent) = true
+    override fun mouseDragged(click: MouseButtonEvent, dragX: Double, dragY: Double) = true
+    override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontal: Double, vertical: Double) = true
 
-    override fun mouseDragged(click: MouseButtonEvent, dragX: Double, dragY: Double): Boolean = true
-
-    override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean = true
-
-    /** One physical press chose place [i]: at most one container click, through [LeapSession.leap]. */
-    private fun pick(i: Int, how: String) {
-        if (session.state == LeapGate.FAILED) return
-        val tile = LeapMenu.places(session).getOrNull(i) ?: return
-        val out = session.leap(tile.name, cfg.dungeons.leap.blockDead, how)
-        if (out == LeapSession.Outcome.BLOCKED_DEAD || out == LeapSession.Outcome.NOT_YET) {
-            flashPlace = i
+    private fun pick(place: Int, how: String) {
+        if (handedBack || minecraft?.gui?.screen() !== this) return
+        // Resolve the displayed teammate by name against the current menu, never a new occupant of this corner.
+        val name = if (tree.root == null) {
+            session.poll()
+            LeapMenu.places(session)[place]?.name
+        } else cards[place].peek()?.name
+        val outcome = session.leap(name ?: return, cfg.dungeons.leap.blockDead, how)
+        if (outcome == LeapSession.Outcome.BLOCKED_DEAD || outcome == LeapSession.Outcome.NOT_YET) {
+            flashPlace = place
             flashAt = System.currentTimeMillis()
-            flashWait = out == LeapSession.Outcome.NOT_YET
+            flashWait = outcome == LeapSession.Outcome.NOT_YET
         }
     }
 
-    // ---------------------------------------------------------------- render
-
-    /** The dim, with a hole where the dungeon map is so it stays as bright as without the menu. */
-    override fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-        val r = DungeonMapHud.liveRect()
-        if (r == null) {
-            g.fill(0, 0, width, height, DIM)
-            return
-        }
-        val sc = SoulUi.factor()
-        val x0 = floor(r[0] * sc).toInt().coerceIn(0, width)
-        val y0 = floor(r[1] * sc).toInt().coerceIn(0, height)
-        val x1 = ceil(r[2] * sc).toInt().coerceIn(x0, width)
-        val y1 = ceil(r[3] * sc).toInt().coerceIn(y0, height)
-        g.fill(0, 0, width, y0, DIM)
-        g.fill(0, y1, width, height, DIM)
-        g.fill(0, y0, x0, y1, DIM)
-        g.fill(x1, y0, width, y1, DIM)
-    }
-
-    override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-        session.poll()
-        if (session.state == LeapGate.FAILED) {
-            handBack()
-            return
-        }
+    override fun beforeFrame() {
+        poll()
+        DungeonMapHud.leapHighlight = null
+        if (handedBack) return
         val now = System.currentTimeMillis()
-        val dt = (now - lastFrame).coerceIn(0, 100)
-        lastFrame = now
+        if (now - flashAt >= FLASH_MS) flashPlace = -1
         val tiles = LeapMenu.places(session, now)
-        val roleCue = if (cfg.dungeons.roles.highlightLeap) ArcherRoleDisplay.currentCue() else null
-        val routePlace = roleCue?.let { ArcherRoleLayout.targetIndex(it, tiles) } ?: -1
-        val q = LeapSort.quadrant(mouseX.toDouble(), mouseY.toDouble(), width.toDouble(), height.toDouble())
-        hovered = if (tiles[q] != null) q else -1
         session.frame(now, tiles.count { it != null }, tiles.count { it?.ready == true }, tiles.count { it?.skin != null })
-        // The hovered teammate's marker on the dungeon map (drawn by the HUD, under this screen, next frame).
-        DungeonMapHud.leapHighlight = tiles.getOrNull(hovered)?.let { DungeonMapHud.Highlight(it.name, it.cls.color) }
-
-        val sc = SoulUi.factor()
-        val uiW = width / sc
-        val uiH = height / sc
-        // Fit (SPEC §3): the cluster only ever shrinks, about the centre.
-        val halfHeight = if (roleCue != null) maxOf(TILE_H + GAP, ArcherRoleLayout.FOOTER_Y + 13) else TILE_H + GAP
-        val fit = min(1f, min((uiW - 16f) / (2 * TILE_W + 2 * GAP), (uiH - 16f) / (2 * halfHeight)))
-        g.pose().pushMatrix()
-        g.pose().scale(sc, sc)
-        g.pose().translate(uiW / 2f, uiH / 2f)
-        g.pose().scale(fit, fit)
-        val semi = MsdfFonts.menuSemibold
-        for (i in 0 until 4) {
-            val t = tiles[i] ?: continue
-            val target = if (i == hovered) 1f else 0f
-            val step = dt / GROW_MS
-            grow[i] = if (grow[i] < target) min(target, grow[i] + step) else maxOf(target, grow[i] - step)
-            val left = i % 2 == 0
-            val top = i < 2
-            val x0 = if (left) -GAP - TILE_W else GAP
-            val y0 = if (top) -GAP - TILE_H else GAP
-            // Grow about the corner nearest the screen centre (ease-out).
-            val e = 1f - (1f - grow[i]) * (1f - grow[i])
-            val s = 1f + (GROW - 1f) * e
-            val ox = if (left) x0 + TILE_W else x0
-            val oy = if (top) y0 + TILE_H else y0
-            g.pose().pushMatrix()
-            g.pose().translate(ox.toFloat(), oy.toFloat())
-            g.pose().scale(s, s)
-            g.pose().translate(-ox.toFloat(), -oy.toFloat())
-            drawTile(g, t, i, x0, y0, i == hovered, now, semi, roleCue.takeIf { i == routePlace })
-            g.pose().popMatrix()
+        val cue = if (cfg.dungeons.roles.highlightLeap) ArcherRoleDisplay.currentCue() else null
+        val route = cue?.let { ArcherRoleLayout.targetIndex(it, tiles) } ?: -1
+        if (footer.peek() != cue?.text) footer.value = cue?.text
+        val settings = cfg.dungeons.leap
+        val keyHints = settings.numberKeys && settings.keyHints
+        for (i in cards.indices) {
+            val old = cards[i].peek()
+            val tile = tiles[i]
+            if (tile == null) {
+                if (old != null) cards[i].value = null
+                continue
+            }
+            val skin = tile.skin ?: tile.profile?.let { minecraft?.playerSkinRenderCache()?.getOrDefault(it)?.playerSkin() }
+            val location = if (settings.showLocations && !tile.dead) tile.location else null
+            val badge = if (i != route) null else if (cue?.waiting == true) "WAIT" else "ROUTE"
+            if (old != null && old.name == tile.name && old.cls == tile.cls && old.dead == tile.dead && old.skin == skin &&
+                old.mapRoom == tile.mapRoom && old.route == badge && old.keyHint == keyHints && old.sameLocation(location)
+            ) continue
+            cards[i].value = Card(tile.name, tile.cls, tile.dead, skin, location, tile.mapRoom, badge, keyHints)
         }
-        if (roleCue != null) {
-            SoulText.drawCentered(g, "${roleCue.text} · Manual selection only", 0, ArcherRoleLayout.FOOTER_Y, 11f, ROUTE_FOOTER, MsdfFonts.menuRegular, forceCustom = true)
-        }
-        g.pose().popMatrix()
     }
 
-    private fun drawTile(g: GuiGraphicsExtractor, t: LeapMenu.Tile, i: Int, x0: Int, y0: Int, hot: Boolean, now: Long, semi: MsdfFont, route: ArcherCue?) {
-        // A head not arrived yet looks the same (no loading state); only the press waits for it (amber cue).
-        val a = if (t.dead) 0.62f else 1f
-        val x1 = x0 + TILE_W
-        val y1 = y0 + TILE_H
-        val clsColor = t.cls.color
-        // Edge first, the fill over it: 1 px, or 1.5 px in the class color when hovered (red when dead).
-        if (route != null) {
-            edge(g, x0, y0, 1f, alpha(ROUTE_EDGE, a))
-            roundRect(g, x0, y0, x1, y1, alpha(if (hot) FILL_HOT else FILL, a), SoulRenderPipelines.ROUND_LARGE)
-            routeInset(g, x0, y0, alpha(ROUTE_INSET, a))
-        } else if (hot) {
-            edge(g, x0, y0, 1.5f, alpha(if (t.dead) DEAD else clsColor, a))
-            roundRect(g, x0, y0, x1, y1, alpha(FILL_HOT, a), SoulRenderPipelines.ROUND_LARGE)
-        } else {
-            edge(g, x0, y0, 1f, alpha(EDGE, a))
-            roundRect(g, x0, y0, x1, y1, alpha(FILL, a), SoulRenderPipelines.ROUND_LARGE)
-        }
-
-        // Face: the tab list's skin (loaded long before the menu), else the head's; dead = darkened.
-        val fy = y0 + (TILE_H - FACE) / 2
-        val fx = x0 + FACE_X
-        g.fill(fx - 1, fy - 1, fx + FACE + 1, fy + FACE + 1, alpha(0x80000000.toInt(), a))
-        val skin = t.skin ?: t.profile?.let { Minecraft.getInstance().playerSkinRenderCache().getOrDefault(it).playerSkin() }
-        if (skin != null) {
-            val tint = if (t.dead) alpha(0xFF8C8C8C.toInt(), a) else -1
-            PlayerFaceExtractor.extractRenderState(g, skin, fx, fy, FACE, tint)
-        } else {
-            g.fill(fx, fy, fx + FACE, fy + FACE, alpha(0xFF2A2A2A.toInt(), a))
-        }
-
-        val tx = x0 + TEXT_X
-        SoulText.draw(g, t.name, tx, y0 + NAME_TOP, NAME_SIZE, alpha(NAME, a), semi, forceCustom = true, shadow = false)
-        if (t.dead) {
-            tracked(g, "DEAD", tx, y0 + CLASS_TOP, CLASS_SIZE, alpha(DEAD, a), semi)
-        } else {
-            tracked(g, t.cls.displayName.uppercase(), tx, y0 + CLASS_TOP, CLASS_SIZE, alpha(clsColor, a), semi)
-            if (cfg.dungeons.leap.showLocations || route != null) drawLocation(g, t.location, t.mapRoom, tx, y0 + LOC_TOP, semi)
-        }
-
-        if (cfg.dungeons.leap.numberKeys && cfg.dungeons.leap.keyHints) {
-            val kx = x1 - KEY_BOX - 8
-            val ky = y0 + 8
-            panel(g, kx, ky, kx + KEY_BOX, ky + KEY_BOX, alpha(FILL, a), alpha(KEY_EDGE, a), SoulPanel.SMALL)
-            SoulText.drawCenteredOn(g, "${i + 1}", kx + KEY_BOX / 2, ky + KEY_BOX / 2, KEY_SIZE, alpha(KEY_TEXT, a), semi, forceCustom = true, shadow = false)
-        }
-        if (route != null) {
-            val badge = if (route.waiting) "WAIT" else "ROUTE"
-            val badgeWidth = semi.widthF(badge, 8f) + badge.length - 1
-            SoulText.drawWithCopies(g, badge, x1 - 10f - badgeWidth, y1 - 18f, 8f, alpha(if (route.waiting) ROUTE_WAIT else ROUTE_TEXT, a), semi, 1f, emptyList())
-        }
-
-        // A press that sent nothing: red over a dead teammate, amber while their head has not arrived; fades over FLASH_MS.
-        if (i == flashPlace) {
-            val age = now - flashAt
-            if (age in 0 until FLASH_MS) {
-                val f = 1f - age.toFloat() / FLASH_MS
-                g.nextStratum()
-                edge(g, x0, y0, 1.5f, alpha(if (flashWait) WAIT_EDGE else FLASH_EDGE, f))
-                roundRect(g, x0, y0, x1, y1, alpha(if (flashWait) WAIT_FILL else FLASH_FILL, f), SoulRenderPipelines.ROUND_LARGE)
+    override fun KitBuilder.build() {
+        if (handedBack) return
+        val advice = footer.value
+        center {
+            column(align = Align.CENTER) {
+                if (advice != null) gap(h = FOOTER_H)
+                grid(Track.repeat(2, Track.px(TILE_W)), Track.repeat(2, Track.px(TILE_H)), gap = 2 * GAP) {
+                    for (i in cards.indices) scope {
+                        cards[i].value?.let { card(i, it) }
+                    }.key(i)
+                }
+                if (advice != null) {
+                    text("$advice · Manual selection only", Tokens.Type.TITLE, tree.theme.textPrimary)
+                        .pad(0, FOOTER_H - 17, 0, 0).fixedHeight(FOOTER_H)
+                }
             }
         }
     }
 
-    private fun routeInset(g: GuiGraphicsExtractor, x: Int, y: Int, color: Int) {
-        val left = x + 0.5f
-        val right = x + TILE_W - 0.5f
-        val top = y + 0.5f
-        val bottom = y + TILE_H - 0.5f
-        val r = 9.5f
-        val shape = Shapes(1f / SoulUi.scale)
-        shape.line(left + r, top, right - r, top, 1f, color)
-        shape.line(right, top + r, right, bottom - r, 1f, color)
-        shape.line(left + r, bottom, right - r, bottom, 1f, color)
-        shape.line(left, top + r, left, bottom - r, 1f, color)
-        shape.arc(right - r, top + r, r, 1f, 0.0, PI / 2, color)
-        shape.arc(right - r, bottom - r, r, 1f, PI / 2, PI / 2, color)
-        shape.arc(left + r, bottom - r, r, 1f, PI, PI / 2, color)
-        shape.arc(left + r, top + r, r, 1f, 3 * PI / 2, PI / 2, color)
-        shape.submit(g)
+    private fun KitBuilder.card(place: Int, card: Card) {
+        val theme = tree.theme
+        val ink = if (card.dead) faded(theme.textStrong, 0.65f) else theme.textStrong
+        val role = if (card.dead) "Dead" else card.cls.displayName
+        add(Quadrant(place, card)) {
+            if (card.skin != null) {
+                face(card.skin, FACE, tint = if (card.dead) 0xA08C8C8C.toInt() else -1).label(card.name)
+            } else {
+                box(Tokens.Radius.TILE, theme.surfaceControl) {
+                    center { icon(KitIcons["user"], 30, theme.textDim) }.grow()
+                }.sized(FACE, FACE)
+            }
+            column(gap = 4) {
+                row(gap = 5) {
+                    text(card.name, NAME_TYPE, ink).grow()
+                    if (card.keyHint) kbd("${place + 1}")
+                }
+                row(gap = 8) {
+                    text(role, CLASS_TYPE, if (card.dead) DEAD else card.cls.color)
+                    if (card.route != null) chip(card.route, if (card.route == "WAIT") WAIT else ROUTE)
+                }.fixedHeight(18)
+                card.location?.let { location(it, card.mapRoom) }
+            }.grow()
+        }.pad(14, 0, 12, 0).grow().label("${place + 1}, ${card.name}, $role, ${card.location?.label.orEmpty()}")
+            .onButtonPress(allowAny = true) { button -> pick(place, "click (button ${KitInput.minecraftButton(button)})") }
     }
 
-    /** A tile-sized round rect grown by [w] Soul px on every side (fractional through the pose), drawn under the fill as its edge. */
-    private fun edge(g: GuiGraphicsExtractor, x0: Int, y0: Int, w: Float, color: Int) {
-        g.pose().pushMatrix()
-        g.pose().translate(x0 - w, y0 - w)
-        g.pose().scale((TILE_W + 2 * w) / TILE_W, (TILE_H + 2 * w) / TILE_H)
-        roundRect(g, 0, 0, TILE_W, TILE_H, color, SoulRenderPipelines.ROUND_LARGE)
-        g.pose().popMatrix()
+    private fun KitBuilder.location(loc: TeammateLocations.Location, room: Boolean) {
+        val theme = tree.theme
+        val source = when (loc.source) {
+            TeammateLocations.Source.SEEN -> if (room) "map" else "eye"
+            TeammateLocations.Source.LAST_SEEN -> "clock"
+            TeammateLocations.Source.CHAT -> "chat"
+            TeammateLocations.Source.NONE -> null
+        }
+        val alpha = if (loc.stale) 0.55f else 1f
+        val seen = loc.source == TeammateLocations.Source.SEEN
+        row(gap = 5) {
+            if (source != null) icon(KitIcons[source], 15, faded(if (seen) theme.stateOk else theme.textSecondary, alpha))
+            text(loc.label, LOCATION_TYPE, if (source == null) WAIT else faded(theme.textPrimary, alpha)).shrinks()
+            if (!seen && source != null) {
+                val age = if (loc.ageMs < 60_000) "${loc.ageMs / 1000}s" else "${loc.ageMs / 60_000}m"
+                text("· $age", Tokens.Type.LABEL, faded(theme.textSecondary, alpha))
+            }
+        }.fixedHeight(18)
     }
 
-    /** Upper-case label with 0.08 em tracking, left-aligned at [x] with its capitals from [y]. */
-    private fun tracked(g: GuiGraphicsExtractor, text: String, x: Int, y: Int, size: Float, color: Int, font: MsdfFont) {
-        val tracking = size * 0.08f * 1.2723f
-        var pen = x.toFloat()
-        for (ch in text) {
-            val s = ch.toString()
-            g.pose().pushMatrix()
-            g.pose().translate(pen - x, 0f)
-            SoulText.draw(g, s, x, y, size, color, font, forceCustom = true, shadow = false)
-            g.pose().popMatrix()
-            pen += font.widthF(s, size) + tracking
+    private inner class Quadrant(private val place: Int, private val card: Card) : Flex(true, 12) {
+        override fun contains(px: Float, py: Float): Boolean {
+            val factor = layoutFactor
+            return LeapSort.quadrant(px.toDouble(), py.toDouble(), (this@LeapScreen.width / factor).toDouble(), (this@LeapScreen.height / factor).toDouble()) == place
+        }
+
+        override fun drawScale(now: Long) = if (Motion.reduced) 1f else 1f + 0.04f * state.hover.value(now)
+
+        override fun drawSelf(d: KitDraw) {
+            val edge = when {
+                card.route != null -> ROUTE
+                !state.hovered -> d.theme.borderWindow
+                card.dead -> DEAD
+                else -> card.cls.color
+            }
+            val fill = if (state.hovered) HOT else FILL
+            val stroke = if (state.hovered || card.route != null) 1.5f else 1f
+            d.panel(x, y, x + w, y + h, Tokens.Radius.TILE, if (card.dead) faded(fill, 0.76f) else fill, edge, stroke)
+        }
+
+        override fun drawChildren(d: KitDraw) {
+            if (state.hovered && !handedBack) DungeonMapHud.leapHighlight = card.highlight
+            super.drawChildren(d)
+        }
+
+        override fun dynamic(now: Long) = place == flashPlace
+
+        override fun drawOver(d: KitDraw) {
+            if (place != flashPlace) return
+            val amount = if (Motion.reduced) 1f else (1f - (System.currentTimeMillis() - flashAt).toFloat() / FLASH_MS).coerceIn(0f, 1f)
+            val tint = if (flashWait) WAIT else DEAD
+            d.panel(x, y, x + w, y + h, Tokens.Radius.TILE, faded(tint, amount * 0.16f), faded(tint, amount), 2f)
         }
     }
 
-    /** Icon + label + age (SPEC §4). */
-    private fun drawLocation(g: GuiGraphicsExtractor, loc: TeammateLocations.Location, room: Boolean, x: Int, y: Int, font: MsdfFont) {
-        if (loc.source == TeammateLocations.Source.NONE) {
-            SoulText.draw(g, "?", x, y, LOC_SIZE, UNKNOWN, font, forceCustom = true, shadow = false)
+    // The map lives at the HUD scale, independent of the fitted scale of the cards.
+    override fun extractTransparentBackground(g: GuiGraphicsExtractor) {
+        val rect = DungeonMapHud.liveRect()
+        fun dim(l: Int, t: Int, r: Int, b: Int) {
+            if (l < r && t < b) SoulPanel.draw(g, l, t, r, b, 0f, DIM)
+        }
+        if (rect == null) {
+            dim(0, 0, width, height)
             return
         }
-        val a = if (loc.stale) 0.55f else 1f
-        val em = LOC_SIZE * 1.2723f
-        val icon = (em * 0.9f).roundToInt()
-        val cap = (LOC_SIZE * 7f / 8f).roundToInt()
-        val iy = y + cap / 2 - icon / 2
-        val (name, tint) = if (loc.source == TeammateLocations.Source.SEEN) (if (room) "loc_map" else "loc_seen") to SEEN
-        else if (loc.source == TeammateLocations.Source.LAST_SEEN) "loc_last" to MUTED
-        else "loc_chat" to MUTED
-        drawIcon(g, name, x, iy, icon, alpha(tint, a))
-        var pen = x + icon + (em * 0.32f).roundToInt()
-        SoulText.draw(g, loc.label, pen, y, LOC_SIZE, alpha(NAME, a), font, forceCustom = true, shadow = false)
-        if (loc.source != TeammateLocations.Source.SEEN) {
-            pen += SoulText.width(loc.label, LOC_SIZE, font, forceCustom = true)
-            val age = " · ${ageText(loc.ageMs)}"
-            SoulText.draw(g, age, pen, y, LOC_SIZE, alpha(AGE, a), MsdfFonts.menuRegular, forceCustom = true, shadow = false)
-        }
+        val factor = SoulUi.factor()
+        val left = floor(rect[0] * factor).toInt().coerceIn(0, width)
+        val right = ceil(rect[2] * factor).toInt().coerceIn(left, width)
+        val top = floor(rect[1] * factor).toInt().coerceIn(0, height)
+        val bottom = ceil(rect[3] * factor).toInt().coerceIn(top, height)
+        dim(0, 0, width, top)
+        dim(0, bottom, width, height)
+        dim(0, top, left, bottom)
+        dim(right, top, width, bottom)
     }
 }

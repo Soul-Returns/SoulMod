@@ -18,7 +18,7 @@ interface ProfileSection {
     /** One of the `GROUP_*` constants; the rail draws a label where the group changes. */
     val group: String
 
-    /** Line icon (`pv_*` in `assets/soul/textures/gui/icons`). */
+    /** SoulKit icon name. */
     val icon: String
 
     /** The dim line beside the section header title, or null. */

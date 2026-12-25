@@ -141,6 +141,36 @@ class KitTreeTest {
     }
 
     @Test
+    fun `inline commands wrap as a unit and a long code chip reflows after resize`() {
+        lateinit var command: RichTextNode
+        lateinit var detail: RichTextNode
+        val t = tree {
+            column {
+                command = rich(listOf(Run("See "), Run("/go now", code = true)))
+                detail = rich(listOf(Run("0123456789abcdef", code = true), Run("!"))).apply { breakAnywhere = true }
+            }
+        }
+        val line = lineHeightOf(Tokens.Type.BODY)
+        t.update(60, 200)
+        assertEquals(2 * line, command.h)
+        assertTrue(command.minContent >= metrics.textWidth("/go now", Tokens.Type.BODY))
+        assertEquals(60, detail.w)
+        assertEquals(2 * line, detail.h)
+        t.update(36, 200)
+        assertEquals(36, detail.w)
+        assertEquals(4 * line, detail.h)
+        t.update(160, 200)
+        assertEquals(line, detail.h)
+        assertEquals(line, command.h)
+    }
+
+    @Test
+    fun `cutting oversized words keeps surrogate pairs intact`() {
+        val letter = String(Character.toChars(0x10437))
+        assertEquals(listOf("a", letter, "b"), Wrap.lines("a${letter}b", 12, Tokens.Type.BODY, metrics))
+    }
+
+    @Test
     fun `a state the build read rebuilds the tree, and identity keeps retained state`() {
         val count = state(0)
         var builds = 0

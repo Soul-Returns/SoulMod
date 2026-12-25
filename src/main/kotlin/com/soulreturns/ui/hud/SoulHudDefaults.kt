@@ -18,7 +18,10 @@ internal object SoulHudDefaults {
             offsetX = 9.5f, offsetY = 11f,
             link = HudLink(HudTargets.hud("soul", "nucleus_tracker"), h = HudPlace.START, v = HudPlace.OUT_END, offsetY = 5f, auto = false, whenHidden = HudLinkHidden.TAKE_PLACE),
         ),
-        "contest_toasts" to HudTransform(hAnchor = HudAnchor.END, offsetX = -8f, offsetY = 8f),
+        "contest_toasts" to HudTransform(
+            hAnchor = HudAnchor.END, offsetX = -8f, offsetY = 8f,
+            link = HudLink(HudTargets.hud("soulkit", "toasts"), h = HudPlace.END, v = HudPlace.OUT_END, offsetX = -12f, follow = true, auto = false),
+        ),
         "dungeon_map" to HudTransform(hAnchor = HudAnchor.CENTER, vAnchor = HudAnchor.CENTER, offsetX = 74f, offsetY = 74f),
         "fishing_tracker" to HudTransform(offsetX = 9.5f, offsetY = 11f),
         "commissions" to HudTransform(hAnchor = HudAnchor.START, vAnchor = HudAnchor.CENTER, offsetX = 9.5f),

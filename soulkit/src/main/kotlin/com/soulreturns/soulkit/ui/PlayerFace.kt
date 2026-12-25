@@ -116,9 +116,7 @@ public class PlayerFace(
         label = profile.name().orElse(null) ?: profile.partialProfile().name().takeIf { it.isNotEmpty() }
     }
 
-    override val radius: Float get() = cornerOf(size.toFloat())
-
-    private fun cornerOf(side: Float): Float = if (shape == FaceShape.CIRCLE) SoulPanel.PILL else if (shape == FaceShape.SQUARE) 0f else side * 0.22f
+    override val radius: Float get() = shape.cornerOf(size.toFloat())
 
     override fun newState(): NodeState = FaceState()
 
@@ -155,12 +153,12 @@ public class PlayerFace(
             if (fallback == FaceFallback.SILHOUETTE) {
                 silhouette(d, 1f - a)
             } else {
-                skin(d, DefaultPlayerSkin.get(profile.partialProfile().id()), 1f)
+                drawSkin(d, DefaultPlayerSkin.get(profile.partialProfile().id()), shape, d.color(-1))
             }
         }
         if (a > 0f) {
             val info = st.lookup?.getNow(Optional.empty())?.orElse(null)
-            skin(d, info?.playerSkin() ?: DefaultPlayerSkin.get(profile.partialProfile().id()), a)
+            drawSkin(d, info?.playerSkin() ?: DefaultPlayerSkin.get(profile.partialProfile().id()), shape, d.color(-1, a))
         }
         val p = presence ?: return
         val t = d.theme
@@ -180,19 +178,6 @@ public class PlayerFace(
         d.icon(KitIcons["user"], x + (w - s) / 2f, y + (h - s) / 2f + size * 0.04f, s, d.color(c, 0.8f * alpha * pulse))
     }
 
-    private fun skin(d: KitDraw, skin: PlayerSkin, alpha: Float) {
-        val view = SoulTextures.view(skin.body().texturePath())
-        val fx0 = PixelSnap.x(d, x.toFloat())
-        val fy0 = PixelSnap.y(d, y.toFloat())
-        val fx1 = PixelSnap.x(d, (x + w).toFloat())
-        val fy1 = PixelSnap.y(d, (y + h).toFloat())
-        val r = cornerOf(fx1 - fx0)
-        val feather = PixelSnap.feather(d)
-        val color = d.color(0xFFFFFFFF.toInt(), alpha)
-        TexturedShapes.roundRect(d.g, view, fx0, fy0, fx1, fy1, r, FACE_U0, FACE_V0, FACE_U0 + TEXEL8, FACE_V0 + TEXEL8, color, feather, d.scissor)
-        TexturedShapes.roundRect(d.g, view, fx0, fy0, fx1, fy1, r, HAT_U0, FACE_V0, HAT_U0 + TEXEL8, FACE_V0 + TEXEL8, color, feather, d.scissor)
-    }
-
     override fun narration(): String {
         val name = label ?: "Player"
         val p = presence ?: return name
@@ -202,12 +187,48 @@ public class PlayerFace(
     private companion object {
         const val CUT = 2
         const val PULSE_MS = 1200L
-        const val TEXEL8 = 8f / 64f
-        const val FACE_U0 = 8f / 64f
-        const val FACE_V0 = 8f / 64f
-        const val HAT_U0 = 40f / 64f
     }
 }
+
+private fun FaceShape.cornerOf(side: Float): Float = when (this) {
+    FaceShape.CIRCLE -> SoulPanel.PILL
+    FaceShape.SQUARE -> 0f
+    FaceShape.ROUNDED -> side * 0.22f
+}
+
+private const val TEXEL8 = 8f / 64f
+private const val FACE_U0 = 8f / 64f
+private const val FACE_V0 = 8f / 64f
+private const val HAT_U0 = 40f / 64f
+
+private fun Node.drawSkin(d: KitDraw, skin: PlayerSkin, shape: FaceShape, color: Int) {
+    val view = SoulTextures.view(skin.body().texturePath())
+    val fx0 = PixelSnap.x(d, x.toFloat())
+    val fy0 = PixelSnap.y(d, y.toFloat())
+    val fx1 = PixelSnap.x(d, (x + w).toFloat())
+    val fy1 = PixelSnap.y(d, (y + h).toFloat())
+    val r = shape.cornerOf(fx1 - fx0)
+    val feather = PixelSnap.feather(d)
+    TexturedShapes.roundRect(d.g, view, fx0, fy0, fx1, fy1, r, FACE_U0, FACE_V0, FACE_U0 + TEXEL8, FACE_V0 + TEXEL8, color, feather, d.scissor)
+    TexturedShapes.roundRect(d.g, view, fx0, fy0, fx1, fy1, r, HAT_U0, FACE_V0, HAT_U0 + TEXEL8, FACE_V0 + TEXEL8, color, feather, d.scissor)
+}
+
+private class ResolvedFace(
+    private val skin: PlayerSkin,
+    private val side: Int,
+    private val shape: FaceShape,
+    private val tint: Int,
+) : Node() {
+    override val radius: Float get() = shape.cornerOf(side.toFloat())
+
+    override fun measureContent(maxW: Int, maxH: Int, ctx: LayoutContext): Long = size(side, side)
+
+    override fun drawSelf(d: KitDraw) = drawSkin(d, skin, shape, d.color(tint))
+}
+
+/** A resolved [skin] at [size] px, with no profile lookup or loading transition. [tint] multiplies both skin layers. */
+public fun KitBuilder.face(skin: PlayerSkin, size: Int = 24, shape: FaceShape = FaceShape.ROUNDED, tint: Int = -1): Node =
+    add(ResolvedFace(skin, size, shape, tint))
 
 /** The "+N" bubble at the end of a face stack: the count of the faces left out. */
 public class MoreFaces(
@@ -315,6 +336,6 @@ public fun KitBuilder.faceStack(
         for (i in 0 until shown) {
             face(profiles[i], size, shape, presenceOf(i), cut = true, cutColor = cutColor).key("face$i")
         }
-        if (extra > 0) add(MoreFaces(extra, size, if (shape == FaceShape.CIRCLE) SoulPanel.PILL else if (shape == FaceShape.SQUARE) 0f else size * 0.22f, cutColor))
+        if (extra > 0) add(MoreFaces(extra, size, shape.cornerOf(size.toFloat()), cutColor))
     }.label(if (profiles.size == 1) "1 player" else "${profiles.size} players")
 }

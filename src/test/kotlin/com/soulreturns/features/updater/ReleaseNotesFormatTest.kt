@@ -2,9 +2,8 @@ package com.soulreturns.features.updater
 
 import com.soulreturns.config.gui.menu.Releases
 import com.soulreturns.features.updater.ReleaseNotesFormat.Block
+import com.soulreturns.features.updater.RichText.Span
 import com.soulreturns.platform.updater.ReleaseNote
-import com.soulreturns.ui.screen.RichText
-import com.soulreturns.ui.screen.RichText.Span
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +17,17 @@ class ReleaseNotesFormatTest {
             RichText.parse("Run `/soul update` for **faster** maps"),
         )
         assertEquals(listOf(Span("2 ** 3 and `x", RichText.PLAIN)), RichText.parse("2 ** 3 and `x"))
+    }
+
+    @Test
+    fun `a private build keeps its test label and a command with formatting markers stays one code run`() {
+        val notes = listOf(ReleaseNote("0.3.5-beta.6.test.1", changelog = "- Run `/soul **example**` to see **changes**."))
+        val blocks = ReleaseNotesFormat.blocks(notes)
+        assertEquals("TEST", (blocks.first() as Block.Version).chip)
+        val runs = RichText.runs((blocks.last() as Block.Bullet).spans)
+        assertEquals("/soul **example**", runs.single { it.code }.text)
+        assertEquals("changes", runs.single { it.bold }.text)
+        assertEquals("Run /soul **example** to see changes.", runs.joinToString("") { it.text })
     }
 
     @Test

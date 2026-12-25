@@ -103,25 +103,20 @@ public object Wrap {
     public fun lines(text: String, maxW: Int, style: TypeStyle, ctx: LayoutContext, maxLines: Int = Int.MAX_VALUE): List<String> {
         val out = ArrayList<String>()
         for (paragraph in text.split('\n')) {
-            var line = StringBuilder()
+            val line = StringBuilder()
             for (word in paragraph.split(' ')) {
                 if (word.isEmpty()) continue
-                val candidate = if (line.isEmpty()) word else "$line $word"
-                if (ctx.textWidth(candidate, style) <= maxW + 0.5f || line.isEmpty() && fits(word, maxW, style, ctx)) {
-                    line = StringBuilder(candidate)
-                    continue
+                if (line.isNotEmpty()) {
+                    val candidate = "$line $word"
+                    if (fits(candidate, maxW, style, ctx)) {
+                        line.append(' ').append(word)
+                        continue
+                    }
+                    out.add(line.toString())
+                    line.clear()
                 }
-                if (line.isNotEmpty()) out.add(line.toString())
-                line = StringBuilder()
-                var rest = word
-                // A word longer than the line is cut where it stops fitting.
-                while (ctx.textWidth(rest, style) > maxW + 0.5f && rest.length > 1) {
-                    var n = rest.length - 1
-                    while (n > 1 && ctx.textWidth(rest.substring(0, n), style) > maxW + 0.5f) n--
-                    out.add(rest.substring(0, n))
-                    rest = rest.substring(n)
-                }
-                line.append(rest)
+                if (fits(word, maxW, style, ctx)) line.append(word)
+                else line.append(splitWord(word, maxW, style, ctx) { out.add(it) })
             }
             out.add(line.toString())
         }
@@ -134,6 +129,33 @@ public object Wrap {
     }
 
     private fun fits(word: String, maxW: Int, style: TypeStyle, ctx: LayoutContext): Boolean = ctx.textWidth(word, style) <= maxW + 0.5f
+}
+
+// Probe outwards from each break rather than repeatedly measuring the entire tail of a long URL or hash.
+private inline fun splitWord(text: String, width: Int, style: TypeStyle, ctx: LayoutContext, emit: (String) -> Unit): String {
+    var start = 0
+    var remaining = text.codePointCount(0, text.length)
+    while (remaining > 1) {
+        var lo = 1
+        var hi = minOf(remaining, 16)
+        while (lo < hi) {
+            val end = text.offsetByCodePoints(start, hi)
+            if (ctx.textWidth(text.substring(start, end), style) > width + 0.5f) break
+            lo = hi
+            hi = minOf(remaining, hi * 2)
+        }
+        while (lo < hi) {
+            val mid = (lo + hi + 1) / 2
+            val end = text.offsetByCodePoints(start, mid)
+            if (ctx.textWidth(text.substring(start, end), style) <= width + 0.5f) lo = mid else hi = mid - 1
+        }
+        if (lo == remaining) break
+        val end = text.offsetByCodePoints(start, lo)
+        emit(text.substring(start, end))
+        start = end
+        remaining -= lo
+    }
+    return text.substring(start)
 }
 
 /**
@@ -160,7 +182,11 @@ public class RichTextNode(
         var line = 0
     }
 
+    /** Allow an oversized word or code chip to break across lines and not set a minimum width, as in [TextNode.breakAnywhere]. */
+    public var breakAnywhere: Boolean = false
+
     private val pieces = ArrayList<Piece>()
+    private var laidOut = pieces
     private var lineCount = 1
 
     init {
@@ -168,6 +194,11 @@ public class RichTextNode(
         // A space between pieces, wherever it was: inside a run, or at the end of one and the start of the next.
         var pending = false
         for ((i, r) in runs.withIndex()) {
+            if (r.code) {
+                pieces.add(Piece(i, r.text, pending && pieces.isNotEmpty()))
+                pending = false
+                continue
+            }
             var first = true
             for (w in r.text.split(' ')) {
                 if (!first) pending = true
@@ -182,13 +213,35 @@ public class RichTextNode(
 
     private fun styleOf(run: Int): TypeStyle = if (runs[run].bold) bold else style
 
+    private fun measurePieces(maxW: Int, ctx: LayoutContext) {
+        laidOut = pieces
+        for (i in pieces.indices) {
+            val p = pieces[i]
+            val pad = if (runs[p.run].code) 2 * CODE_PAD else 0
+            val face = styleOf(p.run)
+            p.width = ctx.textWidth(p.text, face) + pad
+            if (wrap && breakAnywhere && p.width > maxW + 0.5f) {
+                if (laidOut === pieces) {
+                    laidOut = ArrayList(pieces.size)
+                    for (j in 0 until i) laidOut.add(pieces[j])
+                }
+                val last = splitWord(p.text, maxW - pad, face, ctx) { part ->
+                    laidOut.add(Piece(p.run, part, p.space).also { it.width = ctx.textWidth(part, face) + pad })
+                }
+                laidOut.add(Piece(p.run, last, p.space).also { it.width = ctx.textWidth(last, face) + pad })
+            } else if (laidOut !== pieces) {
+                laidOut.add(p)
+            }
+        }
+    }
+
     private fun flow(maxW: Int, ctx: LayoutContext): Int {
+        measurePieces(maxW, ctx)
         val space = ctx.textWidth(" ", style)
         var x = 0f
         var line = 0
         var widest = 0f
-        for (p in pieces) {
-            p.width = ctx.textWidth(p.text, styleOf(p.run))
+        for (p in laidOut) {
             val gap = if (p.space && x > 0f) space else 0f
             if (wrap && x > 0f && x + gap + p.width > maxW + 0.5f) {
                 line++
@@ -212,6 +265,7 @@ public class RichTextNode(
 
     override fun minContentWidth(natural: Int, ctx: LayoutContext): Int {
         if (!wrap) return natural
+        if (breakAnywhere) return 0
         var m = 0f
         for (p in pieces) m = maxOf(m, p.width)
         return ceil(m).toInt()
@@ -223,10 +277,20 @@ public class RichTextNode(
 
     override fun drawSelf(d: KitDraw) {
         val base = color ?: d.theme.textColorOf(style)
-        for (i in pieces.indices) {
-            val p = pieces[i]
+        for (i in laidOut.indices) {
+            val p = laidOut[i]
             val r = runs[p.run]
-            d.text(p.text, contentX + p.x, (contentY + p.line * lineH).toFloat(), styleOf(p.run), r.color ?: base)
+            val x = contentX + p.x
+            val y = contentY + p.line * lineH
+            if (r.code) {
+                val left = Math.round(x)
+                d.panel(left, y, Math.round(x + p.width), y + lineH, Tokens.Radius.KBD, d.theme.surfaceControl)
+            }
+            d.text(p.text, if (r.code) x + CODE_PAD else x, y.toFloat(), styleOf(p.run), r.color ?: base)
         }
+    }
+
+    private companion object {
+        const val CODE_PAD = 3
     }
 }

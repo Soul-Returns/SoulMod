@@ -34,7 +34,7 @@ object MiscSection : ProfileSection {
     override val id = "misc"
     override val title = "Misc"
     override val group = ProfileSection.GROUP_OTHER
-    override val icon = "pv_dots"
+    override val icon = "grid"
     override val subtitle = "Coins, essence and everything else"
 
     private const val DASH = "—"

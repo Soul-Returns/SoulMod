@@ -35,7 +35,7 @@ object OverviewSection : ProfileSection {
     override val id = "overview"
     override val title = "Overview"
     override val group = ProfileSection.GROUP_TOP
-    override val icon = "pv_home"
+    override val icon = "home"
 
     override fun build(ctx: ProfileContext, ui: KitBuilder) {
         with(ui) {

@@ -19,7 +19,7 @@ object FishingSection : ProfileSection {
     override val id = "fishing"
     override val title = "Fishing"
     override val group = ProfileSection.GROUP_ACTIVITIES
-    override val icon = "pv_fish"
+    override val icon = "fish"
 
     private val TIER_COLORS = intArrayOf(0xFFC0835A.toInt(), 0xFFC8C8C8.toInt(), Tokens.Tint.AMBER, Tokens.Tint.CYAN)
     private val TIER_NAMES = TROPHY_TIERS.map { it.replaceFirstChar { c -> c.uppercase() } }

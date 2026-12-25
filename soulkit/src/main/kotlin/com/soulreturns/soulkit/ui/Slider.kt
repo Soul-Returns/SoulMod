@@ -14,7 +14,7 @@ import kotlin.math.ceil
  * A slider: a track with the part up to the value filled in the accent, a knob that grows on hover and press, and the
  * value as text at the right (made by [format]). Drag the knob, click the track to jump there, or use the keyboard:
  * arrows move one step (a hundredth of the range when continuous), PageUp/PageDown a tenth, Home/End the ends. All
- * values go through [SliderMath] (clamped to `min..max`, snapped to [step]).
+ * values go through [SliderMath] (clamped to `min..max`, snapped to [step] except for [resetValue]).
  *
  * Values flow in ([value] of this build) and out ([onChange]). By default [onChange] fires while dragging, on every new
  * snapped value. With [applyOnRelease] the knob and the label follow the pointer but [onChange] fires once, when the
@@ -42,6 +42,16 @@ public class Slider(
 
     /** Whether the value is shown at the right. */
     public var showValue: Boolean = true
+
+    /**
+     * Optional reference marked on the track. Double-click or press Backspace to restore it, clamped to the range
+     * but not rounded to [step]: the original value can be more precise than the control.
+     */
+    public var resetValue: Double? = null
+        set(value) {
+            field = value?.let { SliderMath.snap(it, min, max, 0.0) }
+            drawVersion++
+        }
 
     private val initial = value
 
@@ -85,7 +95,12 @@ public class Slider(
     }
 
     /** The value shown now: the dragged one while dragging, else this build's. */
-    private fun shown(st: SliderState): Double = if (st.dragging) st.dragValue else SliderMath.snap(value, min, max, step)
+    private fun shown(st: SliderState): Double = if (st.dragging) st.dragValue else currentValue()
+
+    private fun currentValue(): Double {
+        val v = value
+        return if (v == resetValue) v else SliderMath.snap(v, min, max, step)
+    }
 
     // ---------------------------------------------------------------- drawing
 
@@ -116,6 +131,10 @@ public class Slider(
                 d.panel(tx, top, tx + 1, top + TICK_H, SoulPanel.PILL, if (tx <= kx) t.accent else t.textDim)
             }
         }
+        resetValue?.let {
+            val mark = x0 + Math.round((x1 - x0) * SliderMath.fraction(it, min, max))
+            d.panel(mark, cy - 5, mark + 1, cy + 5, 0f, t.textSecondary)
+        }
         // Knob: grows with hover and press, glows with the accent.
         val r = (KNOB_MIN + (KNOB_MAX - KNOB_MIN) * (0.55f * hv + 0.45f * grab)) / 2f
         val ir = Math.round(r)
@@ -142,8 +161,20 @@ public class Slider(
     override fun pointerDown(px: Float, py: Float, button: Int): Boolean {
         if (button != Keys.MOUSE_LEFT) return false
         val st = state as SliderState
-        val current = SliderMath.snap(value, min, max, step)
+        val current = currentValue()
         val now = Motion.now()
+        val reset = resetValue
+        st.resetting = reset != null && now - st.clickAt in 0L..400L && abs(px - st.clickX) <= 4f && abs(py - st.clickY) <= 4f
+        if (reset != null) {
+            st.clickAt = if (st.resetting) Long.MIN_VALUE else now
+            st.clickX = px
+            st.clickY = py
+            if (st.resetting) {
+                st.dragging = true
+                move(st, reset, true)
+                return true
+            }
+        }
         val moving = st.pos.running(now)
         val fraction = if (moving) st.pos.value(now) else SliderMath.fraction(current, min, max)
         val center = trackX0 + Math.round((trackX1 - trackX0) * fraction)
@@ -162,7 +193,8 @@ public class Slider(
 
     override fun pointerDrag(px: Float, py: Float) {
         val st = state as SliderState
-        if (!st.dragging) return
+        if (!st.dragging || st.resetting) return
+        if (resetValue != null && (abs(px - st.clickX) > 4f || abs(py - st.clickY) > 4f)) st.clickAt = Long.MIN_VALUE
         val next = if (st.grabbed) {
             val delta = (px - st.grabX) * (max - min) / (trackX1 - trackX0).coerceAtLeast(1)
             SliderMath.snap(st.grabValue + delta, min, max, step)
@@ -174,12 +206,13 @@ public class Slider(
         val st = state as SliderState
         if (!st.dragging) return
         st.dragging = false
+        st.resetting = false
         drawVersion++
-        if (applyOnRelease && st.dragValue != SliderMath.snap(value, min, max, step)) onChange(st.dragValue)
+        if (applyOnRelease && st.dragValue != currentValue()) onChange(st.dragValue)
     }
 
     private fun move(st: SliderState, v: Double, first: Boolean) {
-        val previous = if (first) SliderMath.snap(value, min, max, step) else st.dragValue
+        val previous = if (first) currentValue() else st.dragValue
         st.dragValue = v
         st.pos.snap(SliderMath.fraction(v, min, max))
         drawVersion++
@@ -195,8 +228,10 @@ public class Slider(
         else if (key == Keys.PAGE_UP) SliderMath.moved(value, big, min, max, step)
         else if (key == Keys.HOME) SliderMath.snap(min, min, max, step)
         else if (key == Keys.END) SliderMath.snap(max, min, max, step)
+        else if (key == Keys.BACKSPACE) resetValue ?: return false
         else return false
-        if (next != SliderMath.snap(value, min, max, step)) onChange(next)
+        if (resetValue != null) (state as SliderState).clickAt = Long.MIN_VALUE
+        if (next != currentValue()) onChange(next)
         return true
     }
 
@@ -222,6 +257,10 @@ internal class SliderState(fraction: Float) : NodeState() {
     internal var dragging = false
     internal var dragValue = 0.0
     internal var grabbed = false
+    internal var resetting = false
+    internal var clickAt = Long.MIN_VALUE
+    internal var clickX = 0f
+    internal var clickY = 0f
     internal var grabX = 0f
     internal var grabValue = 0.0
     internal var labelFor = Double.NaN

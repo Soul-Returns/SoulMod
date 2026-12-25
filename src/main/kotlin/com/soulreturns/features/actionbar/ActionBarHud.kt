@@ -1,6 +1,7 @@
 package com.soulreturns.features.actionbar
 
 import com.soulreturns.ui.hud.SoulHudDefaults
+import com.soulreturns.soulkit.color.Chroma
 import com.soulreturns.soulkit.hud.HudPlacements
 
 import com.soulreturns.config.SoulConfig
@@ -129,7 +130,7 @@ object ActionBarHud : MovableHud("soul", "action_bar", "Action Bar", "general") 
         // Vanilla's accessibility "text background opacity" backdrop.
         val backdrop = Minecraft.getInstance().options.getBackgroundColor(0f)
         val backdropAlpha = (backdrop ushr 24) * alpha / 255
-        if (backdropAlpha > 0) g.fill(x - 2, PAD - 2, x + textW + 2, h - PAD + 2, (backdropAlpha shl 24) or (backdrop and 0xFFFFFF))
+        if (backdropAlpha > 0) Chroma.fill(g, x - 2, PAD - 2, x + textW + 2, h - PAD + 2, (backdropAlpha shl 24) or (backdrop and 0xFFFFFF))
 
         val hud = Minecraft.getInstance().gui.hud
         val color =

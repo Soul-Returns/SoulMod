@@ -188,7 +188,7 @@ stonecutter parameters {
         }
         // 26.4: container slots are widgets wrapping the Slot; Component.visit is visitUnbounded (visit
         // now takes a default result); widgets lost visible/isHoveredOrFocused and extractContents its
-        // pointer arguments. (HUD elements: SoulHud.showVanillaWhen; screens: SoulScreenBase.)
+        // pointer arguments. KitScreen and KitButtonWidget own the shared drawing seams.
         string(current.parsed >= "26.4") {
             replace("screen.hoveredSlot", "screen.hoveredSlot?.slot()")
             listOf("component", "name", "this").forEach { replace("$it.visit(", "$it.visitUnbounded(") }

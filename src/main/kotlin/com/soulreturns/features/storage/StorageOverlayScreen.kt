@@ -6,6 +6,7 @@ import com.soulreturns.config.cfg
 import com.soulreturns.features.islandchests.groupKey
 import com.soulreturns.features.search.SearchEverywhere
 import com.soulreturns.features.search.SearchItems
+import com.soulreturns.soulkit.color.Chroma
 import com.soulreturns.soulkit.motion.Lerp
 import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.SoulPanel
@@ -780,7 +781,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             if (n.marked && markMatches(stack)) SlotMark.draw(g, 1, 1, MARK)
             if (real != null) drawRealSlot(g, real)
             else if (!stack.isEmpty) item(g, stack)
-            if (n.searching && !lit) g.fill(0, 0, 18, 18, DIM)
+            if (n.searching && !lit) Chroma.fill(g, 0, 0, 18, 18, DIM)
             g.pose().popMatrix()
         }
         if (scissor != null) g.scissorStack.pop()
@@ -917,7 +918,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
     // the slot's item.
     private fun drawSlot(g: GuiGraphicsExtractor, slot: Slot) {
         if (DarkUi.isFiller(slot.item)) {
-            g.fill(-1, -1, 17, 17, DarkUi.BACKGROUND)
+            Chroma.fill(g, -1, -1, 17, 17, DarkUi.BACKGROUND)
             return
         }
         val widget = slotWidgets[slot]
@@ -926,7 +927,7 @@ class StorageOverlayScreen(menu: ChestMenu, inventory: Inventory, title: Compone
             g.blitSprite(GuiPipelines.GUI_TEXTURED, it, 0, 0, 16, 16)
             return
         }
-        if (widget?.shown != null) g.fill(0, 0, 16, 16, 0x80FFFFFF.toInt())
+        if (widget?.shown != null) Chroma.fill(g, 0, 0, 16, 16, 0x80FFFFFF.toInt())
         val seed = slot.x + slot.y * imageWidth
         if (slot.isFake) g.fakeItem(stack, 0, 0, seed) else g.item(stack, 0, 0, seed)
         g.itemDecorations(font, stack, 0, 0, widget?.shownCount)

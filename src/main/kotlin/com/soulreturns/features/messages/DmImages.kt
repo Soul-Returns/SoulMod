@@ -1,15 +1,11 @@
 package com.soulreturns.features.messages
 
 import com.mojang.blaze3d.platform.NativeImage
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.textures.AddressMode
-import com.mojang.blaze3d.textures.FilterMode
 import com.soulreturns.soulkit.render.SoulTextures
 import com.soulreturns.platform.concurrent.SoulScope
 import com.soulreturns.util.SoulLogger
 import kotlinx.coroutines.launch
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.resources.Identifier
 import org.lwjgl.stb.STBImage
 import org.lwjgl.system.MemoryUtil
@@ -200,17 +196,14 @@ object DmImages {
         }
     }
 
-    /** Draws [entry] into the rect when ready; returns whether it drew. Linear filtering, clipped like `blit`. */
-    fun draw(g: GuiGraphicsExtractor, entry: Entry, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
-        val picture = entry.picture ?: return false
-        val sampler = RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, false)
-        g.blit(SoulTextures.view(picture.id), sampler, x0, y0, x1, y1, 0f, 1f, 0f, 1f)
-        return true
-    }
-
     /** Drops images that failed to load (refused while locked), so they load again after unlocking. */
     fun forgetFailures() {
         entries.values.removeIf { it.failed != null && it.picture == null }
+    }
+
+    /** Returning to a conversation keeps its thumbnails, not the viewer's full-resolution texture. */
+    internal fun releaseFull(id: String) {
+        entries.remove("a:$id:$FULL_SIDE")?.picture?.let { SoulTextures.release(it.id) }
     }
 
     /** Releases every texture (the Messages window and the viewer closed); they reload on next use. */

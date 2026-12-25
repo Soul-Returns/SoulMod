@@ -16,7 +16,7 @@ object BestiarySection : ProfileSection {
     override val id = "bestiary"
     override val title = "Bestiary"
     override val group = ProfileSection.GROUP_PROGRESS
-    override val icon = "pv_book"
+    override val icon = "book"
 
     override fun badge(ctx: ProfileContext): String? = ctx.member.bestiaryMilestone?.let { Format.num(it) }
 

@@ -253,7 +253,7 @@ class MelodyLaneFixturesTest {
         }
     }
 
-    /** Green panes per lane as [TerminalScreen.drawMelody] draws them: only the server's single lime pane. */
+    /** Green panes per lane on [TerminalBoard]: only the server's single lime pane. */
     private fun greens(sol: TerminalTracker.Solution): List<Int> {
         val m = sol.melody ?: return listOf(0, 0, 0)
         return (0 until 3).map { l -> if (m.lanes[l].moving != null) 1 else 0 }

@@ -15,7 +15,7 @@ object DungeonsSection : ProfileSection {
     override val id = "dungeons"
     override val title = "Dungeons"
     override val group = ProfileSection.GROUP_ACTIVITIES
-    override val icon = "pv_skull"
+    override val icon = "sword"
 
     override fun badge(ctx: ProfileContext): String? = if (ctx.member.hasDungeons) "${ctx.member.catacombsLevel.level}" else null
 

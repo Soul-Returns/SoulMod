@@ -12,9 +12,20 @@ import com.soulreturns.data.skyblock.AreaChanged
 import com.soulreturns.data.skyblock.SkyblockLocation
 import com.soulreturns.features.dungeons.DungeonCommandGuard
 import com.soulreturns.features.inventory.EquipmentDisplay
-import com.soulreturns.stats.PlayerDataset
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.scale.SoulUi
+import com.soulreturns.soulkit.theme.Tokens
+import com.soulreturns.soulkit.ui.Align
+import com.soulreturns.soulkit.ui.Keys
+import com.soulreturns.soulkit.ui.KitInput
+import com.soulreturns.soulkit.ui.KitTree
+import com.soulreturns.soulkit.ui.draw
+import com.soulreturns.soulkit.ui.key
+import com.soulreturns.soulkit.ui.onButtonPress
+import com.soulreturns.soulkit.ui.pad
+import com.soulreturns.soulkit.ui.padHV
 import com.soulreturns.soulkit.vanilla.VanillaGui
+import com.soulreturns.stats.PlayerDataset
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
@@ -56,12 +67,7 @@ import kotlin.math.roundToInt
  */
 object InventoryButtons {
     private const val SIZE = InventoryButtonSpots.SIZE
-    private val PICK_NOTICE = 0xFFFFD744.toInt()
-    const val DROP_FILL = 0x407EE08A
-    val DROP_EDGE = 0xE67EE08A.toInt()
-
-    /** Notice + tray over the player inventory. Render thread only. */
-    private val tray = HiddenButtonsTray()
+    private var rendered: Overlay? = null
 
     /** Index of the button waiting for a middle-clicked icon, and its profile ([DEFAULT_ID] = Default). Render thread only. */
     private var pickTarget = -1
@@ -106,30 +112,16 @@ object InventoryButtons {
             ScreenEvents.AfterInit { _, screen, _, _ ->
                 if (screen !is AbstractContainerScreen<*> || screen is CreativeModeInventoryScreen) return@AfterInit
                 activeId = liveProfileId()
-                VanillaGui.afterBackground(screen) { _, g, mouseX, mouseY, _ -> draw(screen, g, mouseX, mouseY) }
+                val overlay = Overlay(screen)
+                VanillaGui.afterBackground(screen) { _, g, mouseX, mouseY, _ -> overlay.draw(g, mouseX, mouseY) }
                 ScreenMouseEvents.allowMouseClick(screen).register(
-                    ScreenMouseEvents.AllowMouseClick { _, click -> !click(screen, click) },
+                    ScreenMouseEvents.AllowMouseClick { _, click -> !overlay.click(click) },
                 )
-                if (screen is InventoryScreen) registerTray(screen)
-            },
-        )
-    }
-
-    private fun registerTray(screen: InventoryScreen) {
-        tray.reset()
-        VanillaGui.afterExtract(screen) { _, g, mouseX, mouseY, _ -> drawTray(screen, g, mouseX, mouseY) }
-        ScreenEvents.remove(screen).register(ScreenEvents.Remove { _ -> tray.reset() })
-        ScreenMouseEvents.allowMouseDrag(screen).register(ScreenMouseEvents.AllowMouseDrag { _, _, _, _ -> !tray.busy })
-        ScreenMouseEvents.allowMouseRelease(screen).register(
-            ScreenMouseEvents.AllowMouseRelease { _, click ->
-                if (!tray.busy) return@AllowMouseRelease true
-                val index = tray.release()
-                val target = layout(screen).spotAt(click.x(), click.y())?.id
-                val buttons = activeButtons()
-                if (index in buttons.indices && target != null && buttons.none { it.spot == target }) {
-                    updateButton(activeId, index) { copy(spot = target) }
-                }
-                false
+                ScreenEvents.remove(screen).register(ScreenEvents.Remove {
+                    if (rendered === overlay) rendered = null
+                    overlay.tray?.reset()
+                })
+                if (screen is InventoryScreen) overlay.registerTray(screen)
             },
         )
     }
@@ -144,101 +136,140 @@ object InventoryButtons {
         ConfigManager.update { copy(inventoryButtons = inventoryButtons.copy(seenAreas = inventoryButtons.seenAreas + area)) }
     }
 
-    /**
-     * GUI-px rects (x, y, width, height) of the buttons drawn on [boxesScreen] in its last frame, a new list
-     * only when one moves: REI keeps its item list off them (`InventoryReiPlugin`).
-     */
-    private var boxes: List<IntArray> = emptyList()
-    private var boxesScreen: AbstractContainerScreen<*>? = null
+    /** REI exclusions in GUI pixels, from the same spots as the mounted controls. */
+    fun drawnBoxes(screen: AbstractContainerScreen<*>): List<IntArray> =
+        rendered?.takeIf { it.screen === screen }?.boxes ?: emptyList()
 
-    /** The rects of the buttons drawn on [screen] (none before its first frame). */
-    fun drawnBoxes(screen: AbstractContainerScreen<*>): List<IntArray> = if (screen === boxesScreen) boxes else emptyList()
-
-    private fun draw(screen: AbstractContainerScreen<*>, g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
-        if (pickTarget >= 0) {
-            g.centeredText(Minecraft.getInstance().font, "Middle-click an item to use it as the button icon", screen.width / 2, 4, PICK_NOTICE)
-        }
-        boxesScreen = screen
-        val buttons = activeButtons()
-        if (buttons.isEmpty()) {
-            boxes = emptyList()
-            return
-        }
-        val layout = layout(screen)
-        val hovered = hit(screen, layout, buttons, mouseX.toDouble(), mouseY.toDouble())
-        var drawn = 0
-        var moved = false
-        for (index in buttons.indices) {
-            val button = buttons[index]
-            if (!shows(screen, button)) continue
-            val spot = layout.at(button.spot) ?: continue
-            InventoryButtonPainter.draw(g, button, spot.x, spot.y, hovered == index)
-            val box = boxes.getOrNull(drawn++)
-            if (box == null || box[0] != spot.x || box[1] != spot.y) moved = true
-        }
-        if (moved || drawn != boxes.size) {
-            boxes = buttons.mapNotNull { button ->
-                if (!shows(screen, button)) null else layout.at(button.spot)?.let { intArrayOf(it.x, it.y, SIZE, SIZE) }
+    private class Overlay(val screen: AbstractContainerScreen<*>) {
+        val tray = if (screen is InventoryScreen) HiddenButtonsTray() else null
+        var boxes: List<IntArray> = emptyList()
+            private set
+        private var buttons: List<InventoryButton> = emptyList()
+        private lateinit var spots: InventoryButtonSpots.Layout
+        private var showPick = false
+        private var freeSpots: List<InventoryButtonSpots.Spot>? = null
+        private val tree by lazy(LazyThreadSafetyMode.NONE) {
+            KitTree {
+                val occupied = ArrayList<IntArray>()
+                stack {
+                    if (showPick) stack(Align.CENTER, Align.START) {
+                        box(Tokens.Radius.ROW, Tokens.Surface.POPUP, Tokens.State.WARN) {
+                            text("Middle-click an item to use it as the button icon", Tokens.Type.SMALL, Tokens.State.WARN, wrap = true)
+                        }.padHV(7, 3)
+                    }.pad(4, 2, 4, 0)
+                    add(InventoryButtonPainter.Lattice()) {
+                        for (i in buttons.indices) {
+                            val button = buttons[i]
+                            if (button.inventoryOnly && tray == null) continue
+                            val spot = spots.at(button.spot) ?: continue
+                            occupied.add(intArrayOf(spot.x, spot.y, SIZE, SIZE))
+                            add(InventoryButtonPainter(spot, button)).key(i).onButtonPress(allowAny = true) {
+                                activate(screen, i, button, it)
+                            }
+                        }
+                    }
+                }
+                boxes = occupied
             }
         }
-        // Like a slot, no tooltip while an item is on the cursor: it would sit on top of the stack.
-        if (hovered >= 0 && !tray.busy && Minecraft.getInstance().player?.containerMenu?.carried?.isEmpty != false) {
-            g.setComponentTooltipForNextFrame(Minecraft.getInstance().font, InventoryButtonPainter.tooltip(buttons[hovered]), mouseX, mouseY)
+
+        // A server or area switch can change the set between the last frame and a click.
+        private fun update(): Boolean {
+            val current = activeButtons()
+            if (current.isEmpty() && !picking && buttons.isEmpty() && !showPick) return false
+            val geometry = layout(screen)
+            if (!::spots.isInitialized || spots !== geometry || buttons !== current || showPick != picking) {
+                buttons = current
+                spots = geometry
+                showPick = picking
+                tray?.update(buttons, geometry)
+                freeSpots = null
+                tree.invalidate()
+            }
+            tree.update(screen.width, screen.height)
+            return true
+        }
+
+        fun draw(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+            if (!update()) return
+            rendered = this
+            val now = Motion.now()
+            tree.pointerMoved(mouseX.toFloat(), mouseY.toFloat())
+            if (tray != null && tray.hasHidden) {
+                val f = SoulUi.factor()
+                tray.place(0, (screen.width / f).toInt(), if (showPick) (22 / f).roundToInt() else 0,
+                    (screen.height / f).toInt(), mouseX / f, mouseY / f)
+                if (tray.busy || tray.containsPointer(mouseX / f, mouseY / f)) tree.pointerLeft()
+            }
+            tree.updateHover(now)
+            tree.draw(g, now)
+            val hovered = tree.hoverNode as? InventoryButtonPainter ?: return
+            val mc = Minecraft.getInstance()
+            if (mc.player?.containerMenu?.carried?.isEmpty != false) {
+                g.setComponentTooltipForNextFrame(mc.font, hovered.lines, mouseX, mouseY)
+            }
+        }
+
+        fun registerTray(inventory: InventoryScreen) {
+            val tray = tray ?: return
+            VanillaGui.afterExtract(inventory) { _, g, mouseX, mouseY, _ ->
+                if (!tray.hasHidden) return@afterExtract
+                val dragged = buttons.getOrNull(tray.dragged)
+                if (dragged != null) {
+                    val targets = freeSpots ?: spots.spots.filter { spot -> buttons.none { it.spot == spot.id } }.also { freeSpots = it }
+                    for (spot in targets) InventoryButtonPainter.freeSpot(g, spot)
+                }
+                val f = SoulUi.factor()
+                g.pose().pushMatrix()
+                g.pose().scale(f, f)
+                tray.draw(g, mouseX / f, mouseY / f)
+                g.pose().popMatrix()
+                if (dragged != null) InventoryButtonPainter.drag(g, dragged, mouseX - SIZE / 2, mouseY - SIZE / 2)
+            }
+            ScreenMouseEvents.allowMouseDrag(inventory).register(ScreenMouseEvents.AllowMouseDrag { _, _, _, _ -> !tray.busy })
+            ScreenMouseEvents.allowMouseRelease(inventory).register(
+                ScreenMouseEvents.AllowMouseRelease { _, click ->
+                    if (!tray.busy) return@AllowMouseRelease true
+                    if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) return@AllowMouseRelease false
+                    val index = tray.release()
+                    val target = layout(screen).spotAt(click.x(), click.y())?.id
+                    if (index in buttons.indices && activeButtons() === buttons && target != null && buttons.none { it.spot == target }) {
+                        updateButton(activeId, index) { copy(spot = target) }
+                    }
+                    false
+                },
+            )
+        }
+
+        fun click(click: MouseButtonEvent): Boolean {
+            val button = KitInput.button(click.button())
+            if (tray != null && tray.hasHidden) {
+                val f = SoulUi.factor()
+                if (tray.busy || tray.click((click.x() / f).toFloat(), (click.y() / f).toFloat(), button)) return true
+            }
+            if (picking && click.button() == InputConstants.MOUSE_BUTTON_MIDDLE) {
+                val stack = screen.hoveredSlot?.item
+                if (stack != null && !stack.isEmpty) {
+                    pick(screen, stack)
+                    return true
+                }
+            }
+            return update() && tree.pointerDown(click.x().toFloat(), click.y().toFloat(), button)
         }
     }
 
-    /** The hidden-buttons notice or tray, the free spots while a button is dragged out, and the dragged button. */
-    private fun drawTray(screen: InventoryScreen, g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
-        val buttons = activeButtons()
-        val layout = layout(screen)
-        val hidden = buttons.withIndex().filter { layout.isHidden(it.value.spot) }.map { HiddenButtonsTray.Entry(it.index, it.value) }
-        val dragged = buttons.getOrNull(tray.dragged)
-        if (dragged != null) {
-            for (spot in layout.spots) {
-                if (buttons.none { it.spot == spot.id }) InventoryButtonPainter.spot(g, spot.x, spot.y, DROP_FILL, DROP_EDGE)
-            }
-        }
-        val f = SoulUi.factor()
-        g.pose().pushMatrix()
-        g.pose().scale(f, f)
-        tray.draw(
-            g, hidden, Minecraft.getInstance().window.guiScale, 0, (screen.width / f).toInt(), 0, (screen.height / f).toInt(),
-            (mouseX / f).roundToInt(), (mouseY / f).roundToInt(),
-        )
-        g.pose().popMatrix()
-        if (dragged != null && tray.dragged >= 0) {
-            InventoryButtonPainter.draw(g, dragged, mouseX - SIZE / 2, mouseY - SIZE / 2, hovered = false, outline = DROP_EDGE)
-        }
-    }
-
-    /** True when the click hit a button and must not reach the screen. */
-    private fun click(screen: AbstractContainerScreen<*>, click: MouseButtonEvent): Boolean {
-        if (screen is InventoryScreen && click.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            val f = SoulUi.factor()
-            if (tray.click((click.x() / f).roundToInt(), (click.y() / f).roundToInt())) return true
-        }
-        if (pickTarget >= 0 && click.button() == InputConstants.MOUSE_BUTTON_MIDDLE) {
-            val stack = screen.hoveredSlot?.item
-            if (stack != null && !stack.isEmpty) {
-                pick(screen, stack)
-                return true
-            }
-        }
-        val buttons = activeButtons()
-        val index = hit(screen, layout(screen), buttons, click.x(), click.y())
-        if (index < 0) return false
+    private fun activate(screen: AbstractContainerScreen<*>, index: Int, button: InventoryButton, mouse: Int) {
         val mc = Minecraft.getInstance()
-        if (click.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            val command = buttons[index].command.trim().removePrefix("/").trimStart()
+        if (mouse == Keys.MOUSE_LEFT) {
+            val command = button.command.trim().removePrefix("/").trimStart()
             val connection = mc.connection
             if (command.isNotEmpty() && connection != null && !DungeonCommandGuard.blocks(command)) {
                 AbstractWidget.playButtonClickSound(mc.soundManager)
                 connection.sendCommand(command)
             }
-        } else if (click.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+        } else if (mouse == Keys.MOUSE_RIGHT) {
             openEditor(screen, activeId, index)
         }
-        return true
     }
 
     /** Copy [stack]'s look onto the waiting button, save, and go back to the editor. */
@@ -275,20 +306,6 @@ object InventoryButtons {
         player?.closeContainer()
         InventoryButtonsScreen.open(back, profileId, index)
     }
-
-    /** Topmost button under the cursor, or -1. Later buttons draw over earlier ones. */
-    private fun hit(screen: AbstractContainerScreen<*>, layout: InventoryButtonSpots.Layout, buttons: List<InventoryButton>, mx: Double, my: Double): Int {
-        for (index in buttons.lastIndex downTo 0) {
-            val button = buttons[index]
-            if (!shows(screen, button)) continue
-            val spot = layout.at(button.spot) ?: continue
-            if (spot.contains(mx, my)) return index
-        }
-        return -1
-    }
-
-    private fun shows(screen: AbstractContainerScreen<*>, button: InventoryButton): Boolean =
-        !button.inventoryOnly || screen is InventoryScreen
 
     private fun layout(screen: AbstractContainerScreen<*>): InventoryButtonSpots.Layout =
         InventoryButtonSpots.layout(

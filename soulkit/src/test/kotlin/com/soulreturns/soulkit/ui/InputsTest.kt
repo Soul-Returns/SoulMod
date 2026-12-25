@@ -1,6 +1,7 @@
 package com.soulreturns.soulkit.ui
 
 import com.mojang.blaze3d.platform.InputConstants
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.theme.TypeStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -228,10 +229,83 @@ class InputsTest {
         assertEquals(2, calls)
     }
 
+    @Test
+    fun `a board accepts overlapping presses without double firing on release or keyboard activation`() {
+        val buttons = mutableListOf<Int>()
+        val t = tree { column {}.onButtonPress(allowRight = true) { buttons += it } }
+        t.update(200, 80)
+        for (button in listOf(Keys.MOUSE_LEFT, Keys.MOUSE_RIGHT, Keys.MOUSE_MIDDLE)) t.pointerDown(10f, 10f, button)
+        assertEquals(listOf(Keys.MOUSE_LEFT, Keys.MOUSE_RIGHT), buttons)
+        t.pointerUp(10f, 10f, Keys.MOUSE_RIGHT)
+        t.pointerUp(10f, 10f, Keys.MOUSE_LEFT)
+        t.key(Keys.ENTER, 0)
+        assertEquals(2, buttons.size)
+        assertNull(t.focused)
+    }
+
+    @Test
+    fun `an immediate action is also keyboard accessible and ignores releases`() {
+        var calls = 0
+        val t = tree { column {}.onPress { calls++ } }
+        t.update(200, 80)
+        t.pointerDown(10f, 10f, Keys.MOUSE_LEFT)
+        assertEquals(1, calls)
+        t.pointerUp(10f, 10f, Keys.MOUSE_LEFT)
+        t.pointerDown(10f, 10f, Keys.MOUSE_RIGHT)
+        assertEquals(1, calls)
+        t.key(Keys.ENTER, 0)
+        assertEquals(2, calls)
+    }
+
     // ---------------------------------------------------------------- slider
 
     private fun sliderTree(applyOnRelease: Boolean, value: Double, calls: MutableList<Double>, step: Double = 0.0): KitTree =
         tree { column(align = Align.START) { slider(value, 0.0, 100.0, step, applyOnRelease = applyOnRelease) { calls += it }.fixedWidth(200) } }
+
+    @Test
+    fun `a double click restores the exact original even between stops and after a bound update`() {
+        var time = 0L
+        Motion.clock = { time }
+        try {
+            val value = state(10.0)
+            val t = tree {
+                column(align = Align.START) {
+                    slider(value, 0.0, 100.0, step = 5.0, applyOnRelease = true).fixedWidth(200).resetValue = 33.25
+                }
+            }
+            t.update(300, 100)
+            t.pointerDown(85f, 10f, Keys.MOUSE_LEFT)
+            t.pointerUp(85f, 10f, Keys.MOUSE_LEFT)
+            assertEquals(50.0, value.peek())
+            time += 150
+            t.update(300, 100)
+            t.pointerDown(85f, 10f, Keys.MOUSE_LEFT)
+            t.pointerDragged(86f, 10f)
+            assertEquals(50.0, value.peek())
+            t.pointerUp(86f, 10f, Keys.MOUSE_LEFT)
+            assertEquals(33.25, value.peek())
+            t.key(Keys.END, 0)
+            assertEquals(100.0, value.peek())
+            t.key(Keys.BACKSPACE, 0)
+            assertEquals(33.25, value.peek())
+        } finally {
+            Motion.resetClock()
+        }
+    }
+
+    @Test
+    fun `a drag followed by a nearby press is not a double click`() {
+        val value = state(0.0)
+        val t = tree {
+            column(align = Align.START) { slider(value, 0.0, 100.0).fixedWidth(200).resetValue = 20.0 }
+        }
+        t.update(300, 100)
+        t.pointerDown(85f, 10f, Keys.MOUSE_LEFT)
+        t.pointerDragged(161f, 10f)
+        t.pointerUp(161f, 10f, Keys.MOUSE_LEFT)
+        t.pointerDown(85f, 10f, Keys.MOUSE_LEFT)
+        assertEquals(50.0, value.peek())
+    }
 
     @Test
     fun `off-center thumb grabs keep their offset and can reverse without drifting`() {

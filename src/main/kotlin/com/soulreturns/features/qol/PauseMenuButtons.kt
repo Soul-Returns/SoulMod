@@ -2,15 +2,10 @@ package com.soulreturns.features.qol
 
 import com.soulreturns.config.cfg
 import com.soulreturns.features.dashboard.DashboardScreen
-import com.soulreturns.config.gui.Theme
-import com.soulreturns.soulkit.text.MsdfFont
-import com.soulreturns.soulkit.text.MsdfFonts
-import com.soulreturns.soulkit.render.SoulPanel
-import com.soulreturns.soulkit.text.SoulText
 import com.soulreturns.soulkit.hud.editor.HudEditor
+import com.soulreturns.soulkit.vanilla.KitButtonWidget
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.Screens
-import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.screens.PauseScreen
@@ -48,27 +43,7 @@ object PauseMenuButtons {
     }
 
     private fun button(label: Component, textWidth: Int, onPress: () -> Unit): Button =
-        SoulPauseButton(label, maxOf(MIN_W, textWidth + PAD_X), onPress)
-
-    /**
-     * A vanilla [Button] (placement, focus, narration, click) drawn with Soul's SDF layer in the
-     * config screen's button look. The pause screen is vanilla-scaled, so it draws in vanilla GUI
-     * coordinates (no SoulUi factor) and lines up with vanilla's buttons at every GUI scale.
-     */
-    private class SoulPauseButton(label: Component, w: Int, private val action: () -> Unit) :
-        Button(0, 0, w, DEFAULT_HEIGHT, label, { action() }, DEFAULT_NARRATION) {
-        override fun extractContents(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
-            val lit = isHoveredOrFocused
-            val bg = if (lit) Theme.ACCENT else Theme.PANEL_HOVER
-            // Focused by keyboard: a 1 px accent ring round the button, concentric with its corners.
-            if (isFocused && !isHovered) SoulPanel.draw(g, x - 1, y - 1, x + width + 1, y + height + 1, SoulPanel.outer(SoulPanel.SMALL, 1f), bg, Theme.ACCENT)
-            else SoulPanel.draw(g, x, y, x + width, y + height, SoulPanel.SMALL, bg)
-            SoulText.drawCenteredOn(
-                g, message.string, x + width / 2, y + height / 2, 9f * MsdfFont.LEGACY_EM, Theme.TEXT,
-                MsdfFonts.menuSemibold, forceCustom = true,
-            )
-        }
-    }
+        KitButtonWidget(0, 0, maxOf(MIN_W, textWidth + PAD_X), Button.DEFAULT_HEIGHT, label, onClick = onPress)
 
     /** Moves the buttons to their spots when none of them touches an existing widget. */
     private fun place(widgets: List<AbstractWidget>, vararg spots: Pair<Button, Pair<Int, Int>>): Boolean {

@@ -7,7 +7,7 @@ import com.soulreturns.config.ContestsConfig
 import com.soulreturns.config.SoulConfig
 import com.soulreturns.config.cfg
 import com.soulreturns.config.gui.SoulConfigScreen
-import com.soulreturns.config.gui.Theme
+import com.soulreturns.soulkit.theme.Tokens
 import com.soulreturns.data.skyblock.SkyblockLocation
 import com.soulreturns.features.contests.gui.Connection
 import com.soulreturns.features.contests.gui.ContestView
@@ -181,7 +181,7 @@ object ContestHud : TrackerHud<ContestHud.Row>("soul", "contest_hud", "Contest",
         val rows = if (expanded()) ranked else if (spect) ranked.take(3) else compactWindow(ranked.size, idx).map { ranked[it] }
         return rows.mapIndexed { i, r ->
             val mine = v.isMe(r.uuid)
-            val color = if (mine) COLOR_ME else if (r.units >= v.goal) COLOR_DONE else Theme.TEXT
+            val color = if (mine) COLOR_ME else if (r.units >= v.goal) COLOR_DONE else Tokens.Text.PRIMARY
             Row(r.uuid, "${r.rank ?: "-"}. ${if (mine) "You" else r.name}", r.units, v.goal, r.total, color, i)
         }
     }
@@ -203,10 +203,10 @@ object ContestHud : TrackerHud<ContestHud.Row>("soul", "contest_hud", "Contest",
         val unit = v.type.unit
         if (v.isSpectator || me == null) {
             val lead = v.ranked.firstOrNull()
-            if (lead != null) out += listOf("Watching · " to Theme.TEXT_DIM, lead.name to Theme.TEXT, " leads" to Theme.TEXT_DIM)
+            if (lead != null) out += listOf("Watching · " to Tokens.Text.SECONDARY, lead.name to Tokens.Text.PRIMARY, " leads" to Tokens.Text.SECONDARY)
         } else {
             if (source.capture(v.c.id)?.state == com.soulreturns.features.contests.CaptureStates.WRONG_PROFILE) {
-                out += listOf("Other profile" to COLOR_BAD, " · ${unit.plural} here don't count" to Theme.TEXT_DIM)
+                out += listOf("Other profile" to COLOR_BAD, " · ${unit.plural} here don't count" to Tokens.Text.SECONDARY)
             }
             val probe = ContestRunProbe.of(v.type)
             val start = probe?.runStart()
@@ -214,17 +214,17 @@ object ContestHud : TrackerHud<ContestHud.Row>("soul", "contest_hud", "Contest",
             if (start != null) {
                 val line = arrayListOf(
                     "${ContestsFormat.unitTitle(v.type)} $n" to COLOR_RUN,
-                    " · " to Theme.TEXT_FAINT,
-                    (if (probe.partial()) "~" else "") + ContestsFormat.mmss(System.currentTimeMillis() - start) to Theme.TEXT,
+                    " · " to Tokens.Text.FAINT,
+                    (if (probe.partial()) "~" else "") + ContestsFormat.mmss(System.currentTimeMillis() - start) to Tokens.Text.PRIMARY,
                 )
                 probe.progress()?.let { (a, b) ->
-                    line += " · " to Theme.TEXT_FAINT
+                    line += " · " to Tokens.Text.FAINT
                     line += "$a" to COLOR_OK
-                    line += "/$b placed" to Theme.TEXT_DIM
+                    line += "/$b placed" to Tokens.Text.SECONDARY
                 }
                 out += line
             } else if (me.units < v.goal) {
-                out += listOf("Next: " to Theme.TEXT_DIM, "${unit.singular} $n" to Theme.TEXT, " of ${v.goal}" to Theme.TEXT_DIM)
+                out += listOf("Next: " to Tokens.Text.SECONDARY, "${unit.singular} $n" to Tokens.Text.PRIMARY, " of ${v.goal}" to Tokens.Text.SECONDARY)
             } else {
                 out += listOf("All ${v.goal} ${unit.plural} done" to COLOR_DONE)
             }
@@ -232,9 +232,9 @@ object ContestHud : TrackerHud<ContestHud.Row>("soul", "contest_hud", "Contest",
         val c = source.connection()
         if (c.state == Connection.OFFLINE) {
             val q = v.queued.size
-            out += listOf("Offline" to COLOR_BAD, (if (q > 0) " · $q ${if (q == 1) unit.singular else unit.plural} waiting to send" else " · standings may be old") to Theme.TEXT_DIM)
+            out += listOf("Offline" to COLOR_BAD, (if (q > 0) " · $q ${if (q == 1) unit.singular else unit.plural} waiting to send" else " · standings may be old") to Tokens.Text.SECONDARY)
         } else if (c.state == Connection.RECONNECTING) {
-            out += listOf("Reconnecting… " to COLOR_WARN, (c.since?.let { "standings from ${ContestsFormat.span(System.currentTimeMillis() - it)} ago" } ?: "") to Theme.TEXT_DIM)
+            out += listOf("Reconnecting… " to COLOR_WARN, (c.since?.let { "standings from ${ContestsFormat.span(System.currentTimeMillis() - it)} ago" } ?: "") to Tokens.Text.SECONDARY)
         }
         return out
     }
@@ -248,14 +248,14 @@ object ContestHud : TrackerHud<ContestHud.Row>("soul", "contest_hud", "Contest",
         val out = ArrayList<Pair<String, Int>>()
         // Gaps to the nearest player with a different place (a tie is no gap).
         val myRank = me.rank ?: return emptyList()
-        v.ranked.take(idx).lastOrNull { (it.rank ?: 0) < myRank }?.let { a -> out += "${Format.short(a.total - me.total)} to ${ContestsFormat.ord(a.rank ?: 0)}" to Theme.TEXT }
+        v.ranked.take(idx).lastOrNull { (it.rank ?: 0) < myRank }?.let { a -> out += "${Format.short(a.total - me.total)} to ${ContestsFormat.ord(a.rank ?: 0)}" to Tokens.Text.PRIMARY }
         v.ranked.drop(idx + 1).firstOrNull { (it.rank ?: Int.MAX_VALUE) > myRank }?.let { b ->
-            if (out.isNotEmpty()) out += "  " to Theme.TEXT_DIM
-            out += "${Format.short(me.total - b.total)} ahead of ${ContestsFormat.ord(b.rank ?: 0)}" to Theme.TEXT
+            if (out.isNotEmpty()) out += "  " to Tokens.Text.SECONDARY
+            out += "${Format.short(me.total - b.total)} ahead of ${ContestsFormat.ord(b.rank ?: 0)}" to Tokens.Text.PRIMARY
         }
         if (expanded() && me.avg != null) {
-            if (out.isNotEmpty()) out += "  " to Theme.TEXT_DIM
-            out += "Avg ${Format.short(me.avg)}/${v.type.unit.singular}" to Theme.TEXT_DIM
+            if (out.isNotEmpty()) out += "  " to Tokens.Text.SECONDARY
+            out += "Avg ${Format.short(me.avg)}/${v.type.unit.singular}" to Tokens.Text.SECONDARY
         }
         return out
     }

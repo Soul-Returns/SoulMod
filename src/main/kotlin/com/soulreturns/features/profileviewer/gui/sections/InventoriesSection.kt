@@ -69,7 +69,7 @@ object InventoriesSection : ProfileSection {
     override val id = "inventories"
     override val title = "Inventories"
     override val group = ProfileSection.GROUP_ITEMS
-    override val icon = "pv_chest"
+    override val icon = "chest"
     override val subtitle = "Every container, searchable at once"
 
     override fun locked(ctx: ProfileContext): String? = if (ctx.member.apiAccessDisabled) "Inventory API off: only sacks" else null

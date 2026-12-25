@@ -10,7 +10,6 @@ import com.soulreturns.features.inventorybuttons.InventoryButtonIcons
 import com.soulreturns.features.islandchests.StoredChestItem
 import com.soulreturns.features.search.SearchItems
 import com.soulreturns.util.SkyblockItemUtils
-import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.world.item.ItemStack
 import java.util.Locale
 
@@ -80,15 +79,6 @@ object ForgeItems {
 
     fun name(id: String) = info(id).name
     fun color(id: String) = info(id).color
-
-    fun icon(g: GuiGraphicsExtractor, id: String, x: Int, y: Int, size: Int) {
-        val stack = InventoryButtonIcons.stack(info(id).look)
-        g.pose().pushMatrix()
-        g.pose().translate(x.toFloat(), y.toFloat())
-        g.pose().scale(size / 16f, size / 16f)
-        g.fakeItem(stack, 0, 0)
-        g.pose().popMatrix()
-    }
 
     private fun build(id: String, book: ForgeBookData): Info {
         if (id == ForgeEngine.COINS) return Info("Coins", 0xFFFFAA00.toInt(), COIN_LOOK)

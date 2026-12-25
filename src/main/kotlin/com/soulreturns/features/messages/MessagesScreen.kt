@@ -1,855 +1,504 @@
 package com.soulreturns.features.messages
 
-import com.mojang.blaze3d.platform.InputConstants
 import com.soulreturns.config.cfg
-import com.soulreturns.config.gui.Theme
-import com.soulreturns.soulkit.text.MsdfFonts
-import com.soulreturns.soulkit.render.SoulPanel
-import com.soulreturns.soulkit.text.SoulRichText
 import com.soulreturns.features.contests.ContestsStore
 import com.soulreturns.features.profileviewer.gui.ProfileFigure
-import com.soulreturns.platform.concurrent.SoulScope
-import com.soulreturns.soulkit.scale.SoulUi
-import com.soulreturns.ui.screen.SoulScreenBase
-import com.soulreturns.ui.screen.SoulTextField
+import com.soulreturns.soulkit.icon.KitIcons
+import com.soulreturns.soulkit.theme.Tokens.Radius
+import com.soulreturns.soulkit.theme.Tokens.Type
+import com.soulreturns.soulkit.ui.*
 import com.soulreturns.util.WindowSystem
-import kotlinx.coroutines.launch
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.components.PlayerFaceExtractor
-import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.client.input.CharacterEvent
-import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.component.ResolvableProfile
-import org.joml.Matrix3x2f
 import java.net.URI
-import java.nio.file.Files
+import java.net.URISyntaxException
 import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * The Messages window (`messages.window`, `/soul messages`; spec `mocks/chat/` scenes "Messages window" and "New
- * instance, PIN set", design b): conversations on the left (head, name, last message, unread badge), the thread on
- * the right (bubbles, a header with head, name, where they are when known, and how the conversation travels). One
- * conversation per player: the backend's Soul history and the local Hypixel history are merged by time ([DmMerge]).
- * How it travels (header badge, 📎, placeholder, send route) follows whether the partner can receive Soul messages
- * right now ([SoulMessages.soulStatus]), not whether a Soul conversation exists: Soul ones can attach screenshots
- * (picker over `.minecraft/screenshots`, chips above the input, sent with the message on Enter); everyone else gets
- * a Hypixel whisper. A locked instance shows the PIN screen instead.
- *
- * [lockOnly]: opened from the chat's lock hint with the window switched off: only the PIN screen, closed once unlocked.
- */
+/** One thread per player, combining the Soul conversation with this instance's Hypixel messages. */
 class MessagesScreen private constructor(
     private val initialName: String?,
     private val lockOnly: Boolean,
-    /** Where Esc returns (the dashboard), or null for the game. */
     private val parent: Screen? = null,
-) : SoulScreenBase(Component.literal("Messages")) {
-    /** One player: [soulUuid] is set when the backend holds a conversation, [localName] when Hypixel lines are kept. */
-    private class Convo(
-        val key: String,
-        val uuid: String?,
-        val soulUuid: String?,
-        val localName: String?,
-        val name: String,
-        val display: String,
-        val preview: String,
-        val unread: Int,
-    )
+) : KitScreen(Component.literal("Messages")) {
+    override val minLayoutWidth = if (lockOnly) 425 else 650
+    override val minLayoutHeight = if (lockOnly) 240 else 390
 
-    private class Word(val text: String, val url: String?)
-
-    private class Line(val words: List<Pair<Word, Int>>, val w: Int)
-
-    private class Img(val id: String, val w: Int, val h: Int)
-
-    private class Bubble(
-        val out: Boolean,
-        val lines: List<Line>,
-        val images: List<Img>,
-        val stamp: String,
-        val stampInline: Boolean,
-        val marked: Boolean,
-        val w: Int,
-        val h: Int,
-        var head: Boolean = false,
-    )
-
-    private var selectedKey: String? = initialName?.let(DmMerge::key)
-    private var markedKey: String? = null
-    private val compose = SoulTextField().apply { focused = true }
-    private val pin = SoulTextField().apply { masked = true; focused = true }
-    private var pinError: String? = null
-    private var pinBusy = false
-    private val listScroll = ScrollState()
-    private val threadScroll = ScrollState()
-    private var stickBottom = true
-    private var sending = false
-    private var sendError: String? = null
-    private val attached = ArrayList<Path>()
-    private var pickerOpen = false
-    private val picked = LinkedHashSet<Path>()
-    private val pickerScroll = ScrollState()
-    private var shots: List<Path> = emptyList()
-    private var mx = 0
-    private var my = 0
-    private val spanCache = HashMap<String, List<SoulRichText.Span>>()
-    private val faces = HashMap<String, ResolvableProfile>()
-
-    private var bubbles: List<Bubble> = emptyList()
-    private var bubblesKey = ""
-    private var bubblesFirst: Any? = null
-    private var bubblesContent = 0
-
-    init {
-        compose.onChange = { text -> if (text.length > MessagesApi.MAX_TEXT) compose.set(text.take(MessagesApi.MAX_TEXT)) }
-        pin.onChange = { text -> if (text.any { !it.isDigit() } || text.length > 8) pin.set(text.filter(Char::isDigit).take(8)) }
+    private class Draft {
+        val text = state("")
+        val files = state(emptyList<Path>())
+        val sending = state(false)
+        val error = state<String?>(null)
     }
 
-    override fun isPauseScreen() = false
+    private data class Contact(val display: String, val presence: Presence?, val where: String?)
+
+    private val profiles = HashMap<String, ResolvableProfile>()
+    private val contacts = state(emptyList<Contact>())
+    private val pin = state("")
+    private val checking = state(false)
+    private val pinError = state<String?>(null)
+    private val drafts = HashMap<String, Draft>()
+    private var draft = Draft()
+    private var selected = initialName?.let(DmMerge::key)
+    private var revealRecipient = initialName != null
+    private var inboxList: VirtualList? = null
+    private var partners = emptyList<DmMerge.Partner>()
+    private var currentIndex = -1
+    private var current: DmMerge.Partner? = null
+    private var soul: Boolean? = null
+    private var thread: SoulMessages.Thread? = null
+    private var items = emptyList<DmMerge.Item>()
+    private var timeline: MessageTimeline? = null
+    private var revision = -1
+    private var locked = false
+    private var nextPresence = 0L
+    private var openingImage = false
 
     override fun init() {
         super.init()
+        revision = -1
         SoulMessages.refreshStatus()
         if (!lockOnly) SoulMessages.refreshConversations()
     }
 
     override fun removed() {
         SoulMessages.viewing = null
-        DmImages.releaseAll()
+        if (!openingImage) DmImages.releaseAll()
+        openingImage = false
         super.removed()
     }
 
-    private fun showLock(): Boolean = lockOnly || SoulMessages.locked()
-
-    // ---------------------------------------------------------------- model
-
-    private fun convos(): List<Convo> =
-        SoulMessages.partners(recipient = initialName).map { p ->
-            Convo(
-                p.key,
-                p.uuid,
-                p.soul?.player?.uuid?.takeIf(String::isNotEmpty),
-                p.local?.name,
-                p.name,
-                SoulMessages.display(p.name),
-                DmMerge.preview(p),
-                p.unread,
-            )
-        }
-
-    /** Whether [c] can receive Soul messages right now: the cached check, the Hypixel mode while it is unknown. */
-    private fun soulMode(c: Convo): Boolean = SoulMessages.soulStatus(c.name, c.uuid ?: c.soulUuid) == true
-
-    private fun markRead(c: Convo) {
-        c.soulUuid?.let(SoulMessages::markRead)
-        c.localName?.let(SoulMessages::markHypixelRead)
+    override fun onClose() {
+        if (parent == null) super.onClose() else Minecraft.getInstance().setScreenAndShow(parent)
     }
 
-    private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-    private val dayFormat = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
-
-    private fun stamp(at: Long): String {
-        if (at <= 0) return ""
-        val time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
-        return if (time.toLocalDate() == LocalDate.now()) time.format(timeFormat) else time.format(dayFormat)
-    }
-
-    private fun select(key: String) {
-        if (selectedKey == key) return
-        selectedKey = key
-        stickBottom = true
-        threadScroll.pos = 0f
-        sendError = null
-        pickerOpen = false
-        attached.clear()
-        bubblesKey = ""
-        markedKey = null
-    }
-
-    // ---------------------------------------------------------------- frame
-
-    override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-        regions.clear()
-        scrollTargets.clear()
-        val s = SoulUi.factor()
-        val uiW = (width / s).toInt()
-        val uiH = (height / s).toInt()
-        mx = (mouseX / s).roundToInt()
-        my = (mouseY / s).roundToInt()
-        lastMouseX = mx
-        lastMouseY = my
-        g.pose().pushMatrix()
-        g.pose().scale(s, s)
-        g.fill(0, 0, uiW, uiH, Theme.DIM)
-        val w = min(WIN_W, uiW - 20)
-        val h = min(WIN_H, uiH - 20)
-        val x0 = (uiW - w) / 2
-        val y0 = (uiH - h) / 2
-        val x1 = x0 + w
-        val y1 = y0 + h
-        panel(g, x0, y0, x1, y1, WIN_BG, WIN_RING, SoulPanel.LARGE)
-        if (showLock()) {
-            drawLock(g, x0, y0, x1, y1)
-        } else {
-            val list = convos()
-            if (selectedKey == null || list.none { it.key == selectedKey }) list.firstOrNull()?.let { select(it.key) }
-            val current = list.firstOrNull { it.key == selectedKey }
-            SoulMessages.viewing = current?.let { SoulMessages.Viewing(it.uuid ?: it.soulUuid, it.name) }
-            if (current != null && markedKey != current.key) {
-                markedKey = current.key
-                markRead(current)
-            } else if (current != null && current.unread > 0) {
-                markRead(current)
-            }
-            val soul = current != null && soulMode(current)
-            if (!soul) {
-                pickerOpen = false
-                attached.clear()
-            }
-            drawList(g, list, x0, y0, x1, y1)
-            drawThread(g, current, soul, x0 + LIST_W + 1, y0, x1, y1)
-            if (pickerOpen && soul) drawPicker(g, x0, y0, x1, y1)
-        }
-        drawTooltip(g, uiW, uiH)
-        g.pose().popMatrix()
-    }
-
-    // ---------------------------------------------------------------- list
-
-    private fun drawList(g: GuiGraphicsExtractor, list: List<Convo>, x0: Int, y0: Int, x1: Int, y1: Int) {
-        val lx1 = x0 + LIST_W
-        slice(g, x0, y0, x1, y1, SoulPanel.LARGE, x0, y0, lx1, y1, LIST_BG)
-        g.fill(lx1, y0 + 1, lx1 + 1, y1 - 1, DIVIDER)
-        drawTextV(g, "Messages", x0 + 10, y0, y0 + TITLE_H, TEXT, 14f)
-        g.fill(x0 + 1, y0 + TITLE_H, lx1, y0 + TITLE_H + 1, DIVIDER)
-        val top = y0 + TITLE_H + 1
-        val bottom = y1 - 1
-        listScroll.view = bottom - top
-        listScroll.content = list.size * ROW_STRIDE + 6
-        listScroll.clamp()
-        if (list.isEmpty()) {
-            val lines = if (!SoulMessages.conversationsLoaded && SoulMessages.status == null) listOf("Loading…") else listOf("No messages yet.", "/msg a player to start.")
-            lines.forEachIndexed { i, line -> drawTextCentered(g, line, (x0 + lx1) / 2, top + 20 + i * 14, MUTED, 11f) }
-            return
-        }
-        val viewport = intArrayOf(x0, top, lx1, bottom)
-        beginClip(g, x0, top, lx1, bottom)
-        val pos = listScroll.pos.roundToInt()
-        for ((i, c) in list.withIndex()) {
-            val ry = top + 3 + i * ROW_STRIDE - pos
-            val ry1 = ry + ROW_H
-            if (ry1 < top || ry > bottom) continue
-            val rx0 = x0 + 6
-            val rx1 = lx1 - 6
-            val on = c.key == selectedKey
-            val hover = mx in rx0 until rx1 && my in max(ry, top) until min(ry1, bottom)
-            if (on) {
-                panel(g, rx0, ry, rx1, ry1, SEL_BG, 0, 8f)
-                slice(g, rx0, ry, rx1, ry1, 8f, rx0, ry, rx0 + 2, ry1, SEL_STRIPE)
-            } else if (hover) {
-                panel(g, rx0, ry, rx1, ry1, HOVER_BG, 0, 8f)
-            }
-            head(g, c.uuid, c.name, rx0 + 10, ry + 6, 28, online(c))
-            val tx = rx0 + 10 + 28 + 8
-            val badge = if (c.unread > 0 && !on) c.unread.toString() else null
-            val badgeW = badge?.let { textWidth(it, 10f) + 10 } ?: 0
-            val nameW = rx1 - 6 - tx - (if (badge != null) badgeW + 4 else 0)
-            rich(g, c.display, tx, ry + 6, ry + 20, 13f, nameW)
-            if (badge != null) {
-                val bx = tx + min(nameW, richWidth(c.display, 13f)) + 4
-                panel(g, bx, ry + 7, bx + badgeW, ry + 19, UNREAD_BG, 0, SoulPanel.PILL)
-                drawTextCentered(g, badge, bx + badgeW / 2, ry + 9, TEXT, 10f)
-            }
-            drawTextV(g, ellipsize(c.preview, rx1 - 6 - tx, 11f), tx, ry + 21, ry + 34, MUTED, 11f)
-            clippedRegion(rx0, ry, rx1, ry1, viewport) { select(c.key) }
-        }
-        endClip(g)
-        if (listScroll.content > listScroll.view) drawScrollbar(g, mx, my, listScroll, x0, top, lx1, bottom)
-    }
-
-    private fun online(c: Convo): Boolean? {
-        val uuid = c.uuid ?: return null
-        val friend = ContestsStore.friends.value?.friends?.firstOrNull { it.uuid == uuid }
-        if (friend != null) return friend.presence.online
-        return if (SoulMessages.inTabList(uuid)) true else null
-    }
-
-    private fun where(c: Convo): Pair<String, Boolean>? {
-        val uuid = c.uuid
-        val friend = uuid?.let { id -> ContestsStore.friends.value?.friends?.firstOrNull { it.uuid == id } }
-        if (friend != null) {
-            val p = friend.presence
-            if (p.online) {
-                if (p.areaHidden) return "Online" to true
-                val place = listOfNotNull(p.area, p.subLocation).filter(String::isNotBlank).joinToString(" · ")
-                return (place.ifEmpty { "Online" }) to true
-            }
-            val last = p.lastOnlineAt ?: return null
-            val minutes = (System.currentTimeMillis() - last) / 60_000
-            val ago = if (minutes < 60) "${max(1, minutes)} min" else if (minutes < 48 * 60) "${minutes / 60} h" else "${minutes / 1440} days"
-            return "Last seen $ago ago" to false
-        }
-        if (uuid != null && SoulMessages.inTabList(uuid)) return "Online · in your lobby" to true
-        return null
-    }
-
-    // ---------------------------------------------------------------- thread
-
-    private fun drawThread(g: GuiGraphicsExtractor, c: Convo?, soul: Boolean, tx0: Int, y0: Int, tx1: Int, y1: Int) {
-        if (c == null) {
-            drawTextCentered(g, "Pick a conversation.", (tx0 + tx1) / 2, (y0 + y1) / 2 - 5, MUTED, 11f)
-            return
-        }
-        // Header: head, name, where; how the conversation travels on the right.
-        val hy1 = y0 + HEAD_H
-        head(g, c.uuid, c.name, tx0 + 10, y0 + 8, 32, online(c))
-        val where = where(c)
-        val viaW = if (soul) 8 + 10 + 4 + textWidth("Soul · encrypted", 11f) + 8 else textWidth("via Hypixel /msg", 11f)
-        val viaX1 = tx1 - 10
-        val viaX0 = viaX1 - viaW
-        rich(g, c.display, tx0 + 52, if (where != null) y0 + 9 else y0 + 17, if (where != null) y0 + 24 else y0 + 32, 14f, viaX0 - 8 - (tx0 + 52))
-        if (where != null) drawTextV(g, ellipsize(where.first, viaX0 - 8 - (tx0 + 52), 11f), tx0 + 52, y0 + 26, y0 + 38, if (where.second) ONLINE else MUTED, 11f)
-        val vy0 = y0 + 16
-        val vy1 = vy0 + 16
-        if (soul) {
-            panel(g, viaX0, vy0, viaX1, vy1, SOUL_PILL_BG, SOUL_PILL_RING, SoulPanel.PILL)
-            drawIcon(g, "lock", viaX0 + 8, vy0 + 3, 10, SOUL_GREEN)
-            drawTextV(g, "Soul · encrypted", viaX0 + 22, vy0, vy1, SOUL_GREEN, 11f)
-            if (mx in viaX0..viaX1 && my in vy0..vy1) {
-                tooltip(viaX0, vy0, viaX1, vy1, listOf("§aSoul messaging", "§7Both of you use SoulMod: sent through the Soul backend, stored encrypted.", "§7Links and images work. History follows you to every instance."))
-            }
-        } else {
-            drawTextV(g, "via Hypixel /msg", viaX0, vy0, vy1, HYPIXEL, 11f)
-            if (mx in viaX0..viaX1 && my in vy0..vy1) {
-                val reason = if (SoulMessages.soulStatus(c.name, c.uuid ?: c.soulUuid) == null) "Checking whether ${c.name} uses SoulMod…" else "${c.name} does not use SoulMod right now."
-                tooltip(viaX0, vy0, viaX1, vy1, listOf("§eHypixel whisper", "§7$reason", "§7Hypixel history is kept only on this instance."))
-            }
-        }
-        g.fill(tx0, hy1, tx1 - 1, hy1 + 1, DIVIDER)
-
-        // Compose row, the attached chips and a status line above it.
-        val cy1 = y1 - 8
-        val cy0 = cy1 - 24
-        var above = cy0 - 6
-        if (soul && attached.isNotEmpty()) {
-            val chipY1 = above
-            val chipY0 = chipY1 - 24
-            drawChips(g, tx0 + 10, chipY0, chipY1, tx1 - 10)
-            above = chipY0 - 4
-        }
-        val status = if (sending) "Sending…" else sendError
-        if (status != null) {
-            drawTextV(g, ellipsize(status, tx1 - tx0 - 20, 11f), tx0 + 10, above - 13, above, if (sending) MUTED else ERROR, 11f)
-            above -= 15
-        }
-        drawMessages(g, c, tx0, hy1 + 1, tx1, above)
-        var fx0 = tx0 + 10
-        if (soul) {
-            val ax0 = tx0 + 10
-            val acy = (cy0 + cy1) / 2
-            val hovered = mx in ax0..ax0 + 26 && my in acy - 13..acy + 13
-            panel(g, ax0, acy - 13, ax0 + 26, acy + 13, if (hovered || pickerOpen) ATTACH_HOVER else ATTACH_BG, 0, SoulPanel.PILL)
-            drawIcon(g, "attach", ax0 + 6, acy - 7, 14, TEXT)
-            region(ax0, acy - 13, ax0 + 26, acy + 13) { togglePicker() }
-            if (hovered) tooltip(ax0, acy - 13, ax0 + 26, acy + 13, "Attach an image")
-            fx0 = ax0 + 26 + 8
-        }
-        drawTextField(g, fx0, cy0, tx1 - 10, cy1, compose, if (soul) "Message ${c.name}" else "Message ${c.name} via Hypixel", background = FIELD_BG, border = FIELD_RING)
-    }
-
-    private fun drawChips(g: GuiGraphicsExtractor, x0: Int, y0: Int, y1: Int, xMax: Int) {
-        var x = x0
-        for (path in attached.toList()) {
-            val name = path.fileName.toString()
-            val label = ellipsize(name, 150, 11f)
-            val w = 6 + 32 + 6 + textWidth(label, 11f) + 6 + 8 + 6
-            if (x + w > xMax) break
-            panel(g, x, y0, x + w, y1, CHIP_BG, 0, 6f)
-            val ty = (y0 + y1) / 2 - 9
-            g.fill(x + 6, ty, x + 38, ty + 18, SHOT_BG)
-            DmImages.draw(g, DmImages.file(path), x + 6, ty, x + 38, ty + 18)
-            drawTextV(g, label, x + 44, y0, y1, TEXT_BODY, 11f)
-            val cx = x + w - 6 - 8
-            val hovered = mx in cx - 2..cx + 10 && my in y0..y1
-            drawIcon(g, "close", cx, (y0 + y1) / 2 - 4, 8, if (hovered) TEXT else 0xFFAAAAAA.toInt())
-            region(cx - 2, y0, cx + 10, y1) { attached.remove(path) }
-            x += w + 6
-        }
-    }
-
-    // ---------------------------------------------------------------- bubbles
-
-    private fun drawMessages(g: GuiGraphicsExtractor, c: Convo, x0: Int, top: Int, x1: Int, bottom: Int) {
-        val areaW = x1 - x0
-        val maxBubble = ((areaW - 20 - 26) * 0.7f).toInt()
-        val thread = c.soulUuid?.let(SoulMessages::thread)
-        val key = "${c.key}|$areaW|${SoulMessages.revision}"
-        if (key != bubblesKey) {
-            val local = c.localName?.let { n -> SoulMessages.hypixelConversations().firstOrNull { it.name.equals(n, ignoreCase = true) }?.messages }.orEmpty()
-            val items = DmMerge.thread(thread?.messages.orEmpty(), local, SoulMessages.selfUuid())
-            val marked = DmMerge.mixed(items)
-            bubbles = items.map { bubble(it.out, it.text, it.attachments, stamp(it.at).let { time -> if (it.seen) "$time · Seen" else time }, maxBubble, marked && it.soul) }
-            val first: Any? = items.firstOrNull()?.at
-            for (i in bubbles.indices) bubbles[i].head = !bubbles[i].out && bubbles.getOrNull(i + 1)?.out != false
-            val content = bubbles.sumOf { it.h } + max(0, bubbles.size - 1) * BUBBLE_GAP + 20
-            // Older messages came in above: keep the same messages under the pointer.
-            if (bubblesFirst != null && first != bubblesFirst && !stickBottom) threadScroll.pos += (content - bubblesContent).toFloat()
-            bubblesFirst = first
-            bubblesContent = content
-            bubblesKey = key
-        }
-        val view = bottom - top
-        threadScroll.view = view
-        threadScroll.content = bubblesContent
-        if (stickBottom) threadScroll.pos = threadScroll.max.toFloat()
-        threadScroll.clamp()
-        if (thread != null && !thread.loaded && bubbles.isEmpty()) {
-            drawTextCentered(g, thread.error ?: "Loading…", (x0 + x1) / 2, (top + bottom) / 2 - 5, if (thread.error != null) ERROR else MUTED, 11f)
-            return
-        }
-        if (bubbles.isEmpty()) {
-            drawTextCentered(g, "No messages yet. Say hi!", (x0 + x1) / 2, (top + bottom) / 2 - 5, MUTED, 11f)
-            return
-        }
-        if (thread != null && thread.hasMore && threadScroll.pos < 4f) SoulMessages.loadOlder(c.soulUuid!!)
-        val viewport = intArrayOf(x0, top, x1, bottom)
-        beginClip(g, x0, top, x1, bottom)
-        var y = if (bubblesContent <= view) bottom - bubblesContent + 10 else top + 10 - threadScroll.pos.roundToInt()
-        for (b in bubbles) {
-            val by1 = y + b.h
-            if (by1 >= top && y <= bottom) drawBubble(g, c, b, x0, x1, y, viewport)
-            y = by1 + BUBBLE_GAP
-        }
-        endClip(g)
-        if (bubblesContent > view) drawScrollbar(g, mx, my, threadScroll, x0, top, x1, bottom)
-    }
-
-    private fun drawBubble(g: GuiGraphicsExtractor, c: Convo, b: Bubble, x0: Int, x1: Int, y: Int, viewport: IntArray) {
-        val bx0 = if (b.out) x1 - 10 - b.w else x0 + 10 + 26
-        val bx1 = bx0 + b.w
-        val by1 = y + b.h
-        if (b.head) head(g, c.uuid, c.name, x0 + 10, by1 - 20, 20, null)
-        bubbleShape(g, bx0, y, bx1, by1, if (b.out) BUBBLE_ME else BUBBLE_THEM, b.out)
-        val textColor = if (b.out) TEXT else TEXT_BODY
-        var ly = y + 5
-        for (line in b.lines) {
-            for ((word, wx) in line.words) {
-                val x = bx0 + 9 + wx
-                if (word.url != null) {
-                    drawTextV(g, word.text, x, ly, ly + LINE_H, LINK, 13f)
-                    val ww = textWidth(word.text, 13f)
-                    g.fill(x, ly + LINE_H - 3, x + ww, ly + LINE_H - 2, LINK)
-                    val url = word.url
-                    clippedRegion(x, ly, x + ww, ly + LINE_H, viewport) { openLink(url) }
-                    if (mx in x..x + ww && my in ly..ly + LINE_H) tooltip(x, ly, x + ww, ly + LINE_H, "Open $url")
-                } else {
-                    drawTextV(g, word.text, x, ly, ly + LINE_H, textColor, 13f)
+    override fun beforeFrame() {
+        val now = System.currentTimeMillis()
+        if (revision != SoulMessages.revision || locked != (lockOnly || SoulMessages.locked())) {
+            refresh(now)
+        } else if (!locked) {
+            if (now >= nextPresence) updateContacts(now)
+            if (revealRecipient && current != null) {
+                val list = inboxList
+                val row = list?.builtRow(currentIndex)
+                if (list != null && row != null) {
+                    list.reveal(row.y, row.y + row.h)
+                    revealRecipient = false
                 }
             }
-            ly += LINE_H
         }
-        for (img in b.images) {
-            val ix0 = bx0 + 9
-            val iy0 = ly + 2
-            panel(g, ix0, iy0, ix0 + img.w, iy0 + img.h, SHOT_BG, 0, 6f)
-            val entry = DmImages.attachment(img.id)
-            if (!DmImages.draw(g, entry, ix0, iy0, ix0 + img.w, iy0 + img.h)) {
-                drawTextCentered(g, entry.failed ?: "Loading…", ix0 + img.w / 2, iy0 + img.h / 2 - 5, MUTED, 11f)
-            }
-            clippedRegion(ix0, iy0, ix0 + img.w, iy0 + img.h, viewport) { ImageViewerScreen.open(this, img.id) }
-            ly += img.h + 4
+        if (!tree.hasOverlay && tree.focused == null) {
+            if (locked) tree.requestFocus(PIN, false) else if (current != null) tree.requestFocus(COMPOSE, false)
         }
-        val stampColor = if (b.out) STAMP_ME else MUTED
-        val sw = textWidth(b.stamp, 10f)
-        val rowTop = if (b.stampInline) ly - LINE_H else ly
-        val rowH = if (b.stampInline) LINE_H else STAMP_H
-        drawTextV(g, b.stamp, bx1 - 9 - sw, rowTop, rowTop + rowH, stampColor, 10f)
-        if (b.marked) drawIcon(g, "lock", bx1 - 9 - sw - LOCK_MARK - 2, rowTop + (rowH - LOCK_MARK) / 2, LOCK_MARK, stampColor)
-    }
-
-    /** Rounded 12 with the corner toward the sender at 4 (mock: 12 12 12 4 / 12 12 4 12), as three slices so a translucent fill never overlaps itself. */
-    private fun bubbleShape(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int, fill: Int, out: Boolean) {
-        val r = 12
-        slice(g, x0, y0, x1, y1, 12f, x0, y0, x1, y1 - r, fill)
-        if (out) {
-            slice(g, x0, y0, x1, y1, 12f, x0, y1 - r, x1 - r, y1, fill)
-            slice(g, x0, y0, x1, y1, 4f, x1 - r, y1 - r, x1, y1, fill)
-        } else {
-            slice(g, x0, y0, x1, y1, 12f, x0 + r, y1 - r, x1, y1, fill)
-            slice(g, x0, y0, x1, y1, 4f, x0, y1 - r, x0 + r, y1, fill)
+        val page = thread ?: return
+        if (page.hasMore && !page.loading && page.error == null && timeline?.atTop == true) {
+            current?.soul?.player?.uuid?.let(SoulMessages::loadOlder)
         }
     }
 
-    private fun bubble(out: Boolean, text: String, attachments: List<DmAttachment>, stamp: String, maxBubble: Int, marked: Boolean): Bubble {
-        val inner = max(40, maxBubble - 18)
-        val lines = wrap(text, inner)
-        val images = attachments.map { a ->
-            val w = min(200, inner)
-            val h = if (a.width > 0 && a.height > 0) (w.toFloat() * a.height / a.width).roundToInt().coerceIn(40, 150) else 112
-            Img(a.id, w, h)
+    private fun refresh(now: Long) {
+        revision = SoulMessages.revision
+        locked = lockOnly || SoulMessages.locked()
+        tree.invalidate()
+        partners = if (locked) emptyList() else SoulMessages.partners(recipient = initialName)
+        currentIndex = if (partners.isEmpty()) -1 else partners.indexOfFirst { it.key == selected }.coerceAtLeast(0)
+        val player = partners.getOrNull(currentIndex)
+        val changed = current?.key != player?.key || (current?.uuid != null && current?.uuid != player?.uuid)
+        if (changed || locked) {
+            tree.close(IMAGE_PICKER)
+            if (locked) drafts.clear()
+            draft = if (player == null) Draft() else drafts.getOrPut(player.key, ::Draft)
+            timeline = null
+            tree.requestFocus(if (locked) PIN else COMPOSE, false)
         }
-        val stampW = textWidth(stamp, 10f) + (if (marked) LOCK_MARK + 2 else 0)
-        val lastW = lines.lastOrNull()?.w ?: 0
-        val inline = lines.isNotEmpty() && images.isEmpty() && lastW + 8 + stampW <= inner
-        val contentW = maxOf(lines.maxOfOrNull { it.w } ?: 0, images.maxOfOrNull { it.w } ?: 0, if (inline) lastW + 8 + stampW else stampW)
-        val h = 5 + lines.size * LINE_H + images.sumOf { it.h + 4 } + (if (inline) 0 else STAMP_H) + 5
-        return Bubble(out, lines, images, stamp, inline, marked, contentW + 18, h)
+        current = player
+        SoulMessages.viewing = player?.let { SoulMessages.Viewing(it.uuid, it.name) }
+        if (player == null) {
+            thread = null
+            items = emptyList()
+            contacts.value = emptyList()
+            inboxList = null
+            return
+        }
+        selected = player.key
+        val uuid = player.soul?.player?.uuid?.takeIf(String::isNotEmpty)
+        thread = uuid?.let(SoulMessages::thread)
+        if (changed || player.unread > 0) {
+            uuid?.let(SoulMessages::markRead)
+            player.local?.name?.let(SoulMessages::markHypixelRead)
+        }
+        items = DmMerge.thread(thread?.messages.orEmpty(), player.local?.messages.orEmpty(), SoulMessages.selfUuid())
+        updateContacts(now)
     }
 
-    private fun wrap(text: String, maxW: Int): List<Line> {
-        val out = ArrayList<Line>()
-        val space = textWidth(" ", 13f)
-        for (paragraph in text.split('\n')) {
-            if (paragraph.isBlank()) continue
-            var words = ArrayList<Pair<Word, Int>>()
-            var x = 0
-            for (raw in paragraph.split(' ')) {
-                if (raw.isEmpty()) continue
-                var rest = raw
-                while (rest.isNotEmpty()) {
-                    val url = if (DmChat.isUrl(raw)) raw else null
-                    var piece = rest
-                    var w = textWidth(piece, 13f)
-                    if (w > maxW) {
-                        var end = piece.length
-                        while (end > 1 && textWidth(piece.substring(0, end), 13f) > maxW) end--
-                        piece = piece.substring(0, end)
-                        w = textWidth(piece, 13f)
+    private fun updateContacts(now: Long) {
+        nextPresence = now + 1000
+        val player = current ?: return
+        val route = SoulMessages.soulStatus(player.name, player.uuid)
+        if (route != true && draft.files.peek().isNotEmpty()) draft.files.value = emptyList()
+        if (route != soul) {
+            soul = route
+            if (route != true) tree.close(IMAGE_PICKER)
+            tree.invalidate()
+        }
+        val friends = ContestsStore.friends.value?.friends?.associateBy { it.uuid }
+        contacts.value = partners.map { p ->
+            val display = SoulMessages.display(p.name)
+            val status = friends?.get(p.uuid)?.presence
+            when {
+                status == null -> if (p.uuid != null && SoulMessages.inTabList(p.uuid)) {
+                    Contact(display, Presence.ONLINE, "Online · in your lobby")
+                } else Contact(display, null, null)
+                status.online -> {
+                    val area = if (status.areaHidden) "" else listOfNotNull(status.area, status.subLocation)
+                        .filter(String::isNotBlank).joinToString(" · ")
+                    Contact(display, Presence.ONLINE, area.ifEmpty { "Online" })
+                }
+                else -> Contact(display, Presence.OFFLINE, status.lastOnlineAt?.let { last ->
+                    val minutes = ((now - last) / 60_000).coerceAtLeast(1)
+                    val ago = when {
+                        minutes < 60 -> "$minutes min"
+                        minutes < 2880 -> "${minutes / 60} h"
+                        else -> "${minutes / 1440} days"
                     }
-                    val at = if (words.isEmpty()) 0 else x + space
-                    if (words.isNotEmpty() && at + w > maxW) {
-                        out += Line(words, x)
-                        words = ArrayList()
-                        words += Word(piece, url) to 0
-                        x = w
-                    } else {
-                        words += Word(piece, url) to at
-                        x = at + w
-                    }
-                    rest = rest.substring(piece.length)
-                }
+                    "Last seen $ago ago"
+                })
             }
-            if (words.isNotEmpty()) out += Line(words, x)
         }
-        return out
     }
 
-    private fun openLink(url: String) {
-        val uri = try {
-            URI(url)
-        } catch (_: Exception) {
+    override fun KitBuilder.build() {
+        center {
+            if (locked) {
+                unlockPanel()
+            } else {
+                val width = (tree.width - 24).coerceIn(1, 842)
+                val height = (tree.height - 24).coerceIn(1, 560)
+                val rail = (width / 3).coerceAtMost(240)
+                surface {
+                    row(align = Align.STRETCH) {
+                        windowRail(rail) { inbox() }
+                        column {
+                            val player = current
+                            if (player == null) {
+                                row { spacer(); closeButton() }.pad(10)
+                                center { emptyInbox() }.grow()
+                            } else {
+                                scope { heading(player, contacts.value[currentIndex]) }
+                                separator()
+                                messages(player, width - rail)
+                                separator()
+                                scope { composer(player, draft) }.key("composer:${player.key}")
+                            }
+                        }.grow()
+                    }.grow()
+                }.sized(width, height).enter(Enter.WINDOW)
+            }
+        }
+    }
+
+    private fun KitBuilder.closeButton() {
+        iconButton(KitIcons["close"], "Close messages") { onClose() }
+    }
+
+    private fun KitBuilder.emptyInbox() {
+        when {
+            SoulMessages.conversationsFailed -> emptyState(KitIcons["warn"], "Couldn’t load conversations", tint = tree.theme.stateWarn,
+                actionLabel = "Try again", onAction = { SoulMessages.refreshConversations(); tree.invalidate() })
+            !SoulMessages.conversationsLoaded && SoulMessages.status == null -> text("Loading…", color = tree.theme.textSecondary)
+            else -> emptyState(KitIcons["chat"], "No messages yet", "/msg a player to start.")
+        }
+    }
+
+    private fun KitBuilder.inbox() {
+        val theme = tree.theme
+        column(gap = 6) {
+            row(gap = 8) {
+                icon(KitIcons["chat"], 17, theme.accentLight)
+                text("Messages", Type.TITLE, theme.textStrong)
+                spacer()
+                if (partners.isNotEmpty() && SoulMessages.conversationsFailed) {
+                    iconButton(KitIcons["refresh"], "Retry loading Soul conversations") {
+                        SoulMessages.refreshConversations()
+                        tree.invalidate()
+                    }
+                }
+            }.padHV(8, 8)
+            scope {
+                val people = contacts.value
+                inboxList = virtualList(partners.size, estimate = 48, gap = 3, key = { partners[it].key },
+                    focusEntry = currentIndex) { index ->
+                    val player = partners[index]
+                    val chosen = selected == player.key
+                    val contact = people[index]
+                    box(Radius.CONTROL, if (chosen) theme.surfaceControl else 0,
+                        ring = if (chosen) theme.borderControl else 0, hoverFill = theme.surfaceControlHover, gap = 8) {
+                        avatar(player, 28, contact.presence)
+                        column(gap = 2) {
+                            mcText(contact.display)
+                            text(DmMerge.preview(player), Type.DETAIL, if (player.unread > 0) theme.textPrimary else theme.textSecondary)
+                        }.grow()
+                        if (!chosen && player.unread > 0) badge(player.unread, theme.accent)
+                    }.pad(8).label("Messages with ${player.name}").onClick {
+                        selected = player.key
+                        revision = -1
+                        tree.requestFocus(COMPOSE, false)
+                    }
+                }.grow()
+            }.grow()
+        }.pad(8)
+    }
+
+    private fun KitBuilder.avatar(player: DmMerge.Partner, size: Int, presence: Presence? = null) {
+        val uuid = player.uuid
+        if (uuid == null) {
+            box(Radius.CONTROL, tree.theme.surfaceControl) {
+                center { text(player.name.take(1).uppercase(Locale.ROOT), Type.TOOL_TITLE) }.grow()
+            }.sized(size, size)
+        } else {
+            face(profiles.getOrPut(uuid) { ProfileFigure.profile(uuid) }, size, presence = presence)
+        }
+    }
+
+    private fun KitBuilder.heading(player: DmMerge.Partner, contact: Contact) {
+        val theme = tree.theme
+        row(gap = 10) {
+            avatar(player, 32, contact.presence)
+            column(gap = 2) {
+                mcText(contact.display, Type.TOOL_TITLE)
+                contact.where?.let { where ->
+                    text(where, Type.DETAIL, if (contact.presence == Presence.ONLINE) theme.stateOk else theme.textSecondary).tooltip(where)
+                }
+            }.grow()
+            if (soul == true) {
+                row(gap = 3) {
+                    icon(KitIcons["lock"], 13, theme.stateOk)
+                    chip("Soul", theme.stateOk)
+                }.tooltip("Both of you use SoulMod. Messages are stored encrypted on the Soul backend. Links and images work, and history follows you to every instance.")
+            } else {
+                val reason = if (soul == null) "Checking whether ${player.name} uses SoulMod…" else "${player.name} does not use SoulMod right now."
+                chip("Hypixel /msg", theme.stateWarn).tooltip("$reason Hypixel messages are kept only on this instance.")
+            }
+            closeButton()
+        }.padHV(14, 11)
+    }
+
+    private fun KitBuilder.messages(player: DmMerge.Partner, width: Int) {
+        val page = thread
+        val messages = items
+        val retry = {
+            page?.error = null
+            if (page?.loaded == true) player.soul?.player?.uuid?.let(SoulMessages::loadOlder)
+            revision = -1
+        }
+        if (messages.isEmpty()) {
+            timeline = null
+            center {
+                when {
+                    page?.error != null -> emptyState(KitIcons["warn"], "Couldn’t load messages", page.error, tree.theme.stateWarn,
+                        actionLabel = "Try again", onAction = retry)
+                    page != null && !page.loaded -> text("Loading…", color = tree.theme.textSecondary)
+                    else -> emptyState(KitIcons["chat"], "No messages yet", "Say hi!")
+                }
+            }.grow()
             return
         }
-        WindowSystem.openUri(uri)
-    }
-
-    // ---------------------------------------------------------------- picker
-
-    private fun shotsDir(): Path = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots")
-
-    private fun togglePicker() {
-        pickerOpen = !pickerOpen
-        if (!pickerOpen) return
-        picked.clear()
-        pickerScroll.pos = 0f
-        SoulScope.io.launch {
-            val list = try {
-                Files.list(shotsDir()).use { stream ->
-                    stream.filter { p ->
-                        val n = p.fileName.toString().lowercase(Locale.ROOT)
-                        Files.isRegularFile(p) && (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg"))
-                    }.toList()
-                }.sortedByDescending { Files.getLastModifiedTime(it).toMillis() }
-            } catch (_: Exception) {
-                emptyList()
-            }
-            Minecraft.getInstance().execute { shots = list }
+        page?.error?.let { error ->
+            row(gap = 8) {
+                text(error, Type.DETAIL, tree.theme.stateDanger).grow().tooltip(error)
+                button("Try again", onClick = retry)
+            }.pad(8)
         }
+        val mixed = DmMerge.mixed(messages)
+        val maxBubble = width * 3 / 4
+        val view = MessageTimeline(messages, timeline)
+        timeline = view
+        add(view) {
+            virtualList(messages.size, estimate = 46, gap = 6, key = { messages[it].rowKey }) { i ->
+                val message = messages[i]
+                row(gap = 6, align = Align.END, justify = if (message.out) Justify.END else Justify.START) {
+                    if (!message.out) {
+                        if (messages.getOrNull(i + 1)?.out != false) avatar(player, 20) else gap(w = 20)
+                    }
+                    bubble(message, maxBubble, mixed)
+                }
+            }.grow()
+        }.key(player.key).pad(12).grow()
     }
 
-    private fun drawPicker(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int) {
-        // Clicks outside the picker close it (registered first: the picker's own regions win).
-        region(x0, y0, x1, y1) { pickerOpen = false }
-        // Above the 📎, inside the thread column.
-        val px0 = x0 + LIST_W + 10
-        val pw = min(370, x1 - 10 - px0)
-        val px1 = px0 + pw
-        val cellW = (pw - 16 - 12) / 3
-        val cellH = 2 + PICK_THUMB_H + 2 + 13 + 2
-        val gridH = 2 * cellH + 6
-        val ph = 8 + 18 + 6 + gridH + 8 + 24 + 8
-        val py1 = y1 - 40
-        val py0 = py1 - ph
-        panel(g, px0, py0, px1, py1, PICK_BG, PICK_RING, 8f)
-        region(px0, py0, px1, py1) {}
-        drawTextV(g, ".minecraft/screenshots", px0 + 8, py0 + 8, py0 + 26, TEXT, 13f)
-        val nf = "newest first"
-        drawTextV(g, nf, px1 - 8 - textWidth(nf, 10f), py0 + 8, py0 + 26, MUTED, 10f)
-        val gy0 = py0 + 8 + 18 + 6
-        val gy1 = gy0 + gridH
-        val rows = (shots.size + 2) / 3
-        pickerScroll.view = gridH
-        pickerScroll.content = rows * (cellH + 6)
-        pickerScroll.clamp()
-        if (shots.isEmpty()) {
-            drawTextCentered(g, "No screenshots yet (F2 takes one).", (px0 + px1) / 2, (gy0 + gy1) / 2 - 5, MUTED, 11f)
-        } else {
-            val viewport = intArrayOf(px0, gy0, px1, gy1)
-            beginClip(g, px0, gy0, px1, gy1)
-            val pos = pickerScroll.pos.roundToInt()
-            for ((i, path) in shots.withIndex()) {
-                val cx0 = px0 + 8 + (i % 3) * (cellW + 6)
-                val cy0 = gy0 + (i / 3) * (cellH + 6) - pos
-                if (cy0 + cellH < gy0 || cy0 > gy1) continue
-                val on = path in picked
-                if (on) panel(g, cx0, cy0, cx0 + cellW, cy0 + cellH, 0, PICK_ON, 6f, 2f)
-                val tx0 = cx0 + 4
-                val tx1 = cx0 + cellW - 4
-                val ty0 = cy0 + 4
-                val ty1 = ty0 + PICK_THUMB_H - 4
-                panel(g, tx0, ty0, tx1, ty1, SHOT_BG, 0, 4f)
-                val entry = DmImages.file(path)
-                entry.picture?.let { p ->
-                    // Contain: the whole screenshot in the cell, centered.
-                    val scale = min((tx1 - tx0).toFloat() / p.width, (ty1 - ty0).toFloat() / p.height)
-                    val dw = (p.width * scale).roundToInt()
-                    val dh = (p.height * scale).roundToInt()
-                    val dx = tx0 + (tx1 - tx0 - dw) / 2
-                    val dy = ty0 + (ty1 - ty0 - dh) / 2
-                    DmImages.draw(g, entry, dx, dy, dx + dw, dy + dh)
-                }
-                val label = path.fileName.toString().substringBeforeLast('.')
-                drawTextV(g, ellipsize(label, cellW - 8, 10f), cx0 + 4, ty1 + 2, ty1 + 15, MUTED, 10f)
-                clippedRegion(cx0, cy0, cx0 + cellW, cy0 + cellH, viewport) {
-                    if (!picked.remove(path) && picked.size + attached.size < MessagesApi.MAX_ATTACHMENTS) picked.add(path)
+    private fun KitBuilder.bubble(message: DmMerge.Item, maxWidth: Int, mixed: Boolean) {
+        val theme = tree.theme
+        val fg = if (message.out) theme.textOnAccent else theme.textPrimary
+        val detail = if (message.out) theme.textOnAccent else theme.textSecondary
+        box(Radius.TILE, if (message.out) theme.buttonAccent else theme.surfaceControl, horizontal = false, gap = 4) {
+            if (message.text.isNotEmpty()) messageText(message.text, fg, if (message.out) fg else theme.accentLight)
+            for (image in message.attachments) {
+                val width = (maxWidth - 20).coerceIn(1, 212)
+                val height = if (image.width > 0 && image.height > 0) {
+                    (width.toFloat() * image.height / image.width).roundToInt().coerceIn(44, 156)
+                } else 112
+                add(MessageImage { DmImages.attachment(image.id) }).sized(width, height).label("Open image").tooltip("Open image").onClick {
+                    openingImage = true
+                    ImageViewerScreen.open(this@MessagesScreen, image.id)
                 }
             }
-            endClip(g)
-            if (pickerScroll.content > pickerScroll.view) drawScrollbar(g, mx, my, pickerScroll, px0, gy0, px1, gy1)
+            row(gap = 4) {
+                if (mixed && message.soul) icon(KitIcons["lock"], 10, detail).tooltip("Sent through Soul")
+                val time = stamp(message.at)
+                text(if (message.seen) "$time · Seen" else time, Type.SMALL, detail)
+            }.alignSelf(Align.END)
+        }.padHV(10, 7).limits(maxW = maxWidth)
+    }
+
+    private fun KitBuilder.messageText(value: String, color: Int, linkColor: Int) {
+        fun part(content: String, uri: URI? = null) {
+            if (content.isEmpty()) return
+            val style = if (uri == null) McStyle.PLAIN else McStyle(underline = true)
+            val node = add(MinecraftTextNode(listOf(McRun(content, style)), Type.BODY, if (uri == null) color else linkColor, true, false))
+            if (uri != null) node.label("Open $content").onClick { WindowSystem.openUri(uri) }.alignSelf(Align.START)
         }
-        val fy0 = py1 - 8 - 24
-        val fy1 = py1 - 8
-        val other = "Other file…"
-        val ow = textWidth(other, 11f)
-        val otherHover = mx in px0 + 8..px0 + 8 + ow && my in fy0..fy1
-        drawTextV(g, other, px0 + 8, fy0, fy1, if (otherHover) TEXT else MUTED, 11f)
-        region(px0 + 8, fy0, px0 + 8 + ow, fy1) { otherFile() }
-        val n = picked.size
-        val label = if (n == 0) "Attach" else if (n == 1) "Attach 1 image" else "Attach $n images"
-        val bw = textWidth(label, 11f) + 20
-        val bx1 = px1 - 8
-        val bx0 = bx1 - bw
-        val hover = mx in bx0..bx1 && my in fy0 + 2..fy1 - 2
-        panel(g, bx0, fy0 + 2, bx1, fy1 - 2, if (n == 0) 0x663B82F6 else if (hover) 0xFF5B9BFF.toInt() else PICK_ON, 0, SoulPanel.nested(8f, 10f, 6f))
-        drawTextCentered(g, label, (bx0 + bx1) / 2, (fy0 + fy1) / 2 - 5, if (n == 0) 0x99FFFFFF.toInt() else TEXT, 11f)
-        if (n > 0) {
-            region(bx0, fy0 + 2, bx1, fy1 - 2) {
-                attached.addAll(picked.filter { it !in attached }.take(MessagesApi.MAX_ATTACHMENTS - attached.size))
-                picked.clear()
-                pickerOpen = false
-                compose.focused = true
+        var start = 0
+        if (value.contains("://")) {
+            for (match in WORD.findAll(value)) {
+                if (!DmChat.isUrl(match.value)) continue
+                val uri = try { URI(match.value) } catch (_: URISyntaxException) { continue }
+                part(value.substring(start, match.range.first).trimEnd())
+                part(match.value, uri)
+                start = match.range.last + 1
+            }
+        }
+        part(if (start == 0) value else value.substring(start).trimStart())
+    }
+
+    private fun KitBuilder.composer(player: DmMerge.Partner, editor: Draft) {
+        val theme = tree.theme
+        val sending = editor.sending.value
+        val files = editor.files.value
+        val throughSoul = soul == true
+        column(gap = 7) {
+            editor.error.value?.let { text(it, Type.DETAIL, theme.stateDanger, wrap = true, maxLines = 2).tooltip(it) }
+            if (files.isNotEmpty()) {
+                row(gap = 5) {
+                    for (path in files) {
+                        val name = path.fileName.toString()
+                        box(Radius.CONTROL, theme.surfaceControl, gap = 3) {
+                            add(MessageImage { DmImages.file(path) }).sized(26, 22)
+                            text(name, Type.SMALL).grow().tooltip(name)
+                            iconButton(KitIcons["close"], "Remove $name") {
+                                editor.files.update { files -> files.filterNot { it == path } }
+                                tree.requestFocus(COMPOSE, false)
+                            }.enabled(!sending)
+                        }.padHV(4, 3).tooltip(name).grow()
+                    }
+                }
+            }
+            row(gap = 7) {
+                if (throughSoul) {
+                    lateinit var attach: Button
+                    attach = iconButton(KitIcons["attach"], "Attach a screenshot or image") {
+                        openImagePicker(tree, attach, files, onClose = { tree.requestFocus(COMPOSE, false) }) { chosen ->
+                            if (draft === editor && soul == true && !SoulMessages.locked()) editor.files.value = chosen
+                        }
+                    }.enabled(!sending && files.size < MessagesApi.MAX_ATTACHMENTS)
+                }
+                val hint = if (throughSoul) "Message ${player.name}" else "Message ${player.name} via Hypixel"
+                textField(editor.text, hint).key(COMPOSE).grow().maxLength(MessagesApi.MAX_TEXT).onSubmit { send(player, editor) }
+                button(if (sending) "Sending…" else "Send", KitIcons["arrow_up"], ButtonVariant.ACCENT) {
+                    send(player, editor)
+                }.enabled(!sending)
+            }
+        }.padHV(12, 10)
+    }
+
+    private fun send(player: DmMerge.Partner, editor: Draft) {
+        if (editor !== draft || editor.sending.peek() || SoulMessages.locked()) return
+        val raw = editor.text.peek()
+        val text = raw.trim()
+        val images = editor.files.peek().map { SoulMessages.Outgoing(it, it.fileName.toString()) }
+        tree.requestFocus(COMPOSE, false)
+        if (text.isEmpty() && images.isEmpty()) return
+        editor.sending.value = true
+        editor.error.value = null
+        SoulMessages.sendFromWindow(player.name, player.uuid, text, images) { error ->
+            editor.sending.value = false
+            editor.error.value = error
+            if (error == null) {
+                if (editor.text.peek() == raw) editor.text.value = ""
+                editor.files.value = emptyList()
+                if (editor === draft) {
+                    timeline = null
+                    tree.invalidate()
+                }
             }
         }
     }
 
-    /** The system file dialog (PNG/JPEG); the chosen file becomes a chip. */
-    private fun otherFile() {
-        WindowSystem.pickFile("Attach an image", shotsDir(), listOf("png", "jpg", "jpeg"), "PNG or JPEG") { path ->
-            if (path !in attached && attached.size < MessagesApi.MAX_ATTACHMENTS) attached.add(path)
-            pickerOpen = false
-        }
-    }
-
-    // ---------------------------------------------------------------- lock
-
-    private fun drawLock(g: GuiGraphicsExtractor, x0: Int, y0: Int, x1: Int, y1: Int) {
-        panel(g, x0, y0, x1, y1, LOCK_BG, 0, SoulPanel.LARGE)
-        val cx = (x0 + x1) / 2
-        val cy = (y0 + y1) / 2
-        val title = "New instance"
-        val tw = textWidth(title, 16f) + 22
-        drawIcon(g, "lock", cx - tw / 2, cy - 52, 16, TEXT)
-        drawTextV(g, title, cx - tw / 2 + 22, cy - 54, cy - 34, TEXT, 16f)
-        drawTextCentered(g, "Enter your messages PIN once to load your Soul messages here.", cx, cy - 26, MUTED, 11f)
-        drawTextField(g, cx - 70, cy - 8, cx + 70, cy + 16, pin, "PIN", background = FIELD_BG, border = FIELD_RING)
-        val note = if (pinBusy) "Checking…" else pinError
-        if (note != null) drawTextCentered(g, note, cx, cy + 24, if (pinBusy) MUTED else ERROR, 11f)
-        drawTextCentered(g, "Forgot it? Reset from an instance where you're signed in.", cx, cy + 42, MUTED, 11f)
+    private fun KitBuilder.unlockPanel() {
+        val theme = tree.theme
+        val busy = checking.value
+        surface(gap = 12) {
+            row(gap = 8) {
+                icon(KitIcons["lock"], 18, theme.accentLight)
+                text("New instance", Type.TITLE, theme.textStrong)
+                spacer()
+                closeButton()
+            }
+            text("Enter your messages PIN once to load your Soul messages here.", Type.BODY, theme.textBody, wrap = true)
+            row(gap = 8) {
+                passwordField(pin, "PIN").apply { revealable = false }.key(PIN).grow()
+                    .allow { it in '0'.code..'9'.code }.maxLength(8).onSubmit { submitPin() }
+                button(if (busy) "Checking…" else "Unlock", variant = ButtonVariant.ACCENT) { submitPin() }.enabled(!busy)
+            }
+            pinError.value?.let { text(it, Type.DETAIL, theme.stateDanger, wrap = true, maxLines = 2).tooltip(it) }
+            text("Forgot it? Reset from an instance where you're signed in.", Type.DETAIL, theme.textSecondary, wrap = true)
+        }.fixedWidth(396).pad(18).enter(Enter.WINDOW)
     }
 
     private fun submitPin() {
-        val value = pin.text
-        if (pinBusy || value.length !in 4..8) {
-            if (value.length !in 4..8) pinError = "The PIN is 4 to 8 digits."
+        if (checking.peek()) return
+        tree.requestFocus(PIN, false)
+        val value = pin.peek()
+        if (value.length !in 4..8) {
+            pinError.value = "The PIN is 4 to 8 digits."
             return
         }
-        pinBusy = true
-        pinError = null
+        checking.value = true
+        pinError.value = null
         SoulMessages.unlock(value) { error ->
-            pinBusy = false
+            checking.value = false
+            pinError.value = error
             if (error == null) {
-                pin.set("")
+                pin.value = ""
                 if (lockOnly) {
-                    onClose()
+                    if (Minecraft.getInstance().gui.screen() === this) onClose()
                     if (!cfg.messages.window) DmChat.info("Soul messages unlocked on this instance.")
                 }
                 SoulMessages.refreshConversations()
-            } else {
-                pinError = error
             }
-        }
-    }
-
-    // ---------------------------------------------------------------- send
-
-    private fun send(c: Convo) {
-        if (sending) return
-        val text = compose.text.trim()
-        val images = if (soulMode(c)) attached.map { SoulMessages.Outgoing(it, it.fileName.toString()) } else emptyList()
-        if (text.isEmpty() && images.isEmpty()) return
-        sending = true
-        sendError = null
-        SoulMessages.sendFromWindow(c.name, c.uuid ?: c.soulUuid, text, images) { error ->
-            sending = false
-            if (error == null) {
-                compose.set("")
-                attached.clear()
-                stickBottom = true
-            } else {
-                sendError = error
-            }
-        }
-    }
-
-    private fun currentConvo(): Convo? = convos().firstOrNull { it.key == selectedKey }
-
-    // ---------------------------------------------------------------- input
-
-    override fun keyPressed(event: KeyEvent): Boolean {
-        val key = event.key()
-        if (key == InputConstants.KEY_ESCAPE) {
-            if (pickerOpen) pickerOpen = false else onClose()
-            return true
-        }
-        val enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
-        if (showLock()) {
-            if (enter) submitPin() else pin.keyPressed(event, minecraft?.keyboardHandler)
-            return true
-        }
-        if (enter) {
-            currentConvo()?.let(::send)
-            return true
-        }
-        if (compose.focused && compose.keyPressed(event, minecraft?.keyboardHandler)) return true
-        return super.keyPressed(event)
-    }
-
-    override fun charTyped(event: CharacterEvent): Boolean {
-        if (showLock()) return pin.charTyped(event)
-        if (compose.focused) return compose.charTyped(event)
-        return super.charTyped(event)
-    }
-
-    override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
-        val s = SoulUi.factor()
-        val target = scrollTargetAt((mouseX / s).roundToInt(), (mouseY / s).roundToInt()) ?: return false
-        target.state.scrollBy((-scrollY * 30).toFloat())
-        if (target.state === threadScroll) stickBottom = threadScroll.pos >= threadScroll.max - 2
-        return true
-    }
-
-    override fun onEmptyClick() {
-        compose.focused = true
-    }
-
-    // ---------------------------------------------------------------- drawing helpers
-
-    private fun spans(legacy: String): List<SoulRichText.Span> = spanCache.getOrPut(legacy) { SoulRichText.spans(Component.literal(legacy)) }
-
-    private fun richWidth(legacy: String, size: Float): Int = SoulRichText.width(spans(legacy), size, MsdfFonts.menuChoice())
-
-    /** Legacy-colored text cut at [maxW], also inside an outer clip (the list's): the vanilla scissor stack intersects. */
-    private fun rich(g: GuiGraphicsExtractor, legacy: String, x: Int, top: Int, bottom: Int, size: Float, maxW: Int) {
-        val y = ((top + bottom) / 2f - size * 7f / 16f).roundToInt()
-        val own = ScreenRectangle(x, top, max(1, maxW), bottom - top).transformMaxBounds(Matrix3x2f(g.pose()))
-        val scissor = currentClip?.let { it.intersection(own) ?: return } ?: own
-        g.enableScissor(x, top, x + max(1, maxW), bottom)
-        SoulRichText.draw(g, spans(legacy), x, y, size, TEXT, 255, MsdfFonts.menuChoice(), false, scissor = scissor)
-        g.disableScissor()
-    }
-
-    private fun head(g: GuiGraphicsExtractor, uuid: String?, name: String, x: Int, y: Int, size: Int, online: Boolean?) {
-        if (uuid != null) {
-            PlayerFaceExtractor.extractRenderState(g, faces.getOrPut(uuid) { ProfileFigure.profile(uuid) }, x, y, size)
-        } else {
-            panel(g, x, y, x + size, y + size, 0xFF3A3F55.toInt(), 0, 6f)
-            drawTextCentered(g, name.take(1).uppercase(Locale.ROOT), x + size / 2, y + size / 2 - size / 4, TEXT, size / 2f)
-        }
-        if (online == true) {
-            val d = 9
-            val ox = x + size - d + 3
-            val oy = y + size - d + 3
-            panel(g, ox, oy, ox + d, oy + d, ONLINE, 0xFF12131B.toInt(), SoulPanel.PILL, 2f)
         }
     }
 
     companion object {
-        private const val WIN_W = 560
-        private const val WIN_H = 360
-        private const val LIST_W = 180
-        private const val TITLE_H = 32
-        private const val HEAD_H = 48
-        private const val ROW_H = 40
-        private const val ROW_STRIDE = 43
-        private const val LINE_H = 16
-        private const val STAMP_H = 12
-        private const val LOCK_MARK = 9
-        private const val BUBBLE_GAP = 6
-        private const val PICK_THUMB_H = 64
+        private const val COMPOSE = "message-text"
+        private const val PIN = "message-pin"
+        private val WORD = Regex("\\S+")
+        private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+        private val day = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
 
-        private val WIN_BG = 0xEB0C0D14.toInt()
-        private const val WIN_RING = 0x1AFFFFFF
-        private const val LIST_BG = 0x38000000
-        private const val DIVIDER = 0x14FFFFFF
-        private const val SEL_BG = 0x407C5CFF
-        private val SEL_STRIPE = 0xFF9B87FF.toInt()
-        private const val HOVER_BG = 0x0DFFFFFF
-        private val UNREAD_BG = 0xFFFF5C8A.toInt()
-        private val TEXT = 0xFFFFFFFF.toInt()
-        private val TEXT_BODY = 0xFFDDDDDD.toInt()
-        private val MUTED = 0xFF888888.toInt()
-        private val ONLINE = 0xFF3DDC84.toInt()
-        private val SOUL_GREEN = 0xFF55FF55.toInt()
-        private const val SOUL_PILL_BG = 0x1A55FF55
-        private const val SOUL_PILL_RING = 0x4055FF55
-        private val HYPIXEL = 0xFFFFB454.toInt()
-        private const val BUBBLE_THEM = 0x17FFFFFF
-        private val BUBBLE_ME = 0xFF6A5CFF.toInt()
-        private val STAMP_ME = 0xB3FFFFFF.toInt()
-        private val LINK = 0xFF7CB7FF.toInt()
-        private val SHOT_BG = 0xFF33384A.toInt()
-        private const val ATTACH_BG = 0x407C5CFF
-        private const val ATTACH_HOVER = 0x667C5CFF
-        private val PICK_BG = 0xFF171A22.toInt()
-        private const val PICK_RING = 0x24FFFFFF
-        private val PICK_ON = 0xFF3B82F6.toInt()
-        private const val CHIP_BG = 0x14FFFFFF
-        private val LOCK_BG = 0xF00E1016.toInt()
-        private val ERROR = 0xFFFF6B6B.toInt()
-        private const val FIELD_BG = 0x14FFFFFF
-        private const val FIELD_RING = 0x24FFFFFF
+        private fun stamp(at: Long): String {
+            if (at <= 0) return ""
+            val date = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+            return date.format(if (date.toLocalDate() == LocalDate.now()) time else day)
+        }
 
-        /** Opens the window (on [name]'s conversation when given); with the window switched off, says how to turn it on. Esc returns to [parent]. */
         fun open(name: String?, parent: Screen? = null) {
             val mc = Minecraft.getInstance()
             mc.execute {
@@ -863,7 +512,6 @@ class MessagesScreen private constructor(
             }
         }
 
-        /** The PIN screen (the chat's lock hint): in the window when it is on, else on its own. Esc returns to [parent]. */
         fun openUnlock(parent: Screen? = null) {
             val mc = Minecraft.getInstance()
             mc.execute {
@@ -874,10 +522,5 @@ class MessagesScreen private constructor(
                 mc.setScreenAndShow(MessagesScreen(null, lockOnly = !cfg.messages.window, parent))
             }
         }
-    }
-
-    override fun onClose() {
-        val back = parent
-        if (back != null) minecraft?.setScreenAndShow(back) else super.onClose()
     }
 }

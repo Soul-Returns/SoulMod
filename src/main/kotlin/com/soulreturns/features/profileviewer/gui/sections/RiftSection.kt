@@ -18,7 +18,7 @@ object RiftSection : ProfileSection {
     override val id = "rift"
     override val title = "Rift"
     override val group = ProfileSection.GROUP_ACTIVITIES
-    override val icon = "pv_swirl"
+    override val icon = "moon"
 
     private const val CATS = 9
     // Observed totals; the profile API only returns the player's progress.

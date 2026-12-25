@@ -1,6 +1,9 @@
 package com.soulreturns.features.chat
 
+import com.soulreturns.soulkit.motion.Easings
+import com.soulreturns.soulkit.motion.Motion
 import com.soulreturns.soulkit.render.Shapes
+import com.soulreturns.soulkit.theme.Tokens
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import org.joml.Matrix3x2f
@@ -34,29 +37,15 @@ object MeowReveal {
 
     const val PRINT_SIZE = 20f
 
-    /** Mock `#7FB0FF`, the prints and the cat's lines. */
-    const val ACCENT_LIGHT = 0xFF7FB0FF.toInt()
-    private const val CAT_FILL = 0xFF262626.toInt()
-    private const val EAR = 0x733B82F6
-    private const val NOSE = 0xFF93C5FD.toInt()
-    private const val WHISKER = 0x997FB0FF.toInt()
+    const val ACCENT_LIGHT = Tokens.Accent.LABEL
+    private const val CAT_FILL = Tokens.Surface.POPUP
+    private val EAR = fade(Tokens.Accent.BASE, 0.45f)
+    private const val NOSE = Tokens.Accent.LIGHT
+    private val WHISKER = fade(ACCENT_LIGHT, 0.6f)
 
     // ------------------------------------------------------------------ timeline (CSS keyframes, `ease` per segment)
 
-    /** CSS `ease`: cubic-bezier(0.25, 0.1, 0.25, 1). */
-    private fun ease(p: Double): Double {
-        if (p <= 0.0) return 0.0
-        if (p >= 1.0) return 1.0
-        var lo = 0.0
-        var hi = 1.0
-        var u = p
-        repeat(24) {
-            u = (lo + hi) / 2
-            val x = 3 * (1 - u) * (1 - u) * u * 0.25 + 3 * (1 - u) * u * u * 0.25 + u * u * u
-            if (x < p) lo = u else hi = u
-        }
-        return 3 * (1 - u) * (1 - u) * u * 0.1 + 3 * (1 - u) * u * u + u * u * u
-    }
+    private fun ease(p: Double): Double = Easings.EASE.ease(p.toFloat()).toDouble()
 
     /** Keyframes [at] (0..1) with [values], read at progress [p]; held before the first and after the last (fill both). */
     private fun keyframes(p: Double, at: DoubleArray, values: DoubleArray): Double {
@@ -108,6 +97,7 @@ object MeowReveal {
      * toes along it; print i starts at i × [PRINT_STEP].
      */
     fun trail(g: GuiGraphicsExtractor, t: Double, x0: Float, y0: Float, x1: Float, y1: Float, n: Int, feather: Float, alpha: Float = 1f) {
+        if (Motion.reduced || t >= (n - 1) * PRINT_STEP + PRINT_LIFE) return
         val ang = atan2((y1 - y0).toDouble(), (x1 - x0).toDouble())
         val rot = ang + Math.PI / 2
         val s = Shapes(feather)
@@ -153,6 +143,7 @@ object MeowReveal {
      * Draw it before the entry it hides behind.
      */
     fun cat(g: GuiGraphicsExtractor, t: Double, wx: Int, wy: Int, feather: Float) {
+        if (Motion.reduced || t < CAT_AT || t >= CAT_END) return
         val drop = catDrop(t)
         if (drop >= CAT_H) return
         val s = Shapes(feather)

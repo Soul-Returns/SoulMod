@@ -851,6 +851,11 @@ public class KitTree(
     }
 
     private fun press(target: Node, x: Float, y: Float, button: Int, now: Long): Boolean {
+        target.immediatePress?.let { action ->
+            setFocus(if (target.focusable) target else null, false)
+            action(button)
+            return true
+        }
         // Consume unsupported clicks over controls so they cannot reach a slot underneath.
         if (!target.acceptsButton(button)) return true
         pressed = target
