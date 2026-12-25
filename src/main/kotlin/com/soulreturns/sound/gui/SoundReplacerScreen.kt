@@ -106,7 +106,8 @@ class SoundReplacerScreen(
                 separator()
                 row(gap = 8) {
                     button("Sound library", icon("music"), ButtonVariant.GHOST) {
-                        minecraft.setScreenAndShow(SoundLibraryScreen(this@SoundReplacerScreen))
+                        if (parent is SoundLibraryScreen) onClose()
+                        else minecraft.setScreenAndShow(SoundLibraryScreen(this@SoundReplacerScreen))
                     }
                     spacer()
                     button("Done", onClick = ::onClose)

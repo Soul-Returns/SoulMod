@@ -240,6 +240,10 @@ class SoundLibraryScreen(
             if (pick == null) {
                 text("Double-click a sound to preview it.", Tokens.Type.DETAIL, Tokens.Text.SECONDARY)
                 spacer()
+                button("Sound replacer", icon("sliders"), ButtonVariant.GHOST) {
+                    if (parent is SoundReplacerScreen) onClose()
+                    else minecraft.setScreenAndShow(SoundReplacerScreen(this@SoundLibraryScreen))
+                }
                 button("Done", variant = ButtonVariant.ACCENT, onClick = ::onClose)
             } else {
                 if (pick.allowNone) button("No sound", icon("mute"), ButtonVariant.GHOST) {
