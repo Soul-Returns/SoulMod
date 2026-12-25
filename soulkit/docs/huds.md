@@ -224,14 +224,15 @@ a command or a button of your own.
 
 @sample CompHuds.kt#editor
 
-In the editor, every movable HUD whose feature is on shows with its live look (or its preview content), at its real
-place. Choose a mod and group in the toolbar, or **All HUDs** to see them together. Drag to move a HUD and
-scroll over it to change its scale. With **Snap** on, drop it next to another HUD to attach it; Alt ignores snapping.
+The editor opens on one group, remembering the last group used during this session. Choose **All HUDs** in the
+toolbar to see every enabled HUD together. Switching groups clears the selection. Click a HUD or press Tab to select
+one, drag to move it and scroll over it to change its scale. With **Snap** on in **Editor settings**, drop a HUD
+next to another to attach it; Alt ignores snapping.
 Select **Adjust** or right-click a HUD to open its inspector next to it. It switches sides near an edge, or moves
 above or below when neither side fits. The scale slider moves in 5% steps. Enter a precise value in **Advanced**.
 When the hotbar is available, **Attach above hotbar** keeps the HUD with it as the window changes size.
 F6 switches between HUDs and controls. Ctrl+Tab selects the next HUD even inside the inspector. Ctrl+Z and Ctrl+Y
-undo and redo. Use **Editor settings** to pin the toolbar, review the controls or reset a group.
+undo and redo. Both actions are also in **Editor settings**, alongside toolbar pinning, controls and group reset.
 
 Performance: `-Dsoulkit.hudFrameLog=true` logs the HUD host's own time and allocation every five seconds
 (`[SoulKit/HudFrame]`). See [Performance rules](performance.md).

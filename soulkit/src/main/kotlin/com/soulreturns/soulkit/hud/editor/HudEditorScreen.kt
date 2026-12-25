@@ -130,7 +130,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     internal fun multiMod(): Boolean = mods().size > 1
 
-    internal fun inView(h: MovableHud): Boolean = h.configuredOn() && (HudEditor.showAll || pick != null || tabOf(h) == activeTab)
+    internal fun inView(h: MovableHud): Boolean = h.configuredOn() && (showAll || pick != null || tabOf(h) == activeTab)
 
     /** HUDs drawn and editable now, in draw order. */
     internal fun visibleIds(): List<String> = HudRegistry.all().filter(::inView).map { it.key }
@@ -152,11 +152,11 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     internal fun targetName(to: String): String =
         HudTargets.vanillaId(to)?.let { v -> layout.vanilla[v]?.name ?: v } ?: HudTargets.hudId(to)?.let(::name) ?: to
 
-    internal fun hudLabel(id: String): String = if (HudEditor.showAll || pick != null) "${name(id)} · ${placeOf(id)}" else name(id)
+    internal fun hudLabel(id: String): String = if (showAll || pick != null) "${name(id)} · ${placeOf(id)}" else name(id)
 
     /** The active group's backdrop, or the first available one when showing all HUDs or picking. */
     internal fun backdrop(): HudBackdrop? {
-        if (HudEditor.showAll || pick != null) {
+        if (showAll || pick != null) {
             for (id in visibleIds()) hud(id)?.let { group(tabOf(it)).backdrop }?.let { return it }
             return null
         }
@@ -174,9 +174,10 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     // ---------------------------------------------------------------- state
 
     internal var activeTab: EditorTab? = HudEditor.lastTab
+    internal var showAll = false
+        private set
     internal var sel: String? = null
     internal var inspOpen = false
-    private var initialSelection = true
     private var lastTabs: List<EditorTab> = emptyList()
     private var hadHotbar = false
     internal var cogOpen = false
@@ -286,7 +287,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     private fun focusStep(focus: String?) {
         val h = focus?.let(::hud) ?: return
         if (!h.configuredOn()) return
-        if (!HudEditor.showAll) activeTab = tabOf(h)
+        if (!showAll) activeTab = tabOf(h)
         sel = h.key
         dirty()
     }
@@ -336,16 +337,14 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         val tabs = tabs()
         val hasHotbar = layout.vanilla[VanillaIds.HOTBAR]?.hidden == false
         if (tabs != lastTabs || hasHotbar != hadHotbar) {
-            if (lastTabs.isEmpty()) initialSelection = true
             lastTabs = tabs
             hadHotbar = hasHotbar
             if (activeTab !in tabs) activeTab = tabs.firstOrNull()
             dirty()
         }
         HudEditor.lastTab = activeTab
-        if (initialSelection || sel?.let { hud(it)?.let(::inView) != true } == true) {
-            sel = HudRegistry.all().firstOrNull(::inView)?.key
-            initialSelection = false
+        if (sel?.let { hud(it)?.let(::inView) != true } == true) {
+            sel = null
             dirty()
         }
         if (sel == null && inspOpen) { inspOpen = false; dirty() }
@@ -391,7 +390,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
 
     // ---------------------------------------------------------------- top bar
 
-    internal fun resetAll(): Boolean = shiftDown() || HudEditor.showAll
+    internal fun resetAll(): Boolean = shiftDown() || showAll
 
     /** An unpinned bar hides after the pointer leaves; a menu or keyboard navigation keeps it available. */
     private fun updateBar(dt: Float, mx: Float, my: Float) {
@@ -436,10 +435,11 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     }
 
     internal fun chooseTab(tab: EditorTab?) {
-        HudEditor.showAll = tab == null
+        dismissTransientEditors()
+        sel = null
+        inspOpen = false
+        showAll = tab == null
         if (tab != null) activeTab = tab
-        if (sel?.let(::hud)?.let(::inView) != true) sel = HudRegistry.all().firstOrNull(::inView)?.key
-        closePopups()
         dirty()
     }
 
@@ -790,7 +790,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
     /** The HUD (any tab) or vanilla element under the pointer, other than the picking HUD. */
     internal fun pickCandidateAt(x: Float, y: Float): PickCandidate? {
         val me = pick ?: return null
-        val near = { o: String -> if (HudEditor.showAll || hud(o)?.let(::tabOf) == activeTab) 0 else 1 }
+        val near = { o: String -> if (showAll || hud(o)?.let(::tabOf) == activeTab) 0 else 1 }
         for (o in hudsAt(x, y).sortedBy(near)) {
             if (o == me) continue
             val b = box(o) ?: continue
@@ -1049,7 +1049,7 @@ internal class HudEditorScreen(private val parent: Screen? = null) : KitScreen(C
         "inspector" to inspOpen,
         "tab" to activeTab?.let { it.modId + "/" + it.groupId },
         "tabs" to tabs().map { it.modId + "/" + it.groupId },
-        "showAll" to HudEditor.showAll,
+        "showAll" to showAll,
         "snap" to HudEditor.snap,
         "toolbarBounds" to barRect?.toList(),
         "selectionBounds" to labelRect?.toList(),

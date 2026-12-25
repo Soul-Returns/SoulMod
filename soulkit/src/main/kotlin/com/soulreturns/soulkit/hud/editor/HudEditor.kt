@@ -29,7 +29,6 @@ public object HudEditor {
     public val isOpen: Boolean get() = Minecraft.getInstance().gui.screen() is HudEditorScreen
 
     // Session state: kept while the game runs, never saved.
-    internal var showAll = true
     internal var snap = true
     internal var styleOpen = false
     internal var advancedOpen = false

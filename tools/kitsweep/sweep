@@ -820,6 +820,7 @@ def sweep_hud():
         return
     pause(1.0)
     v = snap()
+    check(a, "Opens on one group without a selection", not v.state["showAll"] and not v.state.get("selected"))
     groups = v.state["tabs"]
     group = "soulkit/examples" if "soulkit/examples" in groups else next((g for g in groups if g.startswith("soul/")), groups[0])
     ok, v = editor_group(v, group)
@@ -910,6 +911,11 @@ def sweep_hud():
     c("key", "Escape")
     pause(0.4)
     v = editor_bar(snap())
+    cog = v.one("Button", r"^Editor settings", 0)
+    if cog and not v.state.get("cog"):
+        click(cog)
+        _, v = poll(lambda v: v.state.get("cog"))
+    check(a, "History actions in settings", all(v.one("Button", "^" + name, 0) for name in ("Undo", "Redo")))
     snap_control = next(iter(v.all(text=r"^Snap\b", layer=0, live=True)), None)
     if check(a, "Snap control available", snap_control is not None):
         before = v.state["snap"]
@@ -920,12 +926,16 @@ def sweep_hud():
             click(editor_bar(v).all(text=r"^Snap\b", layer=0, live=True)[0])
             ok, v = poll(lambda v: v.state.get("snap") == before)
             check(a, "Snap restored", ok)
+    if v.state.get("cog"):
+        c("key", "Escape")
+        _, v = poll(lambda v: not v.state.get("cog"))
     for name, other in [("Mod", lambda g: g.split("/")[0] != group.split("/")[0]),
                         ("Group", lambda g: g != group and g.startswith(group.split("/")[0] + "/"))]:
         target = next((g for g in groups if other(g)), None)
         if target:
             ok, v = editor_group(v, target)
             check(a, name + " changes", ok, str(v.state.get("tab")))
+            check(a, name + " clears selection", not v.state.get("selected") and not v.state.get("inspector"))
     ok, v = editor_group(v, None)
     check(a, "All HUDs", ok)
     ok, v = editor_group(v, group)

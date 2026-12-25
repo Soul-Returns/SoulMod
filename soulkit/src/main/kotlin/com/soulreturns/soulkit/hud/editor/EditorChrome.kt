@@ -53,20 +53,17 @@ private fun KitBuilder.slot(key: String, fade: () -> Float = { 1f }, interactive
 private fun KitBuilder.topBar(s: HudEditorScreen) {
     val options = buildList<DropdownOption<EditorTab?>> {
         add(DropdownOption(null, "All HUDs"))
-        for (tab in s.tabs()) add(DropdownOption(tab, "${HudMods.displayName(tab.modId)} · ${s.tabTitle(tab)}"))
+        val tabs = s.tabs()
+        val multipleMods = tabs.firstOrNull()?.modId != tabs.lastOrNull()?.modId
+        for (tab in tabs) {
+            val title = s.tabTitle(tab)
+            add(DropdownOption(tab, if (multipleMods) "${HudMods.displayName(tab.modId)} · $title" else title))
+        }
     }
     val available = (s.screenW.toInt() - 2 * EditorGeometry.PAD).coerceAtLeast(1)
-    val wrap = available < 382
-    val title = available >= 520
-    fun KitBuilder.filter() {
-        dropdown(if (HudEditor.showAll) null else s.activeTab, options, "Mod and group", s::chooseTab)
-            .limits(maxW = 192).key("group")
-        choiceChip("Snap", HudEditor.snap) { HudEditor.snap = it; s.dirty() }
-            .tooltip("Snap to guides and attach on drop · hold Alt for free placement")
-    }
+    val wrap = available < 318
+    val title = available >= 448
     fun KitBuilder.actions() {
-        iconButton(KitIcons["left"], "Undo (Ctrl+Z)", onClick = s::undo).sized(28, 28).enabled(s.history.canUndo)
-        iconButton(KitIcons["right"], "Redo (Ctrl+Y)", onClick = s::redo).sized(28, 28).enabled(s.history.canRedo)
         iconButton(KitIcons["gear"], "Editor settings") {
             s.commitFocusedField()
             s.cogOpen = !s.cogOpen
@@ -80,7 +77,8 @@ private fun KitBuilder.topBar(s: HudEditorScreen) {
                 icon(KitIcons["move"], color = s.tree.theme.accentLight)
                 text("HUD editor", Tokens.Type.TITLE)
             }.padHV(7, 0)
-            filter()
+            dropdown(if (s.showAll) null else s.activeTab, options, "Mod and group", s::chooseTab)
+                .limits(maxW = 192).key("group")
             if (!wrap) actions()
         }
         if (wrap) row(gap = 6, justify = Justify.END) { actions() }
@@ -103,6 +101,15 @@ private fun KitBuilder.editorSettings(s: HudEditorScreen) {
                         button("+", variant = ButtonVariant.GHOST) { set(EditorMath.halfPx(get() + 1f, max)) }.fixedWidth(26).label("Increase $label")
                         text("px", Tokens.Type.SMALL)
                     }
+                }
+                row(gap = 6) {
+                    button("Undo", KitIcons["left"], onClick = s::undo).grow().enabled(s.history.canUndo).tooltip("Ctrl+Z")
+                    button("Redo", KitIcons["right"], onClick = s::redo).grow().enabled(s.history.canRedo).tooltip("Ctrl+Y")
+                }
+                separator()
+                toggleRow("Snap", HudEditor.snap, "Hold Alt to move freely without attaching") {
+                    HudEditor.snap = it
+                    s.dirty()
                 }
                 setting("Edge snap", "edge-snap", EditorMath.EDGE_SNAP_MAX, { s.settings().edgeSnap }) { v -> s.updateSettings { it.copy(edgeSnap = v) } }
                 setting("Link gap", "link-gap", EditorMath.LINK_GAP_MAX, { s.settings().linkGap }) { v -> s.updateSettings { it.copy(linkGap = v) } }

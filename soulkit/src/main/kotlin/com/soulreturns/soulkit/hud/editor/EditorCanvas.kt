@@ -67,7 +67,7 @@ internal class EditorCanvas(private val screen: HudEditorScreen) : Node() {
         val selected = screen.sel?.takeIf { it in ids }
         for (id in ids) if (id != selected) drawHud(d, id)
         selected?.let { drawHud(d, it) }
-        if (screen.pick != null && !HudEditor.showAll) {
+        if (screen.pick != null && !screen.showAll) {
             for (id in ids) {
                 if (screen.hud(id)?.let(screen::tabOf) == screen.activeTab) continue
                 screen.box(id)?.let { fill(d, it.rect(), 0x90000000.toInt()) }
