@@ -621,6 +621,21 @@ class ConfigCodecTest {
     }
 
     @Test
+    fun notificationDefaultsOverrideExistingChoicesOnlyOnce() {
+        val old = """{"configVersion":27,"notifications":{"toastEnabled":false,"sound":{"source":"custom","id":"bell"},"chatEnabled":false}}"""
+        val migrated = ConfigCodec.decode(old).config
+        val expected = com.soulreturns.sound.SoundRef.vanilla("minecraft:ui.loom.select_pattern")
+        for (settings in listOf(SoulConfig().notifications, migrated.notifications)) {
+            assertTrue(settings.toastEnabled)
+            assertEquals(expected, settings.sound)
+        }
+        assertEquals(false, migrated.notifications.chatEnabled)
+        val silent = migrated.notifications.copy(toastEnabled = false, sound = null)
+        val saved = ConfigCodec.encode(migrated.copy(notifications = silent))
+        assertEquals(silent, ConfigCodec.decode(saved).config.notifications)
+    }
+
+    @Test
     fun unreadableFileResetsWithNote() {
         val decoded = ConfigCodec.decode("{ not json")
         assertEquals(SoulConfig(), decoded.config)

@@ -415,14 +415,12 @@ data class ProfileViewerConfig(
  * Messages the backend pushes to this player (`POST /admin/players/{uuid}/notify` → the realtime
  * channel → [com.soulreturns.features.notifications.BackendNotificationCenter]).
  *
- * The chat line defaults ON and the on-screen toast defaults OFF: a toast the player was looking
- * away from is a lost message, and per the opt-in policy a new on-screen overlay is not switched on
- * for them. Enable the toast in `/soul` → General → Notifications.
+ * Chat, toast and sound are on by default and can be changed independently.
  */
 @Serializable
 data class NotificationsConfig(
     /** Show backend notifications as an on-screen toast ([com.soulreturns.features.notifications.NotificationHud]). */
-    val toastEnabled: Boolean = false,
+    val toastEnabled: Boolean = true,
     /** Also print backend notifications to chat — the always-visible fallback. */
     val chatEnabled: Boolean = true,
     /** Seconds each toast stays on screen. */
@@ -432,7 +430,7 @@ data class NotificationsConfig(
     /** Toast background fill (alpha = opacity; chroma supported). */
     val backgroundColor: ChromaColor = ChromaColor(0x90000000.toInt()),
     /** Played when a notification arrives (null = silent). */
-    val sound: SoundRef? = null,
+    val sound: SoundRef? = SoundRef.vanilla("minecraft:ui.loom.select_pattern"),
 )
 
 /**

@@ -1,0 +1,20 @@
+{
+    "configVersion": 28,
+    "notifications": {
+        "toastEnabled": true,
+        "chatEnabled": true,
+        "toastSeconds": 6.0,
+        "background": true,
+        "backgroundColor": {
+            "argb": -1879048192,
+            "chroma": false,
+            "speed": 6.0
+        },
+        "sound": {
+            "source": "vanilla",
+            "id": "minecraft:ui.loom.select_pattern",
+            "volume": 1.0,
+            "pitch": 1.0
+        }
+    }
+}

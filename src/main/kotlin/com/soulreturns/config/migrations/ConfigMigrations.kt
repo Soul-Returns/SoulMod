@@ -88,9 +88,10 @@ import java.util.Locale
  *   ([HudHandoverMigration]).
  * - 27: the settings menu moved to SoulKit (mocks/settings/) without a collapsible sidebar: `menu.sidebarCollapsed` is
  *   dropped.
+ * - 28: reset notification toasts and sound to their new defaults once for all players.
  */
 object ConfigMigrations {
-    const val CURRENT = 27
+    const val CURRENT = 28
 
     /** `steps[n]` turns a version-n root into version n+1. */
     private val steps: List<(Map<String, JsonElement>) -> Map<String, JsonElement>> =
@@ -122,6 +123,7 @@ object ConfigMigrations {
             SoulKitHandoffMigration::migrate, // 24 → 25
             HudHandoverMigration::migrate, // 25 → 26
             { root -> root.withObject("menu") { it - "sidebarCollapsed" } }, // 26 → 27
+            { root -> root.withObject("notifications") { it - "toastEnabled" - "sound" } }, // 27 → 28
         )
 
     init {
