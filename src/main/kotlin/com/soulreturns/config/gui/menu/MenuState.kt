@@ -16,6 +16,13 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.4.0-beta.4" to
+                listOf(
+                    ReleaseNote("Party Finder: manage your party above the search results", listOf("f:partyfinder")),
+                    ReleaseNote("Friends & Contests: Friends opens first, with a button for Contests", listOf("f:contests")),
+                    ReleaseNote("HUD editor: start on General and use the arrows to switch categories", listOf("s:huds")),
+                    ReleaseNote("Sounds: open the Sound replacer from the sound library", listOf("s:sounds")),
+                ),
             "0.4.0-beta.3" to
                 listOf(
                     ReleaseNote("Party Finder: compare dungeon groups and spot parties that already have your class", listOf("f:partyfinder")),
