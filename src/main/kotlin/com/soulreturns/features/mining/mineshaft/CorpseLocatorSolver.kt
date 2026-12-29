@@ -163,12 +163,20 @@ class CorpseLocatorSolver(val spots: List<CorpseSpot>, fixed: Boolean = false, l
     /** Whether [spot] is shown on the player's own dings alone: a run's later dings, or a look at its box, may withdraw it. */
     fun isDingOnly(spot: CorpseSpot): Boolean = spot in dingPlaced
 
-    /** Feeds one ding (packet ints = position * 8, pitch byte); null when the byte is not a talisman distance. */
-    fun ding(ix: Int, iy: Int, iz: Int, pitchByte: Int): DingFit? {
+    /** Measures a ding without adding it to the solver's evidence; null for an invalid pitch byte. */
+    internal fun measureDing(ix: Int, iy: Int, iz: Int, pitchByte: Int): DingFit? {
         val (lo, hi) = interval(pitchByte) ?: return null
         val fitting = candidates().filter { fitsNow(ix, iy, iz, it, lo, hi) }
         val explained = fitting.isNotEmpty() && fitting.all { it in confirmedSet }
-        val fit = DingFit(ix, iy, iz, pitchByte, lo, hi, fitting, explained)
+        return DingFit(ix, iy, iz, pitchByte, lo, hi, fitting, explained).also { lastDing = it }
+    }
+
+    /** Feeds one ding (packet ints = position * 8, pitch byte); null when the byte is not a talisman distance. */
+    fun ding(ix: Int, iy: Int, iz: Int, pitchByte: Int): DingFit? =
+        measureDing(ix, iy, iz, pitchByte)?.let(::applyDing)
+
+    internal fun applyDing(fit: DingFit): DingFit {
+        val (ix, iy, iz, _, lo, hi, fitting) = fit
         if (fitting.size == 1) supportDings.getOrPut(fitting[0]) { ArrayList() }.let { if (it.size < SUPPORT_MAX) it += fit }
         // A corpse the run may be measuring could be out of range here: the talisman may have switched.
         if ((runTarget?.let { listOf(it) } ?: runCandidates.orEmpty()).any { maxReach(ix, iy, iz, it) > RANGE }) endRun()

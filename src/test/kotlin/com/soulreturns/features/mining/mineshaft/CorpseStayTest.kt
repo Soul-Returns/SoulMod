@@ -12,7 +12,7 @@ class CorpseStayTest {
 
     private fun dist(a: DoubleArray, b: DoubleArray): Double = sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))
 
-    private var tick = 0L
+    private var tick = 60L
 
     /** The server's ding for a player at [player] measuring the stand at [stand], 10 ticks after the last one. */
     private fun ding(st: CorpseStay, player: DoubleArray, stand: DoubleArray): DingFit? {
@@ -32,6 +32,41 @@ class CorpseStayTest {
         ding(st, doubleArrayOf(-150.0, 10.0, -195.0), standA)
         assertEquals(listOf(citrA), st.solver.shown())
         return st
+    }
+
+    @Test
+    fun anIsolatedAqua2EntryHarpDoesNotDrawOrShareAnEmptySpot() {
+        val st = CorpseStay(CorpseLocatorSolver(data.spots("AQUA_2")!!))
+        val phantom = CorpseSpot(-154, 18, -167)
+        val earlier = st.ding(-1324, 224, -1284, 83, tick = 8)
+        assertEquals(listOf(phantom), earlier?.fitting)
+        assertTrue(st.shown(mapOf("Lapis" to 1, "Umber" to 1, "Tungsten" to 1)).isEmpty())
+        assertTrue(st.ownCorpses(fixed = false).isEmpty())
+
+        st.see(-118.3, 6.4, -173.5, "Tungsten")
+        val umber = st.ding(-1043, 99, -1526, 75, tick = 500)
+        assertEquals(CorpseSpot(-123, 28, -190), umber?.placed)
+        assertEquals(setOf(CorpseSpot(-119, 6, -174), CorpseSpot(-123, 28, -190)), st.solver.shown().toSet())
+    }
+
+    @Test
+    fun aSecondMatchingEntryDingPlacesTheRealAqua2Corpse() {
+        val st = CorpseStay(CorpseLocatorSolver(data.spots("AQUA_2")!!))
+        val spot = CorpseSpot(-154, 18, -167)
+        assertNull(st.ding(-1324, 224, -1284, 83, tick = 6)?.placed)
+        st.solver.moved(-165.5, 28.0, -160.5)
+        assertEquals(spot, st.ding(-1324, 224, -1284, 83, tick = 24)?.placed)
+        assertEquals(spot, st.ownCorpses(fixed = false).single().spot)
+    }
+
+    @Test
+    fun anEntryDingCannotConfirmAgainstAnExpiredSample() {
+        val st = CorpseStay(CorpseLocatorSolver(data.spots("AQUA_2")!!))
+        st.ding(-1324, 224, -1284, 83, tick = 2)
+        st.ding(-1324, 224, -1284, 83, tick = 35)
+        assertTrue(st.solver.shown().isEmpty())
+        st.see(-153.2, 18.8, -166.1, "Tungsten")
+        assertEquals(listOf(CorpseSpot(-154, 18, -167)), st.shown(mapOf("Tungsten" to 1)))
     }
 
     @Test

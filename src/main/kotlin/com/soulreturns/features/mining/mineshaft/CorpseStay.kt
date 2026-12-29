@@ -35,14 +35,19 @@ class CorpseStay(val solver: CorpseLocatorSolver, private val log: (String) -> U
     private var lastDingTick: Long? = null
     private val emptyLooks = HashMap<CorpseSpot, Int>()
 
-    /**
-     * One own ding at client [tick]. A pause over [RUN_PAUSE_TICKS] since the last one ends the
-     * talisman's run (it may have gone silent beyond 20 and taken another corpse since).
-     */
+    /** One own ding at client [tick] relative to shaft entry, including dings queued before layout discovery. */
     fun ding(ix: Int, iy: Int, iz: Int, pitchByte: Int, tick: Long): DingFit? {
-        lastDingTick?.let { if (tick - it > RUN_PAUSE_TICKS) solver.endRun() }
+        val previous = solver.lastDing
+        val measured = solver.measureDing(ix, iy, iz, pitchByte) ?: return null
+        val gap = lastDingTick?.let { tick - it }
+        if (gap != null && gap > RUN_PAUSE_TICKS) solver.endRun()
         lastDingTick = tick
-        val fit = solver.ding(ix, iy, iz, pitchByte) ?: return null
+        if (tick < ENTRY_TICKS && !measured.explained) {
+            // An isolated entry harp can fit an empty spot. Require the same unique fit twice, even if movement ended the run.
+            val spot = measured.fitting.singleOrNull()
+            if (spot == null || gap == null || gap !in 1..RUN_PAUSE_TICKS || previous?.fitting?.singleOrNull() != spot) return measured
+        }
+        val fit = solver.applyDing(measured)
         fit.withdrawn?.let {
             forget(it)
             trace("withdrew ${solver.lastWithdrawal}; ding $pitchByte at ${at(ix / 8.0, iy / 8.0, iz / 8.0)}")
@@ -88,6 +93,7 @@ class CorpseStay(val solver: CorpseLocatorSolver, private val log: (String) -> U
 
     /** `<TYPE> CORPSE LOOT!` with the player at (x, y, z); [aimed]: the corpse stand under the crosshair then, if any. */
     fun loot(x: Double, y: Double, z: Double, type: String, aimed: DoubleArray? = null): CorpseSpot? {
+        lastDingTick = null
         lootTypes += type
         val spot = solver.loot(x, y, z, type, aimed)
         val how = if (aimed != null) "the stand under the crosshair" else "guessed from the position"
@@ -110,6 +116,7 @@ class CorpseStay(val solver: CorpseLocatorSolver, private val log: (String) -> U
         if (looted <= tabHandled) return
         tabHandled = looted
         if (looted - tabBaseline > solver.looted.size) {
+            lastDingTick = null
             val spot = solver.loot(x, y, z)
             trace("tab LOOTED $looted without a loot line -> ${spot ?: "no spot near"}; player at ${at(x, y, z)}")
         }
@@ -219,6 +226,8 @@ class CorpseStay(val solver: CorpseLocatorSolver, private val log: (String) -> U
     }
 
     companion object {
+        private const val ENTRY_TICKS = 40L
+
         /** Dings come every 10-15 ticks (recordings: 1,076 of 1,133 gaps under 25 ticks); a longer pause ends the run. */
         const val RUN_PAUSE_TICKS = 32
 

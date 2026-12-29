@@ -58,6 +58,7 @@ class CorpseInvariantReplayTest {
         val history = ArrayDeque<Pair<Int, DoubleArray>>()
         var unlooted: Map<String, Int> = emptyMap()
         val out = ArrayList<Violation>()
+        val entryTick = stay.events.first().tick
         for (e in stay.events) {
             when (e) {
                 is Pos -> {
@@ -68,7 +69,7 @@ class CorpseInvariantReplayTest {
                     while (history.size > 1 && history.first().first < e.tick - 30) history.removeFirst()
                     val n = CorpseLocatorSolver.pitchByte(e.pitch) ?: continue
                     if (!CorpseLocatorSolver.isOwnDing(e.ix / 8.0, e.iy / 8.0, e.iz / 8.0, history.map { it.second })) continue
-                    val fit = st.ding(e.ix, e.iy, e.iz, n, e.tick.toLong())
+                    val fit = st.ding(e.ix, e.iy, e.iz, n, (e.tick - entryTick).toLong())
                     audible[0]++
                     if (fit == null || !fit.explained) audible[1]++
                     if (!CorpseLocatorSolver.mutes(mode, queued = false, fitsOnlySeen = st.fitsOnlySeen(fit), locatorOn = true, muteOn = true)) audible[2]++
