@@ -16,6 +16,10 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.4.0-beta.5" to
+                listOf(
+                    ReleaseNote("Corpse locator: fewer false waypoints on mineshaft entry", listOf("f:corpselocator")),
+                ),
             "0.4.0-beta.4" to
                 listOf(
                     ReleaseNote("Party Finder: manage your party above the search results", listOf("f:partyfinder")),
