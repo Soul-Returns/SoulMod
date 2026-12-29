@@ -16,6 +16,17 @@ class ReleaseNote(val text: String, val ids: List<String>)
 object Releases {
     val notes: Map<String, List<ReleaseNote>> =
         mapOf(
+            "0.4.0" to
+                listOf(
+                    ReleaseNote("Dashboard: open your tools, friends, and updates with /soul", listOf("s:interface")),
+                    ReleaseNote("Party Finder: compare groups and manage Your Party", listOf("f:partyfinder")),
+                    ReleaseNote("Settings and HUD editor: easier to navigate, with your setup carried over", listOf("s:interface", "s:huds")),
+                    ReleaseNote("Slayers: Voidgloom laser timer and Tier V Sven target marker", listOf("f:voidgloom", "f:packmaster")),
+                    ReleaseNote("Mining: worm cooldown, ready alert, and Ghost Vision", listOf("f:wormcooldown", "f:wormready", "f:ghostvision")),
+                    ReleaseNote("Dungeon map: clearer markers and a live settings preview", listOf("f:dmap")),
+                    ReleaseNote("Chat: channel tabs, message filters, and a live preview", listOf("f:chat", "f:chathistory")),
+                    ReleaseNote("Storage: clearer page labels and steadier search results", listOf("f:storageoverlay")),
+                ),
             "0.4.0-beta.5" to
                 listOf(
                     ReleaseNote("Corpse locator: fewer false waypoints on mineshaft entry", listOf("f:corpselocator")),
