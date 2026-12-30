@@ -49,7 +49,5 @@ __pycache__/
 /.clyde/
 /mocks
 
-# Dev bridge world captures (soul-dev/worlds, tools/testserver/run/plugins/SoulTestKit/worlds) are Hypixel's map
-# data: never committed. The one synthetic fixture made on the test server is tracked.
+# World captures stay local.
 *.soulworld.gz
-!tools/devbridge/fixtures/selftest.soulworld.gz

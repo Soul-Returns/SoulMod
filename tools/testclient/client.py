@@ -117,6 +117,10 @@ OPTIONS_BASE = PRISM / "instances/26.2 mod testing/minecraft/options.txt"
 # `c up --hot`: tools/hotreload (JetBrains Runtime, the agent, the reload itself), shared with tools/devclient
 sys.path.insert(0, str(REPO / "tools/hotreload"))
 import hotreload  # noqa: E402
+
+sys.path.insert(0, str(REPO / "tools/devbridge"))
+import bridge  # noqa: E402
+
 HOTSWAP = CACHE / "hotswap"
 # Set by use_mc() from the installed instance (or `c install --mc`): Stonecutter builds one subproject per
 # Minecraft version, and the loader, Fabric API and FLK pins are the build's own. MC names the subproject
@@ -288,16 +292,14 @@ def modrinth_jar(project, version):
     sys.exit("%s %s not on Modrinth" % (project, version))
 
 
-def soul_jar(build=True):
-    """The Soul jar plus the dev-only bridge (tools/devbridge) and SoulKit gallery jars, which only this instance gets."""
-    if build:
-        subprocess.run(["./gradlew", ":%s:build" % MC, ":%s:devbridgeJar" % MC, ":soulkit:%s:galleryJar" % MC, "-q"],
-                       cwd=REPO, check=True)
+def soul_jars():
+    bridge_jar = bridge.jar(MC, BUILD / "devbridge")
+    subprocess.run(["./gradlew", ":%s:jar" % MC, ":soulkit:%s:galleryJar" % MC, "-q"], cwd=REPO, check=True)
     # The jar names carry the build's version, not the last release in gradle.properties.
     ver = subprocess.run(["./gradlew", "-q", "soulVersion"], cwd=REPO, check=True, capture_output=True, text=True).stdout.strip().splitlines()[-1]
     ver = "%s+mc%s" % (ver, MC)
     galleries = sorted((REPO / "soulkit" / "versions" / MC / "build" / "gallery").glob("soulkit-gallery-*+mc%s.jar" % MC))
-    jars = [BUILD / ("libs/soul-%s.jar" % ver), BUILD / ("devbridge/soul-devbridge-%s.jar" % ver)] + galleries[-1:]
+    jars = [BUILD / ("libs/soul-%s.jar" % ver), bridge_jar] + galleries[-1:]
     if not galleries:
         sys.exit("missing soulkit-gallery jar for %s" % MC)
     for jar in jars:
@@ -407,7 +409,7 @@ def launch_files():
 def cmd_install(_):
     if java_pid():
         sys.exit("client is running: c down first")
-    jars = soul_jar()
+    jars = soul_jars()
     GAME.mkdir(parents=True, exist_ok=True)
     pack = {"formatVersion": 1, "components": [
         {"uid": "org.lwjgl3", "version": lwjgl_version(), "dependencyOnly": True},
@@ -464,7 +466,7 @@ def cmd_update(_):
         sys.exit("client is running: c down first")
     if not GAME.exists():
         sys.exit("no instance: c install first")
-    install_soul(soul_jar())
+    install_soul(soul_jars())
 
 
 # ---------- runtime ----------

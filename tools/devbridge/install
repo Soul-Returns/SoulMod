@@ -3,8 +3,8 @@
 
   tools/devbridge/install --skyblock | --test | --instance NAME | --game-dir DIR  [--mc VER] [--no-build] [--with-deps]
 
-Builds `./gradlew :<mc>:devbridgeJar` from this checkout (mc = the Prism instance's Minecraft version,
-else 26.2) and replaces any soul-devbridge-*.jar in the instance's mods/. The bridge runs on its own;
+Builds the standalone bridge checkout (SOUL_DEVBRIDGE_DIR or ../soul-devbridge) for the instance's
+Minecraft version (default 26.2) and replaces soul-devbridge-*.jar in mods/. The bridge runs on its own;
 with a Soul jar whose bridge API matches it also shows Soul's state (the `soul`, `party` and `map`
 providers, dungeon rooms), which this reports. --with-deps also puts in what the bridge needs when
 missing: Fabric API and Fabric Language Kotlin for that version (from the Gradle cache). Refuses while
@@ -20,6 +20,8 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+import bridge
 
 REPO = Path(__file__).resolve().parents[2]
 PRISM = Path.home() / ".local/share/PrismLauncher/instances"
@@ -119,13 +121,7 @@ def main():
     who = running(game)
     if who:
         sys.exit("refusing: that game is running (%s). Close it first; jars must not change under a running client." % who)
-    if not args.no_build:
-        subprocess.run([str(REPO / "gradlew"), "-p", str(REPO), ":%s:devbridgeJar" % mc, "-q"], check=True)
-    out = REPO / "versions" / mc / "build/devbridge"
-    jars = sorted(out.glob("soul-devbridge-*.jar"), key=lambda p: p.stat().st_mtime)
-    if not jars:
-        sys.exit("no %s/soul-devbridge-*.jar (run without --no-build)" % out)
-    jar = jars[-1]
+    jar = bridge.jar(mc, REPO / "versions" / mc / "build/devbridge", build=not args.no_build)
     if args.with_deps:
         add_deps(mods, mc)
     with zipfile.ZipFile(jar) as z:
@@ -141,7 +137,7 @@ def main():
         print("no Soul jar in %s: the bridge runs on its own (no soul/party/map state)" % mods)
     for s in souls:
         api = api_of(s)
-        verdict = "Soul link on" if api == bridge_api else "Soul link off: the bridge runs, without Soul's state (rebuild from a checkout matching that Soul to see it)"
+        verdict = "Soul link on" if api == bridge_api else "Soul link off: the bridge runs without Soul's state (needs bridge API %s)" % api
         print("Soul jar %s: bridge API %s -> %s" % (s.name, api, verdict))
 
 

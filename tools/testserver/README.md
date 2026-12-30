@@ -564,12 +564,11 @@ tools/testclient/c run "/hx marks show latest tank"                             
 ```
 
 Where they live: `tools/testserver/run/plugins/SoulTestKit/worlds/<name>.soulworld.gz` (and `…/marks/`), inside
-`run/`, which is gitignored. Captures are Hypixel's map data: they are never committed (`.gitignore` has
-`*.soulworld.gz`); the only tracked one is the tiny synthetic fixture `tools/devbridge/fixtures/selftest.soulworld.gz`
-made with `hx world selftest build`. `s world list|rm NAME` manage the installed ones. Loaded worlds are real
-folders `run/world/dimensions/minecraft/soulcap_<name>_<mode>`; `unload` (or the next `load` of the same name)
-deletes them. The plugin reads format version 1 (`src/devbridge/kotlin/com/soulreturns/devbridge/world/WorldFormat.kt`)
-and reports a newer one instead of guessing. `tools/devbridge/world-selftest` runs the whole pipeline end to end.
+`run/`, which is gitignored. Keep world captures out of Git. `s world list|rm NAME` manage the installed ones.
+Loaded worlds are real folders `run/world/dimensions/minecraft/soulcap_<name>_<mode>`; `unload` (or the next
+`load` of the same name) deletes them. The plugin reads format version 1, defined in the standalone
+`soul-devbridge` checkout’s `WorldFormat.kt`; it rejects newer versions instead of guessing.
+`tools/devbridge/world-selftest` runs the whole pipeline end to end.
 
 ## Presets (data, no code)
 

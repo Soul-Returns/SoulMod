@@ -23,6 +23,8 @@ Install **JDK 25**; the repository pins Gradle and Fabric dependencies. Use the 
 
 Minecraft 26.2 is unobfuscated: use `net.fabricmc.fabric-loom`, no mappings, and access widener namespace `official`. Inspect unknown Minecraft APIs with `javap` on the merged jar in `.gradle/loom-cache/minecraftMaven/`. JVM smoke checks use a temporary working directory and absolute classpaths; they do not verify GPU rendering.
 
+The optional Dev Bridge is built from the sibling `soul-devbridge` checkout or `SOUL_DEVBRIDGE_DIR`. `runClient` and `tools/testclient/c install|update` use its current JAR; ordinary builds and releases do not use it.
+
 ## Architecture and conventions
 
 - `Soul.kt` registers feature `object` singletons. `core/events/` is synchronous: handlers run on the publishing thread; client state/render changes belong on the client thread.

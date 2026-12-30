@@ -101,19 +101,6 @@ tasks.test {
 // tests (src/test/.../buildlogic/ModVersionTest.kt) run with the normal `./gradlew test`.
 sourceSets.test { kotlin.srcDir(rootProject.file("buildSrc/src/main/kotlin")) }
 
-// Dev-only companion mod `soul-devbridge` (src/devbridge): a loopback event stream + snapshot server
-// for live research (tools/devbridge/listen). On the runClient classpath and packaged by
-// `devbridgeJar` for the agent test client, never part of `jar`/`build` or the release.
-val devbridge: SourceSet = sourceSets.create("devbridge") {
-    compileClasspath += sourceSets.main.get().compileClasspath + sourceSets.main.get().output
-    runtimeClasspath += sourceSets.main.get().runtimeClasspath + sourceSets.main.get().output
-}
-
-// The world capture's pure format code (Packed sections) is unit tested from src/test.
-dependencies {
-    testImplementation(devbridge.output)
-}
-
 // The shared access widener, or a version's own versions/<mc>/soul.accesswidener where members it widens changed
 // (26.4); the jar ships the one Loom applied.
 val accessWidener: File = file("soul.accesswidener").takeIf { it.isFile } ?: rootProject.file("src/main/resources/soul.accesswidener")
@@ -132,6 +119,23 @@ if (accessWidener != rootProject.file("src/main/resources/soul.accesswidener")) 
 fun runEnv(name: String): String? = providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
 val isolatedGameDir = runEnv("SOUL_RUN_ISOLATED")
 
+val bridgeOverride = runEnv("SOUL_DEVBRIDGE_DIR")
+val bridgeRoot = bridgeOverride?.let { rootProject.file(it) } ?: rootDir.resolveSibling("soul-devbridge")
+val runBridge = if (stonecutter.current.isActive && (bridgeOverride != null || bridgeRoot.resolve("gradlew").isFile)) {
+    val directory = layout.buildDirectory.dir("devbridge").get().asFile
+    val stage = tasks.register<Exec>("stageDevBridge") {
+        workingDir(bridgeRoot)
+        commandLine(bridgeRoot.resolve("gradlew").path, "--no-daemon", "-q",
+            ":${stonecutter.current.version}:stageBridge", "-Pbridge_output_dir=${directory.path}")
+    }
+    tasks.withType<net.fabricmc.loom.task.RunGameTask>().matching { it.name == "runClient" }.configureEach {
+        dependsOn(stage)
+    }
+    directory.resolve("soul-devbridge-local.jar")
+} else {
+    null
+}
+
 tasks.withType<net.fabricmc.loom.task.RunGameTask>().configureEach {
     runEnv("SOUL_RUN_JAVA")?.let { setExecutable(it) }
     runEnv("SOUL_RUN_JVM_ARGS")?.let { jvmArgs(it.split(' ')) }
@@ -144,7 +148,6 @@ loom {
     mods {
         register("soul") { sourceSet(sourceSets.main.get()) }
         register("soulkit") { sourceSet("main", soulkit.path) }
-        register("soul-devbridge") { sourceSet(devbridge) }
         register("soulkit-gallery") { sourceSet("gallery", soulkit.path) }
     }
 
@@ -157,7 +160,7 @@ loom {
         }
         // Share the launch configuration between CLI and IDE runs.
         named("client") {
-            source(devbridge)
+            runBridge?.let { property("fabric.addMods", it.path) }
             // The dev-only soulkit-gallery mod (`/soulkit [page]`) is on the run classpath through `localRuntime`
             // (dependencies below): Loom resolves a run's `source(...)` by name in this project only.
             // Formerly IntelliJ-only VM args. `property(k, v)` becomes a `-Dk=v` JVM arg.
@@ -229,23 +232,3 @@ tasks.jar {
     }
 }
 
-tasks.named<ProcessResources>("processDevbridgeResources") {
-    // The Soul bridge API this bridge is built for, from the one constant in DevBridgeApi.kt.
-    val bridgeApi = Regex("const val VERSION = (\\d+)")
-        .find(rootProject.file("src/main/kotlin/com/soulreturns/features/dev/DevBridgeApi.kt").readText())!!.groupValues[1]
-    inputs.property("version", project.version)
-    inputs.property("bridgeApi", bridgeApi)
-    inputs.property("minecraftDependency", minecraftDependency)
-    filesMatching("fabric.mod.json") {
-        expand("version" to project.version, "bridgeApi" to bridgeApi, "minecraft_dependency" to minecraftDependency)
-    }
-}
-
-/** The dev bridge mod for the agent test client (`tools/testclient/c install|update`). Outside build/libs on purpose. */
-tasks.register<Jar>("devbridgeJar") {
-    group = "soul"
-    description = "Package the dev-only soul-devbridge mod into versions/<mc>/build/devbridge/."
-    from(devbridge.output)
-    archiveBaseName.set("soul-devbridge")
-    destinationDirectory.set(layout.buildDirectory.dir("devbridge"))
-}

@@ -101,7 +101,7 @@ RESOURCES = [
     "msdf", "textures/font", "fonts",
 ]
 
-SCAN = ["src/main", "src/test", "src/devbridge", "soulkit/src"]
+SCAN = ["src/main", "src/test", "soulkit/src"]
 SOURCE_EXT = {".kt", ".java"}
 
 

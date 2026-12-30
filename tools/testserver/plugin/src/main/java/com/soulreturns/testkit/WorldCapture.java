@@ -27,8 +27,7 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 
 /**
- * A world capture file written by the dev bridge (format version 1, documented in
- * src/devbridge/.../world/WorldFormat.kt; the Python twin is tools/devbridge/worldfile.py):
+ * A world capture file written by the standalone dev bridge (format version 1, defined in its {@code WorldFormat.kt}):
  * sections as first seen plus the ordered change log. {@link #read} tolerates a truncated file
  * (the client died mid-capture) and returns what was complete; {@link #resolve} turns it into
  * what to build for "entry" (as first seen) or "latest" (all later changes applied).
